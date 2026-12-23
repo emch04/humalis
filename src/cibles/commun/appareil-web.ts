@@ -4,9 +4,10 @@
  * la personne le lit, et la suite ne s'exécute pas.
  */
 import type { Application } from '../../ri/types.js';
+import { NOMBRE_ICONE_JS } from './nombre-icone.js';
 
-const MOTIF = /"type":"(prisePhoto|enregistrerAudio|enregistrerVideo|recadrerPhoto|scanCode|verificationIdentite|vibration|localisation)"|"genre":"signature"|"enAttente":true|"horsLigne":true/;
-const texte = (a: Application) => JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages]);
+const MOTIF = /"type":"(prisePhoto|enregistrerAudio|enregistrerVideo|recadrerPhoto|scanCode|verificationIdentite|vibration|nombreIcone|localisation)"|"genre":"signature"|"enAttente":true|"horsLigne":true/;
+const texte = (a: Application) => JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages, a.fonctions]);
 
 export const utiliseAppareil = (application: Application) => MOTIF.test(texte(application));
 
@@ -292,7 +293,7 @@ async function verifierIdentite() {
 function vibrer() {
   navigator.vibrate?.(60);
 }
-
+${NOMBRE_ICONE_JS}
 function signature(cadre, surChange) {
   if (cadre.humalisSignature) {
     cadre.humalisSignature.surChange = surChange;
@@ -466,5 +467,5 @@ window.addEventListener('humalis:session', (e) => {
   void viderFile();
 });
 
-export const appareil = { prendrePhoto, enregistrerMedia, recadrerPhoto, scannerCode, position, verifierIdentite, vibrer, signature, envoyerHorsLigne };
+export const appareil = { prendrePhoto, enregistrerMedia, recadrerPhoto, scannerCode, position, verifierIdentite, vibrer, nombreSurIcone, signature, envoyerHorsLigne };
 `;

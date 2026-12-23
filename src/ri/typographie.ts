@@ -128,3 +128,30 @@ function parcourir(noeud: unknown, langue: string | undefined, codes: string[]):
 export function espacerLesTextes(application: object, langueDeBase: string, codes: string[]): void {
   parcourir(application, langueDeBase, codes);
 }
+
+/** Une copie de l'application où l'espace fine des textes affichés est une espace insécable ordinaire. */
+export function sansEspaceFine<T extends object>(application: T): T {
+  const elargir = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.replaceAll(FINE, INSECABLE);
+    if (Array.isArray(v)) return v.map(elargir);
+    if (v === null || typeof v !== 'object') return v;
+    // Seul le texte écrit change : une valeur lue ou comparée dans une partie reste telle quelle.
+    const o = v as Objet;
+    return { ...o, ...(typeof o.texte === 'string' ? { texte: elargir(o.texte) } : {}), ...(o.parties ? { parties: elargir(o.parties) } : {}), ...(o.versions ? { versions: elargir(o.versions) } : {}) };
+  };
+  // Un objet que deux endroits partagent reste partagé dans la copie : le dessin reconnaît une condition à son objet.
+  const faites = new Map<object, unknown>();
+  const copier = (n: unknown): unknown => {
+    if (n === null || typeof n !== 'object' || n instanceof Map || n instanceof Set) return n;
+    const deja = faites.get(n);
+    if (deja) return deja;
+    if (Array.isArray(n)) { const l: unknown[] = []; faites.set(n, l); for (const x of n) l.push(copier(x)); return l; }
+    const o: Objet = {};
+    faites.set(n, o);
+    for (const [cle, v] of Object.entries(n)) o[cle] = copier(v);
+    if (o.type === 'element' && GENRES_TEXTE.has(o.genre as string) && o.contenu) o.contenu = elargir(o.contenu);
+    if (o.type === 'message' && o.texte) o.texte = elargir(o.texte);
+    return o;
+  };
+  return copier(application) as T;
+}

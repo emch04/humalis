@@ -16,7 +16,7 @@ const RESERVES = new Set([
   'repeat', 'rethrows', 'return', 'self', 'Self', 'static', 'struct', 'subscript', 'super', 'switch', 'throw', 'throws',
   'true', 'try', 'typealias', 'var', 'where', 'while', 'Any', 'some', 'any', 'body', 'type', 'min', 'max', 'abs',
   // Les fonctions de la bibliothèque d'aide : une variable de ce nom les cacherait.
-  'accorder', 'activerNotifications', 'enregistrerMedia', 'scannerDocument', 'recadrerPhoto', 'prendrePhoto', 'lirePosition', 'scannerCode', 'verifierIdentite', 'vibrer', 'apparence', 'directs', 'arrondi', 'confirmer', 'copier', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate',
+  'accorder', 'activerNotifications', 'nombreSurIcone', 'enregistrerMedia', 'scannerDocument', 'recadrerPhoto', 'prendrePhoto', 'lirePosition', 'scannerCode', 'verifierIdentite', 'vibrer', 'apparence', 'directs', 'arrondi', 'confirmer', 'copier', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate',
   'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'formaterDepuis', 'formaterNombre', 'formaterTaille', 'grouper', 'hasard', 'intervalle', 'jetons', 'joursEntre', 'maintenant', 'maximum',
   'minimum', 'minuterie', 'moyenne', 'mouvementReduit', 'nombreDe', 'ouvrirExterne', 'partager', 'placeHumalis', 'planificateur', 'planificateurDepart', 'raisonDe',
   'relances', 'retirerPremier', 'elementHumalis', 'changerElementHumalis', 'cheminHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'tousLesEntiers', 'positionRefusee', 'texteNombreJsHumalis', 'jsonTexteHumalis', 'extraitHumalis', 'decouperHumalis', 'joindreHumalis', 'caracteresHumalis', 'placeHumalis', 'sansEspacesHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'enJsonHumalis', 'dictionnaireHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'somme', 't', 'telechargerCsv', 'texteDe', 'texteRiche', 'textes', 'trier', 'visibilite',
@@ -39,9 +39,15 @@ export const cleJson = (nom: string): string => camelJs(nom).replace(/_$/, '');
 
 /** « email_valide » → « emailValide » : une variable, un champ de fiche, une fonction. */
 export function nomSwift(nom: string): string {
-  const base = cleJson(nom);
-  return RESERVES.has(base) ? `${base}_` : base;
+  let lu = nomsLus.get(nom);
+  if (lu === undefined) {
+    const base = cleJson(nom);
+    nomsLus.set(nom, (lu = RESERVES.has(base) ? `${base}_` : base));
+  }
+  return lu;
 }
+/** Les mêmes noms reviennent à chaque ligne d'une boucle : chacun n'est lu qu'une fois. */
+const nomsLus = new Map<string, string>();
 
 /** « liste_produits » → « ListeProduits » : le nom d'un type de données ; un nom pris reçoit « Donnee ». */
 export function nomType(nom: string): string {

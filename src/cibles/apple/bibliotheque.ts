@@ -22,12 +22,55 @@ protocol AffichableHumalis {
 }
 
 /** Une donnée du serveur ou une fiche. */
-protocol FicheHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+protocol FicheHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
     init()
 }
 
 extension FicheHumalis {
     var enTexteHumalis: String { "" }
+    static var videHumalis: Self { Self() }
+}
+
+/** La valeur vide de chaque type : ce qui s'affiche quand une valeur ne se calcule pas. */
+protocol VideHumalis { static var videHumalis: Self { get } }
+extension String: VideHumalis { static var videHumalis: String { "" } }
+extension Double: VideHumalis { static var videHumalis: Double { 0 } }
+extension Int: VideHumalis { static var videHumalis: Int { 0 } }
+extension UInt32: VideHumalis { static var videHumalis: UInt32 { 0 } }
+extension Bool: VideHumalis { static var videHumalis: Bool { false } }
+extension Array: VideHumalis { static var videHumalis: [Element] { [] } }
+extension Dictionary: VideHumalis { static var videHumalis: [Key: Value] { [:] } }
+extension Optional: VideHumalis { static var videHumalis: Wrapped? { nil } }
+
+/**
+ * Une valeur lue hors d'une action (un texte de la page, un calcul) ne ferme jamais l'application. Une fiche vidée pendant que
+ * l'écran la montre encore, une date vide, une position hors de la liste : la valeur est vide, et le journal dit pourquoi. Dans
+ * une action, la même erreur arrive à « essayer », ou s'affiche.
+ */
+func valeurOuVideHumalis<T>(_ lire: () throws -> T) -> T {
+    sansArretHumalis(viensDuVideHumalis(T.self), lire)
+}
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T {
+    do { return try lire() } catch {
+        noterAuJournalHumalis((error as? any LocalizedError)?.errorDescription ?? error.localizedDescription)
+        return vide()
+    }
+}
+private func viensDuVideHumalis<T>(_ type: T.Type) -> T {
+    if let vide = (type as? any VideHumalis.Type)?.videHumalis as? T { return vide }
+    fatalError("Humalis : aucune valeur vide pour \(type).")
+}
+func videDeHumalis<T>() -> T { viensDuVideHumalis(T.self) }
+
+/** Une ligne dans la console de Xcode et le journal de l'appareil ; la même ne s'écrit qu'une fois. */
+func noterAuJournalHumalis(_ raison: String) {
+    guard JournalHumalis.nouvelle(raison) else { return }
+    NSLog("Humalis : %@", raison)
+}
+private enum JournalHumalis {
+    private static let verrou = NSLock()
+    nonisolated(unsafe) private static var dites: Set<String> = []
+    static func nouvelle(_ raison: String) -> Bool { verrou.withLock { dites.count < 200 && dites.insert(raison).inserted } }
 }
 
 extension String: AffichableHumalis { var enTexteHumalis: String { self } }
@@ -54,7 +97,8 @@ func estUnNombre(_ texte: String) -> Bool {
 }
 
 /** Une valeur reçue dont la forme n'est pas déclarée dans le programme. */
-enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
+    static var videHumalis: ValeurHumalis { .rien }
     case rien
     case booleen(Bool)
     case nombre(Double)
@@ -689,10 +733,7 @@ func dateEtHeureHumalis(_ texte: String, _ nom: String) -> String {
     fuseauSansErreurHumalis { try dateEtHeureHumalisEssai(texte, nom) }
 }
 
-private func fuseauSansErreurHumalis(_ lire: () throws -> String) -> String {
-    do { return try lire() }
-    catch { fatalError(raisonDe(error)) }
-}
+private func fuseauSansErreurHumalis(_ lire: () throws -> String) -> String { sansArretHumalis("", lire) }
 
 /** « jour de la semaine de d » : « lundi »… « dimanche ». */
 func jourDeLaSemaineHumalis(_ date: String) -> String {
@@ -1352,10 +1393,15 @@ func trierAvecHumalis<T>(_ liste: [T], decroissant: Bool, par cle: (T) throws ->
         switch valeur {
         case .nombre(let n): nombres.append(n)
         case .texte(let t): textes.append(t)
-        default: fatalError("« trier … avec » trie selon des nombres ou des textes ; la fonction a rendu \(extraitHumalis(valeur.brutHumalis)).")
+        default:
+            noterAuJournalHumalis("« trier … avec » trie selon des nombres ou des textes ; la fonction a rendu \(extraitHumalis(valeur.brutHumalis)).")
+            return liste
         }
     }
-    if !nombres.isEmpty && !textes.isEmpty { fatalError("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu des nombres et des textes mêlés.") }
+    if !nombres.isEmpty && !textes.isEmpty {
+        noterAuJournalHumalis("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu des nombres et des textes mêlés.")
+        return liste
+    }
     let indices = Array(liste.indices)
     if textes.isEmpty { return trierAvecHumalis(indices, decroissant: decroissant) { nombres[$0] }.map { liste[$0] } }
     return trierAvecHumalis(indices, decroissant: decroissant) { textes[$0] }.map { liste[$0] }
@@ -1380,19 +1426,47 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
 
 /**
  * Les outils qui peuvent échouer (une position hors de la liste, une division par zéro, un texte qui n'est pas un
- * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
- * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
+ * nombre…). Écrits avec « fatalError » dans la bibliothèque, ils n'arrêtent pas l'application : « sansArret » leur fait rendre une
+ * valeur vide et le dire au journal ; leur variante « …Essai », produite depuis le même texte, lève l'erreur : là où « essayer » la
+ * rattrape, ou dans une fonction qui la transmet (« throws »).
  */
 export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'varianceHumalis', 'ecartTypeEchantillonHumalis', 'quantileListeHumalis', 'covarianceHumalis', 'correlationHumalis', 'regressionLineaireHumalis', 'testStudentHumalis', 'transformeeFourierHumalis', 'spectreHumalis', 'transformeeInverseFourierHumalis', 'resoudreEdoHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'quotientEntierHumalis', 'resteEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'resoudreSystemeHumalis', 'resoudreSystemeMatriceHumalis', 'valeursPropresHumalis', 'vecteursPropresHumalis', 'decompositionLuHumalis', 'decompositionQrHumalis', 'decompositionCholeskyHumalis', 'decompositionSvdHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
+
+const quiLeve = (corps: string): string => corps
+  .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')
+  .replace(new RegExp(`\\b(${OUTILS_QUI_ECHOUENT.join('|')})\\(`, 'g'), 'try $1Essai(');
+
+/** Ce que rend un outil qui n'a pas pu répondre, d'après son type Swift : la valeur vide de chaque partie. */
+function videSwift(type: string): string {
+  if (type === '') return '()';
+  if (type === 'NSRegularExpression') return '(try! NSRegularExpression(pattern: "(?!)"))';
+  const parties = /^\((.*)\)$/.exec(type)?.[1];
+  if (parties === undefined) return 'videDeHumalis()';
+  let niveau = 0, partie = '';
+  const lues: string[] = [];
+  for (const c of `${parties},`) {
+    if (c === ',' && niveau === 0) { lues.push(partie.trim()); partie = ''; continue; }
+    niveau += '([<'.includes(c) ? 1 : ')]>'.includes(c) ? -1 : 0;
+    partie += c;
+  }
+  return `(${lues.map((p) => { const nom = /^(\w+):\s/.exec(p)?.[1]; return `${nom ? `${nom}: ` : ''}videDeHumalis()`; }).join(', ')})`;
+}
+
+/** Les mêmes outils, sans jamais arrêter l'application : chaque « fatalError » d'une fonction devient une valeur vide, dite au journal. */
+export function sansArret(source: string): string {
+  return source.replace(/^((?:private |fileprivate )?func \w+(?:<[^>]*>)?\([^\n]*?\) (?:-> ([^\n]*?) )?\{)\n([\s\S]*?)^\}$/gm, (tout, entete: string, retour: string | undefined, corps: string) => {
+    if (!corps.includes('fatalError(') || /aucune valeur vide pour/.test(corps)) return tout;
+    const type = (retour ?? '').trim();
+    return `${entete}\n    sansArretHumalis(${videSwift(type)}) { () throws -> ${type || 'Void'} in\n${quiLeve(corps).replace(/^(?=.)/gm, '    ')}    }\n}`;
+  });
+}
 
 export function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
   const variantes: string[] = [];
   for (const m of source.matchAll(new RegExp(`^func (${noms})(<[^>]*>)?\\(([^\\n]*?)\\) (-> [^\\n]*?)?\\{\\n([\\s\\S]*?)^\\}$`, 'gm'))) {
     const [, nom, generiques = '', parametres, retour = '', corps] = m;
-    const leve = corps!
-      .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')
-      .replace(new RegExp(`\\b(${noms})\\(`, 'g'), 'try $1Essai(');
+    const leve = quiLeve(corps!);
     variantes.push(`func ${nom}Essai${generiques}(${parametres}) throws ${retour}{\n${leve}}`);
   }
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
@@ -1449,7 +1523,7 @@ final class ReponseBorneeHumalis: NSObject, URLSessionDataDelegate, @unchecked S
 }
 `;
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + MATHS_EXACTES_SWIFT + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + REPONSE_BORNEE_SWIFT;
+export const VALEURS_SWIFT = sansArret(VALEURS_SWIFT_BASE) + MATHS_EXACTES_SWIFT + sansArret(DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + REPONSE_BORNEE_SWIFT;
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation
@@ -2220,7 +2294,12 @@ struct BordReglableHumalis: View {
     let depart: Double?
     let droite: Bool
     let nom: String
+    /** Le conseil que VoiceOver lit après le nom. */
+    var aide: String? = nil
     var echelle: CGFloat = 1
+    /** Le trait au repos, et son épaisseur : ce que le style en dit (« .humalis-largeur::after »). */
+    var repos: Double? = nil
+    var epaisseur: CGFloat? = nil
     /** La largeur la plus proche dans les limites du bloc. */
     let tenir: (CGFloat) -> CGFloat
     @State private var auDebut: CGFloat?
@@ -2230,10 +2309,10 @@ struct BordReglableHumalis: View {
     private func points(_ v: CGFloat) -> Double { Double((tenir(v) / echelle).rounded()) }
     private var force: Double {
         #if os(macOS)
-        focus ? 0.8 : survol || auDebut != nil ? 0.35 : 0
+        Swift.max(repos ?? 0, focus ? 0.8 : survol || auDebut != nil ? 0.35 : 0)
         #else
         // Au doigt, rien ne survole : un repère discret reste visible.
-        auDebut != nil ? 0.6 : 0.25
+        auDebut != nil ? Swift.max(repos ?? 0, 0.6) : repos ?? 0.25
         #endif
     }
 
@@ -2242,7 +2321,7 @@ struct BordReglableHumalis: View {
         GeometryReader { g in
             Group {
                 #if os(macOS)
-                Rectangle().fill(couleur).frame(width: focus ? 3 : 2).frame(width: 10, height: g.size.height)
+                Rectangle().fill(couleur).frame(width: Swift.max(epaisseur ?? 2, focus ? 3 : 0)).frame(width: 10, height: g.size.height)
                 #else
                 Capsule().fill(couleur).frame(width: 4, height: 36).frame(width: 28, height: g.size.height, alignment: droite ? .trailing : .leading)
                 #endif
@@ -2272,6 +2351,7 @@ struct BordReglableHumalis: View {
             }
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: nom))
+            .accessibilityHint(Text(verbatim: aide ?? ""))
             .accessibilityValue(Text(verbatim: "\(Int((g.size.width / echelle).rounded()))"))
             .accessibilityAdjustableAction { sens in largeur = points(g.size.width + (sens == .increment ? 20 : -20) * echelle) }
             .frame(width: g.size.width, height: g.size.height, alignment: droite ? .trailing : .leading)
@@ -2284,19 +2364,43 @@ struct BordReglableHumalis: View {
 
 /** Ce que la ligne dit au bord d'un bloc réglable : le côté de son voisin (0 : aucun, pas de bord) et ses limites. */
 @MainActor @Observable final class ReglageHumalis {
-    private(set) var cote = 0
-    private struct Mesure { var cote = 0; var limites: ClosedRange<CGFloat> = 0...CGFloat.greatestFiniteMagnitude }
-    /** La mise en page n'est pas tenue au fil principal : ce qu'elle trouve passe par un verrou. */
-    @ObservationIgnored private nonisolated let mesure = OSAllocatedUnfairLock(initialState: Mesure())
-    var limites: ClosedRange<CGFloat> { mesure.withLock { $0.limites } }
-    nonisolated func placer(_ ou: Int, _ limites: ClosedRange<CGFloat>) {
-        let change = mesure.withLock { m in
-            let autre = m.cote != ou
-            m = Mesure(cote: ou, limites: limites)
+    struct Mesure: Sendable { var cote = 0; var limites: ClosedRange<CGFloat> = 0...CGFloat.greatestFiniteMagnitude }
+    /** Change avec une mesure : réveille le bloc. */
+    private var tour = 0
+    /**
+     * Une mesure par largeur de ligne : le système place aussi la ligne à d'autres largeurs, pour connaître la plus petite fenêtre, et
+     * ces essais ne disent rien du bord qui se voit. La mise en page n'est pas tenue au fil principal : elles passent par un verrou.
+     */
+    @ObservationIgnored private nonisolated let mesures = OSAllocatedUnfairLock(initialState: [Int: Mesure]())
+    /** Pour la ligne telle qu'elle est affichée. */
+    func dans(_ ligne: CGFloat) -> Mesure {
+        _ = tour
+        return mesures.withLock { $0[Int(ligne.rounded())] } ?? Mesure()
+    }
+    nonisolated func placer(_ ligne: CGFloat, _ cote: Int, _ limites: ClosedRange<CGFloat>) {
+        guard ligne.isFinite else { return }
+        let change = mesures.withLock { m in
+            let cle = Int(ligne.rounded()), autre = m[cle]?.cote != cote
+            // Une fenêtre qu'on agrandit passe par cent largeurs : seules les dernières servent.
+            if autre, m.count > 60 { m.removeAll() }
+            m[cle] = Mesure(cote: cote, limites: limites)
             return autre
         }
         // La mise en page est en cours : le bord change après elle.
-        if change { Task { @MainActor in self.cote = self.mesure.withLock { $0.cote } } }
+        if change { Task { @MainActor in self.tour &+= 1 } }
+    }
+}
+
+private struct CleDeLigneHumalis: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    /** La largeur affichée de la ligne qui entoure un bloc réglable. */
+    fileprivate var ligneHumalis: CGFloat { get { self[CleDeLigneHumalis.self] } set { self[CleDeLigneHumalis.self] = newValue } }
+}
+/** Une ligne qui a un bord réglable : ses blocs savent à quelle largeur elle est affichée. */
+struct LigneReglableHumalis: ViewModifier {
+    @State private var largeur: CGFloat = 0
+    func body(content: Content) -> some View {
+        content.environment(\.ligneHumalis, largeur).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
     }
 }
 
@@ -2320,15 +2424,20 @@ struct BlocReglableHumalis<Contenu: View>: View {
     var minimum: CGFloat = 120
     var maximum: CGFloat = .greatestFiniteMagnitude
     let nom: String
+    var aide: String? = nil
+    var repos: Double? = nil
     @ViewBuilder let contenu: () -> Contenu
     @State private var reglage = ReglageHumalis()
+    @Environment(\.ligneHumalis) private var ligne
 
     var body: some View {
+        let mesure = reglage.dans(ligne)
         contenu()
             .overlay {
-                if reglage.cote != 0 {
-                    BordReglableHumalis(couleur: .primary, largeur: $largeur, depart: depart, droite: reglage.cote > 0, nom: nom) { v in
-                        Swift.max(reglage.limites.lowerBound, Swift.min(reglage.limites.upperBound, v))
+                if mesure.cote != 0 {
+                    BordReglableHumalis(couleur: .primary, largeur: $largeur, depart: depart, droite: mesure.cote > 0, nom: nom, aide: aide, repos: repos) { v in
+                        let limites = reglage.dans(ligne).limites
+                        return Swift.max(limites.lowerBound, Swift.min(limites.upperBound, v))
                     }
                 }
             }
@@ -2369,15 +2478,16 @@ struct LigneHumalis: Layout {
 
     /**
      * « largeur reglable » : chaque bloc réglable à la largeur choisie, et un voisin sur toute la place qui reste. nil : pas de tel
-     * bloc, ou pas la place pour le minimum de chacun ; la ligne se place alors comme d'habitude, sans bord.
+     * bloc, ou pas la place pour le minimum de chacun ; la ligne se place alors comme d'habitude, sans bord. « poser » : la vraie place ;
+     * SwiftUI mesure aussi la ligne à d'autres largeurs, et le bord ne suit pas ces essais.
      */
-    private func reglees(_ largeur: CGFloat, _ hauteur: CGFloat, _ vues: Subviews) -> [CGSize]? {
+    private func reglees(_ largeur: CGFloat, _ hauteur: CGFloat, _ vues: Subviews, poser: Bool) -> [CGSize]? {
         let blocs = vues.indices.filter { vues[$0][CleReglableHumalis.self] != nil }
         guard let premier = blocs.first else { return nil }
         let place = largeur - espacement * CGFloat(vues.count - 1)
         var largeurs = vues.map { $0[MinimumHumalis.self] }
         guard vues.count > 1, place.isFinite, largeurs.reduce(0, +) <= place else {
-            for i in blocs { vues[i][CleReglableHumalis.self]?.reglage.placer(0, 0...0) }
+            if poser { for i in blocs { vues[i][CleReglableHumalis.self]?.reglage.placer(largeur, 0, 0...0) } }
             return nil
         }
         // Le voisin qui s'étire : après le premier bloc réglable, ou avant lui.
@@ -2388,7 +2498,7 @@ struct LigneHumalis: Layout {
             // Ce que les autres prennent, ou leur minimum : le bord s'arrête là.
             let autres = largeurs.enumerated().reduce(CGFloat(0)) { $1.offset == i ? $0 : $0 + $1.element }
             let maximum = Swift.max(m.minimum, Swift.min(m.maximum, place - autres))
-            m.reglage.placer(i == vues.count - 1 ? -1 : 1, m.minimum...maximum)
+            if poser { m.reglage.placer(largeur, i == vues.count - 1 ? -1 : 1, m.minimum...maximum) }
             if i != voisin { largeurs[i] = Swift.min(maximum, Swift.max(m.minimum, m.largeur ?? m.naturelle ?? vues[i].sizeThatFits(.unspecified).width)) }
         }
         largeurs[voisin] = Swift.max(largeurs[voisin], place - largeurs.enumerated().reduce(CGFloat(0)) { $1.offset == voisin ? $0 : $0 + $1.element })
@@ -2398,10 +2508,10 @@ struct LigneHumalis: Layout {
         }
     }
 
-    private func tailles(_ proposition: ProposedViewSize, _ vues: Subviews) -> [CGSize] {
+    private func tailles(_ proposition: ProposedViewSize, _ vues: Subviews, poser: Bool = false) -> [CGSize] {
         let largeur = proposition.width ?? .infinity
         let hauteur = proposition.height ?? .infinity
-        if let reglees = reglees(largeur, hauteur, vues) { return reglees }
+        if let reglees = reglees(largeur, hauteur, vues, poser: poser) { return reglees }
         return vues.map { vue in
             let ideale = vue.sizeThatFits(.unspecified)
             let taille = ideale.width > largeur ? vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil)) : ideale
@@ -2420,7 +2530,7 @@ struct LigneHumalis: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let mesures = tailles(ProposedViewSize(width: bounds.width, height: proposal.height), subviews)
+        let mesures = tailles(ProposedViewSize(width: bounds.width, height: proposal.height), subviews, poser: true)
         var y = bounds.minY
         for rangee in rangees(bounds.width, mesures) {
             let libre = Swift.max(0, bounds.width - rangee.largeur)

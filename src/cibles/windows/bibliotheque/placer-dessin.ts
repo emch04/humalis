@@ -155,6 +155,8 @@ public interface IElementDessin
     double Minimum(bool hauteur, double? l);
     /// <summary>La largeur de la boîte qui le contient : son espace intérieur en pourcentage s'y mesure.</summary>
     void Contenir(double? largeur);
+    /// <summary>Une image : sans largeur choisie, elle garde la sienne au lieu de prendre toute la place.</summary>
+    bool Remplace => false;
 }
 
 /// <summary>Le bord d'une boîte « largeur reglable » : à droite (1), à gauche (-1), ou aucun (0) sans voisin à côté d'elle ; et ses limites.</summary>
@@ -168,6 +170,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     private bool hauteurMinimale;
     /// <summary>La largeur de la boîte qui contient celle-ci.</summary>
     public double? Contenant { get; init; }
+    /// <summary>Une image : sa taille en pixels, zéro tant qu'elle n'est pas arrivée ; null pour une boîte ordinaire.</summary>
+    public (double L, double H)? Naturelle { get; init; }
     private double? HauteurDe(StyleDessine? t, double? h) => t?.Ha?.En(hauteurMinimale ? null : h, x);
 
     private sealed record Disposition(double L, double H, List<(int Rang, CadreDessin Cadre)> Places);
@@ -181,8 +185,50 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
 
     private static double? Moins(double? v, double n) => v is { } a ? Math.Max(0, a - n) : null;
 
+    /// <summary>
+    /// La boîte d'une image : sa taille naturelle, réduite ou agrandie dans ses proportions par les limites du CSS. Une seule dimension
+    /// choisie donne l'autre. Sans largeur choisie, elle ne dépasse pas la boîte qui la contient, comme le veut la feuille de base du site.
+    /// </summary>
+    private PlacesDessin Image(double? l, double? h, (double L, double H) n)
+    {
+        var pa = s.Interieur(Contenant ?? l, x);
+        var bd = s.BordsEp.Select(v => v * x.Z).ToArray();
+        double horiz = pa[1] + pa[3] + bd[1] + bd[3], vert = pa[0] + pa[2] + bd[0] + bd[2];
+        double maxL = s.LM?.En(Contenant, x) ?? double.PositiveInfinity, maxH = s.HM?.En(null, x) ?? double.PositiveInfinity;
+        if (s.La is null && Contenant is { } place) maxL = Math.Min(maxL, Math.Max(0, place - Marges(s, place)[1] - Marges(s, place)[3]));
+        double minL = Math.Max(horiz, s.Lm?.En(Contenant, x) ?? 0), minH = Math.Max(vert, s.Hm?.En(null, x) ?? 0);
+        double Large(double v) => Math.Max(minL, Math.Min(maxL, v));
+        double Haute(double v) => Math.Max(minH, Math.Min(maxH, v));
+        var rapport = s.Rt is > 0 and { } choisi ? choisi : n.L > 0 && n.H > 0 ? n.L / n.H : 0;
+        double w, t;
+        if ((l ?? s.La?.En(Contenant, x)) is { } w0)
+        {
+            w = Large(w0);
+            t = Haute((h ?? s.Ha?.En(null, x)) ?? (rapport > 0 ? Math.Max(0, w - horiz) / rapport + vert : vert));
+        }
+        else if ((h ?? s.Ha?.En(null, x)) is { } h0)
+        {
+            t = Haute(h0);
+            w = Large(Math.Max(0, t - vert) * rapport + horiz);
+        }
+        else
+        {
+            double nl = n.L * x.Z, nh = rapport > 0 ? nl / rapport : 0, k = 1;
+            if (nl > 0 && nh > 0)
+            {
+                k = Math.Min(1, Math.Min(Math.Max(0, maxL - horiz) / nl, Math.Max(0, maxH - vert) / nh));
+                if (k == 1) k = Math.Max(1, Math.Max((minL - horiz) / nl, (minH - vert) / nh));
+            }
+            (w, t) = (Large(nl * k + horiz), Haute(nh * k + vert));
+        }
+        var places = new List<(int, CadreDessin)>();
+        for (var i = 0; i < sub.Count; i++) places.Add((i, new CadreDessin(pa[3] + bd[3], pa[0] + bd[0], Math.Max(0, w - horiz), Math.Max(0, t - vert))));
+        return new PlacesDessin(new TailleDessin(w, t), places);
+    }
+
     public PlacesDessin Calculer(double? voulueL, double? voulueH, bool libre = false)
     {
+        if (Naturelle is { } naturelle) return Image(voulueL, voulueH, naturelle);
         hauteurMinimale = libre;
         var pa = s.Interieur(Contenant ?? voulueL, x);
         var bd = s.BordsEp.Select(v => v * x.Z).ToArray();
@@ -212,7 +258,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var centre = s.Cv ? Math.Max(0, th - vert - dedans.H) / 2 : 0;
         double ox = pa[3] + bd[3], oy = pa[0] + bd[0];
         var places = dedans.Places.Select(p => (p.Rang, p.Cadre with { X = p.Cadre.X + ox, Y = p.Cadre.Y + oy + centre })).ToList();
-        PlacerAbsolus(places, tw, th, bd, ox, oy);
+        PlacerAbsolus(places, tw, th, bd, new CadreDessin(pa[3] + bd[3], pa[0] + bd[0], Math.Max(0, tw - pa[1] - pa[3] - bd[1] - bd[3]), Math.Max(0, th - pa[0] - pa[2] - bd[0] - bd[2])));
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         for (var i = 0; i < places.Count; i++)
         {
@@ -265,6 +311,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     /// <summary>La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible).</summary>
     public double Minimum(bool hauteur, double? l)
     {
+        // Une image se réduit en largeur ; sa hauteur est celle qu'elle prend.
+        if (Naturelle is { } n) return hauteur ? Image(l, null, n).Taille.H : 0;
         var pa = s.Interieur(Contenant ?? l, x);
         double horiz = pa[1] + pa[3] + (s.BordsEp[1] + s.BordsEp[3]) * x.Z, vert = pa[0] + pa[2] + (s.BordsEp[0] + s.BordsEp[2]) * x.Z;
         if (hauteur) return Disposer(Moins(l, horiz), null).H + vert;
@@ -283,7 +331,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
 
     private Disposition Disposer(double? w, double? h)
     {
-        foreach (var e in sub) if (e.Style?.Pm is not null) e.Contenir(w);
+        foreach (var e in sub) if (e.Style?.Pm is not null || e.Remplace) e.Contenir(w);
         var flot = Flot();
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
@@ -344,7 +392,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 continue;
             }
             ViderLigne();
-            var pris = sub[i].Mesurer(t.La?.En(w, x) ?? Moins(w, m[1] + m[3]), fh);
+            var pris = sub[i].Mesurer(t.La?.En(w, x) ?? (sub[i].Remplace ? null : Moins(w, m[1] + m[3])), fh);
             var ox = m[3];
             if (w is { } la && Auto(t, 3))
             {
@@ -414,7 +462,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 depart = AxeP(mesure);
             }
             // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
-            if (t?.Fb is not null && principal is not null && reglee is null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? Moins(croise, mc));
+            if (t?.Fb is not null && principal is not null && reglee is null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? (sub[i].Remplace && !etire ? null : Moins(croise, mc)));
             var dansSesBornes = Borner(Math.Max(depart, plancher ?? 0), colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);
             return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, Plancher = plancher, FixeP = fixeP, FixeC = fixeC, Etire = etire, Fg = reglee is null ? t?.Fg ?? 0 : 0, Fs = reglee is null ? t?.Fs ?? 1 : 0 };
         }).ToList();
@@ -529,7 +577,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     private void Etirer(List<ItemFlex> l, double place, bool colonne, double? principal, double? croise)
     {
         (double Bas, double Haut) Bornes(ItemFlex k) => (Math.Max(Autour(k.T, colonne, colonne ? croise : principal),
-            (colonne ? k.T?.Hm : k.T?.Lm)?.En(principal, x) ?? (!colonne && k.T is { Ins: true } ? k.Base : k.Plancher ??= Plancher(k.Rang, k.T, colonne, k.FixeP, k.FixeC ?? Moins(croise, k.Mc)))),
+            (colonne ? k.T?.Hm : k.T?.Lm)?.En(principal, x) ?? (!colonne && k.T is { Ins: true } ? k.Base : k.Plancher ??= Plancher(k.Rang, k.T, colonne, k.FixeP, k.FixeC ?? (sub[k.Rang].Remplace && !k.Etire ? null : Moins(croise, k.Mc))))),
             (colonne ? k.T?.HM : k.T?.LM)?.En(principal, x) ?? double.PositiveInfinity);
         var grandit = l.Sum(k => k.Base + k.Mp) < place;
         // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
@@ -699,7 +747,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         {
             var fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? Math.Max(0, lc) : c.T?.La?.En(lc, x);
             var fh = c.T?.Ha?.En(null, x);
-            if ((c.T?.Js ?? s.Ji ?? "x") == "x" || fw is not null) return sub[c.Rang].Mesurer(fw ?? Math.Max(0, lc), fh);
+            if ((c.T?.Js ?? s.Ji ?? (sub[c.Rang].Remplace ? "s" : "x")) == "x" || fw is not null) return sub[c.Rang].Mesurer(fw ?? Math.Max(0, lc), fh);
             var t = sub[c.Rang].Mesurer(null, fh);
             return t.L > lc ? sub[c.Rang].Mesurer(lc, fh) : t;
         }
@@ -741,7 +789,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var hc = hauteurs.Skip(c.L).Take(c.Nl).Sum() + (c.Nl - 1) * ecartL;
             var m = Marges(c.T, lc);
             double px = dx + largeurs.Take(c.C).Sum() + c.C * ecartC, py = dy + hauteurs.Take(c.L).Sum() + c.L * ecartL;
-            string enL = c.T?.Js ?? s.Ji ?? "x", enH = c.T?.As ?? s.Ai ?? "x";
+            // Une image ne s'étire dans sa case que si le CSS le demande.
+            var debut = sub[c.Rang].Remplace ? "s" : "x";
+            string enL = c.T?.Js ?? s.Ji ?? debut, enH = c.T?.As ?? s.Ai ?? debut;
             double dispoL = Math.Max(0, lc - m[1] - m[3]), dispoH = Math.Max(0, hc - m[0] - m[2]);
             double? fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? dispoL : c.T?.La?.En(lc, x), fh = c.T?.Ha?.En(hc, x);
             double tw = fw ?? dispoL, th = fh ?? dispoH;
@@ -764,10 +814,32 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         return new Disposition(w ?? largeurs.Sum() + ecartsC, h ?? hauteurs.Sum() + ecartsL, places);
     }
 
+    /// <summary>
+    /// Sans « left » ni « right » (ou sans « top » ni « bottom »), un élément absolu garde la place qu'il aurait seul dans sa boîte :
+    /// alignée par une rangée, une colonne ou une grille ; sous le bloc d'avant dans le flot.
+    /// </summary>
+    private (double X, double Y) PlaceSeule(StyleDessine t, List<(int, CadreDessin)> flot, int i, CadreDessin r, double[] m, double w, double h, CadreDessin cadre)
+    {
+        static double Poser(string? mot, double debut, double place, double taille, double avant, double apres) => mot switch
+        {
+            "e" => debut + place - taille - apres,
+            "c" or "a" or "v" => debut + avant + (place - taille - avant - apres) / 2,
+            _ => debut + avant,
+        };
+        var enTravers = t.As ?? s.Ai;
+        // Dans une grille, sa case est tout le cadre, marges intérieures comprises.
+        if (s.D == "grid") return (Poser(t.Js ?? s.Ji, cadre.X, cadre.L, w, m[3], m[1]), Poser(enTravers, cadre.Y, cadre.H, h, m[0], m[2]));
+        if (s.D == "flex") return s.Col ? (Poser(enTravers, r.X, r.L, w, m[3], m[1]), Poser(s.Jc, r.Y, r.H, h, m[0], m[2])) : (Poser(s.Jc, r.X, r.L, w, m[3], m[1]), Poser(enTravers, r.Y, r.H, h, m[0], m[2]));
+        var avant = flot.Where(p => p.Item1 < i).OrderBy(p => p.Item1).Select(p => ((int, CadreDessin)?)p).LastOrDefault();
+        var sous = avant is { } p1 && sub[p1.Item1].Style is { Ix: not true } b ? p1.Item2.Y + p1.Item2.H + Marges(b, r.L)[2] : r.Y;
+        return (r.X + m[3], sous + m[0]);
+    }
+
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
 
-    private void PlacerAbsolus(List<(int, CadreDessin)> places, double l, double hauteur, double[] bd, double ox, double oy)
+    private void PlacerAbsolus(List<(int, CadreDessin)> places, double l, double hauteur, double[] bd, CadreDessin dedans)
     {
+        var flot = places.ToList();
         for (var i = 0; i < sub.Count; i++)
         {
             if (sub[i].Style is not { Ab: true } t || t.D == "none") continue;
@@ -791,8 +863,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
             }
             double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? mesure.H;
-            var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : ox + m[3];
-            var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : oy + m[0];
+            var seule = PlaceSeule(t, flot, i, dedans, m, w, h, new CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]));
+            var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : seule.X;
+            var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : seule.Y;
             places.Add((i, new CadreDessin(px, py, w, h, th is null)));
         }
     }

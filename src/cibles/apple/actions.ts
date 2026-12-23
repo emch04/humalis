@@ -615,6 +615,9 @@ export class EcrivainActions {
       case 'vibration':
         e.ligne('vibrer()');
         return;
+      case 'nombreIcone':
+        e.ligne(`nombreSurIcone(${this.v.nombre(a.valeur)})`);
+        return;
       case 'changementRole': {
         const envoi = `["role": ValeurHumalis(${this.v.texte(a.role)})]`;
         const appel = `"/auth/comptes/:id/role", methode: "POST", envoi: ${envoi}, id: ${this.identifiant(a.cible)}`;
@@ -940,6 +943,8 @@ export class EcrivainActions {
     const avant = this.v.portee.variables.get('raison');
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
+      // La page a été quittée pendant l'attente : ce n'est pas une panne, il n'y a rien à dire. Une fonction doit rendre sa valeur.
+      if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
       e.ligne('let raison = raisonDe(error)');
       // « erreur.statut » : écrit seulement si « si erreur » le lit.
       if (litLeStatut(a.siErreur)) {

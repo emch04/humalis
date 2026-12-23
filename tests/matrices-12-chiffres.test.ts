@@ -260,6 +260,8 @@ describe('arrondi à 12 chiffres : exactement le même texte sur toutes les cibl
       const mainSwift = `import Foundation
 func formaterNombre(_ v: Double) -> String { String(v) }
 enum ErreurHumalis: Error { case refus(String) }
+func videDeHumalis<T>() -> T { fatalError() }
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T { try! lire() }
 
 func formaterNombreJs(_ x: Double) -> String {
     if x == 0 { return "0" }

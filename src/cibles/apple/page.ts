@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { actionsDeLaLigne, appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
@@ -32,7 +33,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
@@ -59,6 +60,10 @@ export interface ContexteApple {
   cadres?: boolean;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
+  /** Un bloc ou une ligne glisse sous le doigt : les boutons se taisent pendant ce geste. */
+  glissements?: boolean;
+  /** Les couleurs du thème que prennent les actions en glissant. */
+  couleursActions?: ('rouge' | 'marque')[];
   /** Les noms des icônes apportées par le projet. */
   iconesDessinees?: Set<string>;
   types: Types;
@@ -130,6 +135,13 @@ interface Fonction {
 const majuscule = (mot: string) => mot.charAt(0).toUpperCase() + mot.slice(1);
 const sansGenre = (id: string) => id.replace(/^(titre|texte|image|bouton|lien|champ)_/, '');
 const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heure', 'motDePasse', 'adresseWeb']);
+
+const SYSTEMES_APPLE: Record<string, string> = { ios: 'iOS', macos: 'macOS', montre: 'watchOS', tele: 'tvOS' };
+/** « sur macos : » autour d'un événement : ce qu'il fait n'est compilé que là, l'application des autres systèmes ne le contient pas. */
+function seulementSur(g: Gestionnaire, code: string): string {
+  const systemes = (g.plateforme ?? '').split('+').flatMap((p) => SYSTEMES_APPLE[p] ?? []);
+  return systemes.length ? `#if ${systemes.map((s) => `os(${s})`).join(' || ')}\n${code.replace(/\n*$/, '\n')}#endif\n` : code;
+}
 
 export class GenerateurPage implements HotePage {
   /** Pour chaque « arrete d'ecrire » : la variable qui garde la dernière valeur vue. */
@@ -596,7 +608,7 @@ export class GenerateurPage implements HotePage {
     // « changer t.fait » : un paramètre de Swift ne change pas, sa copie si.
     const changes = nomsChanges(f.gestionnaire.actions);
     const copies = f.parametres.filter((p) => changes.has(p.nom)).map((p) => `    var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}\n`).join('');
-    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${copies}${indente}  }\n`;
+    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${seulementSur(f.gestionnaire, copies + indente)}  }\n`;
   }
 
   private ecrireVerifications(e: Ecrivain, formulaire: string): void {
@@ -642,7 +654,7 @@ export class GenerateurPage implements HotePage {
       // Une page qui lit la session attend de savoir qui est connecté.
       const session = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(texte) ? '  await Session.commun.attendre()\n' : '';
       const nom = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
-      return `private func ${nom}() async {\n${session}${texte}}\n`;
+      return `private func ${nom}() async {\n${seulementSur(g, session + texte)}}\n`;
     });
   }
 
@@ -655,7 +667,7 @@ export class GenerateurPage implements HotePage {
         const corps = new Ecrivain();
         this.actions.ecrireMinuterie(corps, a.corps);
         const garde = a.tantQue ? this.valeurs.condition(a.tantQue) : undefined;
-        return [{ nom: `minuterie${i + 1}`, corps: corps.texte(), ...(garde ? { garde, id: garde } : {}), ms: this.valeurs.nombre(a.millisecondes), repete: a.mode === 'toutes' }];
+        return [{ nom: `minuterie${i + 1}`, corps: seulementSur(g, corps.texte()), ...(garde ? { garde, id: garde } : {}), ms: this.valeurs.nombre(a.millisecondes), repete: a.mode === 'toutes' }];
       }),
     );
   }
@@ -1002,7 +1014,7 @@ export class GenerateurPage implements HotePage {
       // Un bloc « sur ios : » ne change pas la forme de la page : ses enfants comptent comme ceux de la page.
       const directs = this.noeudsDirects();
       const paresseuse = directs.some((n) => n.type === 'repetition') && !contientAncre(directs, this.app.composantsAncres) && !JSON.stringify(this.ecran.vue).includes('"ancre"');
-      const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && n.corps.some((c) => c.type === 'bloc' && c.natif?.genre === 'glisser')) ? ', racine: .liste' : '';
+      const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && (actionsDeLaLigne(n.corps, false).length > 0 || actionsDeLaLigne(n.corps, false, 'droite').length > 0)) ? ', racine: .liste' : '';
       if (corpsExact !== undefined && this.dessinAppel) {
         e.ligne('Group {');
         if (this.ancree(attaches)) e.ligne('  AncreHumalis().itemHumalis(.absent)');
@@ -1018,9 +1030,10 @@ export class GenerateurPage implements HotePage {
         e.ligne('}');
       } else if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
+        const jusquEnBas = this.app.cssExact!.basLu;
         const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: boolean }, ios: boolean) => {
           const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
-          const plein = ios && lu.pleinEcran ? ', pleinEcran: true' : '';
+          const plein = ios ? `${lu.pleinEcran ? ', pleinEcran: true' : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
           e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}${!ios && d.pleine ? `, titre: ${titreCode}` : ''}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.
           const boite = this.nomForce !== 'BarreSite';
@@ -1031,7 +1044,7 @@ export class GenerateurPage implements HotePage {
         };
         e.ligne('Group {');
         // Le même code sur les deux appareils : écrit une seule fois.
-        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce) && !corpsExact.ios.pleinEcran && (!d.pleine || this.nomForce)) page(corpsExact.mac, false);
+        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce) && !corpsExact.ios.pleinEcran && (!jusquEnBas || this.nomForce) && (!d.pleine || this.nomForce)) page(corpsExact.mac, false);
         else {
           e.ligne('#if os(macOS)');
           page(corpsExact.mac, false);
@@ -1188,11 +1201,16 @@ export class GenerateurPage implements HotePage {
       && noeud.cible === undefined && noeud.adresseValeur === undefined && noeud.externe === undefined && noeud.externeValeur === undefined;
   }
 
+  /** Dans une application où une ligne glisse, un bouton touché pendant ce geste ne répond pas : SwiftUI jouerait les deux. */
+  private auToucher(faire: string): string {
+    return faire && this.app.glissements ? `if GlissementHumalis.libre { ${faire} }` : faire;
+  }
+
   /** Le début d'un bouton : « Button { … } label: { », ou « Menu { options } label: { » pour un bouton à menu. */
   private debutBouton(e: Ecrivain, faire: string[]): boolean {
     const menu = this.menuDuBouton;
     if (!menu || faire.length > 0) {
-      e.ligne(`Button { ${faire.join('; ')} } label: {`);
+      e.ligne(`Button { ${this.auToucher(faire.join('; '))} } label: {`);
       return false;
     }
     this.menuDuBouton = undefined;
@@ -1203,6 +1221,16 @@ export class GenerateurPage implements HotePage {
   /** Glisser et menus n'acceptent que des boutons simples : un titre et une icône, sans mise en forme. */
   private boutonsSysteme(e: Ecrivain, noeuds: NoeudVue[]): void {
     for (const n of noeuds) {
+      if (n.type === 'bloc' && n.plateforme !== undefined && SYSTEMES_APPLE[n.plateforme]) {
+        e.ligne(`#if os(${SYSTEMES_APPLE[n.plateforme]})`);
+        this.boutonsSysteme(e, n.corps);
+        e.ligne('#endif');
+      }
+      if (n.type === 'condition') {
+        const { test, sinon } = this.conditionLue(n);
+        e.bloc(`if ${test} {`, () => this.boutonsSysteme(e, n.alors));
+        if (n.sinon.length) e.bloc(sinon ? `else if ${sinon} {` : 'else {', () => this.boutonsSysteme(e, n.sinon));
+      }
       if (n.type !== 'element' || n.genre !== 'bouton') continue;
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ');
       const titre = this.valeurs.enTexte(n.contenu);
@@ -1215,16 +1243,57 @@ export class GenerateurPage implements HotePage {
     return this.ecran.vue.flatMap((n) => (n.type === 'bloc' && n.plateforme ? n.corps : [n]));
   }
 
+  /** Le style du bloc qui fait la ligne d'une boucle, même écrit dans un « si » : ses coins et sa couleur servent à ses actions. */
+  private styleDeLaLigne(corps: NoeudVue[]): string | undefined {
+    for (const n of corps) {
+      if (n.type === 'bloc' && n.plateforme !== undefined) { const lu = n.plateforme === this.osExact ? this.styleDeLaLigne(n.corps) : undefined; if (lu) return lu; }
+      else if (n.type === 'bloc' && !n.natif) { const entree = this.exact!.de(n); return entree && this.codeExact(entree, this.exact!.etats.get(n)); }
+      else if (n.type === 'condition') {
+        const alors = this.styleDeLaLigne(n.alors), sinon = this.styleDeLaLigne(n.sinon);
+        if (alors && sinon && alors !== sinon) return `(${this.valeurs.condition(n.test)} ? ${alors} : ${sinon})`;
+        if (alors ?? sinon) return alors ?? sinon;
+      }
+    }
+    return undefined;
+  }
+
+  /** Les actions d'un côté d'une ligne dessinée ; celles d'un « si » suivent l'état de la ligne. */
+  private actionsGlissees(noeuds: NoeudVue[]): string {
+    const listes: string[] = [];
+    let suite: string[] = [];
+    const finir = () => { if (suite.length) listes.push(`[${suite.join(', ')}]`); suite = []; };
+    for (const n of noeuds) {
+      if (n.type === 'condition') {
+        finir();
+        const { test, sinon } = this.conditionLue(n);
+        const autre = n.sinon.length ? this.actionsGlissees(n.sinon) : '[]';
+        listes.push(`actionsSelonHumalis(${test}, ${this.actionsGlissees(n.alors)}, sinon: ${sinon && n.sinon.length ? `actionsSelonHumalis(${sinon}, ${autre}, sinon: [])` : autre})`);
+      } else if (n.type === 'element' && n.genre === 'bouton') {
+        suite.push(`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`);
+      }
+    }
+    finir();
+    return listes.length ? listes.join(' + ') : '[]';
+  }
+
   /** Le corps d'une ligne de boucle, avec ses actions en glissant. */
   private ecrireLigneDeBoucle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
-    const actions = noeud.corps.flatMap((n) => (n.type === 'bloc' && n.natif?.genre === 'glisser' ? n.corps : []));
+    const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.exact !== undefined, sens, this.exact ? this.osExact : undefined);
+    const actions = [...du(), ...du('droite')];
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
+    if (this.exact) {
+      e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
+      const couleurs = (this.app.couleursActions ?? []).map((nom) => `, ${nom}: (Couleurs.${nom}, Couleurs.encre${majuscule(nom)})`).join('');
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${this.styleDeLaLigne(noeud.corps) ?? 'StyleHumalis.racine'}, ${this.actionsGlissees(du())}${du('droite').length ? `, droite: ${this.actionsGlissees(du('droite'))}` : ''}${couleurs}))`));
+      return;
+    }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");
     e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
     e.indenter(() => {
       e.bloc('.contextMenu {', () => this.boutonsSysteme(e, actions));
       e.ligne('#if os(iOS)');
-      e.bloc('.swipeActions(edge: .trailing) {', () => this.boutonsSysteme(e, actions));
+      if (du().length) e.bloc('.swipeActions(edge: .trailing) {', () => this.boutonsSysteme(e, du()));
+      if (du('droite').length) e.bloc('.swipeActions(edge: .leading) {', () => this.boutonsSysteme(e, du('droite')));
       e.ligne('#endif');
     });
   }
@@ -1243,6 +1312,7 @@ export class GenerateurPage implements HotePage {
     else ecrire();
   }
 
+  private animations = 0;
   private ecrireNoeud(e: Ecrivain, noeud: NoeudVue): void {
     this.ligne = noeud.ligne;
     const etat = this.exact?.etats.get(noeud);
@@ -1252,6 +1322,18 @@ export class GenerateurPage implements HotePage {
       e.bloc(`EtatVueHumalis { etat${etat} in`, () => this.ecrireNoeud(e, noeud));
       this.exact!.etats.set(noeud, etat);
       return;
+    }
+    const entree = this.exact?.de(noeud);
+    if (entree && !entree.masque && !this.enAnimation.has(entree)) {
+      const code = this.codeExact(entree);
+      const suit = this.app.cssExact!.estAnime(code) ? 'EtapesHumalis' : this.app.cssExact!.aUneTailleAuDoigt(code) ? 'TailleAuDefilementHumalis' : undefined;
+      if (suit) {
+        const nom = `anime${++this.animations}`;
+        this.enAnimation.set(entree, { nom, code });
+        e.bloc(`${suit}(${code}) { ${nom} in`, () => this.ecrireNoeud(e, noeud));
+        this.enAnimation.delete(entree);
+        return;
+      }
     }
     if (this.exact && this.ecrireExact(e, noeud)) return;
     if (this.exact) this.direAlluresOrdinaire(noeud);
@@ -1335,7 +1417,10 @@ export class GenerateurPage implements HotePage {
     return pris ? `${nom}Humalis` : nom;
   }
 
-  private codeExact(entree: EntreeStyle): string {
+  /** Le style d'un élément. `horsDe` : le numéro d'un état (survol, focus) qui n'existe pas là où ce style s'écrit ; il y est au repos. */
+  private codeExact(entree: EntreeStyle, horsDe?: number): string {
+    const anime = this.enAnimation.get(entree);
+    if (anime) return anime.nom;
     const rang = (code: string) => code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
     if (!entree.selon) return rang(entree.code);
     // « avec style "choisi" si … » : le style du cas où sont les conditions vraies.
@@ -1345,7 +1430,10 @@ export class GenerateurPage implements HotePage {
       if (si.some((s, j) => (k >> j) & 1 && seExcluent(s, si[i]!))) return choix(i + 1, k);
       const alors = choix(i + 1, k | (1 << i));
       const sinon = choix(i + 1, k);
-      return alors === sinon ? sinon : `(${conditionDEtat(si[i]!) ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
+      const etat = conditionDEtat(si[i]!);
+      if (etat === TOUJOURS) return alors;
+      if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
+      return alors === sinon ? sinon : `(${etat ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
     };
     return choix(0, 0);
   }
@@ -1358,7 +1446,8 @@ export class GenerateurPage implements HotePage {
 
   private pseudoExact(code: string): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-    return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})`;
+    const boite = (s: string) => `BoiteHumalis(${s}) { EmptyView() }.itemHumalis(${s})${this.colle(s, lu).join('')}`;
+    return this.app.cssExact!.estAnime(lu) ? `EtapesHumalis(${lu}) { s in ${boite('s')} }` : boite(lu);
   }
 
   /** « defilement interne depuis le bas » : les réglages de la zone ; un fil nommé dit si la personne est remontée. */
@@ -1366,9 +1455,14 @@ export class GenerateurPage implements HotePage {
     return `depuisLeBas: true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar: FilsHumalis.communs.fil(${chaineSwift(noeud.id)})` : ''}`;
   }
 
-  /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile. */
-  private colle(style: string): string[] {
-    return this.app.cssExact!.estColle(style) ? [`.modifier(ColleHumalis(${style}))`] : [];
+  /** Les éléments écrits dans leur animation : leur style est celui de l'étape en cours. */
+  private readonly enAnimation = new Map<EntreeStyle, { nom: string; code: string }>();
+  /** Le style d'un élément animé, tel que StylesDessines le nomme. */
+  private styleEcrit(style: string): string { return [...this.enAnimation.values()].find((a) => a.nom === style)?.code ?? style; }
+
+  /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile ; « transition » : il change avec elle. */
+  private colle(style: string, ecrit = this.styleEcrit(style)): string[] {
+    return [...(this.app.cssExact!.suitLeDoigt(ecrit) ? [`.modifier(AuDefilementHumalis(${style}))`] : []), ...(this.app.cssExact!.estColle(ecrit) ? [`.modifier(ColleHumalis(${style}))`] : []), ...(this.app.cssExact!.aUneTransition(ecrit) ? [`.modifier(TransitionAuDefilementHumalis(${style}))`] : [])];
   }
 
   /** La boîte d'un élément, ses éléments ::before et ::after autour de ce qu'elle contient. */
@@ -1383,15 +1477,20 @@ export class GenerateurPage implements HotePage {
       const cote = entree.bords ? `coteHumalis([${entree.bords.join(', ')}])` : undefined;
       style = `${nu}.deLargeurHumalis(${l.code}${cote ? `, cote: ${cote}` : ''})`;
       const ecrire = l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`;
-      const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${messageSwift('Régler la largeur', this.app)})`;
+      const trait = this.exact!.partiesDe(noeud)?.get('poignee')?.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
+      const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${this.nomDuBord(noeud)}${this.aideDuBord(noeud)}${trait ? `, trait: ${trait}` : ''})`;
       extra = [...extra, `§.overlay { ${cote ? `if ${cote} != 0 { ${poignee} }` : poignee} }`];
     }
-    e.bloc(`BoiteHumalis(${style}${reglages}) {`, () => {
+    const autour = [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))];
+    // « display: contents » : sans boîte, son identifiant et ses gestes n'ont rien où se poser ; ils ne valent que dans les autres cas.
+    const efface = this.app.cssExact!.sEfface(this.styleEcrit(style));
+    e.bloc(`${efface ? 'BoiteEffaceeHumalis' : 'BoiteHumalis'}(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();
       if (entree && this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
-    });
-    e.indenter(() => [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))].forEach((l) => e.ligne(l)));
+    }, efface ? '} autour: { boite in' : '}');
+    if (efface) { e.indenter(() => { e.ligne('boite'); e.indenter(() => autour.forEach((l) => e.ligne(l))); }); e.ligne('}'); return; }
+    e.indenter(() => autour.forEach((l) => e.ligne(l)));
   }
 
   private texteExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, code: string): void {
@@ -1418,7 +1517,7 @@ export class GenerateurPage implements HotePage {
   private direAlluresOrdinaire(noeud: NoeudVue): void {
     if (['condition', 'repetition', 'locale', 'composant', 'marqueur', 'sousPage'].includes(noeud.type)) return;
     if (noeud.type === 'element' && noeud.genre === 'champ') return;
-    if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options')) return;
+    if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options' || noeud.natif?.genre === 'glisser')) return;
     const sorte = 'genre' in noeud && typeof noeud.genre === 'string' ? `${noeud.type} ${noeud.genre}` : noeud.type;
     const nom = noeud.type === 'bloc' ? `le bloc « ${noeud.genre} »` : noeud.type === 'element' || noeud.type === 'widget' ? `« ${noeud.genre} »` : `« ${noeud.type} »`;
     this.app.avertir(noeud.ligne, `page dessinée : ${nom} n'est pas encore dessiné par le CSS sur iPhone, iPad et Mac ; il garde l'allure de l'application (${sorte}).`);
@@ -1469,6 +1568,11 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (noeud.natif) return false;
+      // « sur telephone : » : le bloc ne se voit pas, ses éléments sont ceux de la boîte qui l'entoure (« display: contents » sur le web).
+      if (noeud.genre === 'appareil') {
+        e.bloc(`SurAppareilHumalis([${appareilsDuBloc(noeud).map((a) => `.${a}`).join(', ')}]) {`, () => this.ecrireCorps(e, noeud.corps));
+        return true;
+      }
       // Le carrousel garde son défilement natif, posé dans la boîte que son CSS dessine (marges, hauteur).
       if (noeud.genre === 'carrousel' && this.exact!.de(noeud)) {
         this.boiteExacte(e, noeud, () => {
@@ -1589,16 +1693,21 @@ export class GenerateurPage implements HotePage {
     }
   }
 
-  private ecrireCondition(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'condition' }>): void {
+  /**
+   * Le test d'un « si », et celui de son « sinon » s'il en faut un : une condition sur la session attend la réponse du serveur, sinon
+   * la page montrerait un instant la version « visiteur ».
+   */
+  private conditionLue(noeud: Extract<NoeudVue, { type: 'condition' }>): { test: string; sinon?: string } {
     const test = this.valeurs.condition(noeud.test);
-    // Une condition sur la session attend la réponse du serveur : sinon la page montrerait un instant la version « visiteur ».
-    const attente = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(test);
-    e.ligne(`if ${attente ? 'Session.commun.pret && ' : ''}${attente ? `(${test})` : test} {`);
+    return /\bSession\.commun\.(connecte|admin|aRole)\b/.test(test) ? { test: `Session.commun.pret && (${test})`, sinon: 'Session.commun.pret' } : { test };
+  }
+
+  private ecrireCondition(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'condition' }>): void {
+    const { test, sinon } = this.conditionLue(noeud);
+    e.ligne(`if ${test} {`);
     e.indenter(() => this.ecrireCorps(e, noeud.alors));
     if (noeud.sinon.length > 0) {
-      if (attente) {
-        e.ligne(`} else if Session.commun.pret {`);
-      } else e.ligne('} else {');
+      e.ligne(sinon ? `} else if ${sinon} {` : '} else {');
       e.indenter(() => this.ecrireCorps(e, noeud.sinon));
     }
     e.ligne('}');
@@ -1828,6 +1937,16 @@ export class GenerateurPage implements HotePage {
   /** Les blocs d'une ligne qui a un bord réglable. */
   private readonly rangeesReglees = new Set<NoeudVue>();
 
+  /** Le nom du bord réglable : celui du bloc, sinon « Régler la largeur ». */
+  private nomDuBord(noeud: Extract<NoeudVue, { type: 'bloc' }>): string {
+    return noeud.nomDuBord ? this.valeurs.enTexte(noeud.nomDuBord) : messageSwift('Régler la largeur', this.app);
+  }
+
+  /** « avec aide "…" » sur ce bloc : le conseil que VoiceOver lit après le nom. */
+  private aideDuBord(noeud: Extract<NoeudVue, { type: 'bloc' }>): string {
+    return noeud.aideDuBord ? `, aide: ${this.valeurs.enTexte(noeud.aideDuBord)}` : '';
+  }
+
   /** « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste. */
   private ecrireBloc(e: Ecrivain, recu: Extract<NoeudVue, { type: 'bloc' }>): void {
     if (!this.rangeesReglees.has(recu)) { this.ecrireBlocNu(e, recu); return; }
@@ -1837,10 +1956,11 @@ export class GenerateurPage implements HotePage {
       if (minimum) e.indenter(() => e.ligne(`.layoutValue(key: MinimumHumalis.self, value: ${minimum})`));
       return;
     }
-    const l = this.valeurs.expr({ type: 'variable', nom: recu.largeurReglable });
+    const l = this.valeurs.expr({ type: 'variable', nom: recu.largeurReglable }), repos = this.app.css.reposDuBord(recu.classes);
     const reglages = [
       `largeur: Binding(get: { ${l.code} }, set: { ${l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`} })`, `depart: ${recu.largeurDeDepart ?? 'nil'}`,
-      ...(naturelle ? [`naturelle: ${naturelle}`] : []), ...(minimum ? [`minimum: ${minimum}`] : []), ...(maximum ? [`maximum: ${maximum}`] : []), `nom: ${messageSwift('Régler la largeur', this.app)}`,
+      ...(naturelle ? [`naturelle: ${naturelle}`] : []), ...(minimum ? [`minimum: ${minimum}`] : []), ...(maximum ? [`maximum: ${maximum}`] : []), `nom: ${this.nomDuBord(recu)}${this.aideDuBord(recu)}`,
+      ...(repos === undefined ? [] : [`repos: ${repos}`]),
     ];
     e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));
   }
@@ -1849,9 +1969,8 @@ export class GenerateurPage implements HotePage {
     const auClic = this.clicDuBloc(noeudRecu), noeudLu = sansBoutonDuBloc(noeudRecu);
     if (noeudLu.natif && this.ecrireNatif(e, noeudLu)) return;
     // « sur ios : », « sur macos : », « sur montre : », « sur tele : » : le projet Xcode est commun à tous.
-    const systemes: Record<string, string> = { ios: 'iOS', macos: 'macOS', montre: 'watchOS', tele: 'tvOS' };
-    if (noeudLu.plateforme !== undefined && systemes[noeudLu.plateforme]) {
-      e.ligne(`#if os(${systemes[noeudLu.plateforme]})`);
+    if (noeudLu.plateforme !== undefined && SYSTEMES_APPLE[noeudLu.plateforme]) {
+      e.ligne(`#if os(${SYSTEMES_APPLE[noeudLu.plateforme]})`);
       this.ecrireCorps(e, noeudLu.corps);
       e.ligne('#endif');
       return;
@@ -1900,6 +2019,7 @@ export class GenerateurPage implements HotePage {
           this.dansLigne = true;
           if (reglablesDeLaLigne(noeudLu).length) for (const c of noeudLu.corps) this.rangeesReglees.add(c);
           zone(() => e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps)));
+          if (reglablesDeLaLigne(noeudLu).length) e.indenter(() => e.ligne('.modifier(LigneReglableHumalis())'));
           this.dansLigne = dansLigneAvant;
         }
         this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi, plein);
@@ -2071,7 +2191,7 @@ export class GenerateurPage implements HotePage {
 
   private toucher(clics: Fonction[]): string[] {
     if (clics.length === 0) return [];
-    return [`.onTapGesture { ${clics.map((f) => this.appel(f)).join('; ')} }`, '.accessibilityAddTraits(.isButton)'];
+    return [`.onTapGesture { ${this.auToucher(clics.map((f) => this.appel(f)).join('; '))} }`, '.accessibilityAddTraits(.isButton)'];
   }
 
   /**
@@ -2160,7 +2280,7 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireLien(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
-    e.ligne(`Button { ${this.actionDuLien(noeud)} } label: {`);
+    e.ligne(`Button { ${this.auToucher(this.actionDuLien(noeud))} } label: {`);
     e.indenter(() => this.ecrireLibelle(e, noeud));
     e.ligne('}');
     const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
@@ -2194,7 +2314,7 @@ export class GenerateurPage implements HotePage {
         if (lien.type !== 'element' || lien.genre !== 'lien') continue;
         const texte = this.valeurs.enTexte(lien.contenu);
         const route = lien.cible !== undefined && !lien.arguments && lien.versAncre === undefined && lien.adresseValeur === undefined && lien.externeValeur === undefined && lien.externe === undefined ? this.actions.route(lien.cible, lien.arguments) : undefined;
-        e.ligne(`Button { ${this.actionDuLien(lien)} } label: {`);
+        e.ligne(`Button { ${this.auToucher(this.actionDuLien(lien))} } label: {`);
         e.indenter(() => e.ligne(route ? `if (Routeur.commun.chemin.last ?? .accueilHumalis) == ${route} { Label { Text(verbatim: ${texte}) } icon: { Image(systemName: "checkmark") } } else { Text(verbatim: ${texte}) }` : `Text(verbatim: ${texte})`));
         e.ligne('}');
       }
@@ -2360,7 +2480,7 @@ export class GenerateurPage implements HotePage {
         // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que VoiceOver lit sous ce nom.
         const clics = noeud.nom !== undefined ? this.clics.get(noeud.id) ?? [] : [];
         if (clics.length > 0) {
-          e.ligne(`Button { ${clics.map((f) => this.appel(f)).join('; ')} } label: {`);
+          e.ligne(`Button { ${this.auToucher(clics.map((f) => this.appel(f)).join('; '))} } label: {`);
           e.indenter(() => e.ligne(avatar));
           e.ligne('}');
           this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${this.valeurs.enTexte(noeud.nomLu!)}))`, id]);

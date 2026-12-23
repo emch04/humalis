@@ -57,7 +57,7 @@ public static class V { public static bool B(object? v) => v is true; public sta
 `;
 
 const PROGRAMME = `using Humalis; using System; using System.Collections.Generic; using System.Linq; using System.Threading.Tasks;
-Routeur.Fabrique = (nom, _) => nom switch { "p" => new P(), "reservee" => new P("connecte"), _ => new Autre(nom) };
+Routeur.Fabrique = (nom, a) => nom switch { "p" => new P(), "reservee" => new P("connecte"), _ => new Autre(nom, a) };
 Routeur.Montrer += page => page.Composer(null, null);
 P Ici() => (P)Routeur.Page!;
 void Dire(string quand) { Application.Current!.Dispatcher.Vider(); Console.WriteLine($"§{quand} : demandes {Compte.Demandes}, composant {Compte.Composant}, tours {Compte.Tours}, une fois {Compte.Fois}, lectures {Compte.Lectures}, vues {Compte.Vues}"); Compte.Zero(); }
@@ -87,10 +87,29 @@ Console.WriteLine($"§autre compte : {ReferenceEquals(privee, Ici())}, « {Ici()
 Compte.Zero(); Compte.Partage.Ecrire(10d); Dire("une seule");
 // Une minuterie posée par une réponse arrivée après le départ ne tourne pas dans le dos de la page.
 Ici().Tard(); Routeur.Aller("q"); Compte.Zero(); Ici2.Fin.SetResult(); Attendre(3000); Dire("réponse tardive");
+// Cent onglets de la même page : une seule vit, et « revenir » retrouve les filtres d'avant, puis la page d'en dessous.
+Arguments Vue(int n) => new() { ["vue"] = n.ToString() };
+int Vivantes() => Autre.Toutes.Count(p => !p.Jetee);
+Autre.Toutes.Clear(); Routeur.Aller("dessous"); Routeur.Aller("reglages");
+for (var i = 1; i <= 100; i++) Routeur.Aller("reglages", Vue(i));
+Console.WriteLine($"§cent onglets : {Vivantes()} pages vivantes, {Autre.Toutes.Count} ouvertes");
+Routeur.Aller("reglages", Vue(100)); Routeur.Revenir(); Console.Write($"§revenir : vue {((Autre)Routeur.Page!).Vue}"); Routeur.Revenir(); Console.WriteLine($", puis {((Autre)Routeur.Page!).Vue}");
+for (var i = 0; i < 48; i++) Routeur.Revenir();
+Console.Write($"§cinquante retours : vue {((Autre)Routeur.Page!).Vue}"); Routeur.Revenir(); Console.WriteLine($", puis {Routeur.Page!.Nom}");
+Routeur.Aller("produit", new() { ["id"] = "1" }); Routeur.Aller("produit", new() { ["id"] = "2" }); Routeur.Revenir();
+Console.WriteLine($"§un autre produit se pose dessus : {((Autre)Routeur.Page!).Id}");
 
 static class Ici2 { public static TaskCompletionSource Fin = new(); }
 static class Compte { public static readonly Signal Partage = new(0d); public static int Demandes, Composant, Tours, Fois, Lectures, Vues; public static void Zero() => (Demandes, Composant, Tours, Fois, Lectures, Vues) = (0, 0, 0, 0, 0, 0); }
-sealed class Autre(string nom) : PageHumalis { public override string Nom => nom; public override FrameworkElement Construire() => new Border(); }
+sealed class Autre : PageHumalis
+{
+    public static readonly List<Autre> Toutes = new();
+    private readonly string nom; public readonly object? Vue, Id; public bool Jetee;
+    public Autre(string nom, Arguments a) { (this.nom, Vue, Id) = (nom, a.Lire("vue"), a.Lire("id")); Toutes.Add(this); }
+    public override string Nom => nom; public override string[] ParametresDAdresse => nom == "produit" ? new[] { "id" } : Array.Empty<string>();
+    public override FrameworkElement Construire() { Effet.Attacher(new Fin(() => Jetee = true)); return new Border(); }
+}
+sealed class Fin(Action faire) : IDisposable { public void Dispose() => faire(); }
 sealed class P(string? reservee = null) : PageHumalis
 {
     public readonly Signal Champ = new(""); public Dedans? Dedans;
@@ -146,6 +165,10 @@ describe('les pages de l’historique, sur Windows', () => {
         'autre compte : False, «  »',
         'une seule : demandes 1, composant 1, tours 0, une fois 0, lectures 0, vues 0',
         'réponse tardive : demandes 0, composant 0, tours 0, une fois 0, lectures 0, vues 0',
+        'cent onglets : 2 pages vivantes, 102 ouvertes',
+        'revenir : vue 99, puis 98',
+        'cinquante retours : vue 50, puis dessous',
+        'un autre produit se pose dessus : 1',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 240_000);

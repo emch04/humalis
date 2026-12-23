@@ -3,6 +3,9 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
+import { contenuDeLAppel } from '../commun/composants-dessines.js';
+import type { CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte } from '../commun/dictee-web.js';
@@ -35,11 +38,15 @@ import { sequencesKotlin } from './sequence.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { chaineKotlin, cleJson, messageKotlin, nomComposant, nomKotlin } from './noms.js';
 import type { CssAndroid, StyleCompose } from './css.js';
+import { EcrivainDessin, type DemandeDessinKt, type HoteDessin, type PartiesDuChamp } from './page-dessinee.js';
 import { modificateurs, styleTexte, type SorteVue } from './styles.js';
 import { etatsPartages, nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertirKt, parametreKt, type VueNatifKt } from './natifs.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
+
+/** Les saisies d'une ligne : la touche d'envoi du clavier y envoie le formulaire. */
+const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heure', 'motDePasse', 'adresseWeb']);
 
 /** Ce que toutes les pages partagent. */
 export interface ContexteAndroid {
@@ -67,6 +74,8 @@ export interface ContexteAndroid {
   css: CssAndroid;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
+  /** Les couleurs du thème que prennent les actions en glissant. */
+  couleursActions?: ('rouge' | 'marque')[];
   /** La clé sous laquelle une variable « avec memorisee » est gardée. */
   cle: string;
   /** Un fichier image recopié dans l'application : son nom dans assets/. */
@@ -81,6 +90,8 @@ export interface ContexteAndroid {
   /** Une erreur dite telle quelle (le message est complet). */
   erreur(ligne: number, message: string): void;
   avertir(ligne: number, message: string): void;
+  /** Les pages « dessinee pour » : leur CSS, les icônes que le projet dessine, et les composants à écrire pour un appel. */
+  dessin?: { css: CssExact; icones: ReadonlySet<string>; demandes: DemandeDessinKt[] };
 }
 
 /** Un événement écrit comme une fonction de la page ; dans une boucle, il reçoit les variables de la boucle. */
@@ -161,6 +172,8 @@ export class GenerateurPage implements HoteActions {
     private readonly app: ContexteAndroid,
     private readonly parametres?: { nom: string }[],
     private readonly nomFonction?: string,
+    /** Un composant dessiné pour un appel : les styles de cet endroit, et la page où il est. */
+    private readonly place?: { exact: ResolutionPage; page: string },
   ) {
     this.ligneCourante = ecran.ligne;
     this.portee = {
@@ -208,6 +221,78 @@ export class GenerateurPage implements HoteActions {
       return donne ? this.valeurs.t(donne.valeur) : '""';
     };
     return this.app.route(page, cible.parametres.map(lire), cible.filtres.map((f) => lire(f.nom)));
+  }
+
+  // ─── Les pages « dessinee pour » (page-dessinee.ts) ───────────────────────
+
+  private dessin?: EcrivainDessin;
+  /** Vrai pendant l'écriture d'un élément qui garde l'allure d'Android. */
+  private horsDessin = false;
+  /** Le menu d'options écrit juste après l'élément qui s'écrit. */
+  private options?: Extract<NoeudVue, { type: 'bloc' }>;
+  private get dessine(): boolean { return this.dessin !== undefined && !this.horsDessin; }
+
+  private hoteDessin(exact: ResolutionPage): HoteDessin {
+    const { css, icones, demandes } = this.app.dessin!;
+    const page = this.place?.page ?? this.ecran.nom;
+    return {
+      valeurs: this.valeurs, css, exact, icones,
+      employer: (icone) => { this.app.icones.add(icone); },
+      corps: (e, noeuds) => this.ecrireCorps(e, noeuds),
+      ordinaire: (e, n) => {
+        const avant = this.horsDessin;
+        this.horsDessin = true;
+        try { this.ecrireNoeud(e, n); } finally { this.horsDessin = avant; }
+      },
+      demander: (appel, composant) => {
+        const vue = contenuDeLAppel(appel, composant);
+        // Le même appel, écrit deux fois : la même fonction.
+        const lue = demandes.find((d) => d.vue === vue && d.exact === exact);
+        if (lue) return lue.fonction;
+        const fonction = `${nomComposant(composant.nom)}Dessine${demandes.length + 1}`;
+        demandes.push({ composant, vue, exact, fonction, page });
+        return fonction;
+      },
+      avecVariables: (variables, faire) => {
+        const avant = variables.map(([nom]) => [nom, this.portee.variables.get(nom)] as const);
+        for (const [nom, lue] of variables) this.portee.variables.set(nom, lue);
+        try { faire(); } finally { for (const [nom, lue] of avant) if (lue === undefined) this.portee.variables.delete(nom); else this.portee.variables.set(nom, lue); }
+      },
+      avertir: (message, ligne) => this.app.avertir(ligne, message),
+      nomUnique: (base) => this.nomUnique(base),
+      texteDe: (n) => this.texteDe(n),
+      auClic: (id) => this.auClic(id),
+      survol: (id) => { const f = this.survols.get(id); return f?.length ? `portee.launch { ${f.map((x) => this.appelFonction(x)).join('; ')} }` : undefined; },
+      actionDuBouton: (n) => this.actionDuBouton(n),
+      actionDuLien: (n) => this.actionDuLien(n),
+      estOuverte: (n) => {
+        const cible = n.cible ? lireCible(n.cible).page : undefined;
+        if (cible === undefined) return undefined;
+        const parente = JSON.stringify(this.ecran.vue).includes('"type":"sousPage"');
+        // Une page parente ne sait qu'à l'écran laquelle de ses sous-pages est ouverte.
+        return parente || this.ecran.parent !== undefined ? `nav.currentBackStackEntry?.destination?.route?.substringBefore('?')?.substringBefore("/{") == (${this.route(cible) ?? '""'}).substringBefore('?')` : cible === page ? 'true' : undefined;
+      },
+      image: (n) => this.sourceDImage(n),
+      champ: (e, n) => this.champDessine(e, n),
+      envoiDuChamp: (n) => this.envoiDuChamp(n),
+      graphique: (n) => this.graphiqueDessine(n),
+      options: (noeuds) => this.actionsSysteme(noeuds),
+      ancre: (nom) => this.ancre(nom),
+      gestes: (id) => {
+        const gestes = id !== undefined ? this.gestes.get(id) : undefined;
+        const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
+        return sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '';
+      },
+      basDuBloc: (e, id) => this.ecrireBasDuBloc(e, id),
+      dansUneLigneQuiGlisse: () => this.dansGlisser,
+      aUnBas: (id) => id !== undefined && this.basDesBlocs.has(id),
+      fil: (id) => (id !== undefined && this.app.filsSuivis ? `FilsHumalis.fil(${chaineKotlin(id)})` : undefined),
+      visibilite: (id) => this.visibilite(id),
+      description: (n) => (n.reglages?.description !== undefined || n.reglages?.descriptionValeur ? this.decrite(n.reglages) : undefined),
+      enLangues: (texte, versions) => this.enLangues(texte, versions),
+      message: (fr) => this.fixe(fr),
+      variable: (nom) => this.portee.variables.get(nom),
+    };
   }
 
   // ─── Le recensement ──────────────────────────────────────────────────────
@@ -402,6 +487,8 @@ export class GenerateurPage implements HoteActions {
     for (const g of this.ecran.gestionnaires) this.enregistrer(g, []);
 
     const nom = this.nomFonction ?? `Page${majuscule(simplifier(this.ecran.nom).replace(/_(.)/g, (_, c: string) => c.toUpperCase()))}`;
+    const resolue = this.place?.exact ?? (this.ecran.dessin && this.app.dessin && !this.parametres ? this.app.dessin.css.resoudreVariantes(this.ecran.vue, this.ecran.dessin, 'android') : undefined);
+    if (resolue) this.dessin = new EcrivainDessin(this.hoteDessin(resolue), this.place !== undefined);
     const vue = new EcrivainKotlin();
     vue.indenter(() => vue.indenter(() => vue.indenter(() => this.ecrireCorps(vue, this.ecran.vue))));
     const evenements = this.ecrireFonctions();
@@ -415,6 +502,7 @@ export class GenerateurPage implements HoteActions {
     const signature = [
       'nav: NavHostController',
       ...(this.parametres ?? []).map((p) => `${nomKotlin(p.nom)}: Any? = null`),
+      ...(this.place ? ['placeDessin: Pair<Int, Int> = Pair(0, 1)'] : []),
       ...(this.ecran.parametresAdresse ?? []).map((p) => `${nomKotlin(p)}: String`),
       ...(this.ecran.filtres ?? []).map((f) => `${nomKotlin(f.nom)}Lu: String = ""`),
       ...(JSON.stringify(this.ecran.vue).includes('"type":"sousPage"') ? ['sousPage: (@Composable () -> Unit)? = null'] : []),
@@ -564,6 +652,18 @@ export class GenerateurPage implements HoteActions {
         : this.ecran.parent !== undefined
           ? `ColonneHumalis(if (imbriquee) Modifier.fillMaxWidth() else Modifier.fillMaxSize()${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`
           : `ColonneHumalis(Modifier.fillMaxSize()${touches}${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`;
+      if (this.dessin) {
+        const corps = () => { for (const l of vue.texte().trimEnd().split('\n')) e.ligne(l.slice(12)); };
+        if (this.place) { corps(); return; }
+        const [fond, page] = [this.dessin.code(resolue!.fond), this.dessin.code(resolue!.page)];
+        const entiere = (suite: () => void) => e.bloc(`PageDessinee({ ${fond} }, { ${page} }, ${resolue!.pleinEcran}, ${this.app.dessin!.css.basLu}${touches ? `, Modifier${touches}` : ''}) {`, suite);
+        if (this.ecran.parent === undefined) { entiere(corps); return; }
+        // Une sous-page prend la place que sa page parente lui laisse ; ouverte seule, elle est la page.
+        e.bloc('val contenuDessine: @Composable () -> Unit = {', corps);
+        e.ligne(`if (imbriquee) BoiteDessinee(${page}, contenu = contenuDessine)`);
+        e.bloc('else {', () => entiere(() => e.ligne('contenuDessine()')));
+        return;
+      }
       const actualiser = this.actualisation();
       const corpsRacine = () =>
         e.bloc(racine, () => {
@@ -651,6 +751,12 @@ export class GenerateurPage implements HoteActions {
   private ecrireCorps(e: EcrivainKotlin, noeuds: NoeudVue[]): void {
     noeuds.forEach((n, i) => {
       const suivant = noeuds[i + 1];
+      if (this.dessine) {
+        if (n.type === 'bloc' && n.natif?.genre === 'options' && i > 0) return;
+        this.options = suivant?.type === 'bloc' && suivant.natif?.genre === 'options' ? suivant : undefined;
+        this.ecrireNoeud(e, n);
+        return;
+      }
       // « menu d'options » : un appui long sur l'élément juste au-dessus ouvre ses options.
       if (suivant?.type === 'bloc' && suivant.natif?.genre === 'options' && !(n.type === 'bloc' && n.natif)) {
         e.bloc(`OptionsHumalis(${this.actionsSysteme(suivant.corps)}) {`, () => this.ecrireNoeud(e, n));
@@ -662,14 +768,37 @@ export class GenerateurPage implements HoteActions {
     });
   }
 
+  /** Le style du bloc qui fait la ligne d'une boucle, même écrit dans un « si » : ses coins et sa couleur servent à ses actions. */
+  private styleDeLaLigne(corps: NoeudVue[]): string | undefined {
+    for (const n of corps) {
+      if (n.type === 'bloc' && !n.natif) return this.dessin!.styleDe(n);
+      if (n.type !== 'condition') continue;
+      const alors = this.styleDeLaLigne(n.alors), sinon = this.styleDeLaLigne(n.sinon);
+      if (alors && sinon && alors !== sinon) return `(if (${this.valeurs.b(n.test)}) ${alors} else ${sinon})`;
+      if (alors ?? sinon) return alors ?? sinon;
+    }
+    return undefined;
+  }
+
   /** Les boutons d'un composant natif (glisser, options) : leur titre et ce que leur clic fait. */
-  private actionsSysteme(noeuds: NoeudVue[]): string {
-    const actions = noeuds.flatMap((n) => {
-      if (n.type !== 'element' || n.genre !== 'bouton') return [];
+  private actionsSysteme(noeuds: NoeudVue[], avecIcones = false): string {
+    const listes: string[] = [];
+    let actions: string[] = [];
+    const finir = () => { if (actions.length) listes.push(`listOf(${actions.join(', ')})`); actions = []; };
+    for (const n of noeuds) {
+      // Un « si » : l'action suit l'état de la ligne.
+      if (n.type === 'condition') {
+        finir();
+        listes.push(`(if (${this.valeurs.b(n.test)}) ${this.actionsSysteme(n.alors, avecIcones)} else ${this.actionsSysteme(n.sinon, avecIcones)})`);
+      }
+      if (n.type !== 'element' || n.genre !== 'bouton') continue;
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appelFonction(f)).join('; ');
-      return [`ActionHumalis(${this.valeurs.t(n.contenu)}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
-    });
-    return `listOf(${actions.join(', ')})`;
+      const icone = avecIcones ? n.reglages?.icone : undefined;
+      if (icone) this.app.icones.add(icone);
+      actions.push(`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`);
+    }
+    finir();
+    return listes.length ? listes.join(' + ') : 'emptyList()';
   }
 
   /** « actualiser en tirant : » écrit directement dans la page : ce que fait le geste, ou rien. */
@@ -689,6 +818,14 @@ export class GenerateurPage implements HoteActions {
   private ecrireNoeud(e: EcrivainKotlin, noeud: NoeudVue): void {
     this.ligneCourante = noeud.ligne;
     const id = (noeud.type === 'element' || noeud.type === 'bloc') ? noeud.id : undefined;
+    if (this.dessine) {
+      const options = this.options;
+      this.options = undefined;
+      let ecrit = false;
+      const cache = 'id' in noeud && noeud.id !== undefined && (noeud.type === 'element' || noeud.type === 'bloc' || noeud.type === 'widget' || noeud.type === 'formulaire') ? noeud.id : undefined;
+      this.visible(e, cache, () => { ecrit = this.dessin!.noeud(e, noeud, options); });
+      if (ecrit) return;
+    }
     const survol = id !== undefined && !this.survolsEcrits.has(id) ? this.survols.get(id) : undefined;
     if (survol?.length) {
       this.survolsEcrits.add(id!);
@@ -749,12 +886,15 @@ export class GenerateurPage implements HoteActions {
           return;
         }
         if (noeud.deplacement) this.app.avertir(noeud.ligne, "« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.");
-        const glisser = noeud.corps.filter((c): c is Extract<NoeudVue, { type: 'bloc' }> => c.type === 'bloc' && c.natif?.genre === 'glisser');
+        const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.dessine, sens);
         const contenu = () => {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
-          if (glisser.length) {
+          if (du().length || du('droite').length) {
             const avant = this.dansGlisser;
-            e.bloc(`GlisserHumalis(${this.actionsSysteme(glisser.flatMap((g) => g.corps))}) {`, () => {
+            const siennes = this.actionsSysteme(du(), this.dessine) + (du('droite').length ? `, ${this.actionsSysteme(du('droite'), this.dessine)}` : '')
+              + (this.dessine ? (this.app.couleursActions ?? []).map((nom) => `, ${nom} = Couleurs.${nom} to Couleurs.encre${majuscule(nom)}`).join('') : '');
+            const entree = this.dessine ? this.styleDeLaLigne(noeud.corps) : undefined;
+            e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;
               this.ecrireCorps(e, noeud.corps);
               this.dansGlisser = avant;
@@ -764,8 +904,11 @@ export class GenerateurPage implements HoteActions {
         const ligne = () => (puce ? this.ecrirePuce(e, puce('depuisZero'), contenu) : contenu());
         const boucle = () => {
           if (aChamps) e.ligne(`val ${aChamps.suivi}Lues = liste(${this.valeurs.x(noeud.liste)})`).ligne(`val ${aChamps.suivi}Cles = ${aChamps.suivi}.cles(${aChamps.suivi}Lues, ${dansLigne})`);
-          const lignes = aChamps ? `${aChamps.suivi}Lues` : `liste(${this.valeurs.x(noeud.liste)})`;
-          e.bloc(noeud.rang || puce || aChamps ? `for ((depuisZero, ${nom}) in ${lignes}.withIndex()) {` : `for (${nom} in ${lignes}) {`, () => {
+          const dessinee = this.dessine ? this.nomUnique('lignes') : undefined;
+          if (dessinee) e.ligne(`val ${dessinee} = ${aChamps ? `${aChamps.suivi}Lues` : `liste(${this.valeurs.x(noeud.liste)})`}`);
+          const lignes = dessinee ?? (aChamps ? `${aChamps.suivi}Lues` : `liste(${this.valeurs.x(noeud.liste)})`);
+          if (dessinee) this.dessin!.rangs.push(`depuisZero, ${dessinee}.size`);
+          e.bloc(noeud.rang || puce || aChamps || dessinee ? `for ((depuisZero, ${nom}) in ${lignes}.withIndex()) {` : `for (${nom} in ${lignes}) {`, () => {
             this.portee.variables.set(noeud.variable, nom);
             // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (depuisZero + 1).toDouble()`);
@@ -773,13 +916,14 @@ export class GenerateurPage implements HoteActions {
             if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}Cles[depuisZero]`);
             e.bloc(aChamps ? `key(${aChamps.cle}) {` : `key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
               // « avec animation » : une ligne qui arrive apparaît en fondu.
-              if (noeud.animation) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);
+              if (noeud.animation && !dessinee) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);
               else ligne();
             });
           });
+          if (dessinee) this.dessin!.rangs.pop();
         };
         // La liste garde sa place en douceur quand des lignes arrivent ou partent.
-        if (noeud.animation) e.bloc('ColonneHumalis(Modifier.animateContentSize()) {', boucle);
+        if (noeud.animation && !this.dessine) e.bloc('ColonneHumalis(Modifier.animateContentSize()) {', boucle);
         else boucle();
         this.ligneIci = ligneAvant;
         if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
@@ -1183,7 +1327,8 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private ecrireImage(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+  /** L'adresse d'une image (le nom de sa copie dans l'application, ou celle que la page donne) et ce que TalkBack en lit. */
+  private sourceDImage(noeud: Extract<NoeudVue, { type: 'element' }>): { source: string; description: string } {
     const locale = noeud.image?.locale;
     let source: string;
     if (locale) {
@@ -1192,7 +1337,11 @@ export class GenerateurPage implements HoteActions {
       }
       source = chaineKotlin(this.app.ressource(nomDeLaCopie(locale)));
     } else source = this.valeurs.t(noeud.contenu);
-    const description = noeud.image?.description ? this.valeurs.t(noeud.image.description) : 'null';
+    return { source, description: noeud.image?.description ? this.valeurs.t(noeud.image.description) : 'null' };
+  }
+
+  private ecrireImage(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+    const { source, description } = this.sourceDImage(noeud);
     const proportions = noeud.image?.proportions ? `.aspectRatio(${noeud.image.proportions[0]}f / ${noeud.image.proportions[1]}f)` : '';
     const m = modificateurs(noeud.options, 'image', this.css(noeud.classes, 'autre', noeud.classesSi));
     const zoom = noeud.image?.zoom ? `.zoomHumalis(${source})` : '';
@@ -1278,13 +1427,25 @@ export class GenerateurPage implements HoteActions {
     return `Icon(${dessin}, ${description}, Modifier.size(${taille}.dp)${teinte ? `, tint = ${teinte}` : ''})`;
   }
 
-  private ecrireBouton(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+  /** Ce que fait un bouton : ses événements, sinon l'envoi de son formulaire. */
+  private actionDuBouton(noeud: Extract<NoeudVue, { type: 'element' }>): string | undefined {
+    const action = this.auClic(noeud.id), formulaire = this.formulaireDe.get(noeud.id);
+    return action ?? (formulaire !== undefined ? this.envoiDuFormulaire(formulaire) : undefined);
+  }
+
+  private envoiDuFormulaire(formulaire: string): string | undefined {
+    const f = this.soumissions.get(formulaire);
+    return f && `portee.launch { ${f.nom}(${f.parametres.map((p) => this.portee.variables.get(p) ?? nomKotlin(p)).join(', ')}) }`;
+  }
+
+  /** Dans un champ d'une ligne, la touche ✓ du clavier envoie le formulaire, comme « Entrée » sur le web et sur iPhone. */
+  private envoiDuChamp(noeud: Extract<NoeudVue, { type: 'element' }>): string | undefined {
     const formulaire = this.formulaireDe.get(noeud.id);
-    let action = this.auClic(noeud.id);
-    if (!action && formulaire !== undefined) {
-      const f = this.soumissions.get(formulaire);
-      if (f) action = `portee.launch { ${f.nom}(${f.parametres.map((p) => this.portee.variables.get(p) ?? nomKotlin(p)).join(', ')}) }`;
-    }
+    return formulaire !== undefined && UNE_LIGNE.has(noeud.saisie?.sorte ?? 'texte') ? this.envoiDuFormulaire(formulaire) : undefined;
+  }
+
+  private ecrireBouton(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+    const action = this.actionDuBouton(noeud);
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const options = noeud.options;
     const valeur = (n: string) => options.find((o) => o.nom === n)?.valeur;
@@ -1365,9 +1526,10 @@ export class GenerateurPage implements HoteActions {
     return action;
   }
 
-  private ecrireChamp(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+  /** Ce qu'un champ garde et fait à chaque frappe, quel que soit son dessin. */
+  private partiesDuChamp(noeud: Extract<NoeudVue, { type: 'element' }>) {
     const champ = this.champs.find((c) => c.id === noeud.id);
-    if (!champ) return;
+    if (!champ) return undefined;
     const v = champ.variable;
     // Le nom de ce qui accompagne le champ : sans la ligne (« champNote[cle] »).
     const base = champ.lignes ?? v;
@@ -1385,14 +1547,44 @@ export class GenerateurPage implements HoteActions {
     const entiere = sorte === 'date' ? ' && (it.isEmpty() || Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(it))' : sorte === 'heure' ? ' && (it.isEmpty() || Regex("\\\\d{2}:\\\\d{2}").matches(it))' : '';
     if (changements.length) apres.push(`if (${change}) portee.launch { ${changements.join('; ')} }`);
     const changer = `{ ${changements.length ? `val ${change} = ${v} != it${entiere}; ` : ''}${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
-    const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
-    const libelle = this.valeurs.t(noeud.contenu);
-    const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));
+    const actif = noeud.desactive === true ? 'false' : noeud.desactive ? `!(${this.valeurs.b(noeud.desactive)})` : undefined;
     // « "Haute" valeur "haute" » : la valeur, et le texte que la personne lit.
     const choix = saisie?.parmi && saisie.etiquettes ? `choixAvecEtiquettes(${this.valeurs.x(saisie.parmi)}, ${this.valeurs.x(saisie.etiquettes)})` : undefined;
+    const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
+    const clavier = ({ email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' } as Record<string, string>)[sorte];
+    return { v, base, saisie, sorte, changer, actif, choix, indice, clavier, libelle: this.valeurs.t(noeud.contenu) };
+  }
+
+  /** L'œil d'un mot de passe : montrer ce qu'on a tapé, jusqu'à l'envoi. */
+  private oeil(e: EcrivainKotlin, base: string): string {
+    const oeil = this.nomUnique(`${base}Visible`);
+    this.app.icones.add('oeil').add('oeil_barre');
+    e.ligne(`val ${oeil} = remember(SecretsHumalis.tour) { mutableStateOf(false) }`);
+    return oeil;
+  }
+
+  /** Le même champ, pour une page dessinée : la saisie seule, sans le cadre de Material. */
+  private champDessine(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): PartiesDuChamp | undefined {
+    const lu = this.partiesDuChamp(noeud);
+    if (!lu) return undefined;
+    const { v, base, saisie, sorte, changer, actif, choix, indice, clavier, libelle } = lu;
+    return {
+      variable: v, changer, libelle, ...(actif ? { actif } : {}),
+      ...(indice ? { indice } : sorte === 'date' ? { indice: '"AAAA-MM-JJ"' } : sorte === 'heure' ? { indice: '"HH:MM"' } : {}),
+      choix: choix ? `${choix}.map { (possible, montre) -> possible to montre }` : `liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) to texte(it) }`,
+      ...(sorte === 'code' ? { clavier: 'KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)' } : clavier ? { clavier: `KeyboardOptions(keyboardType = ${clavier})` } : {}),
+      ...(sorte === 'motDePasse' ? { oeil: this.oeil(e, base) } : {}),
+    };
+  }
+
+  private ecrireChamp(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
+    const lu = this.partiesDuChamp(noeud);
+    if (!lu) return;
+    const { v, base, saisie, sorte, changer, choix, indice, clavier, libelle } = lu;
+    const desactive = lu.actif ? `enabled = ${lu.actif}, ` : '';
+    const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));
     const boucle = choix ? `for ((possible, montre) in ${choix}) {` : `for (possible in liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) }) {`;
     const montre = choix ? 'montre' : 'possible';
-    const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
         e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
@@ -1427,17 +1619,12 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
-        // L'œil : montrer ce qu'on a tapé, jusqu'à l'envoi.
-        const oeil = this.nomUnique(`${base}Visible`);
-        if (sorte === 'motDePasse') {
-          this.app.icones.add('oeil').add('oeil_barre');
-          e.ligne(`val ${oeil} = remember(SecretsHumalis.tour) { mutableStateOf(false) }`);
-        }
-        const clavier = { email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' }[sorte as string];
+        const oeil = sorte === 'motDePasse' ? this.oeil(e, base) : '', envoi = this.envoiDuChamp(noeud);
         const reglages = [
           `label = { Text(${libelle}) }`,
           ...(indice ? [`placeholder = { Text(${indice}) }`] : sorte === 'date' ? ['placeholder = { Text("AAAA-MM-JJ") }'] : sorte === 'heure' ? ['placeholder = { Text("HH:MM") }'] : []),
-          ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
+          ...(clavier || envoi ? [`keyboardOptions = KeyboardOptions(${[...(clavier ? [`keyboardType = ${clavier}`] : []), ...(envoi ? ['imeAction = androidx.compose.ui.text.input.ImeAction.Done'] : [])].join(', ')})`] : []),
+          ...(envoi ? [`keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { defaultKeyboardAction(androidx.compose.ui.text.input.ImeAction.Done); ${envoi} })`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
           ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
           ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
@@ -1578,9 +1765,9 @@ export class GenerateurPage implements HoteActions {
   private ecrireBloc(e: EcrivainKotlin, recu: Extract<NoeudVue, { type: 'bloc' }>): void {
     const lue = recu.largeurReglable !== undefined && this.rangeesReglees.has(recu) ? this.portee.variables.get(recu.largeurReglable) : undefined;
     if (!lue) { this.ecrireBlocNu(e, recu); return; }
-    const { naturelle, minimum, maximum } = this.app.css.largeurs(recu.classes);
+    const { naturelle, minimum, maximum } = this.app.css.largeurs(recu.classes), repos = this.app.css.reposDuBord(recu.classes);
     const dp = (nom: string, n?: number) => (n ? [`${nom} = ${n}.dp`] : []);
-    const reglages = [lue, `{ ${lue} = it }`, `depart = ${recu.largeurDeDepart === undefined ? 'null' : nombreKt(recu.largeurDeDepart)}`, ...dp('naturelle', naturelle), ...dp('minimum', minimum), ...dp('maximum', maximum), `nom = ${messageKotlin('Régler la largeur', { langues: (this.app.langues ?? ['fr']).map((code) => ({ code })) } as never)}`];
+    const reglages = [lue, `{ ${lue} = it }`, `depart = ${recu.largeurDeDepart === undefined ? 'null' : nombreKt(recu.largeurDeDepart)}`, ...dp('naturelle', naturelle), ...dp('minimum', minimum), ...dp('maximum', maximum), `nom = ${recu.nomDuBord ? this.valeurs.t(recu.nomDuBord) : messageKotlin('Régler la largeur', { langues: (this.app.langues ?? ['fr']).map((code) => ({ code })) } as never)}`, ...(recu.aideDuBord ? [`aide = ${this.valeurs.t(recu.aideDuBord)}`] : []), ...(repos === undefined ? [] : [`repos = ${repos}f`])];
     e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));
   }
 
@@ -1602,7 +1789,7 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
@@ -1727,9 +1914,13 @@ export class GenerateurPage implements HoteActions {
         }), plein);
       }
     }
-    // « arrive en bas de » ce bloc : le bouton « Voir plus ».
-    if (noeud.id !== undefined && this.basDesBlocs.has(noeud.id)) {
-      const f = this.basDesBlocs.get(noeud.id)!;
+    this.ecrireBasDuBloc(e, noeud.id);
+  }
+
+  /** « arrive en bas de » ce bloc : le bouton « Voir plus ». */
+  private ecrireBasDuBloc(e: EcrivainKotlin, id: string | undefined): void {
+    const f = id !== undefined ? this.basDesBlocs.get(id) : undefined;
+    if (f) {
       const tantQue = f.gestionnaire.tantQue ? this.valeurs.b(f.gestionnaire.tantQue) : 'true';
       const args = f.parametres.map((p) => this.portee.variables.get(p) ?? nomKotlin(p)).join(', ');
       e.bloc(`if (${tantQue}) {`, () => e.ligne(`TextButton(onClick = { portee.launch { ${f.nom}(${args}) } }) { Text(${f.gestionnaire.bouton ? chaineKotlin(f.gestionnaire.bouton) : this.fixe('Voir plus')}) }`));
@@ -1808,19 +1999,36 @@ export class GenerateurPage implements HoteActions {
     });
   }
 
-  private ecrireGraphique(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
+  /** Le même graphique, pour une page dessinée : la couleur de chaque série par son nom, que le CSS du site connaît. */
+  private graphiqueDessine(noeud: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string } {
+    const { titre, etiquettes, liste } = this.donneesDuGraphique(noeud);
+    const series = noeud.series.map((s) => {
+      const valeurs = `${liste}.map { v -> ${s.valeur !== undefined ? `champ(v, ${chaineKotlin(cleJson(s.valeur))})` : 'v'}?.let { nombre(it) } }`;
+      return `SerieGraphe(${this.enLangues(s.nom, s.nomLangues)}, ${valeurs}${s.couleur ? `, ${chaineKotlin(s.couleur)}` : ''})`;
+    });
+    return {
+      donnees: `${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})`,
+      reglages: `${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${noeud.proportions ? `, proportions = Pair(${noeud.proportions.map((n) => nombreKt(n)).join(', ')})` : ''}${noeud.adoucie ? ', adoucie = true' : ''}`,
+    };
+  }
+
+  private donneesDuGraphique(noeud: Extract<NoeudVue, { type: 'graphique' }>): { titre: string; etiquettes: string; liste: string } {
     const liste = `liste(${this.valeurs.x(noeud.liste)})`;
     const etiquettes = noeud.etiquette !== undefined
       ? `${liste}.map { texte(champ(it, ${chaineKotlin(cleJson(noeud.etiquette))})) }`
       : noeud.etiquettes
         ? `liste(${this.valeurs.x(noeud.etiquettes)}).map { texte(it) }`
         : `${liste}.indices.map { (it + 1).toString() }`;
+    return { liste, etiquettes, titre: noeud.titreLangues && noeud.titreLangues.length > 1 ? this.enLangues(noeud.titre, noeud.titreLangues) : chaineKotlin(noeud.titre) };
+  }
+
+  private ecrireGraphique(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
+    const { titre, etiquettes, liste } = this.donneesDuGraphique(noeud);
     const series = noeud.series.map((s) => {
       const valeurs = s.valeur !== undefined ? `${liste}.map { nombre(champ(it, ${chaineKotlin(cleJson(s.valeur))})) }` : `${liste}.map { nombre(it) }`;
       const nom = s.nomLangues && s.nomLangues.length > 1 ? this.enLangues(s.nom, s.nomLangues) : chaineKotlin(s.nom);
       return `SerieHumalis(${nom}, ${valeurs}${s.couleur ? `, Couleurs.${nomKotlin(s.couleur)}` : ''})`;
     });
-    const titre = noeud.titreLangues && noeud.titreLangues.length > 1 ? this.enLangues(noeud.titre, noeud.titreLangues) : chaineKotlin(noeud.titre);
     const proportions = noeud.proportions ? `, proportions = ${noeud.proportions[0]}f / ${noeud.proportions[1]}f` : '';
     const css = this.css(noeud.classes, 'bloc');
     const m = css.dehors + css.decor + css.dedans;

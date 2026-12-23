@@ -550,6 +550,12 @@ export interface Serveur {
   connexionCleAcces?: number;
   /** « double authentification » : un code à six chiffres après le mot de passe, pour les comptes qui l'ont activée. */
   doubleAuthentification?: number;
+  /** « double authentification par application et email et sms » : ce que la personne peut choisir ; sans liste, l'application de codes. */
+  moyensDouble?: MoyenDouble[];
+  /** « appareils de confiance pendant 30 jours ». */
+  appareilsConfiance?: { jours: number; ligne: number };
+  /** « code avant de changer le mot de passe » : un code par e-mail, puis un message qui prévient. */
+  codeMotDePasse?: number;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
   /** « compte : » puis ses champs. */
@@ -1065,6 +1071,8 @@ export interface EnvoiNotification {
   texte: MorceauTexte[];
   /** « … et boutons "Accepter" et "Refuser" » : la personne répond sans ouvrir l'application. */
   boutons?: string[];
+  /** « … et lien vers "probleme" avec id commande.id » : la page que son toucher ouvre. */
+  lien?: { page: string; valeurs: ArgumentPage[]; ligne: number };
   ligne: number;
 }
 type MorceauTexte = EnvoiEmail['sujet'][number];
@@ -1294,6 +1302,7 @@ export type Instruction =
   | ScanCode
   | VerificationIdentite
   | Vibration
+  | NombreSurIcone
   | ConnexionCleAcces
   | OuvertureSession
   | AjoutCleAcces
@@ -1778,6 +1787,16 @@ export interface GesteReunion {
   ligne: number;
 }
 
+/** « afficher nonLues sur l'icone » : le nombre posé sur l'icône de l'application ; zéro l'efface. */
+export interface NombreSurIcone {
+  type: 'NombreSurIcone';
+  valeur: Expression;
+  ligne: number;
+}
+
+/** Un moyen de la double authentification. Les codes de secours vont avec tous. */
+export type MoyenDouble = 'application' | 'email' | 'sms';
+
 /** « vibrer ». */
 export interface Vibration {
   type: 'Vibration';
@@ -2167,6 +2186,8 @@ export interface NatifBloc {
   variable?: string;
   indice?: string;
   colonnes?: string[];
+  /** « action en glissant vers la droite » ; sans lui, vers la gauche. */
+  sens?: 'droite';
 }
 
 export interface Bloc {
@@ -2191,6 +2212,10 @@ export interface Bloc {
   nom?: string;
   /** « avec largeur reglable dans largeur_menu » : la variable qui reçoit la largeur, en points. */
   largeurReglable?: string;
+  /** Le nom écrit sur un bloc à largeur réglable : le lecteur d'écran le lit sur son bord. */
+  nomDuBord?: Expression;
+  /** « avec aide "Glisse pour agrandir" » : ce que le lecteur d'écran dit après ce nom. */
+  aideDuBord?: Expression;
   /** « avec nom "Ouvrir {p.nom}" et cliquable » : tout le bloc reçoit le clic ; son premier élément est le bouton qui le porte. */
   cliquable?: true;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */

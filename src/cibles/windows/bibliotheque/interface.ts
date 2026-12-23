@@ -428,6 +428,28 @@ public static class Polices
     public static FontFamily Code = new("Cascadia Mono, Consolas, Courier New");
 }
 
+/// <summary>Une image, qui donne sa taille à la boîte d'une page dessinée, et la prévient quand elle arrive après la mise en page.</summary>
+public sealed class ImageHumalis : System.Windows.Controls.Image
+{
+    /// <summary>En pixels, comme dans un navigateur ; zéro tant qu'elle n'est pas là.</summary>
+    public (double L, double H) Naturelle => Source switch
+    {
+        BitmapSource { IsDownloading: true } or null => (0, 0),
+        BitmapSource b => (b.PixelWidth, b.PixelHeight),
+        var dessin => (dessin.Width, dessin.Height),
+    };
+    /// <summary>WPF la mesure dans la place déjà donnée, nulle si elle n'était pas là : ses boîtes doivent la demander de nouveau.</summary>
+    public event Action? Arrivee;
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property != SourceProperty) return;
+        if (Source is BitmapSource { IsDownloading: true } lue) lue.DownloadCompleted += (_, _) => Arrivee?.Invoke();
+        Arrivee?.Invoke();
+    }
+}
+
 public static class UI
 {
     // ─── Assembler ───────────────────────────────────────────────────────
@@ -435,10 +457,10 @@ public static class UI
     public static FrameworkElement Pile(params UIElement?[] enfants) => Remplir(new PileHumalis(), enfants);
     public static FrameworkElement Ligne(params UIElement?[] enfants) => Remplir(new PileHumalis { Horizontale = true }, enfants);
     /// <summary>« bloc avec largeur reglable dans l », dans une ligne : la personne glisse son bord, et la variable garde la largeur.</summary>
-    public static FrameworkElement Reglable(FrameworkElement bloc, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id)
+    public static FrameworkElement Reglable(FrameworkElement bloc, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, double repos = 0, Func<string>? aide = null)
     {
         var reglage = new ReglageHumalis(lire, ecrire, depart);
-        var bord = new BordReglable(reglage, nom, () => TextElement.GetForeground(bloc));
+        var bord = new BordReglable(reglage, nom, () => TextElement.GetForeground(bloc), repos > 0 ? () => (repos, null, 2) : null, aide);
         AutomationProperties.SetAutomationId(bord, id);
         return new BlocReglable(bloc, reglage, bord);
     }
@@ -922,7 +944,7 @@ public static class UI
 
     public static FrameworkElement Image(Func<string> source, string description, string? id = null)
     {
-        var image = new System.Windows.Controls.Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
+        var image = new ImageHumalis { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(image, description);
         if (id is not null) AutomationProperties.SetAutomationId(image, id);
         new Effet(() =>

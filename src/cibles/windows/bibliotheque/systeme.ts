@@ -6,6 +6,7 @@
 export const SYSTEME_CS = String.raw`// Produit par Humalis : la fenêtre, la navigation, le thème, les messages et la mémoire.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -617,6 +618,8 @@ public abstract class PageHumalis : BlocHumalis
     public virtual string Titre => Configuration.Nom;
     /// <summary>« connecte », « admin » ou « role:gerant,vendeur » ; null pour une page ouverte à tous.</summary>
     public virtual string? Reservee => null;
+    /// <summary>Les paramètres de son adresse : les mêmes, avec d'autres filtres, montrent la même page autrement.</summary>
+    public virtual string[] ParametresDAdresse => Array.Empty<string>();
     public virtual string? Sinon => null;
     public virtual bool SansEntete => false;
     public virtual bool SansPied => false;
@@ -702,6 +705,7 @@ public sealed class PageImbriquee : PageHumalis
     public override string Nom => enfant.Nom;
     public override string Titre => enfant.Titre;
     public override string? Reservee => enfant.Reservee ?? parente.Reservee;
+    public override string[] ParametresDAdresse => enfant.ParametresDAdresse;
     public override string? Sinon => enfant.Reservee is not null ? enfant.Sinon : parente.Sinon;
     public override bool SansEntete => enfant.SansEntete || parente.SansEntete;
     public override bool SansPied => enfant.SansPied || parente.SansPied;
@@ -822,7 +826,7 @@ public static class Routeur
     public static bool EstOuverte(string nom) => Page?.Nom == nom;
 
     /// <summary>Une page couverte : « revenir » la retrouve telle qu'elle était.</summary>
-    private sealed class Etape(string nom, Arguments arguments, PageHumalis page)
+    private sealed class Etape(string nom, Arguments arguments, PageHumalis? page)
     {
         public string Nom => nom;
         public Arguments Arguments => arguments;
@@ -851,6 +855,23 @@ public static class Routeur
         historique.Add(new Etape(ou.nom, ou.arguments, page));
         if (historique.Count > VuesGardees) historique[^(VuesGardees + 1)].Page?.LacherVue();
         if (historique.Count > PagesGardees) Jeter(historique[^(PagesGardees + 1)]);
+    }
+
+    /// <summary>
+    /// La même page avec un autre filtre (un onglet, un tri) remplace la précédente au lieu de la couvrir : cent changements ne
+    /// gardent qu'une page. « Revenir » refait celle du filtre d'avant ; les cinquante derniers sont retenus.
+    /// </summary>
+    private static bool Remplacer(PageHumalis nouvelle, string nom, Arguments arguments, (string nom, Arguments arguments) ici)
+    {
+        static string Texte(object? v) => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        bool Pareil(string cle) => Texte(ici.arguments.Lire(cle)) == Texte(arguments.Lire(cle));
+        if (nom != ici.nom || Page is null || !nouvelle.ParametresDAdresse.All(Pareil)) return false;
+        Page.Jeter();
+        if (ici.arguments.Keys.Union(arguments.Keys).All(Pareil)) return true;
+        historique.Add(new Etape(ici.nom, ici.arguments, null));
+        var filtres = 0;
+        for (var i = historique.Count - 1; i >= 0 && historique[i] is { Page: null } e && e.Nom == nom; i--) if (++filtres > 50) historique.RemoveAt(i);
+        return true;
     }
 
     public static void Aller(string nom, Arguments? arguments = null) => Ouvrir(nom, arguments ?? new Arguments(), garder: true);
@@ -994,7 +1015,7 @@ public static class Routeur
                 return;
             }
         }
-        if (garder && Page is not null && actuelle is { } ici) Couvrir(Page, ici);
+        if (garder && Page is not null && actuelle is { } ici) { if (!Remplacer(page, nom, arguments, ici)) Couvrir(Page, ici); }
         else Page?.Jeter();
         actuelle = (nom, arguments);
         PeutRevenir.Ecrire(historique.Count > 0);
@@ -1008,6 +1029,45 @@ public static class Routeur
 /// <summary>La fenêtre de l'application : l'en-tête, la page, le pied, les fenêtres posées dessus et les messages.</summary>
 public sealed class FenetrePrincipale : Window
 {
+    // ─── Agrandir ou rétrécir (Ctrl + plus, Ctrl + moins, Ctrl + 0, Ctrl et la molette) ───
+
+    /// <summary>Partagée par la fenêtre et ses boîtes de dialogue : la page reçoit moins de place et se montre plus grande, lettres nettes.</summary>
+    internal static readonly ScaleTransform Zoom = new(1, 1);
+    private static readonly double[] PasDuZoom = { 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2 };
+    private static string FichierZoom => Path.Combine(Memoire.Dossier, "zoom.txt");
+
+    private static void LireLeZoom()
+    {
+        try
+        {
+            if (File.Exists(FichierZoom) && double.TryParse(File.ReadAllText(FichierZoom), NumberStyles.Float, CultureInfo.InvariantCulture, out var garde) && PasDuZoom.Contains(garde))
+                Zoom.ScaleX = Zoom.ScaleY = garde;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>1 : un cran de plus ; -1 : un de moins ; 0 : la taille réelle. Le choix reste d'une ouverture à l'autre.</summary>
+    internal static void Agrandir(int sens)
+    {
+        var rang = Array.FindLastIndex(PasDuZoom, p => p <= Zoom.ScaleX + 0.001);
+        var neuf = sens == 0 ? 1 : PasDuZoom[Math.Clamp(rang + sens, 0, PasDuZoom.Length - 1)];
+        Zoom.ScaleX = Zoom.ScaleY = neuf;
+        try { File.WriteAllText(FichierZoom, neuf.ToString(CultureInfo.InvariantCulture)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Vrai si la touche agrandit : « + » avec ou sans Maj, le pavé numérique, et « 0 » sur tous les claviers.</summary>
+    private static bool ToucheDuZoom(Key touche)
+    {
+        if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.Control) return false;
+        var signe = SignesDe(touche).FirstOrDefault();
+        if (touche is Key.Add or Key.OemPlus || signe == "plus") Agrandir(1);
+        else if (touche is Key.Subtract or Key.OemMinus || signe == "moins") Agrandir(-1);
+        else if (touche is Key.NumPad0 or Key.D0) Agrandir(0);
+        else return false;
+        return true;
+    }
+
     public static FenetrePrincipale? Courante { get; private set; }
 
     public readonly Grid Couche = new();
@@ -1082,6 +1142,14 @@ public sealed class FenetrePrincipale : Window
         Messages.Zone = zoneMessages;
         racine.Children.Add(zoneMessages);
         if (Dessinees.Couche is { } couche) racine.Children.Add(couche());
+        LireLeZoom();
+        racine.LayoutTransform = Zoom;
+        PreviewMouseWheel += (_, e) =>
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            Agrandir(e.Delta > 0 ? 1 : -1);
+            e.Handled = true;
+        };
         Content = racine;
         if (Configuration.TaillePage is { Width: > 0 } taille)
         {
@@ -1202,7 +1270,7 @@ public sealed class FenetrePrincipale : Window
     {
         var touche = e.Key == Key.System ? e.SystemKey : e.Key;
         if (touche == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt) { Routeur.Revenir(); e.Handled = true; return; }
-        if (Routeur.Page is null) return;
+        if (Routeur.Page is null) { e.Handled = ToucheDuZoom(touche); return; }
         var morceaux = new List<string>();
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) morceaux.Add("controle");
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) morceaux.Add("maj");
@@ -1224,9 +1292,10 @@ public sealed class FenetrePrincipale : Window
             var sansMaj = morceaux.Where(m => m != "maj").Append(signe).ToList();
             if (Entendue(string.Join("+", sansMaj)) || Entendue(string.Join("+", sansMaj.Take(sansMaj.Count - 1).Append("maj").Append(signe)))) { e.Handled = true; return; }
         }
-        if (nom is null) return;
+        // Un raccourci écrit par le programme passe d'abord ; sinon, la touche agrandit.
+        if (nom is null) { if (ToucheDuZoom(touche)) e.Handled = true; return; }
         morceaux.Add(nom);
-        if (Entendue(string.Join("+", morceaux))) e.Handled = true;
+        if (Entendue(string.Join("+", morceaux)) || ToucheDuZoom(touche)) e.Handled = true;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

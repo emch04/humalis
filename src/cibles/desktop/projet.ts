@@ -1,3 +1,4 @@
+import { NOMBRE_ICONE_PRINCIPAL, PONT_ICONE, utiliseNombreIcone } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
 import { adresseDesMisesAJour } from '../commun/mises-a-jour.js';
 import type { Application, Etat } from '../../ri/types.js';
@@ -104,8 +105,9 @@ function produireProjetDesktop(application: Application, options: OptionsDesktop
     fichiers.set('electron/natif/construire.mjs', CONSTRUIRE_NATIF_MJS);
   }
   // Le pont (preload) : le coffre, le fichier reçu par une forme, les clés d'accès.
-  const pont = secret || formes.actions.length > 0 || cles;
-  if (pont) fichiers.set('electron/pont.cts', PONT_DEBUT + (secret ? PONT_COFFRE : '') + (formes.actions.length > 0 ? PONT_FORMES : '') + (cles ? PONT_CLES : ''));
+  const icone = utiliseNombreIcone(application);
+  const pont = secret || formes.actions.length > 0 || cles || icone;
+  if (pont) fichiers.set('electron/pont.cts', PONT_DEBUT + (secret ? PONT_COFFRE : '') + (formes.actions.length > 0 ? PONT_FORMES : '') + (cles ? PONT_CLES : '') + (icone ? PONT_ICONE : ''));
 
   const slug = simplifier(options.nom).replace(/_/g, '-') || 'application-humalis';
   const { relais, origines } = adressesDuServeur(application);
@@ -139,6 +141,7 @@ function produireProjetDesktop(application: Application, options: OptionsDesktop
       relais,
       origines,
       secret,
+      icone,
       pont,
       cles,
       formes,
@@ -330,6 +333,8 @@ interface OptionsPrincipal {
   relais: string[];
   origines: string[];
   secret: boolean;
+  /** « afficher … sur l'icone ». */
+  icone: boolean;
   /** Le preload electron/pont.cts : le coffre, le fichier reçu par une forme, les clés d'accès. */
   pont: boolean;
   /** Les clés d'accès (electron/cles.ts). */
@@ -370,7 +375,7 @@ function principal(o: OptionsPrincipal): string {
   const fichiers = f.actions.length > 0;
   const menusLinux = f.actions.some((a) => a.sorte === 'menu');
   const ecrit = f.demarrage !== undefined || menusLinux;
-  const electron = ['app', 'BrowserWindow', ...(o.reunion ? ['desktopCapturer', 'dialog'] : []), ...(o.reunion || o.captureAudio || o.captureVideo ? ['systemPreferences'] : []), ...(o.secret || fichiers ? ['ipcMain'] : []), 'Menu', ...(tray ? ['nativeImage'] : []), 'nativeTheme', 'net', 'protocol', ...(o.secret ? ['safeStorage'] : []), ...(tray ? ['screen'] : []), 'session', 'shell', ...(tray ? ['Tray'] : [])];
+  const electron = ['app', 'BrowserWindow', ...(o.reunion ? ['desktopCapturer', 'dialog'] : []), ...(o.reunion || o.captureAudio || o.captureVideo ? ['systemPreferences'] : []), ...(o.secret || fichiers || o.icone ? ['ipcMain'] : []), 'Menu', ...(tray || o.icone ? ['nativeImage'] : []), 'nativeTheme', 'net', 'protocol', ...(o.secret ? ['safeStorage'] : []), ...(tray ? ['screen'] : []), 'session', 'shell', ...(tray ? ['Tray'] : [])];
   const types = ['type MenuItemConstructorOptions', ...(o.secret ? ['type IpcMainInvokeEvent'] : []), ...(tray ? ['type NativeImage'] : [])];
   const fs = ['existsSync', ...(menusLinux ? ['chmodSync'] : []), ...(ecrit ? ['mkdirSync', 'rmSync'] : []), 'statSync', ...(ecrit ? ['writeFileSync'] : [])];
   const fsPromesses = [...(o.secret ? ['mkdir'] : []), ...(o.secret || fichiers ? ['readFile'] : []), ...(o.secret ? ['writeFile'] : [])];
@@ -509,7 +514,7 @@ ${o.relaisDocument ? "  if (fichier.endsWith(join('humalis', 'apercu.html'))) en
   entetes.set('Cross-Origin-Embedder-Policy', 'credentialless');` : ''}
   return new Response(reponse.body, { status: reponse.status, headers: entetes });
 }
-${o.secret ? COFFRE : ''}${o.reunion ? CHOIX_ECRAN : ''}${o.misesAJour ? MISES_A_JOUR : ''}${codeFormesPrincipal(f, o.slug)}
+${o.secret ? COFFRE : ''}${o.icone ? NOMBRE_ICONE_PRINCIPAL : ''}${o.reunion ? CHOIX_ECRAN : ''}${o.misesAJour ? MISES_A_JOUR : ''}${codeFormesPrincipal(f, o.slug)}
 /** La fenêtre de l'application (les fenêtres de la barre du système sont à part). */
 let fenetrePrincipale: BrowserWindow | undefined;
 
@@ -528,7 +533,7 @@ function creerFenetre(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-${o.pont ? `      // Le pont : ${[o.secret ? 'le coffre (lire et ecrire)' : '', fichiers ? 'le fichier reçu par une forme (recu)' : '', o.cles ? "les clés d'accès (creer et signer)" : ''].filter(Boolean).join(', ')}, dans electron/pont.cts.\n      preload: join(ICI, 'pont.cjs'),\n` : ''}    },
+${o.pont ? `      // Le pont : ${[o.secret ? 'le coffre (lire et ecrire)' : '', fichiers ? 'le fichier reçu par une forme (recu)' : '', o.cles ? "les clés d'accès (creer et signer)" : '', o.icone ? "le nombre de l'icône" : ''].filter(Boolean).join(', ')}, dans electron/pont.cts.\n      preload: join(ICI, 'pont.cjs'),\n` : ''}    },
   });
   fenetre.once('ready-to-show', () => fenetre.show());
   fenetre.on('closed', () => {
@@ -699,7 +704,7 @@ ${o.captureAudio || o.captureVideo || o.reunion ? `    // Seules les captures d�
     session.defaultSession.setPermissionRequestHandler((_contenu, _permission, repondre) => repondre(false));
     session.defaultSession.setPermissionCheckHandler(() => false);`}
     protocol.handle(SCHEMA, servir);
-${o.secret ? '    ouvrirCoffre();\n' : ''}${o.cles ? "    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? ''));\n" : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
+${o.secret ? '    ouvrirCoffre();\n' : ''}${o.icone ? '    ecouterLeNombreDeLIcone();\n' : ''}${o.cles ? "    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? ''));\n" : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
 ${f.demarrage ? '    preparerDemarrage();\n' : ''}${tray ? '    void poserLesIcones();\n' : ''}${menusLinux ? '    poserLesMenusLinux();\n' : ''}${discret ? `    // « avec discret » : lancée par le démarrage de l'ordinateur, elle attend dans la barre du système, sans fenêtre.
     if (lanceeAuDemarrage() && !${fichiers ? 'process.argv.some((a) => a.startsWith(\'--humalis-forme=\') || formeDuFichier(a) !== undefined)' : 'false'}) {
       if (process.platform === 'darwin') app.dock?.hide();

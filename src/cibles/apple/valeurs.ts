@@ -327,8 +327,8 @@ export type Refus = (quoi: string) => void;
 export class Valeurs {
   /**
    * Vrai quand le code écrit peut lever une erreur : le corps d'une fonction « throws », ou le « do » d'un « essayer ».
-   * Un appel qui peut échouer s'y écrit « try » ; ailleurs (une page, un calcul), « try! » : une erreur non rattrapée
-   * arrête l'application en disant pourquoi, comme une position hors de la liste.
+   * Un appel qui peut échouer s'y écrit « try » ; ailleurs (une page, un calcul), « valeurOuVideHumalis({ try … }) » :
+   * l'application continue avec une valeur vide, et le journal dit pourquoi.
    */
   peutLever = false;
 
@@ -1130,7 +1130,7 @@ export class Valeurs {
 
   /**
    * Un outil qui peut échouer (bibliotheque.swift) : sa variante « …Essai » qui lève l'erreur là où elle est rattrapée
-   * ou transmise ; ailleurs, l'outil qui arrête l'application en disant pourquoi.
+   * ou transmise ; ailleurs, l'outil qui rend une valeur vide et le dit au journal.
    */
   outil(nom: string, args: string): string {
     return this.peutLever ? `(try ${nom}Essai(${args}))` : `${nom}(${args})`;
@@ -1152,9 +1152,9 @@ export class Valeurs {
     return { code: this.vers({ code, type: INCONNU, opt: false }, type), type, opt: false };
   }
 
-  /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise, « try! » ailleurs. */
+  /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise ; ailleurs, une valeur vide, dite au journal. */
   leve(code: string): string {
-    return this.peutLever ? `(try ${code})` : `(try! ${code})`;
+    return this.peutLever ? `(try ${code})` : /\bawait\b/.test(code) ? `(try! ${code})` : `valeurOuVideHumalis({ try ${code} })`;
   }
 
   /** « f(x) », f étant une valeur (FonctionHumalis) : ses valeurs lui arrivent souples, et ce qu'elle rend aussi. */

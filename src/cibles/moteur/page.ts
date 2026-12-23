@@ -200,6 +200,8 @@ export interface ContexteMoteur extends ContexteSite {
   chemins: Map<string, string>;
   /** Les filtres d'adresse de chaque page : un lien n'est actif que si l'adresse a les mêmes. */
   filtresDesPages: Map<string, string[]>;
+  /** « avec adresse par langue » : un lien écrit par le script vers une page prend « /en », comme celui de la page écrite d'avance. */
+  adresseParLangue?: true;
   /** Option « --mesurer » : active les compteurs et le bandeau sur toutes les scènes sans toucher au fichier. */
   mesurer?: boolean;
 }
@@ -844,6 +846,9 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'vibration':
         e.ligne('appareil.vibrer();');
         return true;
+      case 'nombreIcone':
+        e.ligne(`appareil.nombreSurIcone(${x(action.valeur)});`);
+        return true;
       case 'son':
         if (action.valeur && this.moteur.sonsSuivis) {
           e.ligne(`jouerSonSuivi(${x(action.valeur)}${action.volume ? `, ${x(action.volume)}` : ''});`);
@@ -1211,7 +1216,7 @@ export class GenerateurMoteur extends GenerateurPage {
     const code = this.avecPlanificateur(corps.texte());
     const session = /\butilisateur\.\w+/.test(code);
     return {
-      script: `${/\breunion\.\w+\(/.test(code) ? "import { reunion } from '../humalis/reunion.js';\n" : ''}${/\bappareil\.\w+\(/.test(code) ? "import { appareil } from '../humalis/appareil.js';\n" : ''}${this.entete(code)}
+      script: `${this.entete(code)}
 
 export default function couche(r, adresse) {
 ${code}}
@@ -1598,7 +1603,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? [noeud.id !== undefined && this.moteur.filsSuivis ? `suivreLeBas(@, signalerFil(${chaine(noeud.id)}, @));` : 'suivreLeBas(@);'] : [];
     // « largeur reglable dans l » : la poignée, une fois le bloc dessiné.
     const nomPoignee = this.messageAttr('Régler la largeur', env), reglee = noeud.largeurReglable !== undefined ? this.lu(noeud.largeurReglable) : '';
-    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: ${typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
+    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: () => ${noeud.nomDuBord ? contenuJs(noeud.nomDuBord, this.contexte) : typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}${noeud.aideDuBord ? `, aide: () => ${contenuJs(noeud.aideDuBord, this.contexte)}` : ''}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
     const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil, ...liaisonLargeur]);
     if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
     else sortie.push(noeudBloc);
@@ -1792,12 +1797,15 @@ ${this.avecPlanificateur(corps.texte())}}
     if (filtres?.length) onglet.push(['data-filtres', filtres.join(' ')]);
     const ancre = noeud.versAncre !== undefined ? `#${noeud.versAncre}` : '';
     if (noeud.cible === undefined && ancre) return [['href', ancre], ...onglet];
+    const dansLaLangue = (js: string) => (this.moteur.adresseParLangue ? `adresseDansLaLangue(${js})` : js);
     if (noeud.arguments?.length && noeud.cible !== undefined) {
       const initial = env ? this.adresseInitiale(noeud.cible, noeud.arguments, env) : false;
       const js = this.adresseAvec(noeud.cible, noeud.arguments);
-      return [['href', { js: ancre ? `${js} + ${chaine(ancre)}` : js, initial: initial === false ? false : initial + ancre }], ...onglet];
+      return [['href', { js: dansLaLangue(ancre ? `${js} + ${chaine(ancre)}` : js), initial: initial === false ? false : initial + ancre }], ...onglet];
     }
-    return [['href', this.fichier(noeud.cible ?? '') + ancre], ...onglet];
+    // Dans un « si » ou une boucle, le lien naît dans le navigateur.
+    const href = this.fichier(noeud.cible ?? '') + ancre;
+    return [['href', this.moteur.adresseParLangue && !env ? { js: dansLaLangue(chaine(href)), initial: false } : href], ...onglet];
   }
 
   private attrsImage(noeud: Element, env: Environnement | null): [string, Attr | undefined][] {
@@ -2020,7 +2028,7 @@ export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'groupeDeLigne', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
-const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
+const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde', 'adresseDansLaLangue'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
 const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
@@ -2067,6 +2075,9 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
   return (
     ligne(['gabarit', ...prendre(NOMS_MOTEUR.filter((n) => n !== 'gabarit'))], `${dossier}/moteur.js`) +
     ligne(prendre(NOMS_OUTILS), `${dossier}/outils.js`) +
+    // Partout où l'action est écrite : une page, un composant ou une fonction partagée.
+    ligne(/(?<![.\p{L}\p{N}_$])reunion\.\w+\(/u.test(code) ? ['reunion'] : [], `${dossier}/reunion.js`) +
+    ligne(/(?<![.\p{L}\p{N}_$])appareil\.\w+\(/u.test(code) ? ['appareil'] : [], `${dossier}/appareil.js`) +
     ligne(prendre(NOMS_NAV), `${dossier}/navigation.js`) +
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +

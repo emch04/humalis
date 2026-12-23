@@ -78,7 +78,7 @@ describe('chaque cible', () => {
   it('Android : gesteHumalis et zoomHumalis, et leur fichier', () => {
     const { fichiers } = genererProjetAndroid(application(), { nom: 'e', source: 'e.humalis', identifiant: 'cd.e' } as never);
     const code = tout(fichiers);
-    expect(code).toMatch(/\.gesteHumalis\(gauche = \{ quandGlisseGauche\w*\(\) \}, droite = \{ quandGlisseDroite\w*\(\) \}\)/);
+    expect(code).toMatch(/\.gesteHumalis\(gauche = \{ portee\.launch \{ quandGlisseGauche\w*\(\) \} \}, droite = \{ portee\.launch \{ quandGlisseDroite\w*\(\) \} \}\)/);
     expect(code).toMatch(/\.zoomHumalis\(/);
     expect([...fichiers.keys()].some((k) => k.endsWith('/Gestes.kt'))).toBe(true);
   });

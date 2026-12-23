@@ -24,7 +24,7 @@ interface Arret { c: CouleurJ; p: number; q?: number }
 /** Une image de fond : son fichier, sa taille (cover, contain, ou largeur et hauteur) et sa place. */
 interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure; x: Mesure; y: Mesure }
 /** t : la place et la taille d'une couche de dégradé (« center / 100% 1px »), sans quoi elle remplit la boîte ; r.ci : un cercle, jamais une ellipse. */
-interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; r?: { x: number; y: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
+interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; /** x, y : le centre, en pour cent, et ses pixels en plus (« at 15px 15px »). */ r?: { x: number; y: number; px?: number; py?: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
 interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: boolean }
 /** mi : le minimum d'un « minmax(mi, …) » ; sans lui, une part (« 1fr ») garde la place de son contenu. */
 interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
@@ -37,7 +37,10 @@ export interface StyleJ {
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
   ab?: boolean; to?: Mesure; ri?: Mesure; bo?: Mesure; le?: Mesure; z?: number;
   fg?: number; fs?: number; fb?: Mesure;
-  tx?: Mesure; ty?: Mesure; ro2?: number;
+  /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
+  /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
+  /** « animation » : ses étapes (la part du trajet et le style entier), sa durée, son attente, sa courbe, son nombre de fois (0 : sans fin), son sens, ce qui reste avant et après. */
+  ka?: { d: number; r?: number; c?: [number, number, number, number]; n?: number; v?: string; f?: string; e: { p: number; s: StyleJ }[] };
   fo?: Fond[]; ar?: [number, number, number, number];
   bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
   ic?: number;
@@ -63,6 +66,11 @@ export interface StyleJ {
   pv?: CouleurJ; an?: true;
   /** « field-sizing: content » d'une zone de texte ; « scrollbar-width: none ». */
   au?: true; sn?: true;
+  /**
+   * « animation-timeline: scroll() » : ce que l'élément devient quand la page a défilé de `de` à `a` points (échelle, largeur, hauteur,
+   * opacité) ; ox, oy : le point qui ne bouge pas, en pourcentages. Android seulement.
+   */
+  dz?: { de: number; a: number; op?: [number, number]; sc?: [number, number]; ty?: [Mesure, Mesure]; fo?: [CouleurJ, CouleurJ]; /** Le flou de ce qui est derrière (« backdrop-filter »). */ fl?: [number, number]; la?: number; ha?: number; ox: number; oy: number };
   /** « mask-image » fait d'un dégradé : il efface le fond. */
   mk?: Fond;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
@@ -77,10 +85,10 @@ export interface StyleJ {
   or?: number; td?: string; pe?: boolean;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
-  /** « accent-color » : la couleur d'une case cochée. */
+  /** « accent-color » : la couleur d'une case cochée, ou de l'action vers la droite d'une ligne qui glisse. */
   aa?: CouleurJ;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
-  st?: CouleurJ; sw?: number; fl?: CouleurJ;
+  st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
   // Texte
   t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
   /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Windows seulement : ailleurs, le système le fait. */
@@ -92,12 +100,20 @@ interface ChoixHas { c: Compose; direct: boolean; suivant?: true }
 interface Selecteur { parties: Compose[]; liens: string[]; pseudo?: Pseudo }
 /** « valeur » et « piste » : les deux parties d'une barre de progression (« ::-webkit-progress-value », « ::-webkit-progress-bar »). */
 type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste' | 'voile';
+const PSEUDOS: readonly Pseudo[] = ['before', 'after', 'placeholder', 'valeur', 'piste', 'voile'];
 /**
  * Une partie d'un sélecteur. « impossible » : le traducteur ne sait pas la lire (la règle est écartée) ;
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
  * « a » : chaque « :has(…) », avec ses choix ; « direct » pour « :has(> x) ».
  */
 interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet identifiant, comme sur le site. */ dataHumalis?: string; racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: ChoixHas[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
+/** Chaque « :has(…) » d'une partie, ceux que « :not(…) » et « :is(…) » contiennent compris. */
+const hasDe = (c: Compose): ChoixHas[][] => {
+  let lus = hasDesComposes.get(c);
+  if (!lus) hasDesComposes.set(c, (lus = [...c.a, ...c.non.flatMap(hasDe), ...(c.ou ?? []).flatMap(hasDe)]));
+  return lus;
+};
+const hasDesComposes = new WeakMap<Compose, ChoixHas[][]>();
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
@@ -107,15 +123,17 @@ const FAMILLES_WINDOWS: Record<string, string> = {
   serif: 'Times New Roman', 'sans-serif': 'Arial', 'system-ui': 'Segoe UI Variable Text, Segoe UI', monospace: 'Consolas',
   cursive: 'Comic Sans MS', fantasy: 'Impact', 'ui-serif': '', 'ui-sans-serif': '', 'ui-rounded': '', 'ui-monospace': '', '-apple-system': '', blinkmacsystemfont: '',
 };
-export type Appareil = 'ios' | 'macos' | 'windows';
+export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
+/** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
+const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
-interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
+interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
 
 /** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean }
 interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
 
-const avecSouris = (os: Appareil): boolean => os !== 'ios';
+const avecSouris = (os: Appareil): boolean => !auDoigt(os);
 
 /** « @media (min-width: 900px) and (max-width: 1200px) » ; undefined : la règle ne vaut jamais pour un dessin. */
 export function conditionMedia(requete: string): Condition | undefined {
@@ -129,6 +147,8 @@ export function conditionMedia(requete: string): Condition | undefined {
     if (theme) { c.sombre = theme[1] === 'dark'; continue; }
     // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
     const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
+    // « Réduire les animations » est un réglage de l'appareil : l'application le suit elle-même.
+    if (/^\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)$/.test(m)) continue;
     if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
@@ -191,13 +211,18 @@ const MARQUE_PRESENCE = '§presente';
  * Les états d'un élément, posés comme des classes : le survol et le focus, que la vue suit elle-même ; « desactive » et
  * « enfonce », que le programme donne.
  */
+const DESCEND = '§descend', REMONTE = '§remonte';
 const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
 const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
-export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' }
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
-export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && `etat${lu.numero}.${lu.etat}`; };
+export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
+/** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
+const deLaPage = (e: EtatVue): boolean => e.numero < 0;
+/** Une condition toujours vraie : son cas s'écrit seul, sans question. */
+export const TOUJOURS = 'true';
 
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
 interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; /** Le cas à la place de celui-ci, quand deux de ses conditions ne sont jamais vraies ensemble. */ possible: (k: number) => number; milieux: { style: StyleJ; herite: Herite }[] }
@@ -205,10 +230,23 @@ interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T
 /** Ce dont hérite le contenu, en un texte : deux héritages égaux ont le même. */
 const cleHerite = (h: Herite): string => {
   let cle = clesDesHeritages.get(h);
-  if (cle === undefined) clesDesHeritages.set(h, (cle = JSON.stringify({ ...h, vars: [...h.vars] })));
+  if (cle === undefined) clesDesHeritages.set(h, (cle = JSON.stringify({ ...h, vars: cleDesVariables(h.vars) })));
   return cle;
 };
 const clesDesHeritages = new WeakMap<Herite, string>();
+/** Les variables CSS dont hérite un élément, en un numéro : souvent des centaines, presque toujours les mêmes. */
+const cleDesVariables = (vars: Map<string, string>): number => {
+  let numero = numerosDesVariables.get(vars);
+  if (numero === undefined) {
+    const texte = JSON.stringify([...vars]);
+    numero = variablesConnues.get(texte);
+    if (numero === undefined) variablesConnues.set(texte, (numero = variablesConnues.size));
+    numerosDesVariables.set(vars, numero);
+  }
+  return numero;
+};
+const numerosDesVariables = new WeakMap<Map<string, string>, number>();
+const variablesConnues = new Map<string, number>();
 
 /** Dans une boucle, une ligne peut être la première, la dernière, ou entre les deux. */
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
@@ -350,6 +388,13 @@ function deplierIs(selecteur: string): string[] {
     }
     return suite(avant, apres, tete + dernier + autres);
   });
+}
+
+/** La même règle, lue seulement sous une page qui vient de défiler dans ce sens ; sa priorité ne change pas. */
+function sousLaPage(s: Selecteur, sens: string): Selecteur {
+  const [premier, ...suite] = s.parties;
+  if (premier && (premier.tag === 'html' || premier.racine)) return { ...s, parties: [{ ...premier, classes: [...premier.classes, sens] }, ...suite] };
+  return { ...s, parties: [{ tag: 'html', classes: [sens], non: [], a: [] }, ...s.parties], liens: [' ', ...s.liens] };
 }
 
 function lireSelecteur(brut: string): Selecteur | undefined {
@@ -648,6 +693,36 @@ function tuile(couche: string, ctx: Contexte): Pick<Fond, 't'> {
   return { t: { ...(w ? { w } : {}), ...(h ? { h } : {}), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } };
 }
 
+/** « scale(.8) », « scale(80%) ». */
+const facteur = (v: string): number | undefined => { const n = parseFloat(v); return Number.isNaN(n) ? undefined : v.trim().endsWith('%') ? n / 100 : n; };
+
+const COURBES: Record<string, [number, number, number, number]> = { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+/** « .4s cubic-bezier(…) .5s 2 alternate both » : la durée, l'attente, la courbe, le nombre de fois (0 : sans fin), le sens, ce qui reste. */
+function reglagesDAnimation(mots: string[]): Omit<NonNullable<StyleJ['ka']>, 'e'> {
+  const temps = mots.filter((m) => /^-?[\d.]+m?s$/.test(m)).map((m) => parseFloat(m) / (m.endsWith('ms') ? 1000 : 1));
+  const cubique = /cubic-bezier\(([^)]*)\)/.exec(mots.join(' '))?.[1]?.split(',').map(Number);
+  const c = cubique?.length === 4 && !cubique.some(Number.isNaN) ? (cubique as [number, number, number, number]) : COURBES[mots.find((m) => COURBES[m]) ?? ''];
+  const fois = mots.includes('infinite') ? 0 : mots.filter((m) => /^[\d.]+$/.test(m)).map(Number)[0];
+  const v = mots.find((m) => /^(alternate|reverse|alternate-reverse)$/.test(m)), f = mots.find((m) => /^(forwards|backwards|both)$/.test(m));
+  return { d: temps[0] ?? 0, ...(temps[1] ? { r: temps[1] } : {}), ...(c ? { c } : {}), ...(fois !== undefined && fois !== 1 ? { n: fois } : {}), ...(v ? { v } : {}), ...(f ? { f } : {}) };
+}
+
+/** « transform .25s cubic-bezier(…) .1s, opacity .2s » : la plus longue vaut pour l'élément entier. */
+function transitionDe(p: string, v: string, avant: StyleJ['tn']): StyleJ['tn'] {
+  const lire = (texte: string) => {
+    const mots = parEspaces(texte), temps = mots.filter((m) => /^-?[\d.]+m?s$/.test(m)).map((m) => parseFloat(m) / (m.endsWith('ms') ? 1000 : 1));
+    const cubique = /cubic-bezier\(([^)]*)\)/.exec(texte)?.[1]?.split(',').map(Number);
+    const c = cubique?.length === 4 && cubique.every((n) => !Number.isNaN(n)) ? (cubique as [number, number, number, number]) : COURBES[mots.find((m) => COURBES[m]) ?? ''];
+    return { temps, c };
+  };
+  if (p === 'transition-timing-function') { const { c } = lire(parVirgules(v)[0] ?? ''); return avant && c ? { ...avant, c } : avant; }
+  const toutes = parVirgules(v).map(lire).filter((t) => (t.temps[0] ?? 0) > 0).sort((a, b) => b.temps[0]! - a.temps[0]!);
+  const longue = toutes[0];
+  if (!longue) return undefined;
+  if (p === 'transition-duration') return { ...(avant ?? {}), d: longue.temps[0]! };
+  return { d: longue.temps[0]!, ...(longue.temps[1] ? { r: longue.temps[1] } : {}), c: longue.c ?? COURBES.ease! };
+}
+
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
@@ -673,15 +748,16 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
       couches.push({ l: { a: angle, s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
     } else if (r) {
       const parties = parVirgules(r[1]);
-      let x = 50, y = 50, rx = 70.7, ry = 70.7;
+      let x = 50, y = 50, rx = 70.7, ry = 70.7, enPlus: { px?: number; py?: number } = {};
       const cercle = /^circle\b/.test(parties[0]!.trim());
       if (!couleur(parEspaces(parties[0])[0], ctx.courante)) {
         const forme = parties.shift()!;
         const [taille, centre] = forme.split(/\s+at\s+/);
         if (centre !== undefined) {
-          const p = parEspaces(centre).map((m) => ({ left: 0, top: 0, center: 50, right: 100, bottom: 100 } as Record<string, number>)[m] ?? parseFloat(m));
-          x = p[0] ?? 50;
-          y = p[1] ?? 50;
+          const lu = placeFond(centre, ctx);
+          x = lu.x.c ?? 0;
+          y = lu.y.c ?? 0;
+          enPlus = { ...(lu.x.p ? { px: lu.x.p } : {}), ...(lu.y.p ? { py: lu.y.p } : {}) };
         }
         const d = parEspaces(taille === undefined || /^at\b/.test(forme) ? '' : taille).filter((m) => m.endsWith('%'));
         if (d.length >= 1) { rx = parseFloat(d[0]); ry = parseFloat(d[1] ?? d[0]); }
@@ -692,7 +768,7 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
           ry = fy * Math.SQRT2;
         }
       }
-      couches.push({ r: { x, y, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
+      couches.push({ r: { x, y, ...enPlus, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
     } else {
       const mots = parEspaces(couche);
       const c = mots.map((m) => couleur(m, ctx.courante)).find(Boolean);
@@ -764,9 +840,9 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -774,11 +850,24 @@ const AUCUNE_CLASSE: ReadonlySet<string> = new Set();
 const AUCUNE_BOITE: Set<Boite> = new Set();
 /** Les conditions qui touchent un élément, les classes qu'elles ajoutent, et les branches dont il suit la présence. */
 interface ConditionsDUneBoite { conds: ClassesSi[]; changeantes: ReadonlySet<string>; suivies: Set<Boite> }
+/** Un élément que le CSS n'affiche pas. */
+const CACHE: StyleJ = { d: 'none' };
+/** Les balises dont le style reçoit quelque chose de plus que ses déclarations (voir « calculer »). */
+const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
+/** Une condition que la largeur de la fenêtre, ou celle d'un conteneur, peut changer. */
+const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.conteneurMax !== undefined;
+/** Les règles qui peuvent viser un élément : toujours, ou selon le cas et la place. `fixesLues` : leurs déclarations, s'il n'y a que des premières. */
+interface Tri { fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
+/** Les tris communs à tous les éléments d'un même chemin : par règles, par taille d'écran, et ceux qui valent pour toutes les tailles. */
+interface Lot { par: Map<string, Tri>; parTaille: Map<number, Tri>; partout: Tri[] }
+interface TrisDUneBoite { changeantes: ReadonlySet<string>; lot: Lot; visees: Map<Regle, Map<number, boolean>>; declarations: Map<Tri, Map<number, [string, string][]>> }
+/** Les noms d'éléments (« [data-humalis="…"] ») que lit un morceau de sélecteur. */
+const idsDuCompose = (c: Compose): string[] => [...(c.dataHumalis !== undefined ? [c.dataHumalis] : []), ...c.non.flatMap(idsDuCompose), ...(c.ou ?? []).flatMap(idsDuCompose), ...c.a.flatMap((choix) => choix.flatMap((n) => idsDuCompose(n.c)))];
 const SANS_CONDITION: ConditionsDUneBoite = { conds: [], changeantes: AUCUNE_CLASSE, suivies: AUCUNE_BOITE };
 /** Ce que le contenu d'un élément reprend de lui : ses conditions, son héritage dans chaque cas. */
 interface CasDUneBoite { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }
 interface CalculDUneBoite { milieu: { style: StyleJ; herite: Herite }; cas: CasDeClasses; pourLesEnfants: CasDUneBoite; entree?: EntreeStyle; zone: boolean; taille?: string }
-interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean }
+interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean; conditions: ClassesSi[]; deLargeur?: Regle[] }
 /** Ce dont hérite <html>, avant toute règle. */
 const HERITE_DE_BASE: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
 
@@ -794,13 +883,15 @@ export class CssExact {
   /** Les variables partagées : une condition de style qui ne lit qu'elles vaut dans toutes les vues. */
   partagees = new Set<string>();
   private porteeCourante: object = {};
-  private visees?: { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string> };
+  private visees?: { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string>; tagsHas: Set<string> };
   private readonly declareesParLeProjet = new Set<string>();
   private readonly regles: Regle[] = [];
   /** Chaque style, une fois : son texte, et son nom dans la table. */
   private readonly styles = new Map<string, string>();
   /** Les styles, et les choix, qui suivent l'écran ou le défilement (« fixed », « sticky »). */
   private readonly colles = new Set<string>();
+  /** Ceux dont la boîte s'efface (« display: contents »), dans une variante au moins. */
+  private readonly effaces = new Set<string>();
   readonly iconesDeMasque: IconeDessinee[] = [];
   private readonly indexIcones = new Map<string, number>();
 
@@ -823,7 +914,7 @@ export class CssExact {
    */
   constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet } of [{ css: BASE_DU_NAVIGATEUR }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
+    for (const { css, os, projet, navigateur } of [{ css: BASE_DU_NAVIGATEUR, navigateur: true }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean; navigateur?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
         const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
@@ -834,6 +925,7 @@ export class CssExact {
           const important = /!important\s*$/.test(v);
           const nom = d.slice(0, deux).trim().toLowerCase();
           if (projet) {
+            if (/safe-area-inset-bottom/i.test(v)) this.basLu = true;
             this.declareesParLeProjet.add(`${nom}: ${v}`);
             if (!SANS_OBJET.test(nom) && !LUES.test(nom)) this.noter(`${selecteur.replace(/\s+/g, ' ')} { ${nom}: ${v} }`, `la propriété « ${nom} » n'a pas d'équivalent dans le dessin`);
           }
@@ -844,7 +936,9 @@ export class CssExact {
           const deplies = deplierIs(ecrit);
           const lus = deplies.map(lireSelecteur);
           if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
-          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
+          if (lus.some((lu) => lu?.parties.length === 1 && (lu.parties[0]!.tag === 'html' || lu.parties[0]!.racine)) && declarations.some(([p, v]) => /^container(-type)?$/.test(p) && /\bscroll-state\b/.test(v))) this.pageConteneur = true;
+          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: condition.defile ? sousLaPage(lu, condition.defile) : lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
+            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition });
         }
       }
     }
@@ -852,6 +946,7 @@ export class CssExact {
 
   private noter(quoi: string, raison: string): void { if (!this.nonRepris.has(quoi)) this.nonRepris.set(quoi, raison); }
 
+  private readonly trajets = new Map<string, { debut: string; fin: string; milieu: boolean; etapes: Map<number, string> }>();
   private blocs(css: string, condition: Condition = {}): { selecteur: string; corps: string; condition: Condition }[] {
     const sortie: { selecteur: string; corps: string; condition: Condition }[] = [];
     let i = 0;
@@ -869,13 +964,32 @@ export class CssExact {
           const sombre = c.sombre ?? condition.sombre;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
+      } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
+        // « scrolled: block-end » : le sens du dernier défilement de la page ; les autres états d'un conteneur ne se lisent pas.
+        const sens = /^@container\s+(?:[\w-]+\s+)?scroll-state\(\s*scrolled\s*:\s*(block-end|bottom|block-start|top)\s*\)$/.exec(selecteur)?.[1];
+        if (!sens) this.noter(selecteur.replace(/\s+/g, ' '), 'le dessin lit « scroll-state(scrolled: block-end) » et « scroll-state(scrolled: block-start) » ; cette règle ne vaut jamais');
+        sortie.push(...this.blocs(corps, sens ? { ...condition, defile: /end|bottom/.test(sens) ? DESCEND : REMONTE } : { ...condition, jamais: true }));
       } else if (selecteur.startsWith('@container')) {
         // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
         const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
         sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
+      } else if (selecteur.startsWith('@supports')) {
+        // « (backdrop-filter: blur(1px)) » : le dessin répond pour lui-même, pas pour un navigateur.
+        const sait = (test: string) => { const p = /^\(\s*([\w-]+)\s*:/.exec(test.trim())?.[1]?.toLowerCase(); return p !== undefined && (LUES.test(p) || /^(animation-timeline|animation-range|container-type)$/.test(p)); };
+        const demande = selecteur.slice('@supports'.length).trim(), contraire = /^not\s+/.test(demande);
+        const vrai = demande.replace(/^not\s+/, '').split(/\s+or\s+/).some((ou) => ou.split(/\s+and\s+/).every(sait));
+        if (vrai !== contraire) sortie.push(...this.blocs(corps, condition));
+      } else if (/^@(-webkit-)?keyframes\s/.test(selecteur)) {
+        // Le départ et l'arrivée d'une animation (« from », « to ») : ce que devient un élément quand la page défile.
+        for (const { selecteur: quand, corps: vers } of this.blocs(corps)) {
+          const nom = selecteur.replace(/^\S+\s+/, ''), lu = this.trajets.get(nom) ?? { debut: '', fin: '', milieu: false, etapes: new Map<number, string>() };
+          for (const q of parVirgules(quand).map((x) => x.trim())) { const part = q === 'from' ? 0 : q === 'to' ? 1 : /^[\d.]+%$/.test(q) ? parseFloat(q) / 100 : NaN; if (part >= 0 && part <= 1) lu.etapes.set(part, `${lu.etapes.get(part) ?? ''};${vers}`); }
+          for (const q of parVirgules(quand).map((x) => x.trim())) if (/^(to|100%)$/.test(q)) lu.fin += `;${vers}`; else if (/^(from|0%)$/.test(q)) lu.debut += `;${vers}`; else lu.milieu = true;
+          this.trajets.set(nom, lu);
+        }
       } else if (!selecteur.startsWith('@') && selecteur) sortie.push({ selecteur, corps, condition });
       i = j;
     }
@@ -888,10 +1002,46 @@ export class CssExact {
     return this.regles.some((r) => r.condition.sombre !== undefined || r.selecteur.parties.some(theme));
   }
 
+  /** Vrai si l'un de ces styles efface sa boîte (« display: contents »). */
+  sEfface(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.effaces.has(nom));
+  }
+
+  private readonly enTransition = new Set<string>();
+  private readonly auDoigt = new Set<string>();
+  private readonly animes = new Set<string>();
+  private readonly taillesAuDoigt = new Set<string>();
+  /** Vrai si la largeur ou la hauteur de l'un de ces styles suit le défilement. */
+  aUneTailleAuDoigt(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.taillesAuDoigt.has(nom));
+  }
+  /** Vrai si l'un de ces styles joue une animation (« @keyframes »). */
+  estAnime(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.animes.has(nom));
+  }
+  /** Vrai si l'un de ces styles suit le défilement, point par point (« animation-timeline: scroll() »). */
+  suitLeDoigt(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.auDoigt.has(nom));
+  }
+  /** Vrai si l'un de ces styles change avec une « transition » quand la page défile dans l'autre sens. */
+  aUneTransition(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.enTransition.has(nom));
+  }
+
   /** Vrai si l'un de ces styles suit l'écran ou le défilement (« fixed », « sticky »). */
   estColle(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.colles.has(nom));
   }
+
+  /** « html { container-type: scroll-state } » : la page dit à ses éléments dans quel sens elle vient de défiler. */
+  pageConteneur = false;
+  /** Vrai si un style rencontré floute ce qui est derrière lui. */
+  get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":')); }
+  /** Vrai si une règle suit le sens du défilement de la page. */
+  get suitLeDefilement(): boolean { return this.pageConteneur && this.regles.some((r) => r.condition.defile); }
+
+  /** Le CSS du projet lit « env(safe-area-inset-bottom) » : ses pages descendent jusqu'au bord de l'écran. */
+  basLu = false;
 
   /** Une page dessinée est « en pleine fenetre » : sur un ordinateur aussi, la largeur de la fenêtre choisit la plage. */
   fenetreLibre = false;
@@ -911,16 +1061,27 @@ export class CssExact {
       if (c.max !== undefined && c.max !== Infinity) debuts.add(arrondir(c.max + 0.01));
     }
     const ranges = [...debuts].sort((a, b) => a - b);
-    if (os === 'ios') return ranges;
+    if (auDoigt(os)) return ranges;
     // La plage où commence la plus petite fenêtre devient la première.
     const premiere = ranges.filter((d) => d <= this.fenetreMinimale).at(-1) ?? 0;
     return ranges.filter((d) => d >= premiere);
   }
 
+  /** Les règles qui dépendent de la largeur et qui peuvent viser un élément de cette page : leurs classes y sont toutes. */
+  private reglesDeLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): Regle[] {
+    const arbre = this.arbreDe(vue, cadre, os);
+    if (arbre.deLargeur) return arbre.deLargeur;
+    const presentes = new Set<string>(['humalis-actif']);
+    const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
+    parcourir(arbre.html);
+    for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+    return (arbre.deLargeur = this.regles.filter((r) => (r.condition.min !== undefined || r.condition.max !== undefined) && r.selecteur.parties.every((p) => p.classes.every((c) => presentes.has(c)))));
+  }
+
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
   variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
-    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
+    const largeurs = auDoigt(os) ? this.debutsDesPlages(os) : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
     return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
   }
@@ -931,7 +1092,20 @@ export class CssExact {
    */
   resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil, cadre: Cadre = 'page'): ResolutionPage {
     const variantes = this.variantes(os, dessin);
-    const lues = variantes.map((v) => this.resoudre(vue, { largeur: v.largeur, hauteur: dessin.hauteur }, cadre, os, v.sombre));
+    // Deux largeurs où les mêmes règles peuvent viser cette page donnent les mêmes styles : la page n'y est résolue qu'une fois.
+    const faites = new Map<string, ResolutionPage>();
+    const lues = variantes.map((v) => {
+      const taille = { largeur: v.largeur, hauteur: dessin.hauteur };
+      this.courant = { largeur: v.largeur, sombre: v.sombre, os };
+      const cle = `${v.sombre} ${this.reglesDeLargeur(vue, cadre, os).filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ')}`;
+      const faite = faites.get(cle) ?? faites.get(`${v.largeur} ${cle}`);
+      if (faite) return faite;
+      this.tailleLue = false;
+      const lue = this.resoudre(vue, taille, cadre, os, v.sombre);
+      // Un style qui lit la taille de l'écran ne vaut que pour cette largeur.
+      faites.set(this.tailleLue ? `${v.largeur} ${cle}` : cle, lue);
+      return lue;
+    });
     if (lues.length === 1) return lues[0];
     const choisir = (codes: string[]) => this.choixDeVariante(codes);
     const aucun = this.ref({ d: 'none' });
@@ -981,7 +1155,7 @@ export class CssExact {
       resolution.ajouterIcone(noeud, { code: choisir(entrees.map((x) => x.code)), masque: false, ...(selon ? { selon: { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) } } : {}) });
     }
     for (const l of lues) for (const [noeud, numero] of l.etats) resolution.etats.set(noeud, numero);
-    for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
+    for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of new Set([...parties.keys(), ...lues.flatMap((l) => (l.partiesDe(noeud)?.has('poignee') ? ['poignee'] : []))])) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].tousLesYeux()) resolution.ajouterOeil(noeud, choisir(lues.map((l) => l.oeil(noeud)!)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
@@ -991,6 +1165,8 @@ export class CssExact {
 
   /** Les conditions qui touchent un élément, gardées d'une taille d'écran à l'autre. */
   private conditionsDe(b: Boite, rangees: ConditionsRangees, duParent: Set<ClassesSi>): ConditionsDUneBoite {
+    const mode = this.courant.sombre ? 1 : 0, derniere = this.dernieresConditions.get(b)?.[mode];
+    if (derniere?.duParent === duParent) return derniere.lues;
     let gardees = this.conditionsParBoite.get(b);
     if (!gardees) this.conditionsParBoite.set(b, (gardees = new Map()));
     const cle = `${this.courant.sombre} ${[...duParent].map((c) => this.numeroDe(c)).join(' ')}`;
@@ -1001,12 +1177,16 @@ export class CssExact {
       const pareilles = [...gardees.values()].find((g) => g.conds.length === conds.length && g.conds.every((c, i) => c === conds[i]));
       gardees.set(cle, (lues = pareilles ?? (conds.length ? { conds, changeantes: new Set(conds.flatMap((c) => c.classes)), suivies: new Set(conds.filter((c) => c.classes.includes(MARQUE_PRESENCE)).map((c) => c.boite)) } : SANS_CONDITION)));
     }
+    const dernieres = this.dernieresConditions.get(b) ?? [];
+    dernieres[mode] = { duParent, lues };
+    this.dernieresConditions.set(b, dernieres);
     return lues;
   }
+  private readonly dernieresConditions = new WeakMap<Boite, { duParent: Set<ClassesSi>; lues: ConditionsDUneBoite }[]>();
   private readonly conditionsParBoite = new WeakMap<Boite, Map<string, ConditionsDUneBoite>>();
 
   /** Le style d'un élément dans chacun de ses cas, et ce dont hérite son contenu. */
-  private calculerLesCas(enfant: Boite, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
+  private calculerLesCas(enfant: Boite, cle: string, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
     const avant = { zone: this.zoneHautLue, taille: this.tailleLue };
     this.zoneHautLue = false;
     this.tailleLue = false;
@@ -1020,7 +1200,9 @@ export class CssExact {
       avec: (k, faire) => {
         const ajoutees: [Boite, string][] = [];
         conds.forEach((c, i) => { if ((k >> i) & 1) for (const cl of c.classes) if (!c.boite.classes.has(cl)) { c.boite.classes.add(cl); ajoutees.push([c.boite, cl]); } });
-        try { return faire(); } finally { for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
+        const casAvant = this.casEnCours;
+        this.casEnCours = k;
+        try { return faire(); } finally { this.casEnCours = casAvant; for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
       },
     };
     for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.possible(k) !== k ? cas.milieux[cas.possible(k)]! : cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
@@ -1039,7 +1221,7 @@ export class CssExact {
     this.tailleLue ||= avant.taille;
     const gardes = this.calculs.get(enfant) ?? new Map<string, CalculDUneBoite>();
     this.calculs.set(enfant, gardes);
-    gardes.set(this.cleDuCalcul(enfant, h, duParent, calcul.taille), calcul);
+    gardes.set(calcul.taille ? `${cle} ${calcul.taille}` : cle, calcul);
     return calcul;
   }
 
@@ -1047,18 +1229,39 @@ export class CssExact {
    * Le même élément, à une autre taille d'écran : mêmes règles, même héritage, donc même style. Un style qui lit la taille de
    * l'écran (« vw », « vh ») ne se reprend que pour cette taille.
    */
-  private dejaCalcule(b: Boite, h: Herite, duParent: CasDUneBoite, dessin: { largeur: number; hauteur: number }): CalculDUneBoite | undefined {
-    const gardes = this.calculs.get(b);
-    if (!gardes) return undefined;
-    const calcul = gardes.get(this.cleDuCalcul(b, h, duParent)) ?? gardes.get(this.cleDuCalcul(b, h, duParent, `${dessin.largeur} ${dessin.hauteur}`));
-    if (calcul?.zone) this.zoneHautLue = true;
+  private calculDe(b: Boite, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
+    const cle = this.cleDuCalcul(b, h, duParent);
+    const calcul = this.dejaCalcule(b, cle, dessin) ?? this.calculerLesCas(b, cle, h, duParent, conds, dessin);
+    // Aucune règle de cet élément ne regarde la largeur : la taille suivante le reprendra sans rien relire.
+    const sombre = this.courant.sombre ? 1 : 0, tri = this.tris.get(b);
+    if (!calcul.taille && b.tag !== 'progress' && !(b.noeud?.type === 'element' && b.noeud.genre === 'lien') && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
+      const inchanges = this.inchanges.get(b) ?? [];
+      inchanges[sombre] = { h, duParent, changeantes: this.changeantes, calcul };
+      this.inchanges.set(b, inchanges);
+    }
     return calcul;
   }
-  private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite, taille = ''): string {
+  /** Le calcul de la taille d'écran précédente, si rien de ce qu'il a lu n'a changé. */
+  private calculInchange(b: Boite, h: Herite, duParent: CasDUneBoite): CalculDUneBoite | undefined {
+    const lu = this.inchanges.get(b)?.[this.courant.sombre ? 1 : 0];
+    if (!lu || lu.h !== h || lu.duParent !== duParent || lu.changeantes !== this.changeantes) return undefined;
+    if (lu.calcul.zone) this.zoneHautLue = true;
+    return lu.calcul;
+  }
+  private readonly inchanges = new WeakMap<Boite, { h: Herite; duParent: CasDUneBoite; changeantes: ReadonlySet<string>; calcul: CalculDUneBoite }[]>();
+  private dejaCalcule(b: Boite, cle: string, dessin: { largeur: number; hauteur: number }): CalculDUneBoite | undefined {
+    const gardes = this.calculs.get(b);
+    if (!gardes) return undefined;
+    const calcul = gardes.get(cle) ?? gardes.get(`${cle} ${dessin.largeur} ${dessin.hauteur}`);
+    if (calcul?.zone) this.zoneHautLue = true;
+    if (calcul?.taille) this.tailleLue = true;
+    return calcul;
+  }
+  private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
     // Un lien a aussi son style de page ouverte (« .humalis-actif »), que ses propres règles ne disent pas : relu à chaque taille.
     const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.sombre}` : '';
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
-    return [taille, lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(' ');
+    return [lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
   }
   private readonly calculs = new WeakMap<Boite, Map<string, CalculDUneBoite>>();
   /** Un style calculé depuis la dernière remise à zéro a lu la taille de l'écran. */
@@ -1087,8 +1290,9 @@ export class CssExact {
     const page: Boite = cadre === 'page' ? { tag: 'main', classes: new Set(['humalis-page']), parent: racine, enfants: [], branches: [] } : racine;
     if (cadre === 'page') racine.enfants.push(page);
     this.construire(vue, page, undefined, []);
-    const conditions = this.classesSi(page);
-    return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0 });
+    this.noterLesChemins(html, 0);
+    const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
+    return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
   }
   private arbre?: ArbrePage;
 
@@ -1123,7 +1327,7 @@ export class CssExact {
         // Les branches suivies pour cet élément : leur présence se lit dans chaque cas (« :last-child », « :has »).
         this.suivies = suivies;
         this.changeantes = changeantes;
-        const calcul = this.dejaCalcule(enfant, h, duParent, dessin) ?? this.calculerLesCas(enfant, h, duParent, conds, dessin);
+        const calcul = this.calculInchange(enfant, h, duParent) ?? this.calculDe(enfant, h, duParent, conds, dessin);
         const { milieu, cas } = calcul;
         casDe.set(enfant, calcul.pourLesEnfants);
         styleDe.set(enfant, milieu.style);
@@ -1133,6 +1337,7 @@ export class CssExact {
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
           const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
+          if (bord && this.dessineLaPoignee()) resolution.ajouterPartie(enfant.noeud, 'poignee', this.ref(this.styleDeLaPoignee(enfant, milieu.herite, dessin)));
           if (voile.length) resolution.ajouterPartie(enfant.noeud, 'voile', this.ref(this.appliquer(voile, milieu.herite, dessin, 'block').style));
         }
         if (enfant.iconeDe) {
@@ -1178,7 +1383,7 @@ export class CssExact {
       const couleur = st.fo?.length === 1 ? st.fo[0]!.c : undefined;
       if (couvre && couleur && couleur[3] === 1 && !st.ab) resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, fo: [{ c: couleur }] });
     }
-    if (this.zoneHautLue && os === 'ios') resolution.pleinEcran = true;
+    if (this.zoneHautLue && auDoigt(os)) resolution.pleinEcran = true;
     return resolution;
   }
 
@@ -1240,19 +1445,48 @@ export class CssExact {
     if (!nom) {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
+      if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
+      if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
+      if (codes.some((c) => this.animes.has(c))) this.animes.add(nom);
+      if (codes.some((c) => this.taillesAuDoigt.has(c))) this.taillesAuDoigt.add(nom);
+      if (codes.some((c) => this.effaces.has(c))) this.effaces.add(nom);
     }
     return nom;
   }
   private readonly choix = new Map<string, string>();
 
   private ref(style: StyleJ): string {
+    const deja = this.nomsDesStyles.get(style);
+    if (deja) return deja;
     const cle = JSON.stringify(style);
     let nom = this.styles.get(cle);
     if (!nom) {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
+      if (cle.includes('"tn":')) this.enTransition.add(nom);
+      if (cle.includes('"dz":')) this.auDoigt.add(nom);
+      if (cle.includes('"ka":')) this.animes.add(nom);
+      if (/"dz":\{[^}]*"(la|ha)":/.test(cle)) this.taillesAuDoigt.add(nom);
+      if (cle.includes('"d":"contents"')) this.effaces.add(nom);
     }
+    this.nomsDesStyles.set(style, nom);
     return nom;
+  }
+  private readonly nomsDesStyles = new WeakMap<StyleJ, string>();
+
+  /** Une règle du projet vise le trait du bord réglable : « .liste > .humalis-largeur::after { opacity: .35 } ». */
+  private dessineLaPoignee(): boolean {
+    return (this.poigneeVisee ??= this.regles.some((r) => r.selecteur.pseudo === 'after' && r.selecteur.parties.at(-1)!.classes.includes('humalis-largeur')));
+  }
+  private poigneeVisee?: boolean;
+  /**
+   * Le trait du bord réglable. Sur le site, la page l'ajoute au bloc en dernier (<div class="humalis-largeur">, son « ::after ») ; il
+   * n'est pas dans l'arbre, où il changerait les « :last-child ».
+   */
+  private styleDeLaPoignee(b: Boite, h: Herite, dessin: { largeur: number; hauteur: number }): StyleJ {
+    const poignee: Boite = { tag: 'div', classes: new Set(['humalis-largeur']), parent: b, enfants: [], branches: [] };
+    const sien = this.calculer(poignee, DEDANS, h, dessin).herite;
+    return this.appliquer(this.declarationsDe(poignee, DEDANS, 'after'), sien, dessin, 'block').style;
   }
 
   /** « largeur reglable » : de quel côté est le voisin, quand la boîte parente range ses enfants côte à côte. */
@@ -1301,17 +1535,24 @@ export class CssExact {
       const code = this.ref(actif);
       if (code !== entree.code) entree.actif = code;
     }
-    const aucun = this.ref({ d: 'none' });
+    const aucun = this.ref(CACHE);
     for (const quoi of ['before', 'after'] as const) {
       const cle = quoi === 'before' ? 'avant' : 'apres';
       const lus = parCas((k) => dans(k, () => {
         const sien = k === 0 || !cas ? herite : cas.milieux[k]!.herite;
-        return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? { d: 'none' });
+        return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? CACHE);
       }));
       if (lus[0] !== aucun) entree[cle] = lus[0];
       if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: cas!.conds.map((c) => c.si), cas: codes }), [cle]: lus };
     }
     return entree;
+  }
+
+  /** Le sens du défilement se pose sur la racine : ses règles le lisent de là, comme d'un ancêtre. */
+  private sensDeLaPage(html: Boite): ClassesSi[] {
+    if (!this.suitLeDefilement || this.courant.os === 'windows') return [];
+    return ([[DESCEND, 'descend'], [REMONTE, 'remonte']] as const).filter(([classe]) => this.classesVisees().toutes.has(classe))
+      .map(([classe, etat]) => ({ boite: html, classes: [classe], si: { type: 'etatVue', numero: -1, etat } as unknown as Test }));
   }
 
   /** Les classes ajoutées par une condition (« avec style "lecture" si lecture »), dans l'ordre de la page. */
@@ -1325,8 +1566,8 @@ export class CssExact {
     };
     visiter(racine);
     // Un élément sous « si » que vise un « :has(…) » : sa branche devient une condition de style, qui pose sa marque de présence.
-    const { aHas, idsHas } = this.classesVisees();
-    const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || (Boolean(b.noeud) && !b.partieDe && idsHas.has(String((b.noeud as { id?: string }).id))) || b.enfants.some(viseDedans);
+    const { aHas, idsHas, tagsHas } = this.classesVisees();
+    const viseDedans = (b: Boite): boolean => (!b.partieDe && tagsHas.has(b.tag)) || [...b.classes].some((cl) => aHas.has(cl)) || (Boolean(b.noeud) && !b.partieDe && idsHas.has(String((b.noeud as { id?: string }).id))) || b.enfants.some(viseDedans);
     const vues = new Set<string>();
     this.presenceSi = new Map();
     this.marquesDeCote = new WeakMap();
@@ -1403,7 +1644,7 @@ export class CssExact {
     return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
       if (this.convient(p, b, DEDANS)) return true;
-      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE].filter((c) => !b.classes.has(c));
+      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
       ajoutees.forEach((c) => b.classes.add(c));
       try { return this.convient(p, b, DEDANS); } finally { ajoutees.forEach((c) => b.classes.delete(c)); }
     });
@@ -1418,7 +1659,7 @@ export class CssExact {
   private noterEtats(resolution: ResolutionPage, conds: ClassesSi[], listes: string[][]): void {
     conds.forEach((c, i) => {
       const lu = enEtat(c.si);
-      if (lu && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
+      if (lu && !deLaPage(lu) && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
     });
   }
 
@@ -1449,7 +1690,7 @@ export class CssExact {
     const ancetres: Boite[] = [];
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.push(p);
     for (const cle of cles) {
-      for (const r of this.parFin.get(cle) ?? []) {
+      for (const { r, has, places } of this.reglesDePresence(cle)) {
         // Le dernier composé vise l'élément lui-même, si le reste du sélecteur lui convient (« .mesures p:last-child » : un p
         // dans .mesures) ; les autres composés visent ses ancêtres.
         const dernierIndice = r.selecteur.parties.length - 1;
@@ -1458,18 +1699,14 @@ export class CssExact {
           const reste: Selecteur = { ...r.selecteur, parties: [...r.selecteur.parties.slice(0, -1), sans] };
           return this.correspond(reste, b, DEDANS) ? [b] : [];
         };
-        for (const [i, compose] of r.selecteur.parties.entries()) {
-          if (!compose.a.length) continue;
-          const sansHas: Compose = { ...compose, a: [] };
+        for (const [i, compose, sansHas] of has) {
           for (const sujet of candidats(i, sansHas)) {
             if (!this.convient(sansHas, sujet, DEDANS)) continue;
             for (const p of this.marquesSous(sujet, compose)) utiles.add(p);
           }
         }
         // « :first-child », « :last-child », « :only-child » : les frères sous une condition, avant ou après l'élément visé.
-        for (const [i, compose] of r.selecteur.parties.entries()) {
-          if (!compose.premier && !compose.dernier && !compose.seul) continue;
-          const sansPlace: Compose = { ...compose, premier: false, dernier: false, seul: false, a: [] };
+        for (const [i, compose, sansPlace] of places) {
           for (const vise of candidats(i, sansPlace)) {
             const freres = vise.parent?.enfants;
             if (!freres || !this.convient(sansPlace, vise, DEDANS)) continue;
@@ -1510,6 +1747,22 @@ export class CssExact {
     }
     return utiles;
   }
+
+  /** Les règles de cette fin de sélecteur à « :has(…) », « :first-child », « :last-child » ou « :only-child », et chaque composé sans cette partie. */
+  private reglesDePresence(cle: string): { r: Regle; has: [number, Compose, Compose][]; places: [number, Compose, Compose][] }[] {
+    let lues = this.dePresence.get(cle);
+    if (!lues || lues.sur !== this.regles.length) {
+      const regles = (this.parFin.get(cle) ?? []).flatMap((r) => {
+        const composes = [...r.selecteur.parties.entries()];
+        const has = composes.filter(([, c]) => hasDe(c).length).map(([i, c]): [number, Compose, Compose] => [i, c, { ...c, a: [], non: c.non.filter((x) => !hasDe(x).length), ...(c.ou?.some((x) => hasDe(x).length) ? { ou: undefined } : {}) }]);
+        const places = composes.filter(([, c]) => c.premier || c.dernier || c.seul).map(([i, c]): [number, Compose, Compose] => [i, c, { ...c, premier: false, dernier: false, seul: false, a: [] }]);
+        return has.length || places.length ? [{ r, has, places }] : [];
+      });
+      this.dePresence.set(cle, (lues = { sur: this.regles.length, regles }));
+    }
+    return lues.regles;
+  }
+  private readonly dePresence = new Map<string, { sur: number; regles: { r: Regle; has: [number, Compose, Compose][]; places: [number, Compose, Compose][] }[] }>();
 
   /**
    * Un frère est-il montré avant (ou après) cette boîte ? Vrai ou faux quand rien n'en décide, sinon la condition exacte, tirée des
@@ -1583,7 +1836,7 @@ export class CssExact {
         if (!direct) chercher(e, c, false);
       }
     };
-    for (const choix of compose.a) for (const { c, direct, suivant } of choix) {
+    for (const choix of hasDe(compose)) for (const { c, direct, suivant } of choix) {
       if (!suivant) { chercher(sujet, c, direct); continue; }
       // « :has(+ x) » : les frères qui peuvent venir juste après, jusqu'au premier toujours là.
       const freres = sujet.parent?.enfants ?? [];
@@ -1606,6 +1859,29 @@ export class CssExact {
     });
   }
 
+  /** Les règles d'une fin de sélecteur qui nomment une classe que la page ajoute ou retire, avec ces classes. */
+  private reglesMobiles(toutes: ConditionsRangees, mobiles: ReadonlySet<string>, cle: string): [Regle, string[]][] {
+    let parFin = this.mobilesParFin.get(toutes);
+    if (!parFin) this.mobilesParFin.set(toutes, (parFin = new Map()));
+    let lues = parFin.get(cle);
+    if (!lues) parFin.set(cle, (lues = (this.parFin.get(cle) ?? []).flatMap((r): [Regle, string[]][] => { const l = [...this.classesDeRegle(r)].filter((cl) => mobiles.has(cl)); return l.length ? [[r, l]] : []; })));
+    return lues;
+  }
+  private readonly mobilesParFin = new WeakMap<ConditionsRangees, Map<string, [Regle, string[]][]>>();
+
+  /** Une règle de cette fin de sélecteur lit cet état sur cet élément : la réponse sert à tout ce que l'élément contient. */
+  private lueSous(cle: string, classe: string, porteur: Boite, vise: boolean): boolean {
+    let lues = this.etatsLus.get(porteur);
+    if (!lues) this.etatsLus.set(porteur, (lues = new Map()));
+    let parCle = lues.get(classe);
+    if (!parCle) lues.set(classe, (parCle = [new Map(), new Map(), new Map(), new Map()]));
+    const reponses = parCle[(this.courant.sombre ? 2 : 0) + (vise ? 1 : 0)]!;
+    let lu = reponses.get(cle);
+    if (lu === undefined) reponses.set(cle, (lu = (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, classe, porteur, vise))));
+    return lu;
+  }
+  private readonly etatsLus = new WeakMap<Boite, Map<string, Map<string, boolean>[]>>();
+
   /**
    * Celles qui touchent cet élément : les siennes, celles de ses ancêtres, et celles qu'un « :has(…) » regarde ailleurs dans la même
    * vue. Seulement si une règle nomme une de leurs classes, et si leur condition se lit là où l'élément est écrit. Quatre au plus.
@@ -1623,8 +1899,8 @@ export class CssExact {
     const avant = this.changeantes;
     this.changeantes = mobiles;
     try {
-      for (const cle of cles) for (const r of this.parFin.get(cle) ?? []) {
-        const siennesDeRegle = [...this.classesDeRegle(r)].filter((cl) => mobiles.has(cl) && !nommees.has(cl));
+      for (const cle of cles) for (const [r, mobilesDeRegle] of this.reglesMobiles(toutes, mobiles, cle)) {
+        const siennesDeRegle = mobilesDeRegle.filter((cl) => !nommees.has(cl));
         if (siennesDeRegle.length && this.correspond(this.sansCeQuiBouge(r), b, DEDANS)) for (const cl of siennesDeRegle) nommees.add(cl);
       }
     } finally { this.changeantes = avant; }
@@ -1642,13 +1918,18 @@ export class CssExact {
     // Une marque dont la condition lit un « calcul » local déclaré plus loin ne se lit pas ici (Swift le refuserait).
     let localesIci: ReadonlySet<string> = new Set();
     for (let p: Boite | undefined = b; p; p = p.parent) if (p.locales) { localesIci = p.locales; break; }
-    const nomsVus = (t: unknown, noms: string[] = []): string[] => {
-      if (Array.isArray(t)) t.forEach((x) => nomsVus(x, noms));
+    const nomsVus = (t: Test): string[] => {
+      let lus = this.nomsDesTests.get(t as object);
+      if (!lus) this.nomsDesTests.set(t as object, (lus = nomsDe(t)));
+      return lus;
+    };
+    const nomsDe = (t: unknown, noms: string[] = []): string[] => {
+      if (Array.isArray(t)) t.forEach((x) => nomsDe(x, noms));
       else if (t && typeof t === 'object') {
         const o = t as { type?: unknown; nom?: unknown; variable?: unknown };
         if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
         if (typeof o.variable === 'string') noms.push(o.variable);
-        Object.values(t).forEach((x) => nomsVus(x, noms));
+        Object.values(t).forEach((x) => nomsDe(x, noms));
       }
       return noms;
     };
@@ -1659,23 +1940,33 @@ export class CssExact {
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       // Un paramètre de composant n'existe que dans son appel ; ailleurs, le même nom dirait autre chose.
-      if (!lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
+      const lu = enEtat(c.si);
+      // Un champ d'un autre composant : sa saisie ne se lit pas d'ici. Il compte comme vide, ce qu'il est au départ.
+      if (c.classes.includes(VIDE) && !lisible(c) && !(c.boite.noeud as { saisie?: { valeur?: unknown } } | undefined)?.saisie?.valeur) {
+        let vide = this.videsDAilleurs.get(c);
+        if (!vide) this.videsDAilleurs.set(c, (vide = { ...c, si: { type: 'etatVue', numero: -1, etat: 'toujours' } as unknown as Test }));
+        this.noter(':placeholder-shown autour d’un composant', 'le champ est dans un autre composant, qui garde sa saisie pour lui : il compte comme vide');
+        if (ancetres.has(c.boite)) plusHaut.unshift(vide); else ailleurs.push(vide);
+        continue;
+      }
+      if (!(lu && deLaPage(lu)) && !lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
         this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition se calcule dans la page ou le composant qui appelle : le composant dessiné à part ne la voit pas, et garde le style sans elle');
         continue;
       }
       // Un état ne compte que si une règle le lit sur l'élément qui le porte, et change celui-ci.
       const etat = enEtat(c.si);
-      if (etat && !duParent.has(c) && !cles.some((cle) => (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, c.classes[0]!, c.boite, c.boite === b)))) continue;
+      if (etat && !duParent.has(c) && !cles.some((cle) => this.lueSous(cle, c.classes[0]!, c.boite, c.boite === b))) continue;
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
       else if (!etat && (marque || c.classes.some((cl) => visees.aHas.has(cl)))) {
-        // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
+        // Dans une boucle qui ne contient pas l'élément, une condition qui lit la ligne n'a pas de sens ici.
         let dansUneBoucle = false;
+        const litLaLigne = nomsVus(c.si).some((n) => this.nomsDeBoucle.has(n)) || !lisibleIci(c);
         // Une marque lit la ligne de la boucle où sa condition est écrite : seulement pour un élément de cette ligne.
         const bouclesIci = new Set<object>();
         for (const p of ancetres) if (p.boucle) bouclesIci.add(p.boucle);
         for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle && !(marque && bouclesIci.has(p.boucle))) dansUneBoucle = true;
-        if (!dansUneBoucle) ailleurs.push(c);
+        if (!dansUneBoucle || !litLaLigne) ailleurs.push(c);
       }
     }
     // Les états en dernier : au-delà de quatre conditions, celles du programme passent avant.
@@ -1687,6 +1978,8 @@ export class CssExact {
     return gardees;
   }
 
+  private readonly nomsDesTests = new WeakMap<object, string[]>();
+  private readonly videsDAilleurs = new WeakMap<ClassesSi, ClassesSi>();
   private readonly classesParRegle = new WeakMap<Regle, Set<string>>();
   /** Les classes qu'une condition pose quelque part dans la page. */
   private readonly mobilesDe = new WeakMap<ConditionsRangees, Set<string>>();
@@ -1703,18 +1996,20 @@ export class CssExact {
   }
 
   /** Les classes que nomment les règles, et celles nommées dans un « :has(…) ». */
-  private classesVisees(): { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string> } {
+  private classesVisees(): { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string>; tagsHas: Set<string> } {
     if (this.visees) return this.visees;
-    const toutes = new Set<string>(), aHas = new Set<string>(), idsHas = new Set<string>();
+    const toutes = new Set<string>(), aHas = new Set<string>(), idsHas = new Set<string>(), tagsHas = new Set<string>();
     const lire = (c: Compose, dansHas: boolean) => {
       for (const cl of c.classes) { toutes.add(cl); if (dansHas) aHas.add(cl); }
       if (dansHas && c.dataHumalis !== undefined) idsHas.add(c.dataHumalis);
+      // « :has(p) » : une balise seule, sans classe qui la dise.
+      if (dansHas && c.tag !== undefined && c.classes.length === 0 && c.dataHumalis === undefined) tagsHas.add(c.tag);
       c.non.forEach((x) => lire(x, dansHas));
       c.ou?.forEach((x) => lire(x, dansHas));
       for (const choix of c.a) for (const { c: x } of choix) lire(x, true);
     };
     for (const r of this.regles) r.selecteur.parties.forEach((c) => lire(c, false));
-    this.visees = { toutes, aHas, idsHas };
+    this.visees = { toutes, aHas, idsHas, tagsHas };
     return this.visees;
   }
 
@@ -1760,6 +2055,8 @@ export class CssExact {
   /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
   private localesVues: ReadonlySet<string> = new Set();
   private readonly nomsLocaux = new Set<string>();
+  /** Les noms que les boucles donnent à leur ligne : une condition qui en lit un ne se comprend que dans sa boucle. */
+  private readonly nomsDeBoucle = new Set<string>();
 
   private construireSuite(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
     for (const n of noeuds) {
@@ -1772,7 +2069,7 @@ export class CssExact {
       switch (n.type) {
         case 'bloc': {
           // « sur ios : », « sur macos : » : seul celui de l'appareil en cours compte.
-          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows') {
+          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows' || n.plateforme === 'android') {
             if (n.plateforme === this.courant.os) this.construire(n.corps, parent, boucle, branches);
             break;
           }
@@ -1799,6 +2096,8 @@ export class CssExact {
           this.construire(n.sinon, parent, boucle, [...branches, [n, 1]]);
           break;
         case 'repetition':
+          this.nomsDeBoucle.add(n.variable);
+          if (n.rang) this.nomsDeBoucle.add(n.rang);
           this.construire(n.corps, parent, n, branches);
           break;
         case 'composant': {
@@ -1811,7 +2110,11 @@ export class CssExact {
             if (!composantDessinable(composant)) this.porteeCourante = {};
             const appelAvant = this.instanceCourante;
             this.instanceCourante = { noms: new Set(composant.parametres.map((x) => x.nom)), ...(appelAvant ? { dans: appelAvant } : {}) };
+            // Comme sur le site : un composant compte ses propres titres, et la page les siens.
+            const titreAvant = this.titreVu;
+            this.titreVu = false;
             this.construire(contenuDeLAppel(n, composant), parent, boucle, branches);
+            this.titreVu = titreAvant;
             this.instanceCourante = appelAvant;
             this.porteeCourante = avant;
             this.profondeurComposants--;
@@ -1821,7 +2124,7 @@ export class CssExact {
         case 'element': case 'widget': {
           const w = this.ajouter(n, parent, boucle, branches);
           // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
-          if (this.courant.os === 'windows' && n.type === 'widget' && n.genre === 'compteur') {
+          if ((this.courant.os === 'windows' || this.courant.os === 'android') && n.type === 'widget' && n.genre === 'compteur') {
             for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
           }
           break;
@@ -1855,6 +2158,8 @@ export class CssExact {
             for (const { role, tag } of PARTIES_GRAPHIQUE) {
               if (role === 'aire' && !n.adoucie) continue;
               partie(tag, [`humalis-graphique-${role}`], svg, `${cle}:${role}`);
+              // Le dégradé d'une courbe remplie : la couleur que « stop-color » lui donne.
+              if (role === 'aire') for (const c of couleurs) partie('stop', ['humalis-graphique-fondu', `humalis-graphique-c-${c}`], svg, `${cle}:fondu:${c}`);
               if (['courbe', 'repere', 'barre', 'part'].includes(role)) for (const c of couleurs) partie(tag, [`humalis-graphique-${role}`, `humalis-graphique-c-${c}`], svg, `${cle}:${role}:${c}`);
             }
           }
@@ -1873,7 +2178,7 @@ export class CssExact {
   private ajouter(n: NoeudVue, parent: Boite, boucle: object | undefined, branches: [object, number][]): Boite {
     // « ios:carte », « macos:carte » : la classe ne vaut que sur son appareil.
     const classes = new Set<string>(((n as { classes?: string[] }).classes ?? []).flatMap((c) => {
-      const lue = /^(ios|macos|windows):(.+)$/.exec(c);
+      const lue = /^(ios|macos|windows|android):(.+)$/.exec(c);
       return !lue ? [c] : lue[1] === this.courant.os ? [lue[2]] : [];
     }));
     if (n.type === 'element') {
@@ -1925,7 +2230,7 @@ export class CssExact {
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
-      if (sorte === 'motDePasse' && this.courant.os === 'windows') label.enfants.push({ oeilDe: n, tag: 'button', classes: new Set(['humalis-mot-de-passe-oeil']), parent: label, enfants: [], branches: [] });
+      if (sorte === 'motDePasse' && (this.courant.os === 'windows' || this.courant.os === 'android')) label.enfants.push({ oeilDe: n, tag: 'button', classes: new Set(['humalis-mot-de-passe-oeil']), parent: label, enfants: [], branches: [] });
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
@@ -2098,6 +2403,12 @@ export class CssExact {
 
   /** Le rang d'un SVG donné en data: dans la table des masques, ajouté s'il est nouveau. */
   private imageDeFond(valeur: string, masque = false): number | undefined {
+    const cle = `${masque} ${valeur}`;
+    if (!this.imagesLues.has(cle)) this.imagesLues.set(cle, this.lireImageDeFond(valeur, masque));
+    return this.imagesLues.get(cle);
+  }
+  private readonly imagesLues = new Map<string, number | undefined>();
+  private lireImageDeFond(valeur: string, masque: boolean): number | undefined {
     const icone = iconeDUnMasque(valeur, this.fichiers, masque);
     const nom = /url\(\s*(["']?)(?!data:)([^)]*?)\1\s*\)/i.exec(valeur)?.[2];
     if (!icone && nom && !this.fichiers?.photo(nom)) this.noter(`url("${nom}")`, "cette image n'est pas dans l'application : « utiliser dossier \"./images\" » l'y met");
@@ -2160,23 +2471,29 @@ export class CssExact {
       this.reduits.set(r, (reduit = { ...r.selecteur, parties: (freres ? parties.slice(-1) : parties).map(reduire), liens: freres ? [] : liens }));
     }
     if (!this.changeantes.size || !reduit.parties.some((c) => c.classes.some((cl) => this.changeantes.has(cl)))) return reduit;
-    return { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)) })) };
+    let sans = this.reduitsSans.get(this.changeantes);
+    if (!sans) this.reduitsSans.set(this.changeantes, (sans = new Map()));
+    let lu = sans.get(r);
+    if (!lu) sans.set(r, (lu = { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)) })) }));
+    return lu;
   }
   private readonly reduits = new WeakMap<Regle, Selecteur>();
+  private readonly reduitsSans = new WeakMap<ReadonlySet<string>, Map<Regle, Selecteur>>();
 
   /** Les règles qui peuvent viser l'élément : celles qui le visent dans tous ses cas, et celles à relire à chaque cas. */
-  private triees(b: Boite, rang: Rang, pseudo?: Pseudo): { fixes: Regle[]; mouvantes: Regle[] } {
-    let gardees = this.tris.get(b);
-    if (!gardees || gardees.changeantes !== this.changeantes) this.tris.set(b, (gardees = { changeantes: this.changeantes, par: new Map() }));
-    const { largeur, sombre, conteneurEtroit } = this.courant;
-    const cle = `${pseudo ?? ''} ${largeur} ${sombre} ${conteneurEtroit ?? false}`;
-    let tri = gardees.par.get(cle);
+  private triees(b: Boite, rang: Rang, pseudo?: Pseudo): Tri {
+    const lot = this.lotDe(b).lot;
+    const { sombre } = this.courant;
+    const quoi = pseudo ? PSEUDOS.indexOf(pseudo) + 1 : 0, partout = lot.partout[quoi * 2 + (sombre ? 1 : 0)];
+    if (partout) return partout;
+    const cle = this.numeroDeTaille() * 8 + quoi;
+    let tri = lot.parTaille.get(cle);
     if (!tri) {
       // Celles de toutes les tailles d'écran, puis celles de la taille en cours ; deux tailles aux mêmes règles partagent leur tri.
       const cleDeTous = `${pseudo ?? ''} ${sombre}`;
-      let tous = gardees.par.get(cleDeTous);
+      let tous = lot.par.get(cleDeTous);
       if (!tous) {
-        gardees.par.set(cleDeTous, (tous = { fixes: [], mouvantes: [] }));
+        lot.par.set(cleDeTous, (tous = { fixes: [], mouvantes: [] }));
         for (const fin of new Set(['*', b.tag, ...[...b.classes, ...this.changeantes].map((c) => `.${c}`)])) {
           for (const r of this.parFin.get(fin) ?? []) {
             if (r.selecteur.pseudo !== pseudo) continue;
@@ -2185,19 +2502,95 @@ export class CssExact {
           }
         }
       }
-      const ici = { fixes: tous.fixes.filter((r) => this.vaut(r.condition)), mouvantes: tous.mouvantes.filter((r) => this.vaut(r.condition)) };
+      const ici: Tri = { fixes: tous.fixes.filter((r) => this.vaut(r.condition)), mouvantes: tous.mouvantes.filter((r) => this.vaut(r.condition)) };
       const cleDesRegles = `= ${[...ici.fixes, ...ici.mouvantes].map((r) => this.numeroDe(r)).join(' ')} ${pseudo ?? ''} ${sombre}`;
-      tri = gardees.par.get(cleDesRegles) ?? ici;
-      gardees.par.set(cleDesRegles, tri);
-      gardees.par.set(cle, tri);
+      tri = lot.par.get(cleDesRegles) ?? ici;
+      lot.par.set(cleDesRegles, tri);
+      lot.parTaille.set(cle, tri);
+      // Aucune de ces règles ne regarde la largeur : la réponse vaut pour toutes les tailles d'écran.
+      if (![...tous.fixes, ...tous.mouvantes].some((r) => regardeLaTaille(r.condition))) lot.partout[quoi * 2 + (sombre ? 1 : 0)] = tri;
     }
     return tri;
   }
-  private readonly tris = new WeakMap<Boite, { changeantes: ReadonlySet<string>; par: Map<string, { fixes: Regle[]; mouvantes: Regle[] }> }>();
+  private readonly tris = new WeakMap<Boite, TrisDUneBoite>();
+  /**
+   * Les règles déjà rangées pour cet élément. Celles qui ne regardent que lui et ses ancêtres (balises et classes) sont les mêmes pour
+   * tous les éléments au même chemin, d'une page à l'autre : un menu écrit sur quarante pages n'est lu qu'une fois.
+   */
+  private lotDe(b: Boite): TrisDUneBoite {
+    let siens = this.tris.get(b);
+    if (siens?.changeantes === this.changeantes) return siens;
+    const chemin = this.chemins.get(b);
+    let lot: Lot | undefined;
+    if (chemin !== undefined) {
+      const cle = `${this.courant.os} ${this.regles.length} ${chemin} ${this.numeroDesClasses(this.changeantes)}`;
+      lot = this.lots.get(cle);
+      if (!lot) this.lots.set(cle, (lot = { par: new Map(), parTaille: new Map(), partout: [] }));
+    }
+    this.tris.set(b, (siens = { changeantes: this.changeantes, lot: lot ?? { par: new Map(), parTaille: new Map(), partout: [] }, visees: new Map(), declarations: new Map() }));
+    return siens;
+  }
+  private readonly lots = new Map<string, Lot>();
+  /** Le chemin de chaque élément d'une page : sa balise, ses classes et son nom, puis ceux de ses ancêtres, en un numéro. */
+  private readonly chemins = new WeakMap<Boite, number>();
+  private readonly numerosDeChemin = new Map<string, number>();
+  private noterLesChemins(b: Boite, parent: number): void {
+    this.idsNommes ??= new Set(this.regles.flatMap((r) => r.selecteur.parties.flatMap(idsDuCompose)));
+    const id = b.partieDe ? undefined : (b.noeud as { id?: string } | undefined)?.id;
+    const cle = `${parent} ${b.tag} ${[...b.classes].sort().join('.')} ${id !== undefined && this.idsNommes.has(id) ? id : ''}`;
+    let numero = this.numerosDeChemin.get(cle);
+    if (numero === undefined) this.numerosDeChemin.set(cle, (numero = this.numerosDeChemin.size + 1));
+    this.chemins.set(b, numero);
+    for (const e of b.enfants) this.noterLesChemins(e, numero);
+  }
+  private idsNommes?: Set<string>;
+  private readonly numerosDeClasses = new WeakMap<ReadonlySet<string>, string>();
+  private numeroDesClasses(classes: ReadonlySet<string>): string {
+    let lu = this.numerosDeClasses.get(classes);
+    if (lu === undefined) this.numerosDeClasses.set(classes, (lu = [...classes].sort().join('.')));
+    return lu;
+  }
+  /** Un numéro pour la façon de voir la page en cours (largeur, mode sombre, conteneur étroit). */
+  private numeroDeTaille(): number {
+    const { largeur, sombre, conteneurEtroit } = this.courant, d = this.derniereTaille;
+    if (d.largeur === largeur && d.sombre === sombre && d.etroit === (conteneurEtroit ?? false)) return d.numero;
+    const cle = `${largeur} ${sombre} ${conteneurEtroit ?? false}`;
+    let numero = this.tailles.get(cle);
+    if (numero === undefined) this.tailles.set(cle, (numero = this.tailles.size));
+    this.derniereTaille = { largeur, sombre, etroit: conteneurEtroit ?? false, numero };
+    return numero;
+  }
+  private readonly tailles = new Map<string, number>();
+  private derniereTaille: { largeur: number; sombre: boolean; etroit: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, numero: -1 };
 
   private declarationsDe(b: Boite, rang: Rang, pseudo?: Pseudo): [string, string][] {
-    const { fixes, mouvantes } = this.triees(b, rang, pseudo);
-    const choisies = mouvantes.length ? [...fixes, ...mouvantes.filter((r) => this.correspond(r.selecteur, b, rang))] : fixes;
+    const tri = this.triees(b, rang, pseudo);
+    const { fixes, mouvantes } = tri;
+    // La même place, dans le même cas : la même réponse.
+    const ou = (this.casEnCours * 5 + (rang === DEDANS ? 0 : 1 + (rang.premier ? 1 : 0) + (rang.dernier ? 2 : 0))) * 2 + (this.courant.sombre ? 1 : 0);
+    // Sans règle mouvante, elle vaut aussi pour tous ceux qui partagent ces règles.
+    if (!mouvantes.length) return (tri.fixesLues ??= this.declarationsDesRegles(fixes));
+    const siennes = this.tris.get(b)!.declarations;
+    let parPlace = siennes.get(tri);
+    if (!parPlace) siennes.set(tri, (parPlace = new Map()));
+    const lue = parPlace.get(ou);
+    if (lue) return lue;
+    const declarations = this.declarationsDesRegles([...fixes, ...mouvantes.filter((r) => this.viseIci(r, b, rang, ou))]);
+    parPlace.set(ou, declarations);
+    return declarations;
+  }
+  /** Le cas des conditions de style en cours de calcul : ses classes sont posées. */
+  private casEnCours = 0;
+  /** Une règle mouvante vise-t-elle l'élément, à cette place et dans ce cas ? La largeur de l'écran n'y change rien. */
+  private viseIci(r: Regle, b: Boite, rang: Rang, ou: number): boolean {
+    const { visees } = this.tris.get(b)!;
+    let lues = visees.get(r);
+    if (!lues) visees.set(r, (lues = new Map()));
+    let vise = lues.get(ou);
+    if (vise === undefined) lues.set(ou, (vise = this.correspond(r.selecteur, b, rang)));
+    return vise;
+  }
+  private declarationsDesRegles(choisies: Regle[]): [string, string][] {
     // Les mêmes règles donnent toujours les mêmes déclarations, dans le même ordre : une seule liste pour tous les éléments.
     const cle = choisies.map((r) => this.numeroDe(r)).join(' ');
     const connues = this.declarationsPar.get(cle);
@@ -2220,10 +2613,20 @@ export class CssExact {
   }
 
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
-    const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const lu = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
+    const accent = lu.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
+    if (!barre && !accent && !BALISES_COMPLETEES.has(b.tag)) return lu;
+    // Un bouton n'ajoute que ce que dit sa balise : le même style donne toujours le même bouton.
+    const simple = b.tag === 'button' && !accent;
+    const connu = simple ? this.boutons.get(lu.style) : undefined;
+    if (connu) return connu;
+    const r = { style: { ...lu.style }, herite: lu.herite };
+    if (simple) this.boutons.set(lu.style, r);
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
-    if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
-    if (b.tag === 'input' && b.parent?.classes.has('humalis-case') && r.herite.aa) r.style.aa = r.herite.aa;
+    if (barre) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
+    // Une ligne qui glisse aussi : c'est la couleur de son action vers la droite.
+    if (accent) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;
@@ -2249,14 +2652,15 @@ export class CssExact {
     return r;
   }
 
-  /** Le style que donnent ces déclarations sous ce parent : gardé, chacun reçoit sa copie du style. */
+  /** Le style que donnent ces déclarations sous ce parent : gardé et partagé. Personne ne change ce style : « calculer » en fait une copie quand la balise y ajoute quelque chose. */
   private appliquer(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, defaut: string): { style: StyleJ; herite: Herite } {
     let sous = this.appliquees.get(parent);
     if (!sous) this.appliquees.set(parent, (sous = new Map()));
     let parTaille = sous.get(declarations);
     if (!parTaille) sous.set(declarations, (parTaille = new Map()));
-    const taille = `${dessin.largeur} ${dessin.hauteur}`;
-    let lu = parTaille.get('') ?? parTaille.get(taille);
+    let lu = parTaille.get('');
+    const taille = lu ? '' : `${dessin.largeur} ${dessin.hauteur}`;
+    lu ??= parTaille.get(taille);
     if (!lu) {
       const zone = this.zoneHautLue;
       this.zoneHautLue = false;
@@ -2272,14 +2676,16 @@ export class CssExact {
     }
     if (lu.zone) this.zoneHautLue = true;
     if (lu.mesuree) this.tailleLue = true;
-    return { style: { ...lu.style }, herite: lu.herite };
+    return lu;
   }
+  private readonly boutons = new WeakMap<StyleJ, { style: StyleJ; herite: Herite }>();
   private readonly heritages = new Map<string, Herite>();
   private appliquees = new WeakMap<Herite, Map<[string, string][], Map<string, { style: StyleJ; herite: Herite; zone: boolean; mesuree: boolean }>>>();
 
   private appliquerEntier(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, _defaut: string): { style: StyleJ; herite: Herite } {
-    const vars = new Map(parent.vars);
-    for (const [p, v] of declarations) if (p.startsWith('--')) vars.set(p, v);
+    // Sans variable de plus, celles du parent servent telles quelles.
+    const posees = declarations.filter(([p]) => p.startsWith('--'));
+    const vars = posees.length ? new Map([...parent.vars, ...posees]) : parent.vars;
     const resoudre = (v: string, p = '') => {
       let x = v;
       for (let i = 0; i < 8 && x.includes('var('); i++) x = x.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (tout, nom: string, repli?: string) => vars.get(nom) ?? repli?.trim() ?? '');
@@ -2288,8 +2694,8 @@ export class CssExact {
       // pour placer un élément (« top », « inset », un bouton posé en haut de l'écran), elle ne fait pas passer la page
       // dessous : sans plein écran, elle vaut 0 et l'élément reste sous la barre, comme dans Safari ; les titres aussi.
       x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { if (p !== 'top' && p !== 'inset') this.zoneHautLue = true; return '1szt'; });
-      // Le bas ne compte que pour un élément posé sur le bas de l'écran (« position: fixed ») ; la page, elle, s'arrête avant.
-      if (p === 'bottom' || p === 'inset') x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
+      // Sur un téléphone ou une tablette, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
+      if (p === 'bottom' || p === 'inset' || auDoigt(this.courant.os)) x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v, p)] as [string, string]);
@@ -2316,6 +2722,13 @@ export class CssExact {
         if (lues.length) h.f = [...new Set(lues)].join(', '); else delete h.f;
         return;
       }
+      if (this.courant.os === 'android') {
+        // Les polices que l'application livre, puis les familles génériques d'Android ; un nom d'un autre système est passé.
+        const lue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || /^(ui-|-apple-|blinkmac)?(serif|sans-serif|monospace|system-?(ui|font)?|rounded|cursive|fantasy)$/i.test(f));
+        const generique = lue && !this.polices.has(lue) ? /(monospace|sans-serif|serif|cursive)$/i.exec(lue)?.[1]?.toLowerCase() : undefined;
+        if (lue && this.polices.has(lue)) h.f = lue; else if (generique && generique !== 'sans-serif') h.f = generique; else delete h.f;
+        return;
+      }
       // La première famille que l'application a ; une famille générique (« sans-serif ») arrête la recherche : le système.
       const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || POLICES_DU_SYSTEME.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
       if (connue && (this.polices.has(connue) || POLICES_DU_SYSTEME.has(connue))) h.f = connue;
@@ -2324,13 +2737,13 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
     };
     for (const [p, v] of decl) {
-      if (v === 'inherit') { if (p === 'font-size') h.t = parent.t; continue; }
+      if (v === 'inherit') { if (p === 'font-size' || p === 'font') h.t = parent.t; continue; }
       if (p === 'font-size') {
         const m = mesure(v, contexte0);
         if (m?.p !== undefined) h.t = m.p;
@@ -2367,7 +2780,7 @@ export class CssExact {
         case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
-          if (this.courant.os !== 'windows') break;
+          if (this.courant.os !== 'windows' && this.courant.os !== 'android') break;
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
           break;
         case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; break;
@@ -2400,20 +2813,27 @@ export class CssExact {
     let rangIcone: number | undefined;
     const rangUrl = (v: string) => Math.max(0, parVirgules(v).findIndex((c) => /url\(/i.test(c)));
     const photo = (url: string) => this.fichiers?.photo(url);
+    // « stroke-opacity » vaut pour la couleur du trait, que « stroke » vienne avant ou après elle.
+    let trait: CouleurJ | undefined, opaciteDuTrait = 1;
+    const teinterLeTrait = () => { if (trait) s.st = [trait[0], trait[1], trait[2], arrondir(trait[3] * opaciteDuTrait)]; };
     for (const [p, v] of decl) {
       propriete = p;
       switch (p) {
         case 'background-size': tailles = parVirgules(v); break;
         case 'background-position': places = parVirgules(v); break;
-        case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.st = c; break; }
+        case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) { trait = c; teinterLeTrait(); } break; }
+        case 'stop-color': { const c = couleur(v, h.c); if (c) s.fl = c; break; }
         case 'fill': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.fl = c; break; }
+        case 'vector-effect': if (v === 'non-scaling-stroke') s.ve = true; else delete s.ve; break;
         case 'stroke-width': { const n = parseFloat(v); if (!Number.isNaN(n)) s.sw = n; break; }
-        case 'stroke-opacity': if (s.st) s.st = [s.st[0], s.st[1], s.st[2], arrondir(s.st[3] * parseFloat(v))]; break;
+        case 'stroke-opacity': { const n = parseFloat(v); if (!Number.isNaN(n)) { opaciteDuTrait = v.trim().endsWith('%') ? n / 100 : n; teinterLeTrait(); } break; }
         case 'order': s.or = Number(v) || 0; break;
         case 'pointer-events': if (v === 'none') s.pe = true; else delete s.pe; break;
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
+          // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
+          if (v === 'contents' && this.courant.os !== 'windows') { s.d = 'contents'; delete s.ix; break; }
           if (v === 'inline-flex') { s.d = 'flex'; s.ix = true; }
           else if (v === 'inline-grid') { s.d = 'grid'; s.ix = true; }
           else if (v === 'inline' || v === 'inline-block') { s.d = 'block'; s.ix = true; }
@@ -2615,6 +3035,7 @@ export class CssExact {
           break;
         }
         case 'transform': {
+          delete s.ec;
           if (v === 'none') { delete s.tx; delete s.ty; delete s.ro2; break; }
           for (const f of v.matchAll(/([a-zA-Z]+)\(([^)]*)\)/g)) {
             const a = parVirgules(f[2]);
@@ -2623,9 +3044,21 @@ export class CssExact {
             else if (nom === 'translatex') { const x = lg(a[0]); if (x) s.tx = x; }
             else if (nom === 'translatey') { const y = lg(a[0]); if (y) s.ty = y; }
             else if (nom === 'rotate') s.ro2 = parseFloat(a[0]);
+            else if (/^scale[xy]?$/.test(nom)) { const [x, y = x] = a.map(facteur); if (x !== undefined && y !== undefined) s.ec = nom === 'scalex' ? [x, 1] : nom === 'scaley' ? [1, x] : [x, y]; }
           }
           break;
         }
+        case 'backdrop-filter': case '-webkit-backdrop-filter': {
+          const rayon = parseFloat(/blur\(\s*([\d.]+)/i.exec(v)?.[1] ?? '0');
+          if (!rayon) delete s.bl;
+          else if (this.courant.os === 'windows') this.noter('backdrop-filter', 'Windows ne floute pas ce qui est derrière un élément : sa couleur reste seule');
+          else s.bl = rayon;
+          break;
+        }
+        case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); if (x === undefined || y === undefined) delete s.ec; else s.ec = [x, y]; break; }
+        case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
+        case 'transform-origin': { const o = placeFond(v, ctx); if (o.x.p || o.y.p) this.noter('transform-origin', 'le point fixe se donne en part de l’élément (« 50% 100% », « bottom ») : des pixels sont laissés de côté'); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; break; }
+        case 'transition': case 'transition-duration': case 'transition-timing-function': if (this.suitLeDefilement) { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
         case 'mask': case '-webkit-mask': case 'mask-image': case '-webkit-mask-image': {
           const ic = this.imageDeFond(v, true);
           if (ic !== undefined) { s.ic = ic; delete s.mk; }
@@ -2679,7 +3112,89 @@ export class CssExact {
     if (h.cm) s.cm = h.cm;
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;
+    const dz = this.auDefilement(decl, s, lg, h.c);
+    if (dz) s.dz = dz;
+    else { const an = this.arriveeDe(declarations, decl, s, parent, dessin, _defaut); if (an) s.ka = an; }
     return { style: s, herite: h };
+  }
+
+  /**
+   * « animation: etirer .4s ease .5s backwards » : chaque étape de « @keyframes » est le style entier de l'élément avec ce qu'elle
+   * change. Un départ ou une arrivée qu'elle n'écrit pas est le style de l'élément.
+   */
+  private arriveeDe(declarations: [string, string][], decl: [string, string][], s: StyleJ, parent: Herite, dessin: { largeur: number; hauteur: number }, defaut: string): StyleJ['ka'] {
+    if (!decl.some(([p]) => p === 'animation' || p === 'animation-name')) return undefined;
+    let nom = '', reglages: Omit<NonNullable<StyleJ['ka']>, 'e'> = { d: 0 };
+    for (const [p, v] of decl) {
+      if (p === 'animation') {
+        // Plusieurs animations à la fois : la première que le dessin connaît.
+        const connues = parVirgules(v).map((x) => parEspaces(x)).filter((m) => m.some((x) => this.trajets.has(x))), mots = connues[0];
+        nom = mots?.find((x) => this.trajets.has(x)) ?? '';
+        if (connues.length > 1) this.noter('animation', 'plusieurs animations sur le même élément : la première est jouée');
+        reglages = mots ? reglagesDAnimation(mots) : { d: 0 };
+      } else if (p === 'animation-name') nom = parVirgules(v).find((x) => this.trajets.has(x.trim()))?.trim() ?? '';
+      else if (p.startsWith('animation-') && nom) {
+        const lu = reglagesDAnimation(p === 'animation-delay' ? ['0s', v] : [v]), quoi = p.slice('animation-'.length);
+        if (quoi === 'duration') reglages.d = lu.d;
+        else if (quoi === 'delay') { if (lu.r) reglages.r = lu.r; else delete reglages.r; }
+        else if (quoi === 'timing-function' && lu.c) reglages.c = lu.c;
+        else if (quoi === 'iteration-count' && lu.n !== undefined) reglages.n = lu.n;
+        else if (quoi === 'direction' && lu.v) reglages.v = lu.v;
+        else if (quoi === 'fill-mode' && lu.f) reglages.f = lu.f;
+      }
+    }
+    if (!nom || reglages.d <= 0) return undefined;
+    if (this.courant.os === 'windows') { this.noter(`@keyframes ${nom}`, 'Windows ne joue pas les animations d’une page dessinée : l’élément est montré arrivé'); return undefined; }
+    const etapes = new Map(this.trajets.get(nom)!.etapes);
+    for (const bout of [0, 1]) if (!etapes.has(bout)) etapes.set(bout, '');
+    const sans = declarations.filter(([p]) => !p.startsWith('animation'));
+    const e = [...etapes].sort((a, b) => a[0] - b[0]).map(([p, corps]) => {
+      const siennes = separer(corps, (c) => c === ';').flatMap((d): [string, string][] => { const i = d.indexOf(':'); return i > 0 ? [[d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).replace(/\s*!important\s*$/, '').trim()]] : []; });
+      return { p, s: this.appliquerEntier([...sans, ...siennes.filter(([q]) => !q.startsWith('animation'))], parent, dessin, defaut).style };
+    });
+    const repos = JSON.stringify(s);
+    if (e.every((x) => JSON.stringify(x.s) === repos)) return undefined;
+    return { ...reglages, e };
+  }
+
+  /**
+   * « animation: retrecir linear both; animation-timeline: scroll(); animation-range: 0 60px » : ce que l'élément devient entre deux
+   * points du défilement. Un départ que l'animation n'écrit pas est le style de l'élément.
+   */
+  private auDefilement(decl: [string, string][], s: StyleJ, lg: (v: string) => Mesure | undefined, courante: CouleurJ): StyleJ['dz'] {
+    const lire = (nom: string) => decl.filter(([p]) => p === nom).at(-1)?.[1];
+    if (this.courant.os === 'windows' || !/^scroll\(/.test(lire('animation-timeline') ?? '')) return undefined;
+    const nom = parEspaces(lire('animation-name') ?? lire('animation') ?? '').find((m) => this.trajets.has(m));
+    const bornes = parEspaces(lire('animation-range') ?? `${lire('animation-range-start') ?? '0'} ${lire('animation-range-end') ?? ''}`).map((m) => (/^-?[\d.]+(px)?$/.test(m) ? parseFloat(m) : NaN));
+    if (!nom || bornes.length !== 2 || bornes.some(Number.isNaN) || bornes[1]! <= bornes[0]!) {
+      this.noter('animation-timeline: scroll()', "suivre le défilement demande une animation connue et une plage en pixels (« animation-range: 0 60px »)");
+      return undefined;
+    }
+    const lues = (corps: string) => new Map(separer(corps, (c) => c === ';').flatMap((d): [string, string][] => { const i = d.indexOf(':'); return i > 0 ? [[d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()]] : []; }));
+    const trajet = this.trajets.get(nom)!, debut = lues(trajet.debut), fin = lues(trajet.fin);
+    if (trajet.milieu) this.noter(`@keyframes ${nom}`, 'au défilement, seuls le départ et l’arrivée se lisent (« from », « to »)');
+    const dit = (p: string) => debut.has(p) || fin.has(p);
+    const paire = <T>(p: string, valeur: (v: string) => T | undefined, repos: T): [T, T] | undefined => (dit(p) ? [valeur(debut.get(p) ?? '') ?? repos, valeur(fin.get(p) ?? '') ?? repos] : undefined);
+    const fonction = (nom: string) => (v: string) => new RegExp(`${nom}\\(\\s*([^)]*?)\\s*\\)`, 'i').exec(v)?.[1];
+    const echelle = (v: string) => { const f = fonction('scale')(v); return f === undefined ? undefined : facteur(f); };
+    const vertical = (v: string) => { const y = fonction('translateY')(v) ?? fonction('translate')(v)?.split(',')[1]; return y === undefined ? (v ? { p: 0 } : undefined) : lg(y.trim()); };
+    const op = paire('opacity', (v) => facteur(v), s.op ?? 1);
+    const sc = paire('scale', facteur, s.ec?.[0] ?? 1) ?? (/scale\(/i.test(`${debut.get('transform')}${fin.get('transform')}`) ? paire('transform', (v) => echelle(v) ?? (v ? 1 : undefined), s.ec?.[0] ?? 1) : undefined);
+    const ty = /translate/i.test(`${debut.get('transform')}${fin.get('transform')}`) ? paire<Mesure>('transform', vertical, s.ty ?? { p: 0 }) : undefined;
+    const fo = paire<CouleurJ>(dit('background-color') ? 'background-color' : 'background', (v) => couleur(v, courante), s.fo?.at(-1)?.c ?? [0, 0, 0, 0]);
+    const rayon = (v: string) => { const f = fonction('blur')(v); return f === undefined ? undefined : parseFloat(f) || 0; };
+    const fl = paire('backdrop-filter', rayon, s.bl ?? 0) ?? paire('-webkit-backdrop-filter', rayon, s.bl ?? 0);
+    if (fl && this.courant.os === 'android') this.noter('backdrop-filter', 'sur Android, le flou ne suit pas le défilement : la couleur du fond suit seule');
+    const pixels = (p: string) => { const m = /^([\d.]+)px$/.exec(fin.get(p) ?? ''); return m ? Number(m[1]) : undefined; };
+    const taille = { ...(pixels('width') !== undefined ? { la: pixels('width') } : {}), ...(pixels('height') !== undefined ? { ha: pixels('height') } : {}) };
+    // L'opacité, l'échelle et la place de l'élément sont celles du trajet : son style ne les compte pas une seconde fois.
+    if (op) delete s.op;
+    if (sc) delete s.ec;
+    if (ty) delete s.ty;
+    if (fo) delete s.fo;
+    if (fl) delete s.bl;
+    const origine = placeFond(lire('transform-origin') ?? 'center', { taille: 16, courante } as Contexte);
+    return { de: bornes[0]!, a: bornes[1]!, ...(op ? { op } : {}), ...(sc ? { sc } : {}), ...(ty ? { ty } : {}), ...(fo ? { fo } : {}), ...(fl ? { fl } : {}), ...taille, ox: origine.x.c ?? 0, oy: origine.y.c ?? 0 };
   }
 
   /** Les styles rencontrés : le nom de chacun dans StylesDessines, et son écriture en JSON. */
@@ -2713,6 +3228,7 @@ export class CssExact {
     static let debuts: [CGFloat] = [${this.fenetreLibre ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
+    static let defilement = ${this.suitLeDefilement}
 }
 `;
     const choix = this.choixNommes.map(({ nom, themes }) => `    @MainActor static var ${nom}: StyleHumalis { choixHumalis(${themes.map((t) => `[${t.debuts.join(', ')}], [${t.styles.join(', ')}]`).join(', ')}) }`);

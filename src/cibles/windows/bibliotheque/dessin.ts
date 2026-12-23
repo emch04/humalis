@@ -55,6 +55,8 @@ public sealed partial class StyleDessine
     public int? Masque, IconeFond, Lignes;
     public double? Opacite, Plan;
     public double Rotation;
+    /// <summary>« scale(…) », et son point fixe en pour cent.</summary>
+    public double[]? Echelle, PointFixe;
     public bool Cache, Traverse;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
@@ -86,7 +88,7 @@ public sealed partial class StyleDessine
         var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
         var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
         return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
-            r is { } b ? new[] { "x", "y", "rx", "ry" }.Select(k => b.GetProperty(k).GetDouble()).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
+            r is { } b ? new[] { "x", "y", "rx", "ry", "px", "py" }.Select(k => MesureDessin.Nombre(b, k) ?? 0).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
             r is { } e && e.TryGetProperty("ci", out var ci) && ci.ValueKind == JsonValueKind.True,
             f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
     }
@@ -111,6 +113,8 @@ public sealed partial class StyleDessine
         if (j.TryGetProperty("fip", out var fip)) PlaceIcone = Image(fip);
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
+        double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
+        Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
@@ -285,7 +289,11 @@ public static class Dessin
             element.IsHitTestVisible = !s.Cache && !s.Traverse;
             // Un élément placé (« position: absolute ») passe devant ses voisins, même sans « z-index ».
             Panel.SetZIndex(element, (int)((s.Plan ?? 0) * 2) + (s.Ab || s.Sk is not null ? 1 : 0));
-            if (s.Rotation != 0) { element.RenderTransformOrigin = new Point(0.5, 0.5); element.RenderTransform = new RotateTransform(s.Rotation); }
+            if (s.Rotation != 0 || s.Echelle is not null)
+            {
+                element.RenderTransformOrigin = s.PointFixe is { } o ? new Point(o[0] / 100, o[1] / 100) : new Point(0.5, 0.5);
+                element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
+            }
             else element.ClearValue(UIElement.RenderTransformProperty);
             BoiteDessinee.Changer(element);
         });
@@ -295,8 +303,9 @@ public static class Dessin
     public static BoiteDessinee Boite(Func<StyleDessine> style, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu), style);
     private static readonly StyleDessine bordDroite = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"ri\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
     private static readonly StyleDessine bordGauche = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
+    private static (double, System.Windows.Media.Brush?, double) TraitDe(StyleDessine s) => (s.Opacite ?? 0, s.Fonds.Length > 0 && s.Fonds[0].C is { } c ? new System.Windows.Media.SolidColorBrush(c) : null, s.La?.En(null, Contexte) ?? 2);
     /// <summary>« largeur reglable dans l » : la boîte à la largeur choisie, et son bord, posé du côté du voisin.</summary>
-    public static BoiteDessinee Reglable(Func<StyleDessine> style, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, Func<Func<StyleDessine>, UIElement, BoiteDessinee> faire)
+    public static BoiteDessinee Reglable(Func<StyleDessine> style, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, Func<Func<StyleDessine>, UIElement, BoiteDessinee> faire, Func<StyleDessine>? trait = null, Func<string>? aide = null)
     {
         var reglage = new ReglageHumalis(lire, ecrire, depart);
         (StyleDessine De, double? Largeur, StyleDessine Regle)? garde = null;
@@ -307,7 +316,7 @@ public static class Dessin
             if (garde is not { } g || !ReferenceEquals(g.De, s) || g.Largeur != l) garde = g = (s, l, s.Regler(l));
             return g.Regle;
         }
-        var bord = Nommer(Poser(new BordReglable(reglage, nom, () => style().Pinceau), () => reglage.Cote switch { 1 => bordDroite, -1 => bordGauche, _ => StyleDessine.Absent }), id);
+        var bord = Nommer(Poser(new BordReglable(reglage, nom, () => style().Pinceau, trait is null ? null : () => TraitDe(trait()), aide), () => reglage.Cote switch { 1 => bordDroite, -1 => bordGauche, _ => StyleDessine.Absent }), id);
         var boite = faire(Regle, bord);
         boite.Reglage = reglage;
         return boite;
@@ -353,14 +362,17 @@ public static class Dessin
 
     public static FrameworkElement Image(Func<StyleDessine> style, FrameworkElement image)
     {
-        if (image is Image i)
+        // « avec zoom » : l'image est dans le cadre qui l'agrandit.
+        var photo = image as ImageHumalis ?? (image as Border)?.Child as ImageHumalis;
+        if (photo is not null) photo.Arrivee += () => BoiteDessinee.Changer(photo);
+        if ((photo ?? image as Image) is { } i)
         {
             i.StretchDirection = StretchDirection.Both;
             i.HorizontalAlignment = HorizontalAlignment.Stretch;
             i.VerticalAlignment = VerticalAlignment.Stretch;
             new Effet(() => i.Stretch = style().Ajustement switch { "cover" => Stretch.UniformToFill, "contain" => Stretch.Uniform, _ => style() is { La: not null, Ha: not null } ? Stretch.Fill : Stretch.Uniform });
         }
-        return Poser(new BoiteDessinee(style, new object?[] { Poser(image, () => StyleDessine.Plein) }) { CoupeSonContenu = true }, style);
+        return Poser(new BoiteDessinee(style, new object?[] { Poser(image, () => StyleDessine.Plein) }) { CoupeSonContenu = true, Photo = photo }, style);
     }
 
     /// <summary>Un élément qui garde l'allure de Windows (un composant natif, un lecteur), à sa place dans le CSS.</summary>
@@ -785,6 +797,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         public double LigneDeBase(double? l, double? h) => Dessin.Base(e, l, h);
         public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
         public void Contenir(double? largeur) => (e as BoiteDessinee ?? (e as IPorteBoite)?.Boite)?.Contenir(largeur);
+        public bool Remplace => e is BoiteDessinee { Photo: not null };
     }
 
     private readonly object?[] contenu;
@@ -809,6 +822,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     public ReglageHumalis? Reglage { get; set; }
     /// <summary>Son contenu suit ses coins arrondis (une image).</summary>
     public bool CoupeSonContenu { get; init; }
+    /// <summary>L'image que la boîte montre : elle lui donne sa taille.</summary>
+    public ImageHumalis? Photo { get; init; }
+    bool IElementDessin.Remplace => Photo is not null;
 
     StyleDessine? IElementDessin.Style => style;
     TailleDessin IElementDessin.Mesurer(double? l, double? h) => MesurerExact(l, h);
@@ -932,7 +948,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return minimums[(hauteur, l)] = lu;
     }
 
-    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant };
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant, Naturelle = Photo?.Naturelle };
 
     private double? contenant;
     /// <summary>La largeur de la boîte qui la contient : son espace intérieur en pourcentage en dépend, donc ses mesures aussi.</summary>

@@ -169,7 +169,7 @@ struct GraphiqueDessineHumalis: View {
         let encre = (s?.c ?? [0, 0, 0, 1])
         let trait = (s?.st ?? encre).couleurHumalis
         let remplissage = s?.fl.map { $0.couleurHumalis }
-        let epaisseur = CGFloat(s?.sw ?? 1) * k
+        let epaisseur = CGFloat(s?.sw ?? 1) * (s?.ve == true ? z : k)
         func p(_ x: Double?, _ y: Double?) -> CGPoint { CGPoint(x: CGFloat(x ?? 0) * k, y: CGFloat(y ?? 0) * k) }
         switch f.type {
         case "ligne":
@@ -192,7 +192,7 @@ struct GraphiqueDessineHumalis: View {
             if f.role == "aire" {
                 // Le fond d'une courbe remplie : sa couleur, qui s'efface jusqu'à zéro ; un « fill » écrit dans le CSS passe avant.
                 let place = chemin.boundingRect
-                let couleur = (styles["\(cle):courbe:\(f.couleur ?? "")"]?.st ?? encre).couleurHumalis
+                let couleur = (styles["\(cle):fondu:\(f.couleur ?? "")"]?.fl ?? styles["\(cle):courbe:\(f.couleur ?? "")"]?.st ?? encre).couleurHumalis
                 if let remplissage { c.fill(chemin, with: .color(remplissage)) }
                 else { c.fill(chemin, with: .linearGradient(Gradient(colors: [couleur.opacity(0.28), couleur.opacity(0)]), startPoint: CGPoint(x: place.midX, y: place.minY), endPoint: CGPoint(x: place.midX, y: place.maxY))) }
             } else if f.role == "courbe" {

@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { NOMBRE_ICONE_SWIFT } from '../commun/nombre-icone.js';
 import { GRAPHIQUE_DESSINE_SWIFT } from './graphique-dessine.js';
 import { filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteSwift } from './rendu-realiste.js';
@@ -1746,7 +1747,24 @@ private struct CadreDocumentHumalis: NSViewRepresentable {
 #endif
 `;
 
-/** Les fichiers d'aide dont les pages ont besoin, d'après leur code. */
+/** Un bloc ou une ligne qui glisse, et les boutons qu'il contient. */
+const GLISSEMENT = String.raw`// Produit par Humalis : le glissement en cours.
+import Foundation
+
+/**
+ * Vrai pendant qu'un bloc glisse sous le doigt : SwiftUI laisse le bouton d'où part le geste répondre aussi. Les boutons de
+ * l'application demandent « libre » avant de répondre.
+ */
+@MainActor enum GlissementHumalis {
+    private static var enCours = false
+    private static var fini = Date.distantPast
+    /** Un court instant après la fin du geste : le même lever du doigt ne compte pas. */
+    static var libre: Bool { !enCours && Date().timeIntervalSince(fini) > 0.15 }
+    static func commencer() { enCours = true }
+    static func finir() { if enCours { enCours = false; fini = Date() } }
+}
+`;
+
 /** Les gestes : glisser sur un bloc, zoomer sur une image (« glisse vers la gauche sur "x" », « image … et zoom »). */
 const GESTES = String.raw`// Produit par Humalis : glisser sur un bloc, zoomer sur une image.
 import SwiftUI
@@ -1762,17 +1780,23 @@ struct GesteHumalis: ViewModifier {
     let droite: (() -> Void)?
     let haut: (() -> Void)?
     let bas: (() -> Void)?
+    @GestureState private var tenu = false
+
+    /** Le geste qui répond à ce trajet, s'il est assez long. */
+    private func attendu(_ t: CGSize) -> (() -> Void)? {
+        guard EtatZoomHumalis.agrandies == 0, max(abs(t.width), abs(t.height)) >= 50 else { return nil }
+        return abs(t.width) > abs(t.height) ? (t.width < 0 ? gauche : droite) : (t.height < 0 ? haut : bas)
+    }
 
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { valeur in
-                guard EtatZoomHumalis.agrandies == 0 else { return }
-                let dx = valeur.translation.width
-                let dy = valeur.translation.height
-                guard max(abs(dx), abs(dy)) >= 50 else { return }
-                if abs(dx) > abs(dy) { (dx < 0 ? gauche : droite)?() } else { (dy < 0 ? haut : bas)?() }
-            })
+            .simultaneousGesture(DragGesture(minimumDistance: 20).updating($tenu) { _, t, _ in t = true }.onChanged { v in
+                // Le geste est parti : le bouton d'où il part ne doit pas répondre en plus.
+                if attendu(v.translation) != nil { GlissementHumalis.commencer() }
+            }.onEnded { v in attendu(v.translation)?() })
+            .onChange(of: tenu) { if !tenu { GlissementHumalis.finir() } }
+            .onDisappear { GlissementHumalis.finir() }
     }
 }
 
@@ -1828,6 +1852,7 @@ extension View {
 }
 `;
 
+/** Les fichiers d'aide dont les pages ont besoin, d'après leur code. */
 export function fichiersElements(code: string, avecMesures = false, avecFines = false, avecRefraction = false): Map<string, string> {
   const emploie = (motif: RegExp) => motif.test(code);
   const fichiers = new Map<string, string>();
@@ -1868,6 +1893,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
     fichiers.set('Humalis/Appareil.swift', APPAREIL);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   }
+  if (emploie(/\bnombreSurIcone\(/)) fichiers.set('Humalis/NombreIcone.swift', NOMBRE_ICONE_SWIFT);
   if (emploieCaptures(code)) {
     fichiers.set('Humalis/Captures.swift', CAPTURES);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
@@ -1886,5 +1912,6 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   if (emploie(/\bGraphiqueDessineHumalis\b/)) fichiers.set('Humalis/GraphiquesDessines.swift', GRAPHIQUE_DESSINE_SWIFT);
   if (emploie(/\bCarteHumalis\b/)) fichiers.set('Humalis/Cartes.swift', CARTES);
   if (emploie(/\.(gesteHumalis|zoomHumalis)\(/)) fichiers.set('Humalis/Gestes.swift', GESTES);
+  if (emploie(/\.(gesteHumalis|zoomHumalis)\(|\bGlissementHumalis\b/)) fichiers.set('Humalis/Glissement.swift', GLISSEMENT);
   return fichiers;
 }

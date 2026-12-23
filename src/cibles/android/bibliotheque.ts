@@ -1528,9 +1528,9 @@ fun GrilleHumalis(colonnes: Int, modifier: Modifier = Modifier, espacement: Dp =
 
 // ─── Les images ────────────────────────────────────────────────────────────
 
-private val imagesLues = HashMap<String, Bitmap>()
+internal val imagesLues = HashMap<String, Bitmap>()
 
-private suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
+internal suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
     imagesLues[source]?.let { return@withContext it }
     try {
         val octets: ByteArray = when {
@@ -2483,6 +2483,9 @@ object Session {
     private const val CLE_JETON = "humalis.jeton"
     private const val CLE_RENOUVELLEMENT = "humalis.renouvellement"
     private const val CLE_COMPTE = "humalis.compte"
+    // « appareils de confiance » : le secret de cet appareil, et le compte à qui il sert. Il reste après une déconnexion.
+    private const val CLE_APPAREIL = "humalis.appareil"
+    private const val CLE_COMPTE_APPAREIL = "humalis.appareil.compte"
     private const val CLE_PERSONNE = "humalis.personne"
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -2538,6 +2541,30 @@ object Session {
             Coffre.ecrire(CLE_JETON, neuf)
         }
         (champ(corps, "refreshToken") as? String)?.let { Coffre.ecrire(CLE_RENOUVELLEMENT, it) }
+        // Le secret change à chaque usage : l'ancien ne vaut plus rien.
+        (champ(corps, "appareil") as? String)?.let { Coffre.ecrire(CLE_APPAREIL, it) }
+    }
+
+    /** L'empreinte, le visage ou le code de l'appareil, avant de rouvrir une session expirée ; vrai si c'est bien la personne. */
+    var confirmerLaPersonne: (suspend () -> Boolean)? = null
+
+    /** La session a expiré, mais cet appareil est de confiance pour ce même compte : la personne se confirme, et elle continue. */
+    private suspend fun reprendreParAppareil(): Boolean {
+        val confirmer = confirmerLaPersonne ?: return false
+        val appareil = Coffre.lire(CLE_APPAREIL) ?: return false
+        val compte = compteGarde ?: return false
+        if (Coffre.lire(CLE_COMPTE_APPAREIL) != compte) return false
+        val numero = ouverture
+        if (!confirmer() || numero != ouverture) return false
+        val r = brut("/auth/appareil/connexion", "POST", fiche("appareil" to appareil)) ?: return false
+        if (numero != ouverture) return false
+        if (r.first !in 200..299) {
+            // Retiré, trop ancien ou copié : le garder ne servirait plus.
+            if (r.first == 401) Coffre.effacer(CLE_APPAREIL)
+            return false
+        }
+        garder(champ(r.second, "data"))
+        return true
     }
 
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
@@ -2727,6 +2754,7 @@ object Session {
                 if (r.first !in 200..299) {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                     if (r.first in listOf(400, 401, 403)) {
+                        if (reprendreParAppareil()) return@async true
                         val etaitConnecte = personne != null
                         oublier()
                         personne = null
@@ -2745,7 +2773,7 @@ object Session {
     }
 
     suspend fun seConnecter(email: String, motDePasse: String) {
-        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse) + (Coffre.lire(CLE_APPAREIL)?.let { mapOf("appareil" to it) } ?: emptyMap())) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.", statut = r.first)
@@ -2753,14 +2781,17 @@ object Session {
         // Le compte a le code à six chiffres : pas encore de session, l'écran du code l'ouvrira.
         if (texte(champ(donnees, "etape")) == "code") {
             val demander = demanderCode ?: throw ErreurHumalis("Ce compte demande un code à six chiffres, que cette application ne sait pas saisir.")
-            if (!demander(texte(champ(donnees, "jeton")))) throw ErreurHumalis("La connexion a été annulée.")
+            if (!demander(donnees)) throw ErreurHumalis("La connexion a été annulée.")
             return
         }
         ouvrir(donnees)
     }
 
     /** L'écran du code à six chiffres, quand l'application l'a. */
-    var demanderCode: (suspend (String) -> Boolean)? = null
+    var demanderCode: (suspend (Any?) -> Boolean)? = null
+
+    /** L'écran du code envoyé avant de changer le mot de passe ; rien si la personne renonce. */
+    var demanderCodeMotDePasse: (suspend (String, suspend (String) -> Pair<Int, Any?>) -> Any?)? = null
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
@@ -2778,6 +2809,7 @@ object Session {
         Coffre.effacer(CLE_RENOUVELLEMENT)
         garder(donnees)
         relire()
+        if (champ(donnees, "appareil") is String) compteGarde?.let { Coffre.ecrire(CLE_COMPTE_APPAREIL, it) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
     }
@@ -2799,8 +2831,15 @@ object Session {
     }
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {
-        val r = brut("/auth/mot-de-passe", "POST", fiche("actuel" to actuel, "nouveau" to nouveau)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+        val envoi = fiche("actuel" to actuel, "nouveau" to nouveau)
+        val r = brut("/auth/mot-de-passe", "POST", envoi) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
+        val demander = demanderCodeMotDePasse
+        if (r.first == 403 && champ(r.second, "codeRequis") == true && demander != null) {
+            demander(texte(champ(r.second, "indice"))) { code -> brut("/auth/mot-de-passe", "POST", envoi + ("code" to code)) ?: throw ErreurHumalis(PAS_DE_REPONSE) }
+                ?: throw ErreurHumalis("Le mot de passe n'a pas été changé.")
+            return
+        }
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le mot de passe n'a pas été changé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
@@ -2982,6 +3021,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.DisposableEffect
@@ -3012,18 +3054,18 @@ fun Modifier.gesteHumalis(gauche: (() -> Unit)? = null, droite: (() -> Unit)? = 
     val h by rememberUpdatedState(haut)
     val b by rememberUpdatedState(bas)
     this.pointerInput(Unit) {
-        var total = Offset.Zero
-        detectDragGestures(
-            onDragStart = { total = Offset.Zero },
-            onDragEnd = {
-                val dx = total.x
-                val dy = total.y
-                if (EtatZoomHumalis.agrandies == 0 && maxOf(abs(dx), abs(dy)) >= 50.dp.toPx()) {
-                    if (abs(dx) > abs(dy)) (if (dx < 0) g else d)?.invoke() else (if (dy < 0) h else b)?.invoke()
-                }
-            },
-            onDrag = { _, deplacement -> total += deplacement },
-        )
+        /** Le geste qui répond à ce trajet ; rien : il n'est pas pour nous, la page défile ou la ligne glisse. */
+        fun attendu(v: Offset): (() -> Unit)? = if (abs(v.x) > abs(v.y)) (if (v.x < 0) g else d) else (if (v.y < 0) h else b)
+        awaitEachGesture {
+            val appui = awaitFirstDown(requireUnconsumed = false)
+            var total = Offset.Zero
+            val parti = awaitTouchSlopOrCancellation(appui.id) { c, _ ->
+                val trajet = c.position - appui.position
+                if (attendu(trajet) != null) { c.consume(); total = trajet }
+            } ?: return@awaitEachGesture
+            val fini = drag(parti.id) { total += it.positionChange(); it.consume() }
+            if (fini && EtatZoomHumalis.agrandies == 0 && maxOf(abs(total.x), abs(total.y)) >= 50.dp.toPx()) attendu(total)?.invoke()
+        }
     }
 }
 

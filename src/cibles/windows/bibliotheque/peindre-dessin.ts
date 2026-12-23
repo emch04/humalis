@@ -15,15 +15,21 @@ namespace Humalis;
 
 public static class PeintreDessin
 {
+    /// <summary>Des coins trop grands se réduisent ensemble, comme dans un navigateur.</summary>
+    private static double[] Reduits(Rect r, double[] coins, double z, double ecart = 0)
+    {
+        var c = coins.Select(v => v <= 0 ? 0 : Math.Max(0, v * z + ecart)).ToArray();
+        double Part(double a, double b, double cote) => a + b > cote && a + b > 0 ? cote / (a + b) : 1;
+        var k = new[] { Part(c[0], c[1], r.Width), Part(c[3], c[2], r.Width), Part(c[0], c[3], r.Height), Part(c[1], c[2], r.Height) }.Min();
+        return c.Select(v => v * k).ToArray();
+    }
+
     /// <summary>Un rectangle aux coins arrondis, chacun le sien ; des coins trop grands se partagent le côté, comme en CSS.</summary>
     public static Geometry Forme(Rect r, double[] coins, double z, double ecart = 0)
     {
         r = new Rect(r.X - ecart, r.Y - ecart, Math.Max(0, r.Width + 2 * ecart), Math.Max(0, r.Height + 2 * ecart));
-        var c = coins.Select(v => v <= 0 ? 0 : Math.Max(0, v * z + ecart)).ToArray();
+        var c = Reduits(r, coins, z, ecart);
         if (c.All(v => v == 0)) return new RectangleGeometry(r);
-        double Part(double a, double b, double cote) => a + b > cote && a + b > 0 ? cote / (a + b) : 1;
-        var k = new[] { Part(c[0], c[1], r.Width), Part(c[3], c[2], r.Width), Part(c[0], c[3], r.Height), Part(c[1], c[2], r.Height) }.Min();
-        for (var i = 0; i < 4; i++) c[i] *= k;
         if (c.All(v => v == c[0])) return new RectangleGeometry(r, c[0], c[0]);
         var g = new StreamGeometry();
         using (var t = g.Open())
@@ -173,7 +179,7 @@ public static class PeintreDessin
         }
         if (f.Radial is { } p && f.ArretsRadial is { } rayons)
         {
-            double cx = r.Width * p[0] / 100, cy = r.Height * p[1] / 100, rx = Math.Max(0.1, r.Width * p[2] / 100), ry = Math.Max(0.1, r.Height * p[3] / 100);
+            double cx = r.Width * p[0] / 100 + p[4] * z, cy = r.Height * p[1] / 100 + p[5] * z, rx = Math.Max(0.1, r.Width * p[2] / 100), ry = Math.Max(0.1, r.Height * p[3] / 100);
             // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
             if (f.Cercle) rx = ry = Math.Max(0.1, Math.Sqrt(Math.Pow(Math.Max(cx, r.Width - cx), 2) + Math.Pow(Math.Max(cy, r.Height - cy), 2)));
             var (arrets, bout) = Arrets(rayons, rx, z);
@@ -191,6 +197,42 @@ public static class PeintreDessin
         return (new GradientStopCollection(l.Zip(places, (a, p) => new GradientStop(a.C, p / bout))), bout);
     }
 
+    /// <summary>Un rectangle aux coins en ellipse, dans le sens des aiguilles d'une montre depuis le coin en haut à gauche.</summary>
+    private static Geometry Contour(Rect r, Size a, Size b, Size c, Size d)
+    {
+        var g = new StreamGeometry();
+        using (var t = g.Open())
+        {
+            t.BeginFigure(new Point(r.Left + a.Width, r.Top), true, true);
+            void Vers(double x, double y) => t.LineTo(new Point(x, y), false, false);
+            void Coin(double x, double y, Size s) { if (s.Width > 0 && s.Height > 0) t.ArcTo(new Point(x, y), s, 0, false, SweepDirection.Clockwise, false, false); else Vers(x, y); }
+            Vers(r.Right - b.Width, r.Top); Coin(r.Right, r.Top + b.Height, b);
+            Vers(r.Right, r.Bottom - c.Height); Coin(r.Right - c.Width, r.Bottom, c);
+            Vers(r.Left + d.Width, r.Bottom); Coin(r.Left, r.Bottom - d.Height, d);
+            Vers(r.Left, r.Top + a.Height); Coin(r.Left + a.Width, r.Top, a);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>La part d'un côté : du bord de la boîte jusqu'à son milieu, coupée dans chaque coin selon l'épaisseur des deux côtés.</summary>
+    private static Geometry PartDuCote(int i, Rect r, double[] e)
+    {
+        var coins = new[] { r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft };
+        Point Dedans(int n)
+        {
+            double l = n is 0 or 3 ? e[3] : -e[1], h = n < 2 ? e[0] : -e[2];
+            if (l == 0 && h == 0) return coins[n];
+            var k = Math.Min(l == 0 ? double.MaxValue : r.Width / 2 / Math.Abs(l), h == 0 ? double.MaxValue : r.Height / 2 / Math.Abs(h));
+            return new Point(coins[n].X + l * k, coins[n].Y + h * k);
+        }
+        var j = (i + 1) % 4;
+        var g = new StreamGeometry();
+        using (var t = g.Open()) { t.BeginFigure(coins[i], true, true); t.LineTo(coins[j], false, false); t.LineTo(Dedans(j), false, false); t.LineTo(Dedans(i), false, false); }
+        g.Freeze();
+        return g;
+    }
+
     private static void Bords(DrawingContext dc, StyleDessine s, Rect r, double z, double pixels, Geometry forme)
     {
         // Comme un navigateur : une épaisseur tombe sur un pixel entier, jamais à zéro.
@@ -202,6 +244,22 @@ public static class PeintreDessin
             var pen = new Pen(Pinceau(s.BordsC[0]), e[0]);
             pen.Freeze();
             dc.DrawGeometry(null, pen, Forme(r, s.Coins, z, -e[0] / 2));
+            return;
+        }
+        if (s.Coins.Any(c => c > 0))
+        {
+            // Des côtés différents autour de coins arrondis : l'anneau entre le bord et le contenu, chaque côté jusqu'au milieu de ses coins.
+            var vus = Enumerable.Range(0, 4).Where(i => e[i] > 0).ToArray();
+            var dedans = new Rect(r.X + e[3], r.Y + e[0], Math.Max(0, r.Width - e[1] - e[3]), Math.Max(0, r.Height - e[0] - e[2]));
+            var cotes = new[] { (3, 0), (1, 0), (1, 2), (3, 2) };
+            // Entre deux côtés sans bord, le dehors et le dedans se confondent : un coin droit n'y laisse pas de filet.
+            var c = Reduits(r, s.Coins, z).Select((v, i) => e[cotes[i].Item1] > 0 || e[cotes[i].Item2] > 0 ? v : 0).ToArray();
+            Size Dehors(int i) => new(c[i], c[i]);
+            Size Coin(int i) => new(Math.Max(0, c[i] - e[cotes[i].Item1]), Math.Max(0, c[i] - e[cotes[i].Item2]));
+            var anneau = new CombinedGeometry(GeometryCombineMode.Exclude, Contour(r, Dehors(0), Dehors(1), Dehors(2), Dehors(3)), Contour(dedans, Coin(0), Coin(1), Coin(2), Coin(3)));
+            anneau.Freeze();
+            if (vus.All(i => s.BordsC[i] == s.BordsC[vus[0]])) { if (s.BordsC[vus[0]].A > 0) dc.DrawGeometry(Pinceau(s.BordsC[vus[0]]), null, anneau); return; }
+            foreach (var i in vus.Where(i => s.BordsC[i].A > 0)) { dc.PushClip(PartDuCote(i, r, e)); dc.DrawGeometry(Pinceau(s.BordsC[i]), null, anneau); dc.Pop(); }
             return;
         }
         dc.PushClip(forme);

@@ -127,7 +127,7 @@ describe('le projet Apple d’une page dessinée', () => {
   // observé : les vues se réveillent par « tour », incrémenté après la mise à jour (SuiviVarianteHumalis).
   it('écrit la variante sans la faire observer pendant le calcul de la page', () => {
     expect(dessin).toContain('@ObservationIgnored private(set) var index = 0');
-    expect(dessin).toContain('content.onChange(of: index) { VarianteDessinHumalis.commune.confirmer() }');
+    expect(dessin).toContain('content.onChange(of: index, initial: true) { VarianteDessinHumalis.commune.confirmer() }');
     expect(dessin).toMatch(/_ = v\.tour\n\s*return s\[min\(s\.count - 1, v\.index\)\]/);
   });
 
@@ -135,7 +135,7 @@ describe('le projet Apple d’une page dessinée', () => {
   // retour, avec un grand vide en haut (la barre comptait dans la zone sûre). Comme le site au téléphone : pas de barre ;
   // le balayage depuis le bord gauche ramène toujours à la page d'avant.
   it('une page dessinée n’a pas la barre de navigation du système, et garde le balayage pour revenir', () => {
-    const ios = dessin.slice(dessin.indexOf('struct PageDessineeHumalis'), dessin.indexOf('struct PageDessineeHumalis') + 6000).split('#else')[1]!;
+    const ios = dessin.slice(dessin.indexOf('struct PageDessineeHumalis'), dessin.indexOf('struct PageDessineeHumalis') + 7000).split('#else')[1]!;
     expect(ios).toContain('.toolbar(.hidden, for: .navigationBar)');
     expect(ios).toContain('.background(BalayageRetourHumalis())');
     expect(ios).not.toContain('.toolbarBackground(.hidden, for: .navigationBar)');
@@ -179,10 +179,11 @@ describe('le dessin part du même point que le site', () => {
     expect(styles(exact, exact.resoudre([b], DESSIN).de(b)!.code)[0].la).toEqual({ p: 100 });
   });
 
-  it('lit env(safe-area-inset-…) comme 0, à la façon de Safari', () => {
+  it('lit env(safe-area-inset-bottom) à l’écran ; les côtés valent 0', () => {
     const b = bloc(['b']);
-    const exact = new CssExact([{ css: '.b{padding:0 6px env(safe-area-inset-bottom)}' }], new Set());
-    expect(styles(exact, exact.resoudre([b], DESSIN).de(b)!.code)[0].pa).toEqual([0, 6, 0, 6]);
+    const exact = new CssExact([{ css: '.b{padding:0 calc(6px + env(safe-area-inset-right)) env(safe-area-inset-bottom)}' }], new Set());
+    const lu = styles(exact, exact.resoudre([b], DESSIN, 'page', 'ios').de(b)!.code)[0];
+    expect([lu.pa, lu.pm]).toEqual([[0, 6, 0, 6], [null, null, { zb: 1 }, null]]);
   });
 
   it('met un champ dans son label, comme le web', () => {

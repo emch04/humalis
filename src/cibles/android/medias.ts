@@ -703,7 +703,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** Une action proposée par le système : son titre et ce qu'elle fait. */
-class ActionHumalis(val titre: String, val faire: () -> Unit)
+class ActionHumalis(val titre: String, val icone: androidx.compose.ui.graphics.vector.ImageVector? = null, val faire: () -> Unit)
 
 /** « actualiser en tirant : » : tirer la page vers le bas relance l'action ; le rond tourne tant qu'elle dure. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -723,30 +723,36 @@ fun ActualiserHumalis(faire: suspend () -> Unit, contenu: @Composable () -> Unit
     ) { contenu() }
 }
 
-/** « action en glissant » : la ligne glisse vers la gauche et montre ses actions ; TalkBack les propose aussi. */
+/** « action en glissant » : la ligne glisse et montre ses actions, vers la gauche ou « vers la droite » ; TalkBack les propose aussi. */
 @Composable
-fun GlisserHumalis(actions: List<ActionHumalis>, contenu: @Composable ColumnScope.() -> Unit) {
+fun GlisserHumalis(actions: List<ActionHumalis>, droite: List<ActionHumalis> = emptyList(), contenu: @Composable ColumnScope.() -> Unit) {
     var largeurActions by remember { mutableFloatStateOf(0f) }
+    var largeurDroite by remember { mutableFloatStateOf(0f) }
     var decalage by remember { mutableFloatStateOf(0f) }
     val montre by animateFloatAsState(decalage, label = "glisser")
     var glisse by remember { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxWidth().semantics {
-            customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
-        },
-    ) {
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            // Fermées, les actions ne sont pas lues deux fois par TalkBack : la ligne les propose déjà.
-            Row(
-                Modifier.fillMaxHeight().onSizeChanged { largeurActions = it.width.toFloat() }.background(MaterialTheme.colorScheme.errorContainer)
-                    .then(if (decalage == 0f) Modifier.clearAndSetSemantics { } else Modifier),
-            ) {
-                for (a in actions) {
-                    Box(Modifier.fillMaxHeight().clickable { decalage = 0f; a.faire() }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-                        Text(a.titre, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelLarge)
-                    }
+    @Composable
+    fun Actions(siennes: List<ActionHumalis>, large: (Float) -> Unit) {
+        // Fermées, les actions ne sont pas lues deux fois par TalkBack : la ligne les propose déjà.
+        Row(
+            Modifier.fillMaxHeight().onSizeChanged { large(it.width.toFloat()) }.background(if (siennes === droite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer)
+                .then(if (decalage == 0f) Modifier.clearAndSetSemantics { } else Modifier),
+        ) {
+            for (a in siennes) {
+                Box(Modifier.fillMaxHeight().clickable { decalage = 0f; a.faire() }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                    Text(a.titre, color = if (siennes === droite) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelLarge)
                 }
             }
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth().semantics {
+            customActions = (actions + droite).map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
+        },
+    ) {
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Actions(droite) { largeurDroite = it }
+            Actions(actions) { largeurActions = it }
         }
         Column(
             Modifier.fillMaxWidth()
@@ -758,12 +764,12 @@ fun GlisserHumalis(actions: List<ActionHumalis>, contenu: @Composable ColumnScop
                         onDragEnd = {
                             glisse = false
                             // Passé la moitié, les actions restent ouvertes ; sinon la ligne revient.
-                            decalage = if (-decalage > largeurActions / 2) -largeurActions else 0f
+                            decalage = if (-decalage > largeurActions / 2 && decalage < 0) -largeurActions else if (decalage > largeurDroite / 2 && decalage > 0) largeurDroite else 0f
                         },
                         onDragCancel = { glisse = false; decalage = 0f },
                     ) { changement, quantite ->
                         changement.consume()
-                        decalage = (decalage + quantite).coerceIn(-largeurActions, 0f)
+                        decalage = (decalage + quantite).coerceIn(-largeurActions, largeurDroite)
                     }
                 },
         ) { contenu() }

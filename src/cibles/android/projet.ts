@@ -1,3 +1,4 @@
+import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
@@ -73,6 +74,7 @@ import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
+import { NOMBRE_ICONE_KT } from '../commun/nombre-icone.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
@@ -89,6 +91,16 @@ import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
+import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
+import { CssExact } from '../commun/css-exact.js';
+import { lienDeNotificationKotlin } from '../commun/lien-de-notification.js';
+import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
+import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
+import { BARRE_ETAT_KT } from './barre-etat.js';
+import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
+import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
+import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
+import { PLACER_DESSIN_KT } from './placer-dessin.js';
 import { chaineKotlin, cleJson, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
 import { GenerateurPage, type ContexteAndroid } from './page.js';
 import { etatsPartages, nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
@@ -179,7 +191,6 @@ function verifier(application: Application): Diagnostic[] {
   for (const e of application.ecrans) {
     const parent = e.parent !== undefined ? application.ecrans.find((x) => x.nom === e.parent) : undefined;
     if (parent?.parametresAdresse?.length) refuser(e.ligne, `« page "${e.nom}" dans "${e.parent}" » : une page parente qui attend un paramètre`);
-    if (e.dessin) avertir(e.ligne, `« dessinee pour » est sans effet sur Android : la page « ${e.nom} » suit les styles nommés.`);
   }
   for (const p of application.theme?.polices ?? []) {
     if (p.fichier && !/\.(ttf|otf)$/i.test(p.fichier)) avertir(1, `la police « ${p.fichier} » n'est pas chargée sur Android, qui lit les fichiers .ttf et .otf : la police du système est utilisée à la place. Ajoutez une version .ttf de « ${p.nom} ».`);
@@ -193,6 +204,56 @@ function verifier(application: Application): Diagnostic[] {
 // ─── Les fichiers partagés ─────────────────────────────────────────────────
 
 const hex = (c: string) => `0xFF${c.slice(1, 7).toUpperCase()}`;
+
+/** Le CSS des pages « dessinee pour », prêt à être résolu élément par élément ; rien s'il n'y en a aucune. */
+function cssDesPagesDessinees(application: Application, options: OptionsAndroid): CssExact | undefined {
+  if (options.appareil || !application.ecrans.some((e) => e.dessin)) return undefined;
+  const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css' && (!f.plateforme || f.plateforme === 'android' || f.plateforme === 'application')).flatMap((f) => (options.fichiersStyle?.has(f.chemin) ? [{ css: options.fichiersStyle.get(f.chemin)! }] : []));
+  // Une police qu'Android ne lit pas (« .woff2 ») laisse la place à la suivante de la liste du CSS.
+  const polices = (application.theme?.polices ?? []).filter((p) => p.fichier && /\.(ttf|otf)$/i.test(p.fichier) && options.polices?.has(p.fichier));
+  const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set(polices.map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => cheminPropre(chemin)));
+  for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
+  css.fenetreLibre = true;
+  css.partagees = new Set(application.partages.map((p) => p.nom));
+  return css;
+}
+
+/** StylesDessines.kt : les styles des pages dessinées, tels que leur CSS les donne. */
+function stylesDessinesKotlin(paquet: string, application: Application, css: CssExact, polices: Map<string, string>): string {
+  const dessin = application.ecrans.find((e) => e.dessin)!.dessin!;
+  const code = (lu: string) => lu.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(').replaceAll('StyleHumalis.racine', 'StyleDessine.racine');
+  const systeme = [...css.systeme(dessin, 'android')].map(([cle, lu]) => `        ${chaineKotlin(cle)} -> ${code(lu)}`);
+  const table = css.table;
+  const e = new EcrivainKotlin();
+  e.ligne('// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.');
+  e.ligne(`package ${paquet}`);
+  e.ligne();
+  e.ligne('import androidx.compose.ui.text.font.FontFamily');
+  e.ligne();
+  // Un style se lit la première fois qu'une page le montre ; par paquets, pour la taille qu'Android permet à une classe.
+  const parPaquet = 400;
+  for (let i = 0; i * parPaquet < table.length; i++) {
+    e.bloc(`private object TextesDesStyles${i} {`, () => {
+      e.bloc('val tous = arrayOf(', () => { for (const { json } of table.slice(i * parPaquet, (i + 1) * parPaquet)) e.ligne(`${chaineKotlin(json)},`); }, ')');
+    });
+  }
+  e.bloc('object StylesDessines {', () => {
+    e.ligne(`private val lus = arrayOfNulls<StyleDessine>(${table.length})`);
+    e.ligne(`private fun lire(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(when (i / ${parPaquet}) { ${Array.from({ length: Math.ceil(table.length / parPaquet) }, (_, i) => `${i} -> TextesDesStyles${i}.tous[i % ${parPaquet}]`).join('; ')}${table.length ? '; ' : ''}else -> "{}" }).also { lus[i] = it }`);
+    table.forEach(({ nom }, i) => e.ligne(`val ${nom}: StyleDessine get() = lire(${i})`));
+    for (const { nom, themes } of css.choixNommes) e.ligne(`val ${nom}: StyleDessine get() = Dessin.choixHumalis(${themes.map((t) => `intArrayOf(${t.debuts.join(', ')}), arrayOf(${t.styles.join(', ')})`).join(', ')})`);
+    e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
+    e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
+    e.ligne(`const val sombre = ${css.aDuSombre}`);
+    e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
+    e.ligne(`const val floute = ${css.floute}`);
+    e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
+    e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
+    e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');
+    e.bloc('fun systeme(partie: String): StyleDessine = when (partie) {', () => { for (const l of systeme) e.ligne(l.trim()); e.ligne('else -> StyleDessine.racine'); });
+  });
+  return e.texte();
+}
 
 /** Le nom d'une ressource de police : des minuscules, des chiffres et des « _ », commençant par une lettre. */
 const nomRessource = (nom: string): string => `police_${nom.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
@@ -222,7 +283,7 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('// Produit par Humalis : les couleurs, en clair et en sombre, et le thème de l\'application.');
   e.ligne(`package ${paquet}`);
   e.ligne();
-  for (const i of ['androidx.compose.foundation.isSystemInDarkTheme', 'androidx.compose.material3.MaterialTheme', 'androidx.compose.material3.Typography', 'androidx.compose.ui.text.font.Font', 'androidx.compose.ui.text.font.FontFamily', 'androidx.compose.material3.darkColorScheme', 'androidx.compose.material3.lightColorScheme', 'androidx.compose.runtime.Composable', 'androidx.compose.runtime.getValue', 'androidx.compose.runtime.setValue', 'androidx.compose.ui.graphics.Color']) e.ligne(`import ${i}`);
+  for (const i of ['androidx.compose.foundation.isSystemInDarkTheme', 'androidx.compose.material3.MaterialTheme', 'androidx.compose.material3.Typography', 'androidx.compose.ui.text.font.Font', 'androidx.compose.ui.text.font.FontFamily', 'androidx.compose.material3.darkColorScheme', 'androidx.compose.material3.lightColorScheme', 'androidx.compose.runtime.Composable', 'androidx.compose.runtime.getValue', 'androidx.compose.runtime.mutableStateOf', 'androidx.compose.runtime.setValue', 'androidx.compose.ui.graphics.Color']) e.ligne(`import ${i}`);
   e.ligne();
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
@@ -240,17 +301,19 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('/** Le mode clair ou sombre : celui du système, sauf si la personne en a choisi un (« changer theme par … »). */');
   e.bloc('object Apparence {', () => {
     e.ligne(`private var mode by EtatMemorise("humalis.theme", ${chaineKotlin(theme?.mode ?? 'automatique')})`);
-    e.ligne('private var dernierSombre = false');
+    e.ligne('private var systeme by mutableStateOf(false)');
     e.ligne();
+    e.ligne('/** Le mode du système, relu quand il change. */');
     e.ligne('@Composable');
-    e.bloc('fun sombre(): Boolean {', () => {
-      e.ligne('val systeme = isSystemInDarkTheme()');
-      e.ligne('dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }');
-      e.ligne('return dernierSombre');
+    e.bloc('fun suivre() {', () => {
+      e.ligne('val lu = isSystemInDarkTheme()');
+      e.ligne('if (systeme != lu) systeme = lu');
     });
+    e.ligne('/** « theme est sombre » : aussi dans un événement ou un calcul, pas seulement dans ce qui s\'affiche. */');
+    e.ligne('fun sombre(): Boolean = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }');
     e.ligne();
     e.bloc('fun changer(valeur: String) {', () => {
-      e.ligne('mode = if (valeur == "bascule") (if (dernierSombre) "clair" else "sombre") else valeur');
+      e.ligne('mode = if (valeur == "bascule") (if (sombre()) "clair" else "sombre") else valeur');
     });
     e.ligne();
     e.ligne('/** « theme est automatique » : le mode suit celui du système. */');
@@ -281,6 +344,7 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne();
   e.ligne('@Composable');
   e.bloc('fun ThemeHumalis(contenu: @Composable () -> Unit) {', () => {
+    e.ligne('Apparence.suivre()');
     e.ligne('val sombre = Apparence.sombre()');
     const pages = [
       ...(theme?.page ? ['background = Couleurs.page.lue()'] : []),
@@ -341,8 +405,30 @@ object Routes {
     var ancre: String? = null
 }
 
+/** L'adresse d'une page de l'historique, avec ses paramètres et ses filtres. */
+private fun adresseDe(e: androidx.navigation.NavBackStackEntry): String =
+    Regex("\\{([^}]+)\\}").replace(e.destination.route ?: "") { m -> android.net.Uri.encode(e.arguments?.getString(m.groupValues[1]) ?: "") }
+
+private fun entreeDe(e: androidx.navigation.NavBackStackEntry): EntreeHumalis = androidx.lifecycle.ViewModelProvider(e)[EntreeHumalis::class.java]
+
+/**
+ * Une page se pose sur la précédente. La même page avec un autre filtre (un onglet, un tri) la remplace : cent changements n'en gardent
+ * qu'une, et « revenir » retrouve le filtre d'avant (les cinquante derniers).
+ */
 fun allerVers(nav: NavHostController, route: String) {
-    nav.navigate(route) { launchSingleTop = true }
+    val ici = nav.currentBackStackEntry
+    val avant = ici?.let { adresseDe(it) }
+    if (ici != null && avant != null && avant.substringBefore('?') == route.substringBefore('?')) {
+        if (avant != route) entreeDe(ici).filtres.apply { addLast(avant); if (size > 50) removeFirst() }
+        nav.navigate(route) { launchSingleTop = true }
+    } else nav.navigate(route)
+}
+
+/** « revenir » : le filtre d'avant de cette page, sinon la page d'avant ; faux s'il n'y a rien. */
+fun revenirHumalis(nav: NavHostController): Boolean {
+    val filtre = nav.currentBackStackEntry?.let { entreeDe(it).filtres.removeLastOrNull() } ?: return nav.popBackStack()
+    nav.navigate(filtre) { launchSingleTop = true }
+    return true
 }
 
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
@@ -435,7 +521,7 @@ function routeKotlin(r: RouteAndroid, parametres: string[], filtres: string[]): 
   return `"${texte}"`;
 }
 
-function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false): string {
+function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false, ecransDessines = false): string {
   const e = new EcrivainKotlin();
   const parentDe = (x: Ecran) => (x.parent !== undefined ? application.ecrans.find((p) => p.nom === x.parent) : undefined);
   const liensProfonds = liensProfondsDe(application, routes, entree);
@@ -475,6 +561,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
       e.ligne('enableEdgeToEdge()');
+      if (ecransDessines) e.ligne('BarreDEtat.suivre(this)');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       e.ligne('setContent { ApplicationHumalis() }');
     });
@@ -546,7 +633,17 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
           e.ligne('val clavierMenus = remember { androidx.compose.ui.focus.FocusRequester() }');
           e.ligne('LaunchedEffect(Unit) { try { clavierMenus.requestFocus() } catch (e: IllegalStateException) { } }');
         }
-        e.bloc(`Box(Modifier.fillMaxSize().padding(marges).consumeWindowInsets(marges).imePadding()${clavier}) {`, () => {
+        const dessinees = [...routes.values()].filter((r) => r.ecran.dessin && ecransDessines);
+        const boite = `Box(Modifier.fillMaxSize().padding(marges).consumeWindowInsets(marges).imePadding()${clavier}) {`;
+        // Une page dessinée occupe tout l'écran, barres du système comprises : son CSS dit ce qu'il leur laisse.
+        const barreMontree = !onglets.length ? 'false' : application.barreSurOngletsSeulement ? `actuelle in listOf<String?>(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})` : 'true';
+        if (dessinees.length) {
+          e.ligne(`val dessinee = ${dessinees.length === routes.size && !disposition.entete ? 'true' : `actuelle in listOf<String?>(${dessinees.filter((r) => !disposition.entete || disposition.sansEntete.includes(r.motif)).map((r) => chaineKotlin(r.motif)).join(', ')})`}`);
+          e.ligne(`val bas = if (${barreMontree}) marges.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f)`);
+        }
+        const ouvrir = dessinees.length ? `Box(if (dessinee) Modifier.fillMaxSize().padding(bottom = bas)${clavier} else ${boite.slice(4, -3)}) {` : boite;
+        const porter = (suite: () => void) => (dessinees.length ? e.bloc(`androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides dessinee) {`, suite) : suite());
+        porter(() => e.bloc(ouvrir, () => {
           e.bloc('Column(Modifier.fillMaxSize()) {', () => {
             if (avecMenus) e.ligne('BarreMenusHumalis(menus) { c -> portee.launch { c() } }');
             if (disposition.entete) e.ligne(`if (actuelle !in listOf<String?>(${disposition.sansEntete.map((r) => chaineKotlin(r)).join(', ')})) ${disposition.entete}(nav)`);
@@ -573,11 +670,11 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
             });
             if (disposition.pied) e.ligne(`if (actuelle !in listOf<String?>(${disposition.sansPied.map((r) => chaineKotlin(r)).join(', ')})) ${disposition.pied}(nav)`);
           });
-          e.ligne('MessagesHumalis { actions -> portee.launch { actions() } }');
-        });
+          e.ligne(`${ecransDessines ? 'MessagesDessines' : 'MessagesHumalis'} { actions -> portee.launch { actions() } }`);
+        }));
       });
       e.ligne('}');
-      e.ligne('ConfirmationHumalis()');
+      e.ligne(ecransDessines ? 'ConfirmationDessinee()' : 'ConfirmationHumalis()');
     });
   });
   e.ligne(ROUTES_KT.replace(/^\n/, ''));
@@ -826,9 +923,9 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
     // L'écran d'une montre est toujours noir (le cadre Wear OS), même quand le système n'est pas « en mode sombre » :
     // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5).
     ecrire(`${code}/Theme.kt`, (t) => {
-      const avant = '        val systeme = isSystemInDarkTheme()\n        dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }';
-      if (!t.includes(avant)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
-      return t.replace(avant, "        // L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n        dernierSombre = true");
+      const avant = 'fun sombre(): Boolean = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }', lu = 'val lu = isSystemInDarkTheme()';
+      if (!t.includes(avant) || !t.includes(lu)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
+      return t.replace(avant, "// L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n    fun sombre(): Boolean = true").replace(lu, 'val lu = true');
     });
     ecrire(`${code}/MainActivity.kt`, (t) =>
       t
@@ -927,8 +1024,11 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // « un son joue », « "fil" est remonte » : suivis seulement quand le programme le demande.
   const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
   const policesLues = new Set((application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [p.fichier] : [])));
+  const exact = cssDesPagesDessinees(application, options);
+  if (exact) icones.add('oeil').add('oeil_barre');
   const css = new CssAndroid([...application.css.map((c) => ({ css: c, portee: 'commun' as PorteeCss })), ...feuilles], policesNommees(application.theme, policesLues));
-  if (css.total > 0) {
+  // Une application entièrement dessinée suit son CSS tel quel : le compte des déclarations traduites pour Material n'y dit rien.
+  if (css.total > 0 && !application.ecrans.every((e) => e.dessin)) {
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `CSS : ${css.traduites} déclarations sur ${css.total} traduites en Compose (${Math.round((css.traduites * 100) / css.total)} %). Le reste est listé, avec sa raison, dans CSS-SUR-ANDROID.md.`);
     fichiers.set('CSS-SUR-ANDROID.md', css.rapport());
   }
@@ -936,6 +1036,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     entrees: entreesDuMenu(application),
     css,
     filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
+    couleursActions: couleursDesActions(application.theme),
     paquet,
     pages: new Map(application.ecrans.map((e) => [e.nom, { parametres: e.parametresAdresse ?? [], filtres: e.filtres ?? [] }])),
     route: (page, parametres, filtres) => routeKotlin(routes.get(page)!, parametres, filtres),
@@ -957,6 +1058,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       return fichier;
     },
     icones,
+    ...(exact ? { dessin: { css: exact, icones: new Set((application.iconesDessinees ?? []).map((i) => i.nom)), demandes: [] } } : {}),
     refuser,
     avertir,
     ...(application.langues && application.langues.length > 1 ? { langues: application.langues.map((l) => l.code) } : {}),
@@ -970,6 +1072,23 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Les pages, les composants, l'en-tête et le pied.
   for (const ecran of application.ecrans) ecrireCode(`Page${nomApplication(simplifier(ecran.nom) || 'page')}.kt`, new GenerateurPage(ecran, app, undefined, `Page${nomApplication(simplifier(ecran.nom) || 'page')}`).generer());
   for (const c of application.composants) ecrireCode(`${nomComposant(c.nom)}.kt`, new GenerateurPage(c, app, c.parametres, nomComposant(c.nom)).generer());
+  if (app.dessin) {
+    // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
+    const { demandes } = app.dessin;
+    for (let i = 0; i < demandes.length; i++) {
+      const { composant, vue, exact: place, fonction, page } = demandes[i]!;
+      ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page }).generer());
+    }
+    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
+    ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
+    ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT));
+    ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));
+    ecrireCode('StylesDessines.kt', stylesDessinesKotlin(paquet, application, app.dessin.css, policesNommees(application.theme, policesLues)));
+    if (app.dessin.css.nonRepris.size > 0) {
+      fichiers.set('DESSIN-SUR-ANDROID.md', rapportDuDessin(app.dessin.css.nonRepris, 'Android'));
+      avertir(application.fichiersStyle[0]?.ligne ?? 1, `Pages dessinées : ${app.dessin.css.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-ANDROID.md.`);
+    }
+  }
   const disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] } = { sansEntete: [], sansPied: [] };
   for (const [genre, composant, d] of [['entete', 'EnteteSite', application.disposition?.entete], ['pied', 'PiedSite', application.disposition?.pied]] as const) {
     if (!d) continue;
@@ -1181,7 +1300,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
 
   const avecApple = application.liensProfonds !== undefined && /\bseConnecterAvecApple\(/.test([...fichiers.values()].join('\n'));
   if (application.misesAJourMagasin) ecrireCode('MisesAJour.kt', misesAJourKt(paquet));
-  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0));
+  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined));
   // Les lignes Humalis : la table est remplie quand le projet est écrit (cibles/lignes-humalis.ts).
   ecrireCode('HumalisLignes.kt', tableKotlin(paquet, [], []));
   const cheminActiviteLignes = `${dossierCode}/MainActivity.kt`;
@@ -1231,7 +1350,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Ce que les pages emploient, lu avant d'ajouter la bibliothèque qui le définit.
   const codePages = [...fichiers.values()].join('\n');
   if (/TexteMisEnFormeHumalis\(/.test(codePages)) ecrireCode('MiseEnForme.kt', kotlin(paquet, MISE_EN_FORME_ANDROID));
-  if (/ZoneDefilanteHumalis\(/.test(codePages)) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
+  if (/ZoneDefilanteHumalis\(/.test(codePages) || app.dessin) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
   ecrireCode('PagesGardees.kt', kotlin(paquet, PAGES_GARDEES_KT));
   if (/BlocReglableHumalis\(/.test(codePages)) ecrireCode('LargeurReglable.kt', kotlin(paquet, LARGEUR_KT));
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
@@ -1278,7 +1397,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const besoins = {
     photo: /\bprendrePhoto\(/.test(codePages),
     position: /\blirePosition\(/.test(codePages),
-    identite: /\bverifierIdentite\(/.test(codePages),
+    identite: /\bverifierIdentite\(/.test(codePages) || (application.serveurs.some((s) => s.appareilsConfiance) && /\bseConnecter\(/.test(codePages)),
     scanner: /\bscannerCode\(/.test(codePages),
     vibration: /\bvibrer\(/.test(codePages),
     // Un fichier écrit par l'application (photo, bon, CSV) s'ouvre ailleurs par le fournisseur de fichiers.
@@ -1290,6 +1409,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (sonsSuivis) ecrireCode('Sons.kt', kotlin(paquet, SONS_KT));
   const avecAppareil = besoins.photo || besoins.position || besoins.identite || besoins.vibration || enDirect || /\bSignatureHumalis\(/.test(codePages);
   if (avecAppareil) ecrireCode('Appareil.kt', kotlin(paquet, APPAREIL_KT));
+  if (/\bnombreSurIcone\(/.test(codePages)) ecrireCode('NombreIcone.kt', kotlin(paquet, NOMBRE_ICONE_KT));
   if (besoins.scanner) ecrireCode('Scanner.kt', kotlin(paquet, SCANNER_KT));
   // Les réunions et les appels (LiveKit) : seulement si une page s'en sert.
   const avecReunion = /\b(Reunion\.|ReunionVue\()/.test(codePages);
@@ -1324,6 +1444,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
+  if (/\bGraphiqueDessine\(/.test(codePages)) {
+    ecrireCode('GeometrieGraphique.kt', kotlin(paquet, GEOMETRIE_GRAPHIQUE_KT));
+    ecrireCode('GraphiqueDessine.kt', kotlin(paquet, GRAPHIQUE_DESSINE_KT));
+  }
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts). Une scène 3d s'en sert aussi
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
@@ -1447,7 +1571,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
-  if (/\b(ActualiserHumalis|GlisserHumalis|OptionsHumalis|EtatVideHumalis)\(/.test(codePages)) ecrireCode('Natifs.kt', kotlin(paquet, NATIFS_KT));
+  if (/\b(ActualiserHumalis|GlisserHumalis|OptionsHumalis|EtatVideHumalis)\(/.test(codePages) || app.dessin) ecrireCode('Natifs.kt', kotlin(paquet, NATIFS_KT));
   // « en arriere plan : » : une tâche que WorkManager lance, avec les seules variables partagées.
   const fonds = application.ecrans.flatMap((x) => x.gestionnaires.filter((g) => g.declencheur === 'arrierePlan'));
   const avecEnvois = /\bappel(Reussi)?OuGarder\(/.test(codePages);
@@ -1506,7 +1630,13 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (formes.notifications && !/\bactiverNotifications\(/.test(codePages)) avertir(1, "les boutons des notifications et l'activité mise à jour par le serveur arrivent par Firebase : écrivez « activer notifications » dans une page, sinon cet appareil ne les reçoit pas.");
   if (avecNotifications) {
     ecrireCode('Notifications.kt', notificationsKotlin(paquet, options.firebase, formes.donnees));
-    fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        setContent { ApplicationHumalis() }'));
+    // La notification touchée ouvre la page de son lien, l'application déjà ouverte ou non.
+    ecrireCode('LienDeNotification.kt', lienDeNotificationKotlin(paquet, application, routes, routes.get(entree.nom)!.motif.split('/{')[0]!.split('?')[0]!));
+    let code = fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        LienDeNotification.brancher()\n        if (savedInstanceState == null) LienDeNotification.recevoir(intent)\n        setContent { ApplicationHumalis() }');
+    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n');
+    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n    }\n\n    override fun onDestroy() {');
+    const suivie = '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n';
+    fichiers.set(activite, code.replace(suivie, `${suivie}        SuivreLeLien(nav, actuelle)\n`));
     if (!options.firebase) avertir(1, "« activer notifications » : sans --firebase, l'application demande la permission mais ne peut pas recevoir de notification. Compilez avec --firebase google-services.json (téléchargé depuis la console Firebase), et réglez HUMALIS_FCM_COMPTE sur le serveur.");
   }
   const connexions = { google: /\bseConnecter(AvecGoogle|ParAPI)\(/.test(codePages), apple: /\bseConnecterAvecApple\(/.test(codePages) };
@@ -1527,16 +1657,20 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
-    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', ...donneesComptes.aTraduire]) {
+    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', ...donneesComptes.aTraduire]) {
       const chemin = `${dossierCode}/${fichier}`;
+      if (!fichiers.has(chemin)) continue;
       fichiers.set(chemin, traduireMessagesKotlin(fichiers.get(chemin)!, codes, messages));
     }
   }
 
   // Les images : recopiées dans assets/, sous un nom plat.
+  const policesDuTheme = new Set((application.theme?.polices ?? []).flatMap((p) => (p.fichier ? [cheminPropre(p.fichier)] : [])));
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que la page lit tel quel (assets.open("images/…")).
     if (info.dossier) {
+      // Une police du thème est déjà une ressource de l'application ; celle qu'Android ne lit pas ne lui sert à rien.
+      if (policesDuTheme.has(cheminPropre(chemin)) || /\.woff2?$/i.test(chemin)) continue;
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
@@ -1565,7 +1699,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       .replace(/(dependencyResolutionManagement \{[\s\S]*?mavenCentral\(\)\n)/, (bloc) => (avecReunion ? bloc + DEPOT_JITPACK : bloc)),
   );
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
-  fichiers.set('gradle.properties', PROPRIETES_GRADLE);
+  // Des pages dessinées très imbriquées : le compilateur de Kotlin demande plus de mémoire, et une pile plus profonde.
+  fichiers.set('gradle.properties', app.dessin ? `${PROPRIETES_GRADLE}kotlin.daemon.jvmargs=-Xmx4096m -Xss32m\n` : PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');

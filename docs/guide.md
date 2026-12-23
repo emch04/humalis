@@ -884,13 +884,71 @@ cette barre : la page s'en sert pour garder son texte dessous, et une image peut
 monter jusqu'en haut de l'écran. Seule une lecture qui sert à la page (un
 remplissage, une marge, une hauteur) la fait passer dessous : un élément seulement
 placé en haut de l'écran (`top: max(24px, env(safe-area-inset-top))`) n'y suffit
-pas, et la valeur vaut alors 0. Les autres côtés valent 0, comme dans Safari.
+pas, et la valeur vaut alors 0. À gauche et à droite, elles valent toujours 0.
 Chaque élément est à sa place dans la même structure que le site :
 `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre
 latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes
 déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur le
 site, une barre latérale fixée à gauche laisse sa place par une marge de la page ;
 dans l'application, la barre est déjà à côté, et cette marge perd sa largeur.
+
+`env(safe-area-inset-bottom)` fait la même chose en bas : la page descend jusqu'au bord de
+l'écran, et la valeur est la hauteur de la barre d'accueil. Quand le clavier s'ouvre, la
+page s'arrête à son bord : `100dvh` et `bottom: 0` le suivent, et cette valeur devient 0.
+`height: 100dvh` et `padding-bottom: max(10px, env(safe-area-inset-bottom))` tiennent donc
+une saisie à dix points du clavier, sur iPhone, iPad et Android.
+
+Un élément posé dans l'écran peut réagir au sens du défilement, sur iPhone, iPad, Mac et
+Android, avec le CSS du web :
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+La barre se replie quand la page descend et revient quand elle remonte. Dans l'application,
+il faut huit points de trajet pour changer de sens, et le haut de la page (les
+vingt-quatre premiers points) compte comme une remontée ; un navigateur change d'avis au
+moindre pixel. Un navigateur qui ne connaît pas encore cette règle, et Windows, gardent la
+barre entière. La plus longue durée écrite dans `transition` vaut pour tout l'élément, et
+« réduire les animations » rend le changement immédiat.
+
+Un élément peut aussi suivre le défilement point par point, avec `animation-timeline:
+scroll()` : un grand titre s'efface pendant que l'en-tête prend son fond.
+
+```css
+h1 { transform-origin: left top; animation: partir linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+@keyframes partir { to { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.entete { position: sticky; top: 0; animation: fond linear both; animation-timeline: scroll(); animation-range: 10px 60px; }
+@keyframes fond { to { background-color: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); } }
+```
+
+L'application lit le départ et l'arrivée (`from`, `to`) de `opacity`, `transform`
+(`translateY`, `scale`), `width`, `height` et `background-color`, avec une plage en pixels. `backdrop-filter`
+devient le verre du système sur iPhone, iPad et Mac ; sur Android, la couleur suit seule.
+
+Écrit sur l'élément lui-même, hors d'une animation, `backdrop-filter: blur(20px)` floute ce
+qui passe derrière lui : avec le verre du système sur iPhone, iPad et Mac (le rayon n'y
+change rien), avec un vrai flou sur Android 12 et plus pour un élément en `position: fixed`.
+Ailleurs, l'application rend le fond presque opaque, pour que le texte reste lisible ;
+Windows garde la couleur écrite.
+
+Une animation sans défilement se joue quand l'élément arrive, sur iPhone, iPad, Mac et
+Android :
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Toutes les étapes de `@keyframes` se lisent, avec la durée, l'attente, la courbe, le nombre
+de fois, le sens et ce qui reste avant et après (`backwards`, `forwards`, `both`). Une
+animation jouée ne recommence pas quand on revient sur la page. Avec « réduire les
+animations », l'élément est montré arrivé. S'il y a plusieurs animations sur le même
+élément, la première est jouée. Windows montre l'élément arrivé.
 
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :
@@ -1122,6 +1180,30 @@ le web, le bureau, iPhone, iPad, Mac, Android et Windows.
 Dans une application, écris le bloc directement dans une `ligne`, à côté d'un autre, et donne ses limites en points. Une page
 dessinée (`dessinee pour 1440 par 900`) suit son CSS, sauf sur Android. Au doigt, un petit repère reste visible sur le bord, et un
 double toucher revient au départ. Ailleurs, le bloc garde la largeur de son style, et le compilateur le dit.
+
+Le lecteur d'écran lit le nom du bloc sur son bord : `colonne avec nom "Largeur de la liste" et largeur reglable dans
+largeur_liste :`. Sans nom, il lit « Régler la largeur ». `aide "…"` ajoute un conseil, lu après le nom ; cette
+option va seulement avec `largeur reglable` :
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien
+    titre "Messagerie"
+    ligne :
+        colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir ; double-clic pour revenir" et largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
+À la souris, le bord ne se voit que sous le pointeur ou au clavier. Un style le montre toujours, avec la même règle
+partout :
+
+```css
+.liste > .humalis-largeur::after { opacity: .35; background: #888; width: 2px; }
+```
+
+Dans une page dessinée, l'application en reprend l'opacité, la couleur et l'épaisseur ; dans une page ordinaire, l'opacité.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
 ouvre la zone sur sa fin et suit ce qui s'ajoute.
@@ -1476,6 +1558,19 @@ web avec un équivalent simple.
 | `page "x" en pleine fenetre :` | page jusqu'aux bords | page jusqu'aux bords | page | page (sans effet) |
 | `page "x" dessinee pour 1440 par 900 :` | son CSS au point près, à la largeur de l'écran | son CSS au point près, à l'échelle de la fenêtre | page (sans effet) | page (son CSS) |
 | `barre d'outils :` | barre du haut | barre d'outils | rangée | rangée |
+
+Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbeille" :` fait
+suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les
+coins de la ligne. Passé le tiers de la largeur, l'appareil vibre, et relâcher joue l'action ;
+relâcher avant remet la ligne en place. Avec plusieurs actions, elles restent ouvertes, au
+choix. `action en glissant vers la droite "Marquer comme lue" avec icone "coche" :` fait la même
+chose de l'autre côté, dans toutes les pages. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
+deux joueraient.
+
+Une action peut suivre l'état de sa ligne : écris-la dans un `si`, avec l'autre dans le
+`sinon`. Dans une page dessinée, l'action de gauche prend le rouge du thème (`couleur rouge
+"#c8102e"`), et celle de droite la couleur `accent-color` que le CSS donne à la ligne, sinon
+la couleur `marque` du thème. L'icône est blanche ou noire, selon ce qui se lit le mieux.
 
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
 ni bouton « Revenir » (Alt+← revient toujours). `page "x" dessinee pour 1280 par 820`
@@ -4936,6 +5031,12 @@ chiffre, `/`, `?`, `\\`, `plus`, `moins`, `entree`, `echap`, `espace`, `tab`, `s
   place le remplace.
 - Un signe suit le clavier de la personne : `?` marche avec ou sans Maj.
 
+Sur ordinateur, toute application s'agrandit et rétrécit, comme un site dans un navigateur, sans rien
+écrire : ⌘ + , ⌘ − et ⌘ 0 sur un Mac (aussi dans le menu Présentation) ; Ctrl + `+`, Ctrl + `-` et
+Ctrl + `0` ailleurs, ou Ctrl et la molette sur Windows. De 50 % à 200 % ; le choix reste d'une ouverture
+à l'autre. Agrandie, la page a moins de place : elle prend ses règles d'écran étroit. Un raccourci écrit
+par le programme sur ces touches passe d'abord.
+
 ### Le défilement infini
 
 ```humalis
@@ -6173,6 +6274,11 @@ Avec plusieurs services, `envoyer notification a suivi.compte avec …` s'écrit
 lequel : le service des comptes l'envoie aux appareils, après la transaction (par la boîte
 d'envoi signée). Vers des rôles (`aux gerant`), elle s'écrit dans le service des comptes.
 
+`et lien vers "probleme" avec id commande.id` ajoute la page que le toucher ouvre, avec les
+valeurs que son adresse attend et ses filtres (`avec id commande.id et vue "trace"`). Il
+s'écrit avant ou après `et boutons …`. L'application s'ouvre sur cette page, l'accueil
+derrière elle, même si elle était fermée ; seul le compte de la notification l'ouvre.
+
 Dans une page, après un geste : `activer notifications`. Il faut les variables
 `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web,
 et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et
@@ -6183,12 +6289,47 @@ serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou 
 Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa
 place. Les envois partent par petits lots.
 
+Un serveur écrit autrement qu'en Humalis peut joindre deux données à sa notification :
+`lien`, l'adresse d'une page de l'application avec ses filtres (`/probleme/42?vue=trace`),
+et `compte`, l'identifiant de la personne à qui elle s'adresse. Pour Apple, elles se mettent à
+côté de `aps` ; pour Firebase, dans `data` ; pour le web, à côté de `titre` et `texte`. Au
+toucher, l'application s'ouvre sur cette page, l'accueil derrière elle, même si elle était
+fermée. Sans session, elle montre la connexion, puis ouvre la page ; un autre compte ne
+l'ouvre jamais sur iPhone, iPad, Mac et Android. Sur le web, la page s'ouvre pour la
+personne connectée, et le serveur lui refuse ce qui n'est pas à elle. Une adresse
+extérieure ou inconnue ouvre l'accueil.
+
 Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses
 boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un
 message de données que l'application construit elle-même. `mettre a jour activite
 "livraison" pour commande.client` fait relire l'activité en direct de ces comptes,
 application fermée : sur l'iPhone par le jeton de l'activité (que l'application envoie à
 `/auth/activites`), sur Android par un message de données de Firebase.
+
+#### Le nombre sur l'icône
+
+`afficher nonLus sur l'icone` pose un nombre sur l'icône de l'application, comme celui des
+messages à lire. Zéro l'efface. La phrase s'écrit dans un événement, une action, une
+minuterie, `quand la page se charge :` ou `en arriere plan :`.
+
+```humalis
+page "accueil" :
+    titre "Courrier"
+    variable nonLus = 3
+    bouton "Tout lire"
+    quand l'utilisateur clique sur "Tout lire" :
+        changer nonLus par 0
+        afficher nonLus sur l'icone
+```
+
+| Où | Ce qui se passe |
+|---|---|
+| iPhone, iPad | le nombre sur l'écran d'accueil, si la personne a accepté les notifications (`activer notifications`) |
+| Mac | le nombre dans le Dock ; sans cette permission, il part avec l'application |
+| Android | l'icône compte les notifications présentes : la plus récente porte le nombre, zéro les retire. Selon le téléphone, c'est un point ou un nombre |
+| Windows | une pastille sur la barre des tâches, tant que l'application est ouverte (« 99+ » au-delà de 99) |
+| Bureau (`--cible linux`) | le Dock du Mac, la barre des tâches de Windows, les bureaux Linux qui savent le montrer |
+| Web | l'icône du site installé comme une application, si le navigateur le sait ; rien dans un onglet |
 
 #### Les fonctions de l'appareil
 
@@ -9711,6 +9852,9 @@ Chaque page est alors écrite d'avance dans chaque langue, avec les liens qui
 relient ses versions pour les moteurs de recherche. La page arrive déjà dans sa
 langue, sans attendre un script. Cela marche sur le site web.
 
+Seules les pages du site prennent ce préfixe : un lien vers un fichier (`vers "/presse.pdf"`) garde la même adresse dans
+toutes les langues.
+
 Ces liens entre versions demandent l'adresse complète du site : donnez-la à la
 publication (`humalis compile … --adresse https://…`, ou `adresse "https://…"`
 dans le bloc `site`). Sans elle, ils ne s'écrivent pas et la commande le dit.
@@ -10302,6 +10446,58 @@ pas non plus : c'est le fournisseur qui vérifie la personne.
 
 Sur le serveur, `ENCRYPTION_KEY` est obligatoire pour le code à six chiffres, et
 `WEBAUTHN_ALLOWED_ORIGINS` donne les adresses du site : la première fixe le domaine des clés.
+
+#### Le code par e-mail ou par SMS, et les appareils de confiance
+
+Le code à six chiffres peut aussi arriver par e-mail ou par SMS. Dans le serveur, on écrit les moyens
+proposés, séparés par « et » ; chaque personne choisit ensuite les siens :
+
+```humalis
+serveur "boutique" :
+    emails
+    double authentification par application et email et sms
+    appareils de confiance pendant 30 jours
+    code avant de changer le mot de passe
+    donnee note :
+        titre : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut creer note
+        connecte peut modifier note
+        connecte peut supprimer note
+
+page "securite" :
+    titre "Sécurité"
+    bouton "Protéger mon compte"
+    quand l'utilisateur clique sur "Protéger mon compte" :
+        activer double authentification
+```
+
+`double authentification` tout court propose seulement l'application d'authentification.
+`activer double authentification` ouvre alors la liste des moyens, avec un bouton pour chacun. À la
+connexion, le code part tout seul, et la personne peut en demander un autre, changer de moyen ou
+donner un code de secours. Un code reçu sert une fois et vit dix minutes ; trois envois et cinq codes
+faux au plus par quart d'heure.
+
+`appareils de confiance pendant 30 jours` (de 1 à 90) ajoute une case à l'écran du code : la personne
+qui la coche n'aura plus de code à donner sur cet appareil. Dans une application, Face ID, Touch ID,
+l'empreinte, Windows Hello ou le code de l'appareil rouvre aussi une session expirée. Un appareil
+copié est refusé, et les sessions du compte se ferment. Changer de mot de passe oublie les appareils.
+
+`code avant de changer le mot de passe` envoie un code par e-mail avant le changement, puis prévient
+la personne une fois qu'il est fait. Les pages n'ont rien à ajouter : la fenêtre du code s'ouvre toute seule.
+
+Le code par e-mail et la ligne du mot de passe demandent `emails`. Le SMS passe par le service de
+votre choix, réglé sur le serveur ; sans adresse, le SMS n'est pas proposé :
+
+| Réglage | Ce qu'il donne |
+| --- | --- |
+| `HUMALIS_SMS_ADRESSE` | l'adresse du service qui envoie les SMS |
+| `HUMALIS_SMS_AUTORISATION` | l'en-tête `Authorization` qu'il demande |
+| `HUMALIS_SMS_FORMAT` | `json` (par défaut) ou `formulaire` |
+| `HUMALIS_SMS_CHAMP_NUMERO`, `HUMALIS_SMS_CHAMP_TEXTE` | le nom des deux champs qu'il attend |
+| `HUMALIS_SMS_CHAMPS` | ses champs fixes (`cle=valeur&cle=valeur`) |
+| `HUMALIS_SMS_PAR_JOUR` | le plafond d'envois par jour (200 par défaut) |
 
 Ce que demandent les clés d'accès, cible par cible :
 

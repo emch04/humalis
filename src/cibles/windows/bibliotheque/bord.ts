@@ -105,13 +105,19 @@ public sealed class BordReglable : FrameworkElement
 {
     private readonly ReglageHumalis reglage;
     private readonly Func<string> nom;
+    /// <summary>Lue par le Narrateur après le nom.</summary>
+    private readonly Func<string>? aide;
     private readonly Func<Brush> encre;
+    /// <summary>Le trait au repos : son opacité, sa couleur et son épaisseur, si le style les dit (« .humalis-largeur::after »).</summary>
+    private (double Repos, Brush? Encre, double Epaisseur) trait = (0, null, 2);
     private (double X, double Largeur)? prise;
     private bool bouge;
 
-    public BordReglable(ReglageHumalis reglage, Func<string> nom, Func<Brush> encre)
+    public BordReglable(ReglageHumalis reglage, Func<string> nom, Func<Brush> encre, Func<(double Repos, Brush? Encre, double Epaisseur)>? trait = null, Func<string>? aide = null)
     {
-        (this.reglage, this.nom, this.encre) = (reglage, nom, encre);
+        (this.reglage, this.nom, this.encre, this.aide) = (reglage, nom, encre, aide);
+        // Il suit le mode sombre et la taille de la fenêtre.
+        if (trait is not null) new Effet(() => { this.trait = trait(); InvalidateVisual(); });
         (Focusable, FocusVisualStyle, Cursor) = (true, null, Cursors.SizeWE);
     }
 
@@ -170,11 +176,11 @@ public sealed class BordReglable : FrameworkElement
         // Toute la bande répond à la souris, le trait seul se voit.
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var clavier = IsKeyboardFocused && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
-        var force = clavier ? 0.8 : IsMouseOver || prise is not null ? 0.35 : 0;
+        var force = Math.Max(trait.Repos, clavier ? 0.8 : IsMouseOver || prise is not null ? 0.35 : 0);
         if (force == 0) return;
-        var trait = clavier ? 3 : 2;
+        var large = Math.Max(trait.Epaisseur, clavier ? 3 : 0);
         dc.PushOpacity(force);
-        dc.DrawRectangle(encre(), null, new Rect((ActualWidth - trait) / 2, 0, trait, ActualHeight));
+        dc.DrawRectangle(trait.Encre ?? encre(), null, new Rect((ActualWidth - large) / 2, 0, large, ActualHeight));
         dc.Pop();
     }
 
@@ -196,6 +202,7 @@ public sealed class BordReglable : FrameworkElement
             };
         }
         protected override string GetNameCore() => bord.nom();
+        protected override string GetHelpTextCore() => bord.aide?.Invoke() ?? base.GetHelpTextCore();
         protected override string GetClassNameCore() => nameof(BordReglable);
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Separator;
         protected override AutomationOrientation GetOrientationCore() => AutomationOrientation.Vertical;

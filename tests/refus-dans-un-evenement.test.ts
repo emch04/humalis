@@ -84,7 +84,7 @@ describe('« refuser » dans un événement : natif', () => {
   it('Swift : jamais « fatalError » ni « try! » ; le message, puis l’arrêt', () => {
     const code = accueil(genererProjetApple(application(PAGE), options).fichiers);
     expect(code).not.toMatch(/fatalError|try!/);
-    for (const nom of ['quandCliqueDirect', 'quandCliqueFonction', 'quandCliqueEnsemble']) expect(corps(code, nom)).toMatch(/\} catch \{\s+let raison = raisonDe\(error\)\s+Messages\.commun\.afficher\(raison, \.erreur\)\s+return\s+\}/);
+    for (const nom of ['quandCliqueDirect', 'quandCliqueFonction', 'quandCliqueEnsemble']) expect(corps(code, nom)).toMatch(/\} catch \{\s+if Task\.isCancelled \{ return \}\s+let raison = raisonDe\(error\)\s+Messages\.commun\.afficher\(raison, \.erreur\)\s+return\s+\}/);
     // Un « essayer » écrit par la personne reste seul.
     expect(corps(code, 'quandCliqueRattrape')).not.toContain('Messages');
   });

@@ -128,7 +128,7 @@ describe('cible Android — les formes d’application spéciales', () => {
     // Essai du 4 déc. sur Wear OS 5 : le système n'est pas « en mode sombre », mais l'écran de la montre est toujours noir ;
     // le thème clair du téléphone y écrivait un texte presque noir, illisible. La montre est toujours sombre.
     const theme = f.get(`${montre}/Theme.kt`)!;
-    expect(theme).toContain('dernierSombre = true');
+    expect(theme).toContain('fun sombre(): Boolean = true');
     expect(theme).not.toContain('isSystemInDarkTheme()');
     expect(f.get(`${CODE}/Theme.kt`)).toContain('isSystemInDarkTheme()');
     expect(f.get('montre/build.gradle.kts')).toContain('applicationId = "local.humalis.essai"');

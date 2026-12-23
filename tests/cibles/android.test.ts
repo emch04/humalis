@@ -210,7 +210,7 @@ page "aide" :
   it('un lien et « rediriger vers » vont à la page ; « revenir » remonte l\'historique', () => {
     expect(page(f, 'PageAccueil')).toContain('allerVers(nav, "produit/${Uri.encode("42")}")');
     expect(page(f, 'PageAccueil')).toContain('allerVers(nav, "aide")');
-    expect(page(f, 'PageProduit')).toContain('nav.popBackStack()');
+    expect(page(f, 'PageProduit')).toContain('revenirHumalis(nav)');
   });
 
   it('une adresse externe s\'ouvre dans l\'application du système', () => {
@@ -324,7 +324,7 @@ describe('cible Android — formulaires et connexion', () => {
 
   it('un champ est une saisie Material avec son clavier', () => {
     expect(c).toContain('var champEmail by garder { mutableStateOf("") }');
-    expect(c).toContain('OutlinedTextField(champEmail, { champEmail = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)');
+    expect(c).toContain('OutlinedTextField(champEmail, { champEmail = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Done)');
     expect(c).toContain('Checkbox(checked = champJAccepte, onCheckedChange = null)');
   });
 

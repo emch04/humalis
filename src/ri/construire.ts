@@ -573,6 +573,9 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(serveur.connexionApple !== undefined ? { connexionApple: true } : {}),
     ...(serveur.connexionCleAcces !== undefined ? { connexionCleAcces: true } : {}),
     ...(serveur.doubleAuthentification !== undefined ? { doubleAuthentification: true } : {}),
+    ...(serveur.moyensDouble ? { moyensDouble: serveur.moyensDouble } : {}),
+    ...(serveur.appareilsConfiance ? { appareilsConfiance: serveur.appareilsConfiance.jours } : {}),
+    ...(serveur.codeMotDePasse !== undefined ? { codeMotDePasse: true } : {}),
     ...(serveur.roles?.length ? { roles: serveur.roles } : {}),
     ...(analyse.changeDeRole ? { changeDeRole: true } : {}),
     ...(analyse.changeDeCompte ? { changeDeCompte: true } : {}),
@@ -1580,6 +1583,9 @@ class Construction {
         case 'Vibration':
           actions.push({ type: 'vibration' });
           break;
+        case 'NombreSurIcone':
+          actions.push({ type: 'nombreIcone', valeur: this.valeur(instruction.valeur) });
+          break;
         case 'SonJeu':
           actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
           break;
@@ -1863,7 +1869,7 @@ class Construction {
       classes: instruction.cliquable ? ['humalis-cliquable', ...instruction.classes] : instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
-      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
+      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable, ...(instruction.nomDuBord ? { nomDuBord: this.valeur(instruction.nomDuBord) } : {}), ...(instruction.aideDuBord ? { aideDuBord: this.valeur(instruction.aideDuBord) } : {}) } : {}),
       ...(this.analyse.largeursDeDepart.has(instruction) ? { largeurDeDepart: this.analyse.largeursDeDepart.get(instruction)! } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),

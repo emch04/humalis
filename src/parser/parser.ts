@@ -9,7 +9,8 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import { analyserAppareilsConfiance, analyserCodeAvant, analyserMoyensDouble } from './double-authentification.js';
+import type { MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -1365,6 +1366,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let connexionApple: number | undefined;
   let connexionCleAcces: number | undefined;
   let doubleAuthentification: number | undefined;
+  let moyensDouble: MoyenDouble[] | undefined;
+  let appareilsConfiance: Serveur['appareilsConfiance'];
+  let codeMotDePasse: number | undefined;
   let roles: string[] | undefined;
   let emails: Serveur['emails'];
   let invitations: Serveur['invitations'];
@@ -1553,7 +1557,15 @@ function analyserServeur(flux: FluxTokens): Serveur {
       // « double authentification » : un code à six chiffres après le mot de passe.
       flux.avancer();
       flux.avancer();
+      if (doubleAuthentification !== undefined) throw new ErreurSyntaxique(`« double authentification » est déjà écrit ligne ${doubleAuthentification}.`, token.ligne);
       doubleAuthentification = token.ligne;
+      moyensDouble = analyserMoyensDouble(flux, token.ligne);
+    } else if (estLeMot(token, 'appareils') && estLeMot(flux.regarder(1), 'confiance')) {
+      // « appareils de confiance pendant 30 jours » : l'appareil connu ouvre la connexion.
+      if (appareilsConfiance) throw new ErreurSyntaxique(`« appareils de confiance » est déjà écrit ligne ${appareilsConfiance.ligne}.`, token.ligne);
+      appareilsConfiance = analyserAppareilsConfiance(flux);
+    } else if (estLeMot(token, 'code') && estLeMot(flux.regarder(1), 'avant')) {
+      codeMotDePasse = analyserCodeAvant(flux);
     } else if (estLeMot(token, 'connexion') && estLeMot(flux.regarder(1), 'par') && estLeMot(flux.regarder(2), 'cle') && estLeMot(flux.regarder(3), 'acces')) {
       // « connexion par cle d'acces » : sans mot de passe.
       flux.avancer(); flux.avancer(); flux.avancer(); flux.avancer();
@@ -1620,6 +1632,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(connexionApple !== undefined ? { connexionApple } : {}),
     ...(connexionCleAcces !== undefined ? { connexionCleAcces } : {}),
     ...(doubleAuthentification !== undefined ? { doubleAuthentification } : {}),
+    ...(moyensDouble ? { moyensDouble } : {}),
+    ...(appareilsConfiance ? { appareilsConfiance } : {}),
+    ...(codeMotDePasse !== undefined ? { codeMotDePasse } : {}),
     ...(roles?.length ? { roles } : {}),
     ...(taches.length ? { taches } : {}),
     ...(websockets.length ? { websockets } : {}),
@@ -2186,9 +2201,23 @@ export function analyserEnvoiNotification(flux: FluxTokens): EnvoiNotification {
   const titre = lireTexte('titre');
   flux.attendre('MOT_CLE', 'et', `« et texte "…" » après le titre : ${exemple}`);
   const texte = lireTexte('texte');
-  // « et boutons "Accepter" et "Refuser" » : la personne répond depuis la notification.
+  // « et boutons "Accepter" et "Refuser" » : la personne répond depuis la notification. « et lien vers "probleme" avec id … » : la page
+  // que son toucher ouvre. L'un, l'autre ou les deux, dans l'ordre qu'on veut.
   let boutons: string[] | undefined;
-  if (estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'boutons')) {
+  let lien: EnvoiNotification['lien'];
+  for (;;) {
+    if (!lien && estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'lien')) {
+      const ligne = flux.avancer().ligne;
+      flux.avancer();
+      flux.attendre('MOT_CLE', 'vers', `« vers "page" » après « lien » : ${exemple} et lien vers "commande" avec id commande.id`);
+      lien = { page: flux.attendre('CHAINE', undefined, 'le nom de la page entre guillemets').valeur, valeurs: [], ligne };
+      if (flux.accepter('MOT_CLE', 'avec')) {
+        do lien.valeurs.push(analyserArgumentPage(flux));
+        while (estLeMot(flux.actuel(), 'et') && !(estLeMot(flux.regarder(1), 'boutons') && flux.regarder(2).type === 'CHAINE') && flux.avancer());
+      }
+      continue;
+    }
+    if (boutons || !estLeMot(flux.actuel(), 'et') || !estLeMot(flux.regarder(1), 'boutons')) break;
     flux.avancer();
     flux.avancer();
     boutons = [];
@@ -2196,7 +2225,7 @@ export function analyserEnvoiNotification(flux: FluxTokens): EnvoiNotification {
     while (estLeMot(flux.actuel(), 'et') && flux.regarder(1).type === 'CHAINE' && flux.avancer());
     if (boutons.length > 3) throw new ErreurSyntaxique('une notification a au plus trois boutons : les systèmes n’en montrent pas davantage.', debut.ligne);
   }
-  return { destinataire, titre, texte, ...(boutons ? { boutons } : {}), ligne: debut.ligne };
+  return { destinataire, titre, texte, ...(boutons ? { boutons } : {}), ...(lien ? { lien } : {}), ligne: debut.ligne };
 }
 
 export function analyserEnvoiEmail(flux: FluxTokens): EnvoiEmail {
@@ -2701,10 +2730,17 @@ function analyserComposantNatif(flux: FluxTokens): Instruction | undefined {
     const ligne = flux.avancer().ligne;
     flux.avancer();
     flux.avancer();
+    // « vers la droite » ; « vers la gauche », le sens habituel, peut s'écrire aussi.
+    let sens: 'droite' | undefined;
+    if (estLeMot(flux.actuel(), 'vers')) {
+      const exemple = 'action en glissant vers la droite "Marquer comme lue" :';
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'droite')) { flux.avancer(); sens = 'droite'; } else motAttendu(flux, 'gauche', exemple);
+    }
     const titre = flux.attendre('CHAINE', undefined, 'le titre de l’action entre guillemets').valeur;
     const icone = lireIcone(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
-    return blocNatif({ genre: 'glisser' }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
+    return blocNatif({ genre: 'glisser', ...(sens ? { sens } : {}) }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
   }
   if (estLeMot(a, 'actualiser') && estLeMot(b, 'en') && estLeMot(c, 'tirant')) {
     const ligne = flux.avancer().ligne;
@@ -3913,6 +3949,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   let ancre: string | undefined;
   let nom: string | undefined;
   let largeurReglable: string | undefined;
+  let aide: Expression | undefined;
   let nomLu: Expression | undefined;
   let cliquable = false;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
@@ -3934,6 +3971,11 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         flux.avancer();
         nom = flux.actuel().valeur;
         nomLu = analyserFacteurSeul(flux);
+      } else if (estLeMot(flux.actuel(), 'aide')) {
+        // « avec aide "Glisse pour agrandir" et largeur reglable dans l » : lue sur le bord du bloc, après son nom.
+        const mot = flux.avancer();
+        if (!flux.verifier('CHAINE')) throw new ErreurSyntaxique(`il manque le texte de l'aide, entre guillemets : ${genre} avec aide "Glisse pour agrandir" et largeur reglable dans largeur_menu :`, mot.ligne);
+        aide = analyserFacteurSeul(flux);
       } else if (estLeMot(flux.actuel(), 'cliquable')) {
         // « ligne avec nom "Ouvrir {p.nom}" et cliquable : » : tout le bloc se clique, sous ce nom.
         cliquable = true;
@@ -3949,6 +3991,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
+  if (aide !== undefined && largeurReglable === undefined) throw new ErreurSyntaxique(`« aide » va avec « largeur reglable » : le lecteur d'écran la lit sur le bord qui se glisse (${genre} avec aide "Glisse pour agrandir" et largeur reglable dans largeur_menu :).`, debut.ligne);
   if (cliquable) {
     if (!['bloc', 'ligne', 'colonne'].includes(genre)) throw new ErreurSyntaxique(`« cliquable » va avec « bloc », « ligne » ou « colonne », pas avec « ${genre} ».`, debut.ligne);
     if (nomLu === undefined) throw new ErreurSyntaxique(`un bloc cliquable a un nom, lu par le lecteur d'écran et visé par l'événement : ${genre} avec nom "Ouvrir la fiche" et cliquable :`, debut.ligne);
@@ -3959,7 +4002,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable, ...(nomLu !== undefined ? { nomDuBord: nomLu } : {}), ...(aide !== undefined ? { aideDuBord: aide } : {}) } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -4242,7 +4285,7 @@ function estAction(flux: FluxTokens): boolean {
 
 function analyserAction(
   flux: FluxTokens,
-): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier | OperationCanal {
+): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier | OperationCanal | NombreSurIcone {
   const debut = flux.avancer();
 
   // « ajouter nom à panier » : « à » et « de » sont des mots de liaison
@@ -4291,6 +4334,15 @@ function analyserAction(
     if (genre) flux.avancer();
     const action = estErreur ? 'afficherErreur' : 'afficher';
     const texte = analyserExpression(flux);
+    // « afficher nonLues sur l'icone » : le nombre posé sur l'icône de l'application, pas un message.
+    if (!estErreur && !genre && flux.verifier('MOT_CLE', 'sur') && estLeMot(flux.regarder(1), 'icone')) {
+      flux.avancer();
+      flux.avancer();
+      if (!['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.actuel().type)) {
+        throw new ErreurSyntaxique('« afficher … sur l’icone » s’écrit seul : le nombre reste sur l’icône jusqu’au prochain. Un message s’écrit sur une autre ligne (afficher "3 messages" pendant 4 secondes).', debut.ligne);
+      }
+      return { type: 'NombreSurIcone', valeur: texte, ligne: debut.ligne };
+    }
     // « pendant 10 secondes », « sans disparaitre », « avec action "Annuler" : ».
     const message = lireSuiteMessage(flux, OUTILS, genre);
     return {

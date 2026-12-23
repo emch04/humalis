@@ -94,6 +94,11 @@ const CSS_SECURITE = `.humalis-securite { color-scheme: light dark; background: 
 .humalis-securite-qr { display: grid; min-height: 210px; }
 .humalis-securite-qr svg { width: 210px; height: 210px; background: #fff; border-radius: 8px; justify-self: center; }
 .humalis-securite-cle { font-size: 0.85rem; overflow-wrap: anywhere; }
+.humalis-securite-confiance { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 10px; font-size: 0.9rem; }
+.humalis-securite-confiance input { width: 20px; height: 20px; margin: 0; flex: none; }
+.humalis-securite-moyen { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.humalis-securite-moyen > div { display: grid; gap: 2px; min-width: 0; }
+.humalis-securite-moyen span { font-size: 0.85rem; opacity: 0.75; overflow-wrap: anywhere; }
 .humalis-securite-codes { margin: 0; padding: 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); columns: 2; font-size: 1rem; }`;
 
 const CSS_CACHE = '.humalis-annonce-cachee { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }';

@@ -38,6 +38,8 @@ class EntreeHumalis : ViewModel() {
     private var suivant = kotlin.random.Random.nextInt()
     private val vies = LinkedHashSet<VieHumalis>()
     private var ecran: WeakReference<Activity>? = null
+    /** Les adresses d'avant de cette page, avec leurs filtres. */
+    val filtres = ArrayDeque<String>()
     /** Vrai quand la page est devant ; faux dès qu'une autre la couvre. */
     val devant = MutableStateFlow(true)
 
@@ -86,9 +88,14 @@ fun PageGardeeHumalis(nav: NavHostController, entree: NavBackStackEntry, contenu
 fun <T : Any> garder(cle: Any? = null, creer: () -> T): T {
     val entree = LocalEntreeHumalis.current ?: return remember(cle) { creer() }
     @Suppress("UNCHECKED_CAST")
-    val saver = remember(entree) { Saver<T, Int>(save = { entree.numero(it) }, restore = { entree.objet(it) as T? }) }
-    return rememberSaveable(cle, saver = saver, init = creer)
+    val saver = remember(entree) { Saver<EtatGarde<T>, Int>(save = { entree.numero(it) }, restore = { entree.objet(it) as EtatGarde<T>? }) }
+    // Compose ne refait pas un état sauvegardé quand sa clé change : c'est fait ici.
+    val garde = rememberSaveable(saver = saver) { EtatGarde(cle, creer()) }
+    if (garde.cle != cle) { garde.cle = cle; garde.valeur = creer() }
+    return garde.valeur
 }
+
+private class EtatGarde<T : Any>(var cle: Any?, var valeur: T)
 
 /** Ce que fait une page, ou un composant : ses actions vont au bout même si une autre page la couvre, et s'arrêtent quand elle est quittée. */
 class VieHumalis(private val entree: EntreeHumalis?) {

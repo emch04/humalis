@@ -2391,6 +2391,16 @@ class AnalysePage {
         return;
       }
 
+      case 'NombreSurIcone': {
+        // Le nombre suit une lecture du serveur ou une minuterie : aucun geste n'est demandé.
+        if (contexte === 'vue') this.horsEvenement('afficher … sur l’icone', instruction.ligne);
+        const type = this.typeDe(instruction.valeur);
+        if (estConnu(type) && (type.genre !== 'nombre' || type.unite)) {
+          this.erreur(`« afficher … sur l’icone » attend un nombre ; ici, c’est ${decrireType(type)}. Zéro efface le nombre : afficher 0 sur l’icone.`, instruction.ligne);
+        }
+        return;
+      }
+
       case 'PrisePhoto':
       case 'FichierColle':
       case 'EnregistrementMedia':
@@ -3439,6 +3449,8 @@ class AnalysePage {
       }
     }
     if (bloc.largeurReglable !== undefined) this.largeurReglable(bloc, bloc.largeurReglable);
+    if (bloc.nomDuBord) this.typeDe(bloc.nomDuBord);
+    if (bloc.aideDuBord) this.typeDe(bloc.aideDuBord);
     verifierBlocEcran(bloc, this.pileBlocs[this.pileBlocs.length - 1], this.signaler());
     if (bloc.genre === 'carte') verifierCarte(bloc, this.signaler());
     if (verifierMouvement(bloc.styles, bloc.genre, this.formulaireOuvert !== undefined, bloc.ligne, this.signaler())) this.defilements.push(bloc.ligne);
@@ -6940,6 +6952,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'verifier identite';
     case 'Vibration':
       return 'vibrer';
+    case 'NombreSurIcone':
+      return 'afficher … sur l’icone';
     case 'ActionVoix':
       return PHRASES_VOIX[instruction.operation];
     case 'GesteReunion':

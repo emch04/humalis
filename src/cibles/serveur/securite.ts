@@ -8,7 +8,7 @@
  *   POST /auth/double/activer { motDePasse? } → { secret, uri }
  *   POST /auth/double/confirmer { code } → { codesSecours }
  *   POST /auth/double/codes { code } → { codesSecours }
- *   POST /auth/double/desactiver { code } → 204
+ *   POST /auth/double/desactiver { code } → 204 (tous les moyens)
  *   POST /auth/cle-acces/inscription/options { motDePasse? } → les options WebAuthn
  *   POST /auth/cle-acces/inscription/verifier { reponse, nom? } → { verifie: true }
  *   POST /auth/cle-acces/connexion/options → { ceremonie, options }
@@ -18,8 +18,9 @@
  * Tout ce qui touche WebAuthn passe par createWebauthnService de @astratra/security.
  */
 import type { ServeurRI } from '../../ri/types.js';
+import { ENV_SMS, moyensDe } from './protection.js';
 
-export const avecSecurite = (serveur: ServeurRI) => Boolean(serveur.connexionCleAcces || serveur.doubleAuthentification);
+export const avecSecurite = (serveur: ServeurRI) => Boolean(serveur.connexionCleAcces || serveur.doubleAuthentification || serveur.codeMotDePasse);
 
 /** Dans creerServeur, une fois usersStore connu. */
 export function codeCreationSecurite(serveur: ServeurRI): string {
@@ -29,6 +30,13 @@ export function codeCreationSecurite(serveur: ServeurRI): string {
     jwtSecret,
     nom: ${JSON.stringify(serveur.nom)},
     verifierMotDePasse: async (compte, motDePasse) => typeof compte.passwordHash === 'string' && verifyPasswordHash(motDePasse, compte.passwordHash),
+${serveur.doubleAuthentification ? `    moyens: ${JSON.stringify(moyensDe(serveur))},
+    joursConfiance: ${serveur.appareilsConfiance ?? 0},
+` : ''}${serveur.emails ? '    emails,\n' : ''}    // Un appareil de confiance copié : tout le compte se ferme, partout.
+    fermerLesSessions: async (id) => {
+      await renouvellement.revokeAllForUser(id);
+      await revocations.revokeAllForUser?.(id, Date.now());
+    },
   });
 `;
 }
@@ -47,6 +55,19 @@ export function codeRoutesSecurite(serveur: ServeurRI): string {
       routeSecurite.post('/auth/double/confirmer', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.confirmerDouble);
       routeSecurite.post('/auth/double/codes', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.nouveauxCodes);
       routeSecurite.post('/auth/double/desactiver', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.desactiverDouble);`);
+    if (moyensDe(serveur).some((m) => m !== 'application')) {
+      lignes.push(`      // « double authentification par email et sms » : le code part à la demande, avant la connexion (avec le jeton de l'étape) ou une fois connecté.
+      routeSecurite.post('/auth/double/envoyer', limiteSecurite, securite.envoyerCode(authMiddleware, csrfMiddleware));
+      routeSecurite.post('/auth/double/moyen', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.ajouterMoyen);
+      routeSecurite.post('/auth/double/moyen/confirmer', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.confirmerMoyen);
+      routeSecurite.post('/auth/double/moyen/retirer', limiteSecurite, ...acces.connecte, csrfMiddleware, securite.retirerMoyen);`);
+    }
+    if (serveur.appareilsConfiance) {
+      lignes.push(`      // « appareils de confiance » : une application rend le secret que Face ID ou le code de l'appareil protège.
+      routeSecurite.post('/auth/appareil/connexion', limiteSecurite, securite.connexionAppareil(issueSession));
+      routeSecurite.get('/auth/appareils-confiance', lecturePrivee, ...acces.connecte, securite.listerAppareils);
+      routeSecurite.delete('/auth/appareils-confiance/:id', ...acces.connecte, csrfMiddleware, securite.retirerAppareil);`);
+    }
   }
   if (serveur.connexionCleAcces) {
     lignes.push(`      // « connexion par cle d'acces » : Face ID, Touch ID, Windows Hello. Une clé vaut déjà deux facteurs : elle ne demande pas de code.
@@ -66,12 +87,12 @@ export function codeRoutesSecurite(serveur: ServeurRI): string {
 
 /** Dans « avant », devant le pack : le mot de passe juste ne suffit plus quand le compte a le code. */
 export function codeAvantSecurite(serveur: ServeurRI): string {
-  return serveur.doubleAuthentification ? "\n  avant.post('/auth/login', createLoginLimiter({ max: 30 }) as unknown as RequestHandler, express.json({ limit: '16kb' }), securite.apresMotDePasse);" : '';
+  return serveur.doubleAuthentification ? "\n  avant.post('/auth/login', createLoginLimiter({ max: 30 }) as unknown as RequestHandler, express.json({ limit: '16kb' }), renouvellementEnCookie(session.dureeMs, renouvellement), securite.apresMotDePasse);" : '';
 }
 
 export function envSecurite(serveur: ServeurRI): string {
   return `${serveur.doubleAuthentification ? `# La double authentification chiffre ses secrets avec ENCRYPTION_KEY (openssl rand -base64 32) : sans elle, elle reste fermée.
-` : ''}${serveur.connexionCleAcces ? `# Les clés d'accès : les adresses exactes du site, séparées par des virgules. La première donne le domaine des clés.
+` : ''}${moyensDe(serveur).includes('sms') ? ENV_SMS : ''}${serveur.connexionCleAcces ? `# Les clés d'accès : les adresses exactes du site, séparées par des virgules. La première donne le domaine des clés.
 WEBAUTHN_ALLOWED_ORIGINS=
 # Le nom montré par le système au moment de créer une clé.
 WEBAUTHN_RP_NAME=
@@ -87,6 +108,7 @@ export const SECURITE = String.raw`import { createHash, createHmac, hkdfSync, ra
 import { createFieldCipher, createWebauthnService, fieldKeyIdOf, hashRecoveryCode, type WebauthnStore } from '@astratra/security';
 import type { SaasUser, UsersStore } from '@astratra/saas-kit';
 import type { Request, RequestHandler, Response } from 'express';
+import { creerMagasinProtectionMemoire, creerMagasinProtectionPostgres, creerProtection, creerSms, masquer, RefusProtection, type But, type MagasinProtection, type MoyenEnvoye, type Sms } from './protection.js';
 import type { PoolPostgres } from './stockage.js';
 
 /**
@@ -118,6 +140,8 @@ export interface MagasinDouble {
   preparer(compte: string, secret: string): Promise<boolean>;
   activer(compte: string, pas: number, empreintes: string[]): Promise<void>;
   retirer(compte: string): Promise<void>;
+  /** L'application de codes s'arrête, les codes de secours restent : un autre moyen protège encore le compte. */
+  suspendre(compte: string, secret: string): Promise<void>;
   /** Vrai si ce pas n'a jamais servi : deux envois du même code, un seul passe. */
   consommerPas(compte: string, pas: number): Promise<boolean>;
   echec(compte: string, bloqueJusqua: number): Promise<void>;
@@ -136,6 +160,7 @@ export type MagasinCles = WebauthnStore & {
 export interface MagasinSecurite {
   double: MagasinDouble;
   cles: MagasinCles;
+  protection: MagasinProtection;
 }
 
 export function creerMagasinSecuriteMemoire(): MagasinSecurite {
@@ -144,6 +169,7 @@ export function creerMagasinSecuriteMemoire(): MagasinSecurite {
   const cles = new Map<string, Record<string, unknown> & { credentialID: string; userId: string }>();
   const defis = new Map<string, Record<string, unknown> & { challenge: string }>();
   return {
+    protection: creerMagasinProtectionMemoire(),
     double: {
       async lire(compte) {
         const l = lignes.get(compte);
@@ -162,6 +188,10 @@ export function creerMagasinSecuriteMemoire(): MagasinSecurite {
       async retirer(compte) {
         lignes.delete(compte);
         codes.delete(compte);
+      },
+      async suspendre(compte, secret) {
+        const l = lignes.get(compte);
+        if (l) Object.assign(l, { secret, actif: false, dernierPas: -1 });
       },
       async consommerPas(compte, pas) {
         const l = lignes.get(compte);
@@ -262,7 +292,11 @@ export function creerMagasinSecuritePostgres(pool: PoolPostgres): MagasinSecurit
     await q('WITH retires AS (DELETE FROM humalis_double_auth_codes WHERE compte = $1) INSERT INTO humalis_double_auth_codes (compte, empreinte) SELECT $1, unnest($2::text[])', [compte, empreintes]);
   };
   return {
+    protection: creerMagasinProtectionPostgres(pool),
     double: {
+      async suspendre(compte, secret) {
+        await q('UPDATE humalis_double_auth SET actif = false, secret = $2, dernier_pas = -1 WHERE compte = $1', [compte, secret]);
+      },
       async lire(compte) {
         const l = (await q('SELECT * FROM humalis_double_auth WHERE compte = $1', [compte])).rows[0];
         return l ? { secret: String(l.secret), actif: l.actif === true, dernierPas: Number(l.dernier_pas), echecs: Number(l.echecs), bloqueJusqua: Number(l.bloque_jusqua) } : null;
@@ -342,6 +376,7 @@ export function creerMagasinSecuritePostgres(pool: PoolPostgres): MagasinSecurit
 /** Un compte retiré : s'il est invité de nouveau, il repart sans ses anciennes clés ni son ancien secret. */
 export async function oublierCompte(magasin: MagasinSecurite, compte: string): Promise<void> {
   await magasin.double.retirer(compte);
+  await magasin.protection.oublier(compte);
   for (const cle of await magasin.cles.getCredentialsForUser(compte)) await magasin.cles.retirer(compte, String(cle.credentialID ?? cle.id));
 }
 
@@ -466,6 +501,11 @@ export function creerSecurite({
   jwtSecret,
   nom,
   verifierMotDePasse,
+  moyens = ['application'],
+  joursConfiance = 0,
+  emails,
+  sms,
+  fermerLesSessions,
   env = process.env,
   horloge = Date.now,
 }: {
@@ -474,9 +514,28 @@ export function creerSecurite({
   jwtSecret: string;
   nom: string;
   verifierMotDePasse: (compte: Compte, motDePasse: string) => Promise<boolean>;
+  /** Ce que la personne peut choisir : « double authentification par application et email et sms ». */
+  moyens?: readonly ('application' | 'email' | 'sms')[];
+  /** « appareils de confiance pendant 30 jours » ; 0 : aucun. */
+  joursConfiance?: number;
+  emails?: { pret(): boolean; envoyer(message: { a: string; sujet: string; texte: string }): Promise<boolean> };
+  sms?: Sms;
+  fermerLesSessions?: (compte: string) => Promise<void>;
   env?: Record<string, string | undefined>;
   horloge?: () => number;
 }) {
+  const protection = creerProtection({
+    magasin: magasin.protection,
+    cle: deriverCle('codes-envoyes-et-appareils', Buffer.from(jwtSecret)),
+    nom,
+    permis: moyens,
+    jours: joursConfiance,
+    ...(emails ? { emails } : {}),
+    ...(moyens.includes('sms') ? { sms: sms ?? creerSms({ env, horloge }) } : {}),
+    chiffrer: (texte) => coffreOuvert().chiffre.encrypt(texte),
+    dechiffrer: (texte) => coffreOuvert().chiffre.decrypt(texte),
+    horloge,
+  });
   const cleEtape = deriverCle('etape-double-authentification', Buffer.from(jwtSecret));
 
   /** Les clés, relues à chaque fois (un changement du .env sert au redémarrage) ; fermé sans ENCRYPTION_KEY. */
@@ -553,6 +612,57 @@ export function creerSecurite({
     throw new Refus(401, 'ce code est incorrect');
   }
 
+  /** La deuxième étape, par le moyen choisi : un code de secours, l'application, ou un code envoyé pour ce but. */
+  async function verifierDeuxieme(id: string, but: But, { code, moyen }: { code?: unknown; moyen?: unknown }): Promise<void> {
+    const ligne = await magasin.double.lire(id);
+    const texte = typeof code === 'string' ? code.replace(/\s/g, '') : '';
+    if (CODE_SECOURS.test(texte)) {
+      if (!ligne) throw new Refus(401, 'ce code est incorrect');
+      if (ligne.bloqueJusqua > horloge()) throw new Refus(429, 'trop de codes incorrects : réessayez dans quelques minutes');
+      for (const secours of coffreOuvert().secours) {
+        if (await magasin.double.consommerCode(id, hashRecoveryCode(texte, secours))) return void (await magasin.double.remettre(id));
+      }
+      await magasin.double.echec(id, horloge() + BLOCAGE);
+      throw new Refus(401, 'ce code est incorrect');
+    }
+    if (moyen === 'email' || moyen === 'sms' || (moyen !== 'application' && !ligne?.actif)) return protection.verifier(id, but, code);
+    return verifierPourCompte(id, code);
+  }
+  /** Ce que la personne peut choisir à la connexion, dans l'ordre du serveur. */
+  const choixDe = async (compte: Compte, application: boolean) => {
+    const envoyes = await protection.actifs(compte);
+    return moyens.flatMap((m): { moyen: string; indice?: string }[] => (m === 'application' ? (application ? [{ moyen: m }] : []) : envoyes.filter((e) => e.moyen === m && protection.possible(m))));
+  };
+  /** Donnée au montage des routes : elle ouvre la même session que /auth/login. */
+  let ouvrirLaSession: IssueSession | undefined;
+  const COOKIE_APPAREIL = 'humalis_appareil';
+  const estUneApplication = (req: Request) => req.headers['x-humalis-mobile'] !== undefined;
+  const appareilRecu = (req: Request): unknown => {
+    if (estUneApplication(req)) return (req.body as { appareil?: unknown } | undefined)?.appareil;
+    const trouve = /(?:^|;\s*)humalis_appareil=([^;]+)/.exec(req.headers.cookie ?? '');
+    return trouve ? decodeURIComponent(trouve[1]!) : undefined;
+  };
+  /** Le navigateur garde l'appareil dans un cookie que la page ne lit pas ; une application le reçoit pour son trousseau. */
+  const rendreAppareil = (req: Request, res: Response, valeur: string | null): { appareil?: string } => {
+    if (valeur !== null && estUneApplication(req)) return { appareil: valeur };
+    if (!estUneApplication(req)) res.append('Set-Cookie', COOKIE_APPAREIL + '=' + encodeURIComponent(valeur ?? '') + '; Path=/auth; HttpOnly; SameSite=Strict; Max-Age=' + (valeur === null ? 0 : joursConfiance * 86400) + (env.NODE_ENV === 'production' ? '; Secure' : ''));
+    return {};
+  };
+  /** Vrai si l'appareil de confiance vaut la deuxième étape ; une copie ferme tout le compte. */
+  const appareilVaut = async (req: Request, res: Response, compte: Compte): Promise<{ appareil?: string } | null> => {
+    const recu = joursConfiance > 0 ? appareilRecu(req) : undefined;
+    if (recu === undefined) return null;
+    const lu = await protection.employer(recu, compte);
+    if (lu && 'valeur' in lu) return rendreAppareil(req, res, lu.valeur);
+    if (lu) {
+      await protection.retirerAppareil(String(compte.id));
+      await fermerLesSessions?.(String(compte.id));
+      console.warn("Un appareil de confiance copié a servi : l'appareil et les sessions de ce compte sont fermés.");
+    }
+    rendreAppareil(req, res, null);
+    return null;
+  };
+
   const genererCodes = (secours: string) => {
     const codes = Array.from({ length: NOMBRE_CODES }, codeDeSecours);
     return { codes, empreintes: codes.map((c) => hashRecoveryCode(c, secours)) };
@@ -561,7 +671,7 @@ export function creerSecurite({
   /** Un gestionnaire : un refus devient sa réponse, le reste part à la gestion des erreurs. */
   const route = (corps: (req: Request, res: Response) => Promise<void>): RequestHandler => (req, res, next) => {
     corps(req, res).catch((erreur: unknown) => {
-      if (erreur instanceof Refus) res.status(erreur.statut).json({ erreur: erreur.message, ...erreur.plus });
+      if (erreur instanceof Refus || erreur instanceof RefusProtection) res.status(erreur.statut).json({ erreur: erreur.message, ...erreur.plus });
       else if (typeof (erreur as { statusCode?: unknown }).statusCode === 'number' && (erreur as { statusCode: number }).statusCode < 500) res.status((erreur as { statusCode: number }).statusCode).json({ erreur: "cette clé d'accès n'a pas pu être vérifiée" });
       else next(erreur);
     });
@@ -596,7 +706,7 @@ export function creerSecurite({
 
   return {
     /** Vrai si ce compte a activé le code à six chiffres : la connexion par le seul mot de passe lui est fermée. */
-    aLeCode: async (id: string): Promise<boolean> => (await magasin.double.lire(id))?.actif === true,
+    aLeCode: async (id: string): Promise<boolean> => (await magasin.double.lire(id))?.actif === true || (await protection.estActif(id)),
 
     /** Devant /auth/login : le mot de passe est juste et le compte a le code → l'étape suivante, pas de session. */
     apresMotDePasse: ((req, res, next) => {
@@ -611,29 +721,149 @@ export function creerSecurite({
         const compte = (await usersStore.findByEmail(email)) as Compte | null;
         if (!compte) return next();
         const id = String(compte.id);
-        const ligne = await magasin.double.lire(id);
-        if (!ligne?.actif) return next();
+        const application = (await magasin.double.lire(id))?.actif === true;
+        if (!application && !(await protection.estActif(id))) return next();
         // Un mot de passe faux continue vers le pack, qui répond et compte l'essai.
         if (!(await verifierMotDePasse(compte, password))) return next();
-        res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(id) } });
+        // Un appareil de confiance vaut la deuxième étape : la session s'ouvre ici, car le pack refuse le mot de passe seul d'un compte protégé.
+        const connu = ouvrirLaSession ? await appareilVaut(req, res, compte) : null;
+        if (connu) {
+          res.json({ message: 'Login successful', data: { ...(await ouvrirLaSession!(res, compte)), ...connu } });
+          return;
+        }
+        const choix = await choixDe(compte, application);
+        // Sans application de codes, le premier code part tout seul ; s'il en reste un en route, il suffit.
+        const premier = choix[0]?.moyen;
+        if (premier === 'email' || premier === 'sms') await protection.envoyer(compte, 'connexion', premier).catch((erreur: unknown) => { if (!(erreur instanceof RefusProtection)) throw erreur; });
+        res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(id), moyens: choix, ...(joursConfiance > 0 ? { confiance: joursConfiance } : {}) } });
       })().catch(next);
     }) as RequestHandler,
 
-    verifierCode: (issueSession: IssueSession) =>
-      route(async (req, res) => {
-        const { jeton, code } = (req.body ?? {}) as { jeton?: unknown; code?: unknown };
+    verifierCode: (issueSession: IssueSession) => {
+      ouvrirLaSession = issueSession;
+      return route(async (req, res) => {
+        const { jeton, code, moyen, confiance, nomAppareil } = (req.body ?? {}) as { jeton?: unknown; code?: unknown; moyen?: unknown; confiance?: unknown; nomAppareil?: unknown };
         const id = lireJeton(jeton);
         if (!id) throw new Refus(401, 'cette connexion a expiré : recommencez');
-        await verifierPourCompte(id, code);
+        await verifierDeuxieme(id, 'connexion', { code, moyen });
         const compte = await compteDe(id);
-        res.json({ message: 'Login successful', data: await issueSession(res, compte) });
+        const appareil = confiance === true && joursConfiance > 0 ? rendreAppareil(req, res, await protection.nouvelAppareil(compte, nomAppareil)) : {};
+        res.json({ message: 'Login successful', data: { ...(await issueSession(res, compte)), ...appareil } });
+      });
+    },
+
+    /** Avant la connexion, avec le jeton de l'étape ; ou connecté, pour confirmer un réglage. */
+    envoyerCode: (authentifier: RequestHandler, csrf: RequestHandler): RequestHandler[] => {
+      const enEtape = (req: Request) => typeof (req.body as { jeton?: unknown } | undefined)?.jeton === 'string';
+      return [
+        (req, res, next) => (enEtape(req) ? next() : authentifier(req, res, next)),
+        (req, res, next) => (enEtape(req) ? next() : csrf(req, res, next)),
+        route(async (req, res) => {
+          const { jeton, moyen } = req.body as { jeton?: unknown; moyen?: unknown };
+          const etape = enEtape(req);
+          const id = etape ? lireJeton(jeton) : moiDe(req);
+          if (!id) throw new Refus(401, 'cette connexion a expiré : recommencez');
+          res.json({ indice: await protection.envoyer(await compteDe(id), etape ? 'connexion' : 'reglage', moyen) });
+        }),
+      ];
+    },
+
+    /** Un moyen de plus : le mot de passe d'abord, puis un code envoyé à l'adresse ou au numéro. */
+    ajouterMoyen: route(async (req, res) => {
+      coffreOuvert();
+      const { moyen, numero } = (req.body ?? {}) as { moyen?: unknown; numero?: unknown };
+      if ((moyen !== 'email' && moyen !== 'sms') || !moyens.includes(moyen)) throw new Refus(400, "ce moyen n'existe pas ici");
+      if (!protection.possible(moyen)) throw new Refus(503, "ce serveur ne peut pas envoyer ce code pour l'instant");
+      const compte = await preuveDuMotDePasse(req);
+      await protection.preparer(compte, moyen, numero);
+      res.json({ indice: await protection.envoyer(compte, 'activation', moyen) });
+    }),
+
+    confirmerMoyen: route(async (req, res) => {
+      const ouvert = coffreOuvert();
+      const { moyen, code } = (req.body ?? {}) as { moyen?: unknown; code?: unknown };
+      if (moyen !== 'email' && moyen !== 'sms') throw new Refus(400, "ce moyen n'existe pas ici");
+      const id = moiDe(req);
+      const dejaProtege = (await magasin.double.lire(id))?.actif === true || (await protection.estActif(id));
+      await protection.verifier(id, 'activation', code);
+      await protection.activer(id, moyen as MoyenEnvoye);
+      if (dejaProtege) return void res.json({ actif: true });
+      // La première protection donne les codes de secours ; leur compteur d'erreurs vit avec la ligne du compte.
+      if (!(await magasin.double.lire(id))) await magasin.double.preparer(id, ouvert.chiffre.encrypt('00'));
+      const { codes, empreintes } = genererCodes(ouvert.secours[0]!);
+      await magasin.double.enregistrerCodes(id, empreintes);
+      res.json({ actif: true, codesSecours: codes });
+    }),
+
+    /** Un moyen s'arrête : une deuxième étape le confirme. Le dernier emporte les codes de secours et les appareils. */
+    retirerMoyen: route(async (req, res) => {
+      const { moyen, code, par } = (req.body ?? {}) as { moyen?: unknown; code?: unknown; par?: unknown };
+      const id = moiDe(req);
+      if (moyen !== 'application' && moyen !== 'email' && moyen !== 'sms') throw new Refus(400, "ce moyen n'existe pas ici");
+      await verifierDeuxieme(id, 'reglage', { code, moyen: par });
+      const application = (await magasin.double.lire(id))?.actif === true;
+      const restants = (await magasin.protection.moyens(id)).filter((m) => m.actif && m.moyen !== moyen).length + Number(application && moyen !== 'application');
+      if (moyen !== 'application') await protection.retirer(id, moyen);
+      else if (restants > 0) await magasin.double.suspendre(id, coffreOuvert().chiffre.encrypt('00'));
+      if (restants === 0) {
+        await magasin.double.retirer(id);
+        await protection.retirerAppareil(id);
+      }
+      res.status(204).end();
+    }),
+
+    // ─── Les appareils de confiance ───
+
+    connexionAppareil: (issueSession: IssueSession) =>
+      route(async (req, res) => {
+        const recu = (req.body as { appareil?: unknown } | undefined)?.appareil;
+        const lu = await protection.reconnaitre(recu);
+        const compte = lu ? ((await usersStore.findById(lu.compte)) as Compte | null) : null;
+        const rendu = compte && estUneApplication(req) ? await appareilVaut(req, res, compte) : null;
+        // La même réponse pour un appareil inconnu, trop ancien, copié ou retiré.
+        if (!compte || !rendu) throw new Refus(401, 'cet appareil n\'est plus reconnu : connectez-vous avec votre mot de passe');
+        res.json({ message: 'Login successful', data: { ...(await issueSession(res, compte)), ...rendu } });
       }),
+    listerAppareils: route(async (req, res) => void res.json(await protection.appareils(moiDe(req)))),
+    retirerAppareil: route(async (req, res) => {
+      if ((await protection.retirerAppareil(moiDe(req), String(req.params.id))) > 0) res.status(204).end();
+      else res.status(404).json({ erreur: "cet appareil n'existe pas" });
+    }),
+
+    // ─── Avant de changer le mot de passe ───
+
+    /** Sans code : il part, et la réponse dit où. Avec : il est vérifié. L'adresse du compte sert toujours. */
+    avantMotDePasse: async (compte: Compte, code: unknown): Promise<void> => {
+      if (code === undefined || code === '') {
+        const indice = await protection.envoyer(compte, 'mot-de-passe', 'email');
+        throw new RefusProtection(403, 'un code vient de partir à ' + indice + ' : saisissez-le pour changer le mot de passe', { codeRequis: true, indice });
+      }
+      await protection.verifier(String(compte.id), 'mot-de-passe', code);
+    },
+    /** Le mot de passe a changé : les appareils de confiance s'oublient, et la personne est prévenue. Un envoi manqué ne change rien. */
+    apresChangementMotDePasse: async (compte: Compte, prevenir: boolean): Promise<void> => {
+      await protection.retirerAppareil(String(compte.id));
+      if (prevenir && typeof compte.email === 'string') void emails?.envoyer({ a: compte.email, sujet: 'Votre mot de passe ' + nom + ' a changé', texte: 'Bonjour,\n\n' + 'Votre mot de passe vient de changer. Si c\'est vous, il n\'y a rien à faire.\n' + 'Sinon, demandez tout de suite un nouveau mot de passe depuis la page de connexion.\n' }).catch(() => false);
+    },
 
     etatDouble: route(async (req, res) => {
       const id = moiDe(req);
       const ligne = await magasin.double.lire(id);
       const compte = await compteDe(id);
-      res.json({ actif: ligne?.actif === true, codesRestants: ligne?.actif ? await magasin.double.compterCodes(id) : 0, motDePasseRequis: typeof compte.passwordHash === 'string' });
+      const envoyes = await protection.actifs(compte);
+      const application = ligne?.actif === true;
+      const actif = application || envoyes.length > 0;
+      res.json({
+        actif,
+        application,
+        codesRestants: actif ? await magasin.double.compterCodes(id) : 0,
+        motDePasseRequis: typeof compte.passwordHash === 'string',
+        // Chaque moyen que ce serveur sait servir, avec ce qui est déjà actif sur ce compte.
+        moyens: moyens.filter((m) => m === 'application' || protection.possible(m)).map((m) => {
+          const envoye = envoyes.find((e) => e.moyen === m);
+          return { moyen: m, actif: m === 'application' ? application : envoye !== undefined, indice: envoye?.indice ?? (m === 'email' && typeof compte.email === 'string' ? masquer('email', compte.email) : '') };
+        }),
+      });
     }),
 
     activerDouble: route(async (req, res) => {
@@ -651,7 +881,8 @@ export function creerSecurite({
       const ouvert = coffreOuvert();
       const id = moiDe(req);
       const ligne = await magasin.double.lire(id);
-      if (!ligne) throw new Refus(400, "commencez par demander le code QR");
+      // La ligne d'un compte protégé par e-mail ou SMS n'a pas encore de vrai secret : personne ne peut la confirmer.
+      if (!ligne || (!ligne.actif && lireSecret(ouvert, ligne.secret).length < 20)) throw new Refus(400, "commencez par demander le code QR");
       if (ligne.actif) throw new Refus(409, 'la double authentification est déjà active sur ce compte');
       if (ligne.bloqueJusqua > horloge()) throw new Refus(429, 'trop de codes incorrects : réessayez dans quelques minutes');
       const code = (req.body as { code?: unknown } | undefined)?.code;
@@ -668,7 +899,7 @@ export function creerSecurite({
     nouveauxCodes: route(async (req, res) => {
       const ouvert = coffreOuvert();
       const id = moiDe(req);
-      await verifierPourCompte(id, (req.body as { code?: unknown } | undefined)?.code);
+      await verifierDeuxieme(id, 'reglage', (req.body ?? {}) as { code?: unknown; moyen?: unknown });
       const { codes, empreintes } = genererCodes(ouvert.secours[0]!);
       await magasin.double.enregistrerCodes(id, empreintes);
       res.json({ codesSecours: codes });
@@ -676,8 +907,9 @@ export function creerSecurite({
 
     desactiverDouble: route(async (req, res) => {
       const id = moiDe(req);
-      await verifierPourCompte(id, (req.body as { code?: unknown } | undefined)?.code);
+      await verifierDeuxieme(id, 'reglage', (req.body ?? {}) as { code?: unknown; moyen?: unknown });
       await magasin.double.retirer(id);
+      await magasin.protection.oublier(id);
       res.status(204).end();
     }),
 

@@ -899,12 +899,69 @@ that bar: the page uses it to keep its text below, and an image can reach the to
 of the screen. Only a reading that serves the page (a padding, a margin, a height)
 takes it there: an element merely placed at the top of the screen
 (`top: max(24px, env(safe-area-inset-top))`) is not enough, and the value is then 0.
-The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
+On the left and right they are always 0. Each element sits in the same structure as on the website:
 `main.humalis-page` around the page, `header.humalis-entete` for the sidebar,
 `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and
 forms therefore follow their CSS. On the website, a sidebar fixed to the left
 leaves room through a margin on the page; in the app, the sidebar already sits
 beside it, and that margin loses its width.
+
+`env(safe-area-inset-bottom)` does the same at the bottom: the page reaches the edge of
+the screen, and the value is the height of the home bar. When the keyboard opens, the page
+stops at its edge: `100dvh` and `bottom: 0` follow it, and this value becomes 0.
+`height: 100dvh` and `padding-bottom: max(10px, env(safe-area-inset-bottom))` therefore keep
+a field ten points above the keyboard, on iPhone, iPad and Android.
+
+An element fixed to the screen can react to the scroll direction, on iPhone, iPad, Mac and
+Android, with the CSS of the web:
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+The bar folds when the page goes down and comes back when it goes up. In the app, it takes
+eight points of travel to change direction, and the top of the page (the first twenty-four
+points) counts as going up; a browser changes its mind at the slightest pixel. A browser that
+does not know this rule yet, and Windows, keep the full bar. The longest duration written in
+`transition` applies to the whole element, and "reduce motion" makes the change immediate.
+
+An element can also follow the scroll point by point, with `animation-timeline: scroll()`: a
+large title fades while the header gets its background.
+
+```css
+h1 { transform-origin: left top; animation: partir linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+@keyframes partir { to { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.entete { position: sticky; top: 0; animation: fond linear both; animation-timeline: scroll(); animation-range: 10px 60px; }
+@keyframes fond { to { background-color: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); } }
+```
+
+The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
+`scale`), `width`, `height` and `background-color`, with a range in pixels. `backdrop-filter` becomes the
+system glass on iPhone, iPad and Mac; on Android, the colour follows alone.
+
+Written on the element itself, outside an animation, `backdrop-filter: blur(20px)` blurs what
+passes behind it: with the system glass on iPhone, iPad and Mac (the radius changes nothing
+there), with a real blur on Android 12 and later for a `position: fixed` element. Elsewhere,
+the app makes the background almost opaque so that the text stays readable; Windows keeps the
+colour as written.
+
+An animation without scrolling plays when the element arrives, on iPhone, iPad, Mac and
+Android:
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Every step of `@keyframes` is read, with the duration, the delay, the curve, the number of
+times, the direction and what remains before and after (`backwards`, `forwards`, `both`). An
+animation that has played does not start again when you come back to the page. With "reduce
+motion", the element is shown as arrived. If an element has several animations, the first one
+plays. Windows shows the element as arrived.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
@@ -1139,6 +1196,30 @@ blocks stack, the edge can no longer be dragged. This works on the web, on the d
 In an app, write the block directly inside a `ligne`, next to another one, and give its limits in points. A drawn page
 (`dessinee pour 1440 par 900`) follows its CSS, except on Android. With a finger, a small mark stays visible on the edge, and a
 double tap goes back to the start. Anywhere else, the block keeps the width of its style, and the compiler says so.
+
+The screen reader reads the name of the block on its edge: `colonne avec nom "Width of the list" et largeur reglable dans
+list_width :`. Without a name, it reads "Resize the panel". `aide "…"` (help) adds a hint, read after the name; it only goes
+with `largeur reglable`:
+
+```humalis
+page "messages" :
+    variable list_width = rien
+    titre "Messages"
+    ligne :
+        colonne avec nom "Width of the list" et aide "Drag to resize; double-click to reset" et largeur reglable dans list_width :
+            texte "Conversations"
+        colonne :
+            texte "The open conversation"
+```
+
+With a mouse, the edge only shows under the pointer or with the
+keyboard. A style keeps it visible, with the same rule everywhere:
+
+```css
+.list > .humalis-largeur::after { opacity: .35; background: #888; width: 2px; }
+```
+
+In a drawn page, the app takes its opacity, colour and thickness; in an ordinary page, its opacity.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
 (inner scrolling from the bottom) opens the area on its end and follows what is added.
@@ -1505,6 +1586,19 @@ equivalent.
 | `page "x" en pleine fenetre :` | page up to the edges | page up to the edges | page | page (no effect) |
 | `page "x" dessinee pour 1440 par 900 :` | its CSS to the point, at the screen width | its CSS to the point, scaled to the window | page (no effect) | page (its CSS) |
 | `barre d'outils :` | top bar | toolbar | row | row |
+
+In a `dessinee pour` page, `action en glissant "Delete" avec icone "corbeille" :` makes the row
+follow the finger, on iPhone, iPad and Android: its action appears underneath, within the
+row's corners. Past a third of the width, the device vibrates, and releasing plays the action;
+releasing earlier puts the row back. With several actions, they stay open to choose from.
+`action en glissant vers la droite "Mark as read" avec icone "coche" :` does the same on the other
+side, in every page. On the
+same row, do not also write `quand l'utilisateur glisse vers la gauche`: both would play.
+
+An action can follow the state of its row: write it in a `si`, with the other one in the
+`sinon`. In a drawn page, the left action takes the red of the theme (`couleur rouge
+"#c8102e"`), and the right one the `accent-color` that the CSS gives to the row, or else the
+`marque` colour of the theme. The icon is white or black, whichever reads best.
 
 The application menu has no web equivalent: the compiler refuses it.
 
@@ -4938,6 +5032,12 @@ digit, `/`, `?`, `\\`, `plus`, `moins` (minus), `entree` (Enter), `echap` (Escap
   keyboard without a key of its own for it, the key in its place is used.
 - A sign follows the person's keyboard: `?` works with or without Shift.
 
+On a computer, every application zooms in and out like a site in a browser, with nothing to write: ⌘ + ,
+⌘ − and ⌘ 0 on a Mac (also in the View menu); Ctrl + `+`, Ctrl + `-` and Ctrl + `0` elsewhere, or Ctrl
+and the wheel on Windows. From 50% to 200%; the choice is kept from one opening to the next. Zoomed in,
+the page has less room: it takes its narrow-screen rules. A shortcut your program puts on these keys
+comes first.
+
 ### Infinite scroll
 
 ```humalis
@@ -6168,6 +6268,11 @@ action, a task or `quand commande est cree :`. You can also target the account s
 record: `envoyer notification a commande.compte avec …`. If the record is separated by group,
 only accounts in that group receive it.
 
+`et lien vers "probleme" avec id commande.id` adds the page that a touch opens, with the values
+its address expects and its filters (`avec id commande.id et vue "trace"`). It goes before or
+after `et boutons …`. The app opens on that page, with the home page behind it, even if it was
+closed; only the account the notification is for opens it.
+
 In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPID_PUBLIQUE`,
 `HUMALIS_VAPID_PRIVEE` and `HUMALIS_VAPID_SUJET`; Apple needs `HUMALIS_APNS_CLE`,
 `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` and `HUMALIS_APNS_SUJET` (`HUMALIS_APNS_HOTE`
@@ -6177,12 +6282,46 @@ for the sandbox). Android goes through Firebase Cloud Messaging: compile the app
 An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way.
 Notifications leave in small batches.
 
+A server not written in Humalis can attach two pieces of data to its notification: `lien`,
+the address of a page of the app with its filters (`/probleme/42?vue=trace`), and `compte`,
+the identifier of the person it is for. For Apple, they go next to `aps`; for Firebase, in
+`data`; for the web, next to `titre` and `texte`. When touched, the app opens on that page,
+with the home page behind it, even if it was closed. Without a session, it shows the sign-in
+page, then opens the page; another account never opens it on iPhone, iPad, Mac and Android.
+On the web, the page opens for the signed-in person, and the server refuses them what is not
+theirs. An external or unknown address opens the home page.
+
 With `et boutons "Accepter" et "Refuser"` (three at most), the notification carries its
 buttons: on iPhone, a `humalis.boutons.Accepter|Refuser` category; on Android, a data
 message that the app builds itself. `mettre a jour activite "livraison" pour
 commande.client` makes these accounts' live activity refresh while the app is closed: on
 iPhone through the activity's token (which the app sends to `/auth/activites`), on Android
 through a Firebase data message.
+
+#### The number on the icon
+
+`afficher nonLus sur l'icone` puts a number on the app's icon, like the count of unread
+messages. Zero clears it. Write it in an event, an action, a timer, `quand la page se charge :`
+or `en arriere plan :`.
+
+```humalis
+page "accueil" :
+    titre "Courrier"
+    variable nonLus = 3
+    bouton "Tout lire"
+    quand l'utilisateur clique sur "Tout lire" :
+        changer nonLus par 0
+        afficher nonLus sur l'icone
+```
+
+| Where | What happens |
+|---|---|
+| iPhone, iPad | the number on the home screen, if the person accepted notifications (`activer notifications`) |
+| Mac | the number in the Dock; without that permission, it goes away with the app |
+| Android | the icon counts the notifications present: the latest one carries the number, zero removes them. Depending on the phone, it is a dot or a number |
+| Windows | a badge on the taskbar, while the app is open ("99+" above 99) |
+| Desktop (`--cible linux`) | the Mac Dock, the Windows taskbar, and the Linux desktops that can show it |
+| Web | the icon of a site installed as an app, if the browser supports it; nothing in a tab |
 
 #### Device features
 
@@ -9610,6 +9749,9 @@ Each page is then written ahead of time in each language, with the links that
 connect its versions for search engines. The page arrives already in its
 language, without waiting for a script. This works on the website.
 
+Only the pages of the site take this prefix: a link to a file (`vers "/press.pdf"`) keeps the same address in every
+language.
+
 These links between versions need the full address of the site: give it when
 publishing (`humalis compile … --adresse https://…`, or `adresse "https://…"`
 in the `site` block). Without it, they are not written and the command says so.
@@ -10189,6 +10331,57 @@ provider verifies the person.
 
 On the server, `ENCRYPTION_KEY` is required for the six-digit code, and `WEBAUTHN_ALLOWED_ORIGINS` gives
 the site's addresses: the first one sets the passkeys' domain.
+
+#### Codes by email or text message, and trusted devices
+
+The six-digit code can also arrive by email or text message. In the server, list the methods on offer,
+separated by `et`; each person then picks their own:
+
+```humalis
+serveur "boutique" :
+    emails
+    double authentification par application et email et sms
+    appareils de confiance pendant 30 jours
+    code avant de changer le mot de passe
+    donnee note :
+        titre : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut creer note
+        connecte peut modifier note
+        connecte peut supprimer note
+
+page "securite" :
+    titre "Sécurité"
+    bouton "Protéger mon compte"
+    quand l'utilisateur clique sur "Protéger mon compte" :
+        activer double authentification
+```
+
+`double authentification` on its own offers only the authenticator app. `activer double authentification`
+then opens the list of methods, with a button for each. At sign-in the code is sent automatically, and
+the person can ask for another one, switch method or give a recovery code. A code that is sent works
+once and lives ten minutes; at most three sends and five wrong codes per quarter of an hour.
+
+`appareils de confiance pendant 30 jours` (1 to 90) adds a box to the code screen: whoever ticks it no
+longer has to give a code on that device. In an app, Face ID, Touch ID, a fingerprint, Windows Hello or
+the device's code also reopens an expired session. A copied device is refused, and the account's
+sessions are closed. Changing the password forgets the devices.
+
+`code avant de changer le mot de passe` emails a code before the change, then tells the person once it is
+done. The pages have nothing to add: the code window opens by itself.
+
+The email code and the password line need `emails`. Text messages go through the service of your choice,
+set on the server; without an address, text messages are not offered:
+
+| Setting | What it gives |
+| --- | --- |
+| `HUMALIS_SMS_ADRESSE` | the address of the service that sends the messages |
+| `HUMALIS_SMS_AUTORISATION` | the `Authorization` header it asks for |
+| `HUMALIS_SMS_FORMAT` | `json` (default) or `formulaire` (a form) |
+| `HUMALIS_SMS_CHAMP_NUMERO`, `HUMALIS_SMS_CHAMP_TEXTE` | the names of the two fields it expects |
+| `HUMALIS_SMS_CHAMPS` | its fixed fields (`key=value&key=value`) |
+| `HUMALIS_SMS_PAR_JOUR` | the daily cap on sends (200 by default) |
 
 What passkeys need, target by target:
 

@@ -3,6 +3,8 @@
  * formes découpées et icônes tracées, à l'échelle de la fenêtre. Les styles viennent de css-exact.ts.
  */
 import type { IconeDessinee } from '../../icones-svg.js';
+import { BORDS_DE_PAGE_SWIFT } from '../commun/bords-de-page.js';
+import { SENS_DU_DEFILEMENT_SWIFT } from '../commun/sens-du-defilement.js';
 
 export const DESSIN_SWIFT = String.raw`// Produit par Humalis : le rendu au point près des pages « dessinee pour ».
 import SwiftUI
@@ -52,7 +54,7 @@ struct MargeHumalis: Codable, Hashable {
 struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var mi: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
 struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat; var q: CGFloat? }
 struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
-struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
+struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var px: CGFloat?; var py: CGFloat?; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
 /** La place et la taille d'une couche de dégradé qui ne remplit pas sa boîte. */
 struct TuileHumalis: Codable, Hashable {
     var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis
@@ -64,6 +66,37 @@ struct TuileHumalis: Codable, Hashable {
 struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
 struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
+/** « animation » : chaque étape est un style entier ; « n » : combien de fois (0 : sans fin). */
+struct AnimationDuCssHumalis: Codable, Hashable {
+    struct Etape: Codable, Hashable { let p: Double; let s: StyleHumalis }
+    let d: Double; var r: Double?; var c: [Double]?; var n: Double?; var v: String?; var f: String?; let e: [Etape]
+    var avant: Bool { f == "backwards" || f == "both" }
+    var apres: Bool { f == "forwards" || f == "both" }
+    /** Ce tour va-t-il de l'arrivée au départ ? */
+    func inverse(_ tour: Int) -> Bool { (v == "reverse" || v == "alternate-reverse") != ((v == "alternate" || v == "alternate-reverse") && tour % 2 == 1) }
+    func courbe(_ duree: Double) -> Animation {
+        let c = c ?? [0.25, 0.1, 0.25, 1]
+        return .timingCurve(c[0], c[1], c[2], c[3], duration: duree)
+    }
+}
+
+/** « animation-timeline: scroll() » : ce que l'élément devient pendant que la page défile de « de » à « a » points. */
+struct TrajetHumalis: Codable, Hashable {
+    let de: CGFloat, a: CGFloat
+    var op: [CGFloat]?, sc: [CGFloat]?, ty: [MesureHumalis]?, fo: [[Double]]?, fl: [CGFloat]?, la: CGFloat?, ha: CGFloat?, ox: CGFloat, oy: CGFloat
+    /** La part du chemin faite, de 0 à 1. */
+    func part(_ defile: CGFloat, _ z: CGFloat) -> CGFloat { min(1, max(0, (defile / z - de) / (a - de))) }
+}
+
+/** « transition » : la durée, l'attente et la courbe d'un changement de style. */
+struct TransitionHumalis: Codable, Hashable {
+    let d: Double; var r: Double?; var c: [Double]?
+    var animation: Animation {
+        let c = c ?? [0.25, 0.1, 0.25, 1]
+        return .timingCurve(c[0], c[1], c[2], c[3], duration: d).delay(r ?? 0)
+    }
+}
+
 struct BordHumalis: Codable, Hashable {
     var e: CGFloat
     var c: [Double]
@@ -91,11 +124,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -195,6 +228,13 @@ struct StyleHumalis: Codable, Hashable {
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
     var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var ka: AnimationDuCssHumalis? { stockage.v.ka }
+    var bl: CGFloat? { get { stockage.v.bl } set { ecrire { $0.bl = newValue } } }
+    var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
+    var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
+    var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
+    var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
+    var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
     var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
     var t: CGFloat? { get { stockage.v.t } set { ecrire { $0.t = newValue } } }
@@ -248,13 +288,15 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     /** Change après chaque nouvelle variante : réveille les vues déjà écrites pendant le changement. */
     private(set) var tour = 0
     @ObservationIgnored private var posee = 0
+    /** Ce qui est écrit avant la page (son fond) a encore l'ancienne variante. */
+    @ObservationIgnored private var aDire = false
     /** Posée pendant l'écriture de la page : la première image a déjà la bonne variante. */
     func regler(_ largeur: CGFloat, _ sombre: Bool) {
         let i = Self.indexPour(largeur, sombre)
-        if i != posee { posee = i; index = i }
+        if i != posee { posee = i; index = i; aDire = true }
     }
     /** Après la mise à jour : un changement fait pendant l'écriture peut ne réveiller personne. */
-    func confirmer() { tour &+= 1 }
+    func confirmer() { if aDire { aDire = false; tour &+= 1 } }
     nonisolated static func indexPour(_ largeur: CGFloat, _ sombre: Bool) -> Int {
         let plage = PlagesDessinees.debuts.lastIndex { $0 <= largeur } ?? 0
         return PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
@@ -349,11 +391,11 @@ func pistesBorneesHumalis(bases: [CGFloat], maxis: [CGFloat?], parts: [CGFloat],
     return tailles
 }
 
-/** Confirme la variante quand la largeur ou le mode sombre change. */
+/** Confirme la variante au lancement, et quand la largeur ou le mode sombre change. */
 private struct SuiviVarianteHumalis: ViewModifier {
     let index: Int
     func body(content: Content) -> some View {
-        content.onChange(of: index) { VarianteDessinHumalis.commune.confirmer() }
+        content.onChange(of: index, initial: true) { VarianteDessinHumalis.commune.confirmer() }
     }
 }
 
@@ -383,6 +425,7 @@ private struct CleEchelle: EnvironmentKey { static let defaultValue: CGFloat = 1
 private struct CleVue: EnvironmentKey { static let defaultValue = CGSize(width: 1440, height: 900) }
 private struct CleZoneHaut: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct CleZoneBas: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct CleJusquEnBas: EnvironmentKey { static let defaultValue = false }
 private struct CleEchelleFenetre: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleHauteurDeZone: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleFondEtendu: EnvironmentKey { static let defaultValue = false }
@@ -393,14 +436,66 @@ extension EnvironmentValues {
     var echelleHumalis: CGFloat { get { self[CleEchelle.self] } set { self[CleEchelle.self] = newValue } }
     var vueHumalis: CGSize { get { self[CleVue.self] } set { self[CleVue.self] = newValue } }
     var zoneHautHumalis: CGFloat { get { self[CleZoneHaut.self] } set { self[CleZoneHaut.self] = newValue } }
-    /** La hauteur de la zone sûre du bas, sous la page : seul un élément « fixed » descend jusque-là. */
+    /** « env(safe-area-inset-bottom) » : la barre d'accueil, quand la page descend dessous ; 0 quand le clavier la couvre. */
     var zoneBasHumalis: CGFloat { get { self[CleZoneBas.self] } set { self[CleZoneBas.self] = newValue } }
+    /** La page lit cette marge : elle descend jusqu'au bord de l'écran, et ses fenêtres aussi. */
+    var jusquEnBasHumalis: Bool { get { self[CleJusquEnBas.self] } set { self[CleJusquEnBas.self] = newValue } }
     /** Posée par la coquille : toutes les pages suivent la taille de la fenêtre entière. */
     var echelleFenetreHumalis: CGFloat? { get { self[CleEchelleFenetre.self] } set { self[CleEchelleFenetre.self] = newValue } }
     /** La boîte qui le reçoit dessine son fond jusque sous la zone sûre ; ses enfants, non. */
     var fondEtenduHumalis: Bool { get { self[CleFondEtendu.self] } set { self[CleFondEtendu.self] = newValue } }
     /** La largeur de la barre dessinée à côté de la page, en points. */
     var largeurBarreHumalis: CGFloat { get { self[CleLargeurBarre.self] } set { self[CleLargeurBarre.self] = newValue } }
+}
+
+${SENS_DU_DEFILEMENT_SWIFT}
+/** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : les vues qui le lisent ne se refont pas à chaque image. */
+@MainActor @Observable final class DefilementHumalis {
+    static let commun = DefilementHumalis()
+    private(set) var sens = 0
+    static var descend: Bool { commun.sens == 1 }
+    static var remonte: Bool { commun.sens == 2 }
+    func poser(_ n: Int, anime: Bool) {
+        guard n != sens else { return }
+        #if os(macOS)
+        let sansMouvement = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        let sansMouvement = UIAccessibility.isReduceMotionEnabled
+        #endif
+        var t = Transaction()
+        t[CleAuDefilement.self] = anime && !sansMouvement
+        withTransaction(t) { sens = n }
+    }
+}
+private struct CleAuDefilement: TransactionKey { static let defaultValue = false }
+
+/** Un changement dû au sens du défilement suit la « transition » de l'élément ; sans elle, il est immédiat, comme dans un navigateur. */
+struct TransitionAuDefilementHumalis: ViewModifier {
+    let tn: TransitionHumalis?
+    init(_ s: StyleHumalis) { tn = s.tn }
+    func body(content: Content) -> some View {
+        content.transaction { t in if t[CleAuDefilement.self] { t.animation = tn?.animation } }
+    }
+}
+
+/** Suit le défilement d'une page : elle seule sait où elle en est, et le dit quand elle est affichée. */
+private struct SuiviDuDefilementHumalis: ViewModifier {
+    @State private var suivi = Suivi()
+    @MainActor private final class Suivi { var sens = SensDuDefilementHumalis() }
+    private struct Place: Equatable { let y: CGFloat, fin: CGFloat }
+    func body(content: Content) -> some View {
+        if PlagesDessinees.defilement {
+            content
+                .onGeometryChange(for: Place.self) { g in
+                    let f = g.frame(in: .scrollView)
+                    return Place(y: -f.minY, fin: f.height - (g.bounds(of: .scrollView)?.height ?? f.height))
+                } action: { p in
+                    suivi.sens.lire(p.y, fin: p.fin)
+                    DefilementHumalis.commun.poser(suivi.sens.sens, anime: true)
+                }
+                .onAppear { DefilementHumalis.commun.poser(suivi.sens.sens, anime: false) }
+        } else { content }
+    }
 }
 
 struct CleItemHumalis: LayoutValueKey { static let defaultValue: StyleHumalis? = nil }
@@ -429,7 +524,15 @@ struct LayoutBoiteHumalis: Layout {
         resultat(proposal, subviews, cache).taille
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) {
-        let r = resultat(ProposedViewSize(bounds.size), subviews, cache)
+        // Agrandie ou rétrécie, une boîte de 83,3 points arrive arrondie à 83 : il manquait 0,3 point au texte, qui coupait son dernier mot.
+        // La taille calculée vaut mieux que l'arrondi. À l'échelle 1, rien ne change.
+        var taille = bounds.size
+        if x.z != 1 {
+            let calculee = resultat(proposal, subviews, cache).taille
+            if abs(calculee.width - taille.width) < 0.6 { taille.width = calculee.width }
+            if abs(calculee.height - taille.height) < 0.6 { taille.height = calculee.height }
+        }
+        let r = resultat(ProposedViewSize(taille), subviews, cache)
         var places = Set<Int>()
         for (i, rect) in r.places {
             places.insert(i)
@@ -496,7 +599,7 @@ struct LayoutBoiteHumalis: Layout {
         let libre = s.cv == true ? max(0, th - vert - interieur.contenu.height) / 2 : 0
         let ox = pa[3] + bd[3], oy = pa[0] + bd[0] + libre
         var places = interieur.places.map { ($0.0, $0.1.offsetBy(dx: ox, dy: oy)) }
-        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGPoint(x: ox, y: oy - libre))
+        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGRect(x: ox, y: oy - libre, width: max(0, tw - horiz), height: max(0, th - vert)))
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         places = places.map { (i, r) in
             guard let t = sub[i][CleItemHumalis.self], t.tx != nil || t.ty != nil else { return (i, r) }
@@ -921,8 +1024,33 @@ struct LayoutBoiteHumalis: Layout {
         return Disposition(contenu: contenu, places: places)
     }
 
+    /**
+     * Sans « left » ni « right » (ou sans « top » ni « bottom »), un élément absolu garde la place qu'il aurait seul dans sa boîte :
+     * alignée par une rangée, une colonne ou une grille ; sous le bloc d'avant dans le flot.
+     */
+    private func placeSeule(_ t: StyleHumalis, _ sub: Subviews, _ flot: [(Int, CGRect)], _ i: Int, _ r: CGRect, _ m: [CGFloat], _ taille: CGSize, _ cadre: CGRect) -> CGPoint {
+        func poser(_ mot: String?, _ debut: CGFloat, _ place: CGFloat, _ long: CGFloat, _ avant: CGFloat, _ apres: CGFloat) -> CGFloat {
+            switch mot {
+            case "e": return debut + place - long - apres
+            case "c", "a", "v": return debut + avant + (place - long - avant - apres) / 2
+            default: return debut + avant
+            }
+        }
+        // Dans une grille, sa case est tout le cadre, marges intérieures comprises.
+        let r = s.d == "grid" ? cadre : r
+        let x = { (mot: String?) in poser(mot, r.minX, r.width, taille.width, m[3], m[1]) }
+        let y = { (mot: String?) in poser(mot, r.minY, r.height, taille.height, m[0], m[2]) }
+        let enTravers = t.as_ ?? s.ai
+        if s.d == "grid" { return CGPoint(x: x(t.js ?? s.ji), y: y(enTravers)) }
+        if s.d == "flex" { return s.col == true ? CGPoint(x: x(enTravers), y: y(s.jc)) : CGPoint(x: x(s.jc), y: y(enTravers)) }
+        let avant = flot.filter { $0.0 < i }.max { $0.0 < $1.0 }
+        let sous = avant.flatMap { a in sub[a.0][CleItemHumalis.self].flatMap { $0.ix == true ? nil : a.1.maxY + marges($0, r.width)[2] } } ?? r.minY
+        return CGPoint(x: r.minX + m[3], y: sous + m[0])
+    }
+
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
-    private func placerAbsolus(_ sub: Subviews, _ places: inout [(Int, CGRect)], _ taille: CGSize, _ bd: [CGFloat], _ origine: CGPoint) {
+    private func placerAbsolus(_ sub: Subviews, _ places: inout [(Int, CGRect)], _ taille: CGSize, _ bd: [CGFloat], _ dedans: CGRect) {
+        let flot = places
         for i in sub.indices {
             guard let t = sub[i][CleItemHumalis.self], t.estAbsolu, t.d != "none" else { continue }
             // « position: fixed » : mesuré dans l'écran ; ColleHumalis l'y pose.
@@ -930,13 +1058,24 @@ struct LayoutBoiteHumalis: Layout {
             let g = t.le?.en(bw, x), d = t.ri?.en(bw, x), hh = t.to?.en(bh, x), b = t.bo?.en(bh, x)
             let m = marges(t, bw)
             var tw = t.la?.en(bw, x), th = t.ha?.en(bh, x)
+            // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
+            let auto = { (c: Int) in t.ma?[c].auto == true }
+            let centreL = tw != nil && g != nil && d != nil && auto(3) && auto(1)
+            let centreH = th != nil && hh != nil && b != nil && auto(0) && auto(2)
             if tw == nil, let g, let d { tw = max(0, bw - g - d - m[1] - m[3]) }
             if th == nil, let hh, let b { th = max(0, bh - hh - b - m[0] - m[2]) }
-            let mesure = sub[i].sizeThatFits(ProposedViewSize(width: tw, height: th))
-            // Rétrécie à son contenu, comme un navigateur : arrondie au point supérieur, le texte ne se coupe pas.
-            let w = tw ?? ceil(mesure.width), h = th ?? mesure.height
-            let ox = g.map { $0 + m[3] + bd[3] } ?? d.map { bw - $0 - w - m[1] + bd[3] } ?? origine.x + m[3]
-            let oy = hh.map { $0 + m[0] + bd[0] } ?? b.map { bh - $0 - h - m[2] + bd[0] } ?? origine.y + m[0]
+            if let v = tw { tw = borne(v, t.lm, t.lM, bw) }
+            if let v = th { th = borne(v, t.hm, t.hM, bh) }
+            var mesure = sub[i].sizeThatFits(ProposedViewSize(width: tw, height: th))
+            // Rétrécie à son contenu, comme un navigateur, dans la place qui reste : arrondie au point supérieur, le texte ne se coupe pas.
+            if tw == nil {
+                let reste = max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3])
+                if mesure.width > reste { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
+            }
+            let w = tw ?? ceil(mesure.width - 0.001), h = th ?? mesure.height
+            let seule = placeSeule(t, sub, flot, i, dedans, m, CGSize(width: w, height: h), CGRect(x: bd[3], y: bd[0], width: taille.width - bd[1] - bd[3], height: taille.height - bd[0] - bd[2]))
+            let ox = centreL ? g! + (bw - g! - d! - w) / 2 + bd[3] : g.map { $0 + m[3] + bd[3] } ?? d.map { bw - $0 - w - m[1] + bd[3] } ?? seule.x
+            let oy = centreH ? hh! + (bh - hh! - b! - h) / 2 + bd[0] : hh.map { $0 + m[0] + bd[0] } ?? b.map { bh - $0 - h - m[2] + bd[0] } ?? seule.y
             places.append((i, CGRect(x: ox, y: oy, width: w, height: h)))
         }
     }
@@ -1352,6 +1491,49 @@ struct IconeDessineeHumalis: View {
     }
 }
 
+/** Entre le bord d'une boîte et son contenu : dehors, ses coins ; dedans, ces coins moins l'épaisseur de chaque côté. */
+private struct AnneauHumalis: Shape {
+    let coins: [CGFloat], bords: [CGFloat]
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        // Des coins trop grands se réduisent ensemble, comme dans un navigateur.
+        let part = { (a: CGFloat, b: CGFloat, cote: CGFloat) in a + b > cote && a + b > 0 ? cote / (a + b) : 1 }
+        let k = min(part(coins[0], coins[1], r.width), part(coins[3], coins[2], r.width), part(coins[0], coins[3], r.height), part(coins[1], coins[2], r.height))
+        let cotes = [(3, 0), (1, 0), (1, 2), (3, 2)]
+        // Entre deux côtés sans bord, le dehors et le dedans se confondent : un coin droit n'y laisse pas de filet.
+        let c = coins.enumerated().map { i, v in bords[cotes[i].0] > 0 || bords[cotes[i].1] > 0 ? max(0, v * k) : 0 }
+        tour(&p, r, c.map { CGSize(width: $0, height: $0) })
+        let dedans = CGRect(x: r.minX + bords[3], y: r.minY + bords[0], width: max(0, r.width - bords[1] - bords[3]), height: max(0, r.height - bords[0] - bords[2]))
+        tour(&p, dedans, cotes.enumerated().map { i, b in CGSize(width: max(0, c[i] - bords[b.0]), height: max(0, c[i] - bords[b.1])) })
+        return p
+    }
+    private func tour(_ p: inout Path, _ r: CGRect, _ c: [CGSize]) {
+        let q: CGFloat = 0.44771525
+        p.move(to: CGPoint(x: r.minX + c[0].width, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c[1].width, y: r.minY))
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.minY + c[1].height), control1: CGPoint(x: r.maxX - c[1].width * q, y: r.minY), control2: CGPoint(x: r.maxX, y: r.minY + c[1].height * q))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c[2].height))
+        p.addCurve(to: CGPoint(x: r.maxX - c[2].width, y: r.maxY), control1: CGPoint(x: r.maxX, y: r.maxY - c[2].height * q), control2: CGPoint(x: r.maxX - c[2].width * q, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + c[3].width, y: r.maxY))
+        p.addCurve(to: CGPoint(x: r.minX, y: r.maxY - c[3].height), control1: CGPoint(x: r.minX + c[3].width * q, y: r.maxY), control2: CGPoint(x: r.minX, y: r.maxY - c[3].height * q))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c[0].height))
+        p.addCurve(to: CGPoint(x: r.minX + c[0].width, y: r.minY), control1: CGPoint(x: r.minX, y: r.minY + c[0].height * q), control2: CGPoint(x: r.minX + c[0].width * q, y: r.minY))
+        p.closeSubpath()
+    }
+}
+
+/** La part d'un côté : du bord de la boîte jusqu'à son milieu, coupée dans chaque coin selon l'épaisseur des deux côtés. */
+private func coteHumalis(_ i: Int, _ r: CGRect, _ e: [CGFloat]) -> Path {
+    let coins = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+    func dedans(_ n: Int) -> CGPoint {
+        let l = n == 0 || n == 3 ? e[3] : -e[1], h = n < 2 ? e[0] : -e[2]
+        let k = min(l == 0 ? .infinity : r.width / 2 / abs(l), h == 0 ? .infinity : r.height / 2 / abs(h))
+        return k.isFinite ? CGPoint(x: coins[n].x + l * k, y: coins[n].y + h * k) : coins[n]
+    }
+    let j = (i + 1) % 4
+    return Path { $0.addLines([coins[i], coins[j], dedans(j), dedans(i)]); $0.closeSubpath() }
+}
+
 /** Le fond, les bordures et les ombres d'une boîte, dessinés comme un navigateur. */
 private struct DecorHumalis: View {
     let s: StyleHumalis
@@ -1371,6 +1553,8 @@ private struct DecorHumalis: View {
                 forme().fill(o.c.couleurHumalis).padding(-o.e * x.z).shadow(color: o.c.couleurHumalis, radius: o.f * x.z / 2, x: o.x * x.z, y: o.y * x.z)
                     .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
             }
+            // « backdrop-filter » : le verre du système, sous la couleur du fond.
+            if s.bl != nil { forme().fill(.ultraThinMaterial) }
             if let ic = s.ic, ic < IconesDessinees.masques.count {
                 IconeTraceeHumalis(icone: IconesDessinees.masques[ic], couleur: (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
             } else if let fo = s.fo, !fo.isEmpty {
@@ -1402,12 +1586,31 @@ private struct DecorHumalis: View {
         if let bd = s.bd {
             if bd.allSatisfy({ $0 != nil && $0?.e == bd[0]?.e && $0?.c == bd[0]?.c }), let b = bd[0] {
                 forme().strokeBorder(b.c.couleurHumalis, lineWidth: ep(b.e))
+            } else if (s.ar ?? []).contains(where: { $0 > 0 }) {
+                bordsArrondis(bd)
             } else {
                 ZStack {
                     if let b = bd[0] { Rectangle().fill(b.c.couleurHumalis).frame(height: ep(b.e)).frame(maxHeight: .infinity, alignment: .top) }
                     if let b = bd[1] { Rectangle().fill(b.c.couleurHumalis).frame(width: ep(b.e)).frame(maxWidth: .infinity, alignment: .trailing) }
                     if let b = bd[2] { Rectangle().fill(b.c.couleurHumalis).frame(height: ep(b.e)).frame(maxHeight: .infinity, alignment: .bottom) }
                     if let b = bd[3] { Rectangle().fill(b.c.couleurHumalis).frame(width: ep(b.e)).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+            }
+        }
+    }
+
+    /** Des côtés différents autour de coins arrondis : l'anneau entre le bord et le contenu, chaque côté jusqu'au milieu de ses coins. */
+    private func bordsArrondis(_ bd: [BordHumalis?]) -> some View {
+        let e = bd.map { $0.map { ep($0.e) } ?? 0 }
+        let couleurs = bd.compactMap { $0?.c }
+        return GeometryReader { g in
+            let r = CGRect(origin: .zero, size: g.size)
+            let anneau = AnneauHumalis(coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * x.z }, bords: e)
+            if couleurs.allSatisfy({ $0 == couleurs.first }), let c = couleurs.first {
+                anneau.fill(c.couleurHumalis, style: FillStyle(eoFill: true))
+            } else {
+                ForEach(0..<4, id: \.self) { i in
+                    if let b = bd[i], e[i] > 0 { anneau.fill(b.c.couleurHumalis, style: FillStyle(eoFill: true)).clipShape(coteHumalis(i, r, e)) }
                 }
             }
         }
@@ -1450,7 +1653,7 @@ private struct DecorHumalis: View {
             ctx.fill(Path(CGRect(origin: .zero, size: t)), with: .linearGradient(couleurs, startPoint: c, endPoint: CGPoint(x: c.x + sin(a) * bout, y: c.y - cos(a) * bout)))
         } else if let r = f.r {
             var c = ctx
-            let cx = t.width * r.x / 100, cy = t.height * r.y / 100
+            let cx = t.width * r.x / 100 + (r.px ?? 0) * x.z, cy = t.height * r.y / 100 + (r.py ?? 0) * x.z
             var rx = max(0.1, t.width * r.rx / 100), ry = max(0.1, t.height * r.ry / 100)
             // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
             if r.ci == true { rx = hypot(max(cx, t.width - cx), max(cy, t.height - cy)); ry = rx }
@@ -1494,7 +1697,8 @@ struct BoiteHumalis<Contenu: View>: View {
     }
 
     @Environment(\.zoneHautHumalis) private var zoneHaut
-    private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut) }
+    @Environment(\.zoneBasHumalis) private var zoneBas
+    private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut, zoneBas: zoneBas) }
 
     @Environment(\.hauteurDeZoneHumalis) private var hauteurDeZone
     /** Ce qui se voit de la zone qui défile. */
@@ -1506,6 +1710,7 @@ struct BoiteHumalis<Contenu: View>: View {
             contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
         }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .coordinateSpace(.named("contenuHumalis"))
     }
 
     @ViewBuilder private var corps: some View {
@@ -1514,6 +1719,10 @@ struct BoiteHumalis<Contenu: View>: View {
                 if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(s.sn == true ? .never : .automatic)
+            #if os(iOS)
+            // Glisser une zone qui défile jusque sur le clavier le ferme, comme la page elle-même.
+            .scrollDismissesKeyboard(.interactively)
+            #endif
             .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
@@ -1554,7 +1763,231 @@ struct BoiteHumalis<Contenu: View>: View {
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
+            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
             .allowsHitTesting(s.cach != true && s.pe != true)
+    }
+}
+
+/**
+ * Un bloc que le CSS peut effacer (« display: contents ») : sa boîte s'en va, et ses enfants se rangent dans celle d'au-dessus. « autour » :
+ * ce qui se pose sur la boîte (sa place, son identifiant, ses gestes), seulement quand elle est là.
+ */
+struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
+    let s: StyleHumalis
+    let depuisLeBas: Bool
+    let suiviPar: FilHumalis?
+    let contenu: () -> Contenu
+    let autour: (BoiteHumalis<Contenu>) -> Autour
+
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu, @ViewBuilder autour: @escaping (BoiteHumalis<Contenu>) -> Autour) {
+        self.s = s
+        self.depuisLeBas = depuisLeBas
+        self.suiviPar = suiviPar
+        self.contenu = contenu
+        self.autour = autour
+    }
+
+    var body: some View {
+        if s.d == "contents" { contenu() } else { autour(BoiteHumalis(s, depuisLeBas: depuisLeBas, suiviPar: suiviPar, contenu: contenu)) }
+    }
+}
+
+struct ActionGlisseeHumalis { let titre: String; let icone: String?; let faire: () -> Void }
+
+/** Les actions d'un « si » : l'autre côté n'est pas lu. */
+func actionsSelonHumalis(_ test: Bool, _ alors: @autoclosure () -> [ActionGlisseeHumalis], sinon: @autoclosure () -> [ActionGlisseeHumalis]) -> [ActionGlisseeHumalis] { test ? alors() : sinon() }
+
+/**
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt, son action apparaît dessous (vers la gauche, et « vers la
+ * droite »). Passé le tiers de la largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs
+ * actions du même côté restent ouvertes, au choix. VoiceOver les propose. La page défile toujours : seul un trajet plus long en travers
+ * qu'en hauteur déplace la ligne. À gauche, le rouge du thème ; à droite, l'« accent-color » de la ligne, sinon la couleur « marque ».
+ */
+struct ActionsEnGlissantHumalis: ViewModifier {
+    let ligne: StyleHumalis
+    let gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis]
+    let rouge: (Color, Color), marque: (Color, Color)
+    @Environment(\.echelleHumalis) private var z
+    @State private var decalage: CGFloat = 0
+    @State private var depart: CGFloat?
+    @State private var enTravers: Bool?
+    @State private var franchi = false
+    /** La largeur des actions de chaque côté, quand il y en a plusieurs. */
+    @State private var largeurs: [Bool: CGFloat] = [:]
+    @State private var toute: CGFloat = 0
+    /** Vrai tant que le doigt tient la ligne ; retombe aussi quand le système interrompt le geste. */
+    @GestureState private var tenue = false
+    init(_ ligne: StyleHumalis, _ gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis] = [], rouge: (Color, Color) = (.red, .white), marque: (Color, Color) = (.blue, .white)) {
+        self.ligne = ligne; self.gauche = gauche; self.droite = droite; self.rouge = rouge
+        // Sur une couleur claire, l'icône est noire.
+        self.marque = ligne.aa.map { ($0.couleurHumalis, 0.299 * $0[0] + 0.587 * $0[1] + 0.114 * $0[2] > 0.6 ? .black : .white) } ?? marque
+    }
+
+    private func actions(_ aDroite: Bool) -> [ActionGlisseeHumalis] { aDroite ? droite : gauche }
+    /** Jusqu'où la ligne va de ce côté : au bout pour une action, à la largeur de plusieurs. */
+    private func bout(_ aDroite: Bool) -> CGFloat { actions(aDroite).count == 1 ? toute : largeurs[aDroite] ?? 0 }
+    private func fermer() { withAnimation(.snappy(duration: 0.25)) { decalage = 0 } }
+
+    private func passer(_ n: Bool) {
+        guard n != franchi else { return }
+        withAnimation(.snappy(duration: 0.15)) { franchi = n }
+        #if os(iOS)
+        if n { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        #endif
+    }
+
+    private func relacher() {
+        let aDroite = decalage > 0, siennes = actions(aDroite)
+        guard siennes.count == 1 else {
+            let b = bout(aDroite)
+            withAnimation(.snappy(duration: 0.25)) { decalage = abs(decalage) > b / 2 ? (aDroite ? b : -b) : 0 }
+            return
+        }
+        guard franchi else { fermer(); return }
+        // Vers la gauche, la ligne s'en va ; vers la droite, elle reste et se referme. Celle que l'action n'a pas retirée revient.
+        if aDroite { fermer() } else { withAnimation(.snappy(duration: 0.2)) { decalage = -toute } }
+        siennes[0].faire()
+        Task { try? await Task.sleep(for: .milliseconds(450)); franchi = false; if !aDroite { fermer() } }
+    }
+
+    private func bouton(_ a: ActionGlisseeHumalis, seule: Bool, encre: Color) -> some View {
+        HStack(spacing: 6) {
+            if let icone = a.icone { Image(systemName: icone).scaleEffect(franchi ? 1.2 : 1) }
+            if a.icone == nil || !seule { Text(verbatim: a.titre).lineLimit(1) }
+        }
+        .font(.body.weight(.semibold)).foregroundStyle(encre).padding(.horizontal, 22).frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func dessous(_ aDroite: Bool) -> some View {
+        let siennes = actions(aDroite), bord: Alignment = aDroite ? .leading : .trailing, teinte = aDroite ? marque : rouge
+        if siennes.count == 1 {
+            teinte.0.overlay(alignment: bord) { bouton(siennes[0], seule: true, encre: teinte.1) }
+        } else if !siennes.isEmpty {
+            let bout = aDroite ? 0 : siennes.count - 1
+            HStack(spacing: 0) {
+                ForEach(siennes.indices, id: \.self) { i in
+                    Button { fermer(); siennes[i].faire() } label: { bouton(siennes[i], seule: false, encre: i == bout ? teinte.1 : .white).background(i == bout ? teinte.0 : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeurs[aDroite] = $0 }
+            .frame(maxWidth: .infinity, alignment: bord)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let a = (ligne.ar ?? [0, 0, 0, 0]).map { $0 * z }
+        content
+            // Ouverte, la ligne se referme au toucher, sans jouer ce qu'elle contient.
+            .overlay { if decalage != 0, depart == nil { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fermer) } }
+            .offset(x: decalage)
+            .background {
+                // Au repos, rien ne se voit et rien ne se touche.
+                ZStack { ForEach([false, true], id: \.self) { d in dessous(d).opacity((d ? decalage > 0 : decalage < 0) ? 1 : 0).allowsHitTesting(d ? decalage > 0 : decalage < 0) } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toute = $0 }
+                    .accessibilityHidden(true)
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 15).updating($tenue) { _, t, _ in t = true }.onChanged { v in
+                if enTravers == nil { enTravers = abs(v.translation.width) > abs(v.translation.height); depart = decalage }
+                guard enTravers == true, let depart else { return }
+                GlissementHumalis.commencer()
+                decalage = min(droite.isEmpty ? 0 : bout(true), max(gauche.isEmpty ? 0 : -bout(false), depart + v.translation.width))
+                passer(actions(decalage > 0).count == 1 && abs(decalage) > toute / 3)
+            }.onEnded { _ in
+                if enTravers == true { relacher() }
+                (enTravers, depart) = (nil, nil)
+            })
+            .onChange(of: tenue) { if !tenue { GlissementHumalis.finir() } }
+            .onDisappear { GlissementHumalis.finir() }
+            .accessibilityActions { ForEach((gauche + droite).indices, id: \.self) { i in Button((gauche + droite)[i].titre) { (gauche + droite)[i].faire() } } }
+    }
+}
+
+/** Une largeur ou une hauteur qui suit le défilement : l'élément se remet en page, lui seul, à chaque cinquantième du trajet. */
+struct TailleAuDefilementHumalis<Contenu: View>: View {
+    let s: StyleHumalis
+    let contenu: (StyleHumalis) -> Contenu
+    @State private var etape = 0
+    @Environment(\.echelleHumalis) private var z
+
+    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping (StyleHumalis) -> Contenu) { self.s = s; self.contenu = contenu }
+
+    private var ici: StyleHumalis {
+        guard let t = s.dz, etape > 0 else { return s }
+        let k = CGFloat(etape) / 50
+        // Seule une taille en pixels a un milieu.
+        let entre = { (de: MesureHumalis?, a: CGFloat?) -> MesureHumalis? in
+            guard let a, let de, de.c == nil, let p = de.p else { return nil }
+            return MesureHumalis(p: p + (a - p) * k)
+        }
+        var r = s
+        if let la = entre(s.la, t.la) { r.la = la }
+        if let ha = entre(s.ha, t.ha) { r.ha = ha }
+        return r
+    }
+
+    var body: some View {
+        contenu(ici).background {
+            GeometryReader { g in
+                Color.clear.onChange(of: s.dz.map { Int((AuDefilementHumalis.part($0, g, z) * 50).rounded()) } ?? 0, initial: true) { _, n in etape = n }
+            }
+        }
+    }
+}
+
+/**
+ * « animation: arriver .4s » : l'élément passe d'une étape à la suivante, et SwiftUI anime tout ce qui change entre leurs styles, sa
+ * largeur comprise. Jouée une fois : revenir sur la page ne la rejoue pas. « Réduire les animations » montre l'élément arrivé.
+ */
+struct EtapesHumalis<Contenu: View>: View {
+    let s: StyleHumalis
+    let contenu: (StyleHumalis) -> Contenu
+    @State private var etape: Int?
+    @State private var suivie: AnimationDuCssHumalis?
+    @State private var jouee: AnimationDuCssHumalis?
+
+    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping (StyleHumalis) -> Contenu) { self.s = s; self.contenu = contenu }
+
+    /** Avant la première image de l'animation, l'élément est déjà à son départ. */
+    private var ici: StyleHumalis {
+        guard let a = s.ka, !a.e.isEmpty else { return s }
+        if suivie != a { return (a.r ?? 0) <= 0 || a.avant ? a.e[a.inverse(0) ? a.e.count - 1 : 0].s : s }
+        return etape.map { a.e[$0].s } ?? s
+    }
+
+    var body: some View {
+        // La tâche vit derrière : posée sur la vue elle-même, elle effacerait la place que la boîte d'au-dessus y lit.
+        contenu(ici).background { Color.clear.task(id: s.ka) {
+            guard let a = s.ka, !a.e.isEmpty else { return }
+            let fois = a.n.map { $0 == 0 ? Int.max : max(1, Int($0.rounded(.up))) } ?? 1
+            let ordre = { (tour: Int) in a.inverse(tour) ? Array(a.e.indices.reversed()) : Array(a.e.indices) }
+            #if os(macOS)
+            let sansMouvement = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            #else
+            let sansMouvement = UIAccessibility.isReduceMotionEnabled
+            #endif
+            if sansMouvement || (jouee == a && fois != Int.max) { etape = a.apres ? ordre(fois == Int.max ? 0 : fois - 1).last : nil; suivie = a; return }
+            etape = (a.r ?? 0) <= 0 || a.avant ? ordre(0).first : nil
+            suivie = a
+            // L'image du départ se pose avant le premier mouvement.
+            try? await Task.sleep(for: .seconds(max(0.02, a.r ?? 0)))
+            var tour = 0
+            while tour < fois, !Task.isCancelled {
+                let suite = ordre(tour)
+                if etape != suite[0] { etape = suite[0]; try? await Task.sleep(for: .milliseconds(17)) }
+                for (de, vers) in zip(suite, suite.dropFirst()) where !Task.isCancelled {
+                    let duree = abs(a.e[vers].p - a.e[de].p) * a.d
+                    withAnimation(a.courbe(duree)) { etape = vers }
+                    try? await Task.sleep(for: .seconds(duree))
+                }
+                tour += 1
+            }
+            if Task.isCancelled { return }
+            jouee = a
+            if !a.apres { etape = nil }
+        } }
     }
 }
 
@@ -1596,6 +2029,54 @@ private enum ImagesDuCss {
 }
 
 /**
+ * « animation-timeline: scroll() » : l'échelle, la place, l'opacité et le fond suivent le doigt, sans refaire la mise en page. La page
+ * entière sert de repère : un élément posé dans l'écran suit aussi son défilement.
+ */
+struct AuDefilementHumalis: ViewModifier {
+    let s: StyleHumalis
+    @Environment(\.echelleHumalis) private var z
+    init(_ s: StyleHumalis) { self.s = s }
+
+    /** Ce qui a défilé : la place de l'élément dans le contenu, moins celle qu'on lui voit. */
+    nonisolated fileprivate static func part(_ t: TrajetHumalis, _ place: GeometryProxy, _ z: CGFloat) -> CGFloat {
+        t.part(place.frame(in: .named("contenuHumalis")).minY - place.frame(in: .scrollView).minY, z)
+    }
+
+    func body(content: Content) -> some View {
+        if let t = s.dz {
+            let z = z, x = ContexteDessin(z: z, vue: .zero)
+            content
+                .background { fond(t) }
+                .visualEffect { vue, place in
+                    let p = Self.part(t, place, z)
+                    let entre = { (a: CGFloat, b: CGFloat) in a + (b - a) * p }
+                    let haute = place.size.height
+                    return vue
+                        .scaleEffect(t.sc.map { entre($0[0], $0[1]) } ?? 1, anchor: UnitPoint(x: t.ox / 100, y: t.oy / 100))
+                        .opacity(t.op.map { entre($0[0], $0[1]) } ?? 1)
+                        .offset(y: t.ty.map { entre($0[0].en(haute, x) ?? 0, $0[1].en(haute, x) ?? 0) } ?? 0)
+                }
+        } else { content }
+    }
+
+    /** Le flou et la couleur qui viennent derrière l'élément : le verre du système tient lieu de « backdrop-filter ». */
+    private func fond(_ t: TrajetHumalis) -> some View {
+        let z = z, a = (s.ar ?? [0, 0, 0, 0]).map { $0 * z }
+        return ZStack {
+            if let fl = t.fl, fl.contains(where: { $0 > 0 }) {
+                Rectangle().fill(.ultraThinMaterial).visualEffect { v, place in v.opacity(fl[0] == fl[1] ? 1 : fl[0] < fl[1] ? Self.part(t, place, z) : 1 - Self.part(t, place, z)) }
+            }
+            if let fo = t.fo {
+                Rectangle().fill(fo[0].couleurHumalis).visualEffect { v, place in v.opacity(1 - Self.part(t, place, z)) }
+                Rectangle().fill(fo[1].couleurHumalis).visualEffect { v, place in v.opacity(Self.part(t, place, z)) }
+            }
+        }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
+        .allowsHitTesting(false)
+    }
+}
+
+/**
  * « position: fixed » : l'élément est posé dans l'écran, et n'avance pas quand la page défile. « sticky » : il suit la page, puis
  * s'arrête au haut donné. Le décalage se calcule pendant le défilement, sans refaire la mise en page.
  */
@@ -1619,8 +2100,8 @@ struct ColleHumalis: ViewModifier {
         }
         guard s.fx == true else { return .zero }
         let ici = place.frame(in: .named("vueHumalis")), t = place.size
-        // Le bas de l'écran est sous la zone sûre : « bottom: env(safe-area-inset-bottom) » s'arrête juste au-dessus d'elle.
-        let largeur = x.vue.width, hauteur = x.vue.height + x.zoneHaut + x.zoneBas
+        // Le même bas que « 100dvh » : celui de l'écran si la page y descend, ou le bord du clavier ouvert.
+        let largeur = x.vue.width, hauteur = x.vue.height
         let m = (s.ma ?? []).map { $0.m?.en(largeur, x) ?? 0 }
         let mh = m.isEmpty ? 0 : m[0], md = m.isEmpty ? 0 : m[1], mb = m.isEmpty ? 0 : m[2], mg = m.isEmpty ? 0 : m[3]
         let gauche = s.le?.en(largeur, x).map { $0 + mg } ?? s.ri?.en(largeur, x).map { largeur - $0 - t.width - md }
@@ -1810,6 +2291,7 @@ private struct SansTitreHumalis: ViewModifier {
 
 func couleurHumalis(_ s: StyleHumalis) -> Color { (s.c ?? [0, 0, 0, 1]).couleurHumalis }
 
+${BORDS_DE_PAGE_SWIFT}
 func echelleDessinHumalis(_ t: CGSize, _ l: CGFloat, _ h: CGFloat) -> CGFloat { max(0.5, min(t.width / l, t.height / h)) }
 
 #if os(iOS)
@@ -1821,6 +2303,42 @@ func echelleDessinHumalis(_ t: CGSize, _ l: CGFloat, _ h: CGFloat) -> CGFloat { 
 func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
     let fenetre = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     return fenetre.map { min($0.safeAreaInsets.top, vue) } ?? vue
+}
+
+/** Le bas de l'écran sans le clavier (la barre d'accueil), lu à côté de la page : il départage les deux dans la zone sûre. */
+private struct SondeDuBasHumalis: ViewModifier {
+    @Binding var barre: CGFloat?
+    func body(content: Content) -> some View {
+        content.background {
+            GeometryReader { g in Color.clear.onChange(of: g.safeAreaInsets.bottom, initial: true) { _, v in barre = v } }
+                .ignoresSafeArea(.keyboard)
+        }
+    }
+}
+
+/** Toucher la page hors d'un bouton ou d'un champ quitte la saisie, comme dans un navigateur. Un bouton garde son toucher. */
+private struct QuitterLaSaisieHumalis: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            // Le vide de la page n'est à personne : cette couche le reçoit.
+            .background { Color.clear.contentShape(Rectangle()).accessibilityHidden(true) }
+            .gesture(SpatialTapGesture(coordinateSpace: .global).onEnded { toucher in
+                guard let fenetre = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+                      let champ = fenetre.saisieEnCoursHumalis, !champ.convert(champ.bounds, to: nil).contains(toucher.location) else { return }
+                champ.resignFirstResponder()
+            })
+    }
+}
+
+private extension UIView {
+    /** Le champ qui a le clavier, dans cette vue. */
+    var saisieEnCoursHumalis: UIView? { isFirstResponder ? self : subviews.lazy.compactMap(\.saisieEnCoursHumalis).first }
+}
+
+extension BordsDePageHumalis {
+    @MainActor init(_ g: GeometryProxy, barre: CGFloat?, sousLaBarre: Bool, jusquEnBas: Bool) {
+        self.init(visible: g.size.height, dessus: g.safeAreaInsets.top, heure: zoneHautEcranHumalis(g.safeAreaInsets.top), dessous: g.safeAreaInsets.bottom, barre: barre, sousLaBarre: sousLaBarre, jusquEnBas: jusquEnBas)
+    }
 }
 #endif
 
@@ -1836,6 +2354,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var fond: StyleHumalis = .racine
     /** Son CSS lit « env(safe-area-inset-top) » : sur iPhone, la page passe sous la barre d'état. */
     var pleinEcran = false
+    /** Son CSS lit « env(safe-area-inset-bottom) » : sur iPhone, la page descend jusqu'au bas de l'écran. */
+    var jusquEnBas = false
     /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
     var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
@@ -1848,15 +2368,18 @@ struct PageDessineeHumalis<Contenu: View>: View {
         if let titre { aSaTaille.modifier(HoteDesFenetresHumalis()).navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()).background(FenetreAuDessinHumalis(hauteur: hauteur)) } else { aLEchelle.modifier(HoteDesFenetresHumalis()) }
     }
     private var aSaTaille: some View {
-        GeometryReader { g in
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
+        let agrandi = AgrandissementHumalis.commun.facteur
+        return GeometryReader { g in
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .environment(\.echelleHumalis, 1)
+                    .environment(\.echelleHumalis, agrandi)
                     .environment(\.vueHumalis, g.size)
-                    .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
+                    .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: agrandi))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .modifier(SuiviDuDefilementHumalis())
+                    .coordinateSpace(.named("contenuHumalis"))
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
@@ -1865,16 +2388,17 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .clipped()
         }
         .background { BoiteHumalis(fond) { EmptyView() } }
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark))) } }
     }
     private var aLEchelle: some View {
-        GeometryReader { g in
+        let agrandi = AgrandissementHumalis.commun.facteur
+        return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
             BoiteHumalis(StyleHumalis.racine) { contenu() }
-                .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur))
+                .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
                 .environment(\.vueHumalis, g.size)
-                .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur)))
+                .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi))
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
                 .coordinateSpace(.named("vueHumalis"))
         }
@@ -1882,29 +2406,37 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .background(FenetreMacDessineeHumalis())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .modifier(SansTitreHumalis())
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark))) } }
     }
     #else
+    @State private var barre: CGFloat?
     var body: some View {
         GeometryReader { g in
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
+            let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: pleinEcran && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .environment(\.echelleHumalis, 1)
-                    .environment(\.vueHumalis, g.size)
-                    .environment(\.zoneHautHumalis, pleinEcran && fenetre == nil ? zoneHautEcranHumalis(g.safeAreaInsets.top) : 0)
-                    .environment(\.zoneBasHumalis, g.safeAreaInsets.bottom)
+                    .environment(\.vueHumalis, CGSize(width: g.size.width, height: bords.hauteur))
+                    .environment(\.zoneHautHumalis, bords.haut)
+                    .environment(\.zoneBasHumalis, bords.bas)
+                    .environment(\.jusquEnBasHumalis, jusquEnBas && fenetre == nil)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
-                    .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .frame(minHeight: bords.hauteur, alignment: .topLeading)
+                    .modifier(QuitterLaSaisieHumalis())
+                    .modifier(SuiviDuDefilementHumalis())
+                    .coordinateSpace(.named("contenuHumalis"))
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.
             // Une page qui lit « env(safe-area-inset-top) » commence au bord de l'écran, sous la barre d'état.
-            .ignoresSafeArea(.container, edges: fenetre == nil ? (pleinEcran ? .top : []) : .vertical)
+            // Celle qui lit « env(safe-area-inset-bottom) » finit au bord d'en bas ; clavier ouvert, à son bord à lui.
+            .ignoresSafeArea(.container, edges: fenetre == nil ? (pleinEcran ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
         }
+        .modifier(SondeDuBasHumalis(barre: $barre))
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;
@@ -1959,7 +2491,8 @@ private struct VoileHumalis: View {
 
 /** « confirmer » dans une application dessinée : le <dialog class="humalis-confirmation"> du site, au-dessus de tout. */
 struct QuestionDessineeHumalis: View {
-    var body: some View {
+    var body: some View { dedans.environment(\.echelleHumalis, AgrandissementHumalis.commun.facteur) }
+    @ViewBuilder private var dedans: some View {
         let c = Confirmation.commun
         let st = StylesSysteme.table
         let _ = { Confirmation.dessinee = true }()
@@ -1977,7 +2510,7 @@ struct QuestionDessineeHumalis: View {
                         }
                         .itemHumalis(st["question-boutons"] ?? .racine)
                     }
-                    .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: 1, vue: g.size)))
+                    .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: g.size)))
                     // La hauteur de son contenu, comme un <dialog>.
                     .fixedSize(horizontal: boite.la == nil, vertical: boite.ha == nil)
                     .accessibilityElement(children: .contain)
@@ -1994,11 +2527,12 @@ struct QuestionDessineeHumalis: View {
 
 /** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu ; ou contre le bord que son CSS nomme (« right » sans « left », ou l'inverse). */
 struct PileMessagesDessineeHumalis: View {
-    var body: some View {
+    var body: some View { dedans.environment(\.echelleHumalis, AgrandissementHumalis.commun.facteur) }
+    @ViewBuilder private var dedans: some View {
         let st = StylesSysteme.table
         GeometryReader { g in
             if let pile = st["messages"] {
-                let x = ContexteDessin(z: 1, vue: g.size)
+                let x = ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: g.size)
                 let droite = pile.le == nil ? pile.ri?.en(g.size.width, x) : nil
                 let gauche = pile.ri == nil && pile.tx == nil ? pile.le?.en(g.size.width, x) : nil
                 BoiteHumalis(boiteSeuleHumalis(pile)) {
@@ -2021,7 +2555,7 @@ struct PileMessagesDessineeHumalis: View {
                         .identifiantHumalis("message")
                     }
                 }
-                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32), height: hauteurPileHumalis(pile, g.size.height, x))
+                .frame(width: pile.la?.en(g.size.width, x) ?? min(512 * x.z, g.size.width - 32), height: hauteurPileHumalis(pile, g.size.height, x))
                 // Sans hauteur ni « bottom » (la feuille de base), la liste a la hauteur de ses messages, comme sur le site.
                 .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, g.size.height, x) == nil)
                 .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
@@ -2081,6 +2615,10 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     @Environment(\.self) private var environnement
     @State private var id = UUID()
     @State private var premier = PremierChampHumalis()
+    #else
+    @Environment(\.zoneHautHumalis) private var zoneHaut
+    @Environment(\.jusquEnBasHumalis) private var jusquEnBas
+    @State private var barre: CGFloat?
     #endif
 
     /** « position: fixed » avec un bord choisi (« inset: auto auto 82px 14px ») : la fenêtre se pose là, sinon au milieu. */
@@ -2096,8 +2634,16 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
 
     private var dialogue: some View {
         GeometryReader { g in
-            let x = ContexteDessin(z: z, vue: g.size)
-            let (coin, marges) = place(x, g.size)
+            #if os(iOS)
+            // La même place que la page : sous la barre d'état et jusqu'en bas si elle y va, et au-dessus du clavier.
+            let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: zoneHaut > 0, jusquEnBas: jusquEnBas)
+            let vue = CGSize(width: g.size.width, height: bords.hauteur)
+            let x = ContexteDessin(z: z, vue: vue, zoneHaut: bords.haut, zoneBas: bords.bas)
+            #else
+            let vue = g.size
+            let x = ContexteDessin(z: z, vue: vue)
+            #endif
+            let (coin, marges) = place(x, vue)
             ZStack {
                 VoileHumalis(style: styles["voile"], fermer: obligatoire ? nil : { ouverte = false })
                 #if os(macOS)
@@ -2118,15 +2664,26 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                         .itemHumalis(styles["contenu"] ?? .racine)
                     }
                     .fixedSize(horizontal: true, vertical: true)
+                    #if os(iOS)
+                    .modifier(QuitterLaSaisieHumalis())
+                    #endif
                     .padding(marges)
-                    .frame(maxWidth: .infinity, minHeight: g.size.height, alignment: coin)
+                    .frame(maxWidth: .infinity, minHeight: vue.height, alignment: coin)
                     // À côté de la fenêtre, dans la page : un clic ferme, comme sur le voile.
                     .background { Color.clear.contentShape(Rectangle()).onTapGesture { if !obligatoire { ouverte = false } } }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                #if os(iOS)
+                .scrollDismissesKeyboard(.interactively)
+                .ignoresSafeArea(.container, edges: (zoneHaut > 0 ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []))
+                #endif
             }
             .environment(\.echelleHumalis, z)
-            .environment(\.vueHumalis, g.size)
+            .environment(\.vueHumalis, vue)
+            #if os(iOS)
+            .environment(\.zoneHautHumalis, bords.haut)
+            .environment(\.zoneBasHumalis, bords.bas)
+            #endif
             #if os(macOS)
             .environment(\.premierChampHumalis, premier)
             .onDisappear { premier.pris = false }
@@ -2135,6 +2692,9 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             .onExitCommandHumalis { if !obligatoire { ouverte = false } }
             .id(x.z)
         }
+        #if os(iOS)
+        .modifier(SondeDuBasHumalis(barre: $barre))
+        #endif
     }
 
     var body: some View {
@@ -2392,11 +2952,14 @@ struct PoigneeLargeurHumalis: View {
     let depart: Double?
     let droite: Bool
     let nom: String
+    var aide: String? = nil
+    /** « .humalis-largeur::after » : l'opacité au repos, la couleur et l'épaisseur du trait. */
+    var trait: StyleHumalis? = nil
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
 
     var body: some View {
-        BordReglableHumalis(couleur: couleurHumalis(s), largeur: $largeur, depart: depart, droite: droite, nom: nom, echelle: z) { v in
+        BordReglableHumalis(couleur: trait?.fo?.first?.c?.couleurHumalis ?? couleurHumalis(s), largeur: $largeur, depart: depart, droite: droite, nom: nom, aide: aide, echelle: z, repos: trait?.op, epaisseur: trait?.la?.p.map { $0 * z }) { v in
             let x = ContexteDessin(z: z, vue: vue)
             let maxi = s.lM?.en(vue.width, x) ?? .infinity, mini = s.lm?.en(vue.width, x) ?? 120 * z
             return Swift.max(mini, Swift.min(maxi, v))
@@ -2494,11 +3057,13 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     var body: some View {
         GeometryReader { g in
             #if os(macOS)
-            let z = pleineFenetre ? 1 : echelleDessinHumalis(g.size, largeur, hauteur)
+            let agrandi = AgrandissementHumalis.commun.facteur
+            let z = (pleineFenetre ? 1 : echelleDessinHumalis(g.size, largeur, hauteur)) * agrandi
             #else
+            let agrandi: CGFloat = 1
             let z: CGFloat = 1
             #endif
-            let _ = VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark)
+            let _ = VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark)
             BoiteHumalis(StyleHumalis.lire(#"{"d":"flex","ai":"x"}"#)) {
                 // Sur iPad, le fond de la barre passe sous l'heure et sous la barre du bas ; son contenu, non.
                 if !sansBarre {
@@ -2516,7 +3081,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             .environment(\.vueHumalis, g.size)
             .modifier(RepereEssaiHumalis(taille: g.size, z: z))
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark)))
+            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark)))
         }
         #if os(macOS)
         .ignoresSafeArea(edges: pleineFenetre ? [] : .all)

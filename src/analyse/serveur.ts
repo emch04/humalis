@@ -8,7 +8,7 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -19,6 +19,10 @@ const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
  * actions que personne ne pourra faire (la porte est fermée par défaut).
  */
 export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: Page[] = []): void {
+  avecPages(pages, () => analyserUnServeur(serveur, diagnostics, pages));
+}
+
+function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: Page[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });
 
@@ -518,6 +522,14 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     }
   }
 
+  // La protection des comptes : un code envoyé demande de quoi l'envoyer.
+  if (!serveur.emails) {
+    if (serveur.moyensDouble?.includes('email')) erreur(`« double authentification par email » envoie un code par e-mail : ajoutez la ligne « emails » dans le serveur "${serveur.nom}".`, serveur.doubleAuthentification!);
+    if (serveur.codeMotDePasse !== undefined) erreur(`« code avant de changer le mot de passe » envoie un code par e-mail : ajoutez la ligne « emails » dans le serveur "${serveur.nom}".`, serveur.codeMotDePasse);
+  }
+  if (serveur.appareilsConfiance && serveur.doubleAuthentification === undefined) {
+    erreur(`« appareils de confiance » évite la deuxième étape sur un appareil déjà connu : ajoutez « double authentification » dans le serveur "${serveur.nom}".`, serveur.appareilsConfiance.ligne);
+  }
   for (const lien of [
     { nom: 'invitations', ...serveur.invitations },
     { nom: 'mot de passe oublie', ...serveur.motDePasseOublie },

@@ -490,6 +490,79 @@ import AppKit
 import UIKit
 #endif
 
+/**
+ * Agrandir ou rétrécir ce que montre la fenêtre, comme dans un navigateur : ⌘ +, ⌘ − et ⌘ 0 sur Mac. Le choix reste d'une
+ * ouverture à l'autre. Sur iPhone et iPad, la taille du texte est celle des réglages de l'appareil.
+ */
+@MainActor @Observable final class AgrandissementHumalis {
+    static let commun = AgrandissementHumalis()
+    private static let pas: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+    private static let cle = "humalis.zoom"
+    private(set) var facteur: CGFloat = 1
+    #if os(macOS)
+    @ObservationIgnored private var ecoute: Any?
+    private init() {
+        let garde = UserDefaults.standard.double(forKey: AgrandissementHumalis.cle)
+        if AgrandissementHumalis.pas.contains(garde) { facteur = garde }
+        // Le menu entend ⌘ +, ⌘ − et ⌘ 0. « + » demande la touche Maj sur beaucoup de claviers : la même touche sans elle compte aussi.
+        ecoute = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { touche in
+            guard touche.modifierFlags.intersection([.command, .option, .control]) == .command else { return touche }
+            let ecrit = [touche.charactersIgnoringModifiers ?? "", touche.characters ?? ""]
+            guard ecrit.contains(where: { ["+", "=", "-", "0"].contains($0) }) else { return touche }
+            return MainActor.assumeIsolated {
+                // Un raccourci écrit par le programme, ou le menu lui-même, passe d'abord.
+                if NSApp.mainMenu?.performKeyEquivalent(with: touche) == true { return true }
+                if ecrit.contains("+") || ecrit.contains("=") { AgrandissementHumalis.commun.agrandir() } else if ecrit.contains("-") { AgrandissementHumalis.commun.retrecir() } else { AgrandissementHumalis.commun.tailleReelle() }
+                return true
+            } ? nil : touche
+        }
+    }
+    #else
+    private init() {}
+    #endif
+    private func choisir(_ i: Int) {
+        facteur = AgrandissementHumalis.pas[max(0, min(AgrandissementHumalis.pas.count - 1, i))]
+        UserDefaults.standard.set(Double(facteur), forKey: AgrandissementHumalis.cle)
+    }
+    private var rang: Int { AgrandissementHumalis.pas.lastIndex { $0 <= facteur + 0.001 } ?? 5 }
+    func agrandir() { choisir(rang + 1) }
+    func retrecir() { choisir(rang - 1) }
+    func tailleReelle() { choisir(5) }
+}
+
+#if os(macOS)
+/** Menu Présentation : les trois gestes, avec leurs touches. */
+struct CommandesAgrandirHumalis: Commands {
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Button("Agrandir") { AgrandissementHumalis.commun.agrandir() }.keyboardShortcut("+", modifiers: .command)
+            Button("Rétrécir") { AgrandissementHumalis.commun.retrecir() }.keyboardShortcut("-", modifiers: .command)
+            Button("Taille réelle") { AgrandissementHumalis.commun.tailleReelle() }.keyboardShortcut("0", modifiers: .command)
+            Divider()
+        }
+    }
+}
+
+/** Une fenêtre qui n'est pas dessinée par un CSS : ses vues reçoivent moins de place, puis se montrent plus grandes. */
+struct AgrandirVueHumalis: ViewModifier {
+    func body(content: Content) -> some View {
+        let z = AgrandissementHumalis.commun.facteur
+        PlaceAgrandieHumalis(z: z) { content.scaleEffect(z, anchor: .topLeading) }
+    }
+}
+private struct PlaceAgrandieHumalis: Layout {
+    let z: CGFloat
+    private func reduite(_ p: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: p.width.map { $0 / z }, height: p.height.map { $0 / z }) }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let t = subviews.first?.sizeThatFits(reduite(proposal)) ?? .zero
+        return CGSize(width: t.width * z, height: t.height * z)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width / z, height: bounds.height / z))
+    }
+}
+#endif
+
 /** Le thème choisi par la personne, gardé par son appareil. */
 @MainActor @Observable final class Apparence {
     static let commun = Apparence()
@@ -1122,7 +1195,8 @@ ${ADRESSES_SWIFT.trim()}
             guard let lue = Serveur.decoder(valeur, T.self) else { return nil }
             return lue
         } catch {
-            suivi?(EtatRequete(statut: .erreur, message: raisonDe(error)))
+            // La page a été quittée pendant la lecture : la variable n'est pas « en erreur ».
+            if !Task.isCancelled { suivi?(EtatRequete(statut: .erreur, message: raisonDe(error))) }
             throw error
         }
     }
@@ -1317,7 +1391,12 @@ ${ADRESSES_SWIFT.trim()}
 
     /** Un appareil qui reçoit les notifications du compte. */
     func enregistrerAppareil(_ jeton: String) async {
-        _ = await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton)])
+        #if os(macOS)
+        let plateforme = "macos"
+        #else
+        let plateforme = "ios"
+        #endif
+        _ = await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton), "plateforme": .texte(plateforme)])
     }
 
     /** « telecharger bon de … » : le PDF arrive avec la session, puis se montre. */
@@ -1583,6 +1662,9 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     private static let cleRenouvellement = "humalis.renouvellement"
 
     private static let cleCompte = "humalis.compte"
+    /** « appareils de confiance » : le secret de cet appareil, et le compte à qui il sert. Il reste après une déconnexion. */
+    private static let cleAppareil = "humalis.appareil"
+    private static let cleCompteAppareil = "humalis.appareil.compte"
     private static let clePersonne = "humalis.personne"
 
     private var personne: Personne? {
@@ -1645,6 +1727,28 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         if case .texte(let v) = corps["token"], let avant = jeton, avant != v { anciensJetons = anciensJetons.suffix(19) + [avant] }
         if case .texte(let v) = corps["token"] { Coffre.ecrire(Session.cleJeton, Data(v.utf8)) }
         if case .texte(let v) = corps["refreshToken"] { Coffre.ecrire(Session.cleRenouvellement, Data(v.utf8)) }
+        // Le secret change à chaque usage : l'ancien ne vaut plus rien.
+        if case .texte(let v) = corps["appareil"] { Coffre.ecrire(Session.cleAppareil, Data(v.utf8)) }
+    }
+    private var appareil: String? { Coffre.lire(Session.cleAppareil).flatMap { String(data: $0, encoding: .utf8) } }
+
+    /** Face ID, Touch ID ou le code de l'appareil, avant de rouvrir une session expirée ; vrai si c'est bien la personne. */
+    var confirmerLaPersonne: (@MainActor () async -> Bool)?
+
+    /** La session a expiré, mais cet appareil est de confiance pour ce même compte : la personne se confirme, et elle continue. */
+    private func reprendreParAppareil() async -> Bool {
+        guard let confirmerLaPersonne, let appareil, let compteGarde else { return false }
+        guard Coffre.lire(Session.cleCompteAppareil).flatMap({ String(data: $0, encoding: .utf8) }) == compteGarde else { return false }
+        let numero = ouverture
+        guard await confirmerLaPersonne(), numero == ouverture else { return false }
+        guard let (donnees, http) = try? await envoyer("/auth/appareil/connexion", ["appareil": appareil]), numero == ouverture else { return false }
+        guard (200..<300).contains(http.statusCode), let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else {
+            // Retiré, trop ancien ou copié : le garder ne servirait plus.
+            if http.statusCode == 401 { Coffre.effacer(Session.cleAppareil) }
+            return false
+        }
+        garder(corps["data"])
+        return true
     }
 
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
@@ -1807,6 +1911,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
+                    if await reprendreParAppareil() { return true }
                     let etaitConnecte = personne != nil
                     oublier()
                     personne = nil
@@ -1842,7 +1947,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     func seConnecter(email: String, motDePasse: String) async throws {
-        let (donnees, http) = try await envoyer("/auth/login", ["email": email, "password": motDePasse])
+        let (donnees, http) = try await envoyer("/auth/login", ["email": email, "password": motDePasse].merging(appareil.map { ["appareil": $0] } ?? [:]) { $1 })
         if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429) }
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         guard (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refusDuServeur("Email ou mot de passe incorrect.", statut: http.statusCode) }
@@ -1850,14 +1955,16 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Le compte a le code : pas encore de session, l'écran du code la demande.
         if corps?["data"]["etape"].enTexte == "code" {
             guard let quandCodeDemande else { throw ErreurHumalis.refus("Ce compte demande un code que cette application ne sait pas recevoir.") }
-            guard await quandCodeDemande(corps?["data"]["jeton"].enTexte ?? "") else { throw ErreurHumalis.annulee }
+            guard await quandCodeDemande(corps?["data"] ?? .rien) else { throw ErreurHumalis.annulee }
             return
         }
         if let corps { await ouvrirSession(corps) } else { await relire() }
     }
 
     /** Appelée après un mot de passe juste, quand le compte a le code : vraie si la session est ouverte. */
-    var quandCodeDemande: (@MainActor (String) async -> Bool)?
+    var quandCodeDemande: (@MainActor (ValeurHumalis) async -> Bool)?
+    /** Appelée quand un code part avant de changer le mot de passe : la réponse du serveur, ou rien si la personne renonce. */
+    var quandCodeMotDePasse: (@MainActor (String, @escaping @MainActor (String) async throws -> (statut: Int, corps: ValeurHumalis)) async -> ValeurHumalis?)?
 
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
@@ -1875,6 +1982,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         Coffre.effacer(Session.cleRenouvellement)
         garder(corps["data"])
         await relire()
+        if case .texte = corps["data"]["appareil"], let compteGarde { Coffre.ecrire(Session.cleCompteAppareil, Data(compteGarde.utf8)) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
     }
@@ -1931,9 +2039,18 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
-        let (donnees, http) = try await envoyer("/auth/mot-de-passe", ["actuel": actuel, "nouveau": nouveau])
+        let envoi = ["actuel": actuel, "nouveau": nouveau]
+        let (donnees, http) = try await envoyer("/auth/mot-de-passe", envoi)
         if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
+        if http.statusCode == 403, let corps, corps["codeRequis"].enBooleen, let quandCodeMotDePasse {
+            let change = await quandCodeMotDePasse(corps["indice"].enTexte) { [self] code in
+                let (donnees, http) = try await envoyer("/auth/mot-de-passe", envoi.merging(["code": code]) { $1 })
+                return (http.statusCode, (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)) ?? .rien)
+            }
+            guard let change else { throw ErreurHumalis.annulee }
+            return garder(change)
+        }
         guard (200..<300).contains(http.statusCode) else {
             var raison = corps?["erreur"].enTexte ?? ""
             if raison.isEmpty { raison = "le mot de passe n'a pas été changé" }
@@ -2421,9 +2538,24 @@ typealias ApplicationSysteme = UIApplication
 
 /** Ce que le système répond : le jeton de l'appareil, ou le refus. */
 final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCenterDelegate {
+    // Posé avant la fin du lancement : la notification qui a ouvert l'application arrive aussitôt après.
+    #if os(macOS)
+    func applicationDidFinishLaunching(_ notification: Notification) { UNUserNotificationCenter.current().delegate = self }
+    #else
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+    #endif
+
     func application(_ application: ApplicationSysteme, didRegisterForRemoteNotificationsWithDeviceToken jeton: Data) {
         let texte = jeton.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in await Serveur.commun.enregistrerAppareil(texte) }
+        Task { @MainActor in
+            await Serveur.commun.enregistrerAppareil(texte)
+            #if !HUMALIS_SANS_FENETRE
+            LienDeNotification.commun.inscrire()
+            #endif
+        }
     }
 
     func application(_ application: ApplicationSysteme, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -2432,10 +2564,27 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
 
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. « nonisolated » : la classe est
      *  aussi le délégué de l'application (fil principal), et Swift 6 refuse la réponse isolée à une demande qui ne l'est pas. */
-    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .badge]
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+        repondre([.banner, .sound, .badge])
     }
+
+    #if !HUMALIS_SANS_FENETRE
+    /** Une notification touchée : la page de son lien, l'application déjà ouverte ou non. */
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse, withCompletionHandler finir: @escaping () -> Void) {
+        let fin = FinDeReponseHumalis(dire: finir), lu = lienDeLaReponseHumalis(reponse)
+        Task { @MainActor in
+            if let lu { LienDeNotification.commun.recevoir(lu.lien, compte: lu.compte) }
+            fin.dire()
+        }
+    }
+    #endif
 }
+
+#if !HUMALIS_SANS_FENETRE
+/** Ce que le système attend une fois la réponse traitée. UIKit n'accepte cet appel que sur le fil principal : une méthode « async » le
+ *  ferait d'un autre fil, et l'application touchée en arrière-plan se fermerait. */
+private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
+#endif
 `;
 
 /** « parler a agent » : méthodes ajoutées dans Serveur.swift seulement si l'application parle à un agent. */

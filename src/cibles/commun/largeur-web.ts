@@ -6,10 +6,25 @@
  * `garder` : comment le moteur de rendu écrit la variable (« executer(…) » redessine la page statique après).
  */
 export const largeurJs = (garder: string): string => String.raw`
+let aidesDeLargeur = 0;
 /** « largeur reglable » : pose la poignée et tient la largeur gardée. Rend le bloc ; « largeurHumalis » relit la variable. */
-function largeurReglable(bloc, { lire, ecrire, depart: largeurDeDepart, nom, repere }) {
+function largeurReglable(bloc, { lire, ecrire, depart: largeurDeDepart, nom, aide, repere }) {
   const poignee = document.createElement('div');
-  for (const [cle, valeur] of Object.entries({ class: 'humalis-largeur', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': nom, 'data-humalis': repere })) poignee.setAttribute(cle, valeur);
+  for (const [cle, valeur] of Object.entries({ class: 'humalis-largeur', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'data-humalis': repere })) poignee.setAttribute(cle, valeur);
+  // L'aide est un texte caché, que le lecteur d'écran lit après le nom.
+  const texteDAide = aide ? document.createElement('span') : null;
+  if (texteDAide) {
+    texteDAide.hidden = true;
+    texteDAide.id = 'humalis-aide-' + (aidesDeLargeur += 1);
+    poignee.append(texteDAide);
+    poignee.setAttribute('aria-describedby', texteDAide.id);
+  }
+  /** Le nom et l'aide suivent leurs variables. */
+  const nommer = () => {
+    poignee.setAttribute('aria-label', nom());
+    if (texteDAide) texteDAide.textContent = aide();
+  };
+  nommer();
   const garder = ${garder};
   let cote = null, vu = '', depart = null, courante = null;
   const poser = (n) => {
@@ -57,6 +72,7 @@ function largeurReglable(bloc, { lire, ecrire, depart: largeurDeDepart, nom, rep
   };
   /** D'abord la mise en page du CSS : elle dit s'il y a un voisin, et de quel côté. */
   const placer = () => {
+    nommer();
     if (!bloc.isConnected || depart) return;
     poser(null);
     const b = bloc.getBoundingClientRect(), autres = voisins();

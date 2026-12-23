@@ -503,7 +503,7 @@ type InstructionServeurSeule =
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
-  | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
+  | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** « et lien vers "probleme" avec id … » : la page que son toucher ouvre, et les valeurs de son adresse et de ses filtres. */ lien?: { page: string; valeurs: { nom: string; valeur: ValeurServeurRI }[] }; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct de ces comptes. */
   | { type: 'activite'; nom: string; a: Extract<InstructionServeurSeule, { type: 'notification' }>['a'] }
   /** « envoyer requete vers "produits" du serveur "catalogue" avec id … dans produit » : GET /api/<route>/<id> d'un autre service. */
@@ -679,6 +679,12 @@ export interface ServeurRI {
   connexionCleAcces?: boolean;
   /** « double authentification ». */
   doubleAuthentification?: boolean;
+  /** Ce que la personne peut choisir ; l'application de codes seule quand rien n'est écrit. */
+  moyensDouble?: ('application' | 'email' | 'sms')[];
+  /** « appareils de confiance pendant 30 jours ». */
+  appareilsConfiance?: number;
+  /** « code avant de changer le mot de passe ». */
+  codeMotDePasse?: boolean;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
   /** « paiements ». */
@@ -1086,7 +1092,7 @@ export type NoeudVue =
       type: 'bloc';
       genre: GenreBloc;
       /** Un composant natif ; sans lui, le bloc et ses enfants font l'équivalent. */
-      natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[] };
+      natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[]; /** « action en glissant vers la droite » ; sans lui, vers la gauche. */ sens?: 'droite' };
       /** « sur application : », « sur site : ». */
       plateforme?: string;
       /** Un « deroulant » posé dans un « menu » : un sous-menu ; « colonne » dans un « menu vertical », « ligne » sinon. */
@@ -1099,6 +1105,10 @@ export type NoeudVue =
       ancre?: string;
       /** « avec largeur reglable dans largeur_menu » : la variable (un nombre de points, ou rien). */
       largeurReglable?: string;
+      /** « avec nom "Largeur de la liste" » : ce que le lecteur d'écran lit sur le bord ; sans lui, « Régler la largeur ». */
+      nomDuBord?: Valeur;
+      /** « avec aide "Glisse pour agrandir" » : lue après ce nom. */
+      aideDuBord?: Valeur;
       /** La largeur que cette variable déclare : un double-clic y revient. Sans elle, celle du CSS. */
       largeurDeDepart?: number;
       corps: NoeudVue[];
@@ -1553,6 +1563,8 @@ type ActionSeule =
   | { type: 'verificationIdentite'; alors: Action[]; sinon: Action[] }
   /** « vibrer ». */
   | { type: 'vibration' }
+  /** « afficher nonLues sur l'icone » : zéro efface le nombre. */
+  | { type: 'nombreIcone'; valeur: Valeur }
   /** Un geste sur la réunion en cours : micro, caméra, écran, main ; « rejoindre » porte le nom de la salle. */
   | { type: 'gesteReunion'; geste: 'rejoindre' | 'quitter' | 'couperMicro' | 'activerMicro' | 'couperCamera' | 'activerCamera' | 'partagerEcran' | 'arreterPartage' | 'leverMain' | 'baisserMain'; valeur?: Valeur }
   /** « commencer activite "livraison" », « terminer activite … ». */

@@ -64,12 +64,14 @@ import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
+import { sansEspaceFine } from '../../ri/typographie.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_SWIFT } from './suites.js';
 import { SALONS_SWIFT } from './salons.js';
 import { avecSonsSuivisSwift, sansReprendreLeMicro, SONS_SWIFT, VOIX_SWIFT } from './voix.js';
 import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
+import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { nomIcone } from './icones.js';
 import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
@@ -80,6 +82,7 @@ import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
+import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
@@ -646,6 +649,9 @@ function montreAutreChose(noeuds: NoeudVue[], menu: NoeudVue): boolean {
   return noeuds.some((n) => n !== menu && (n.type !== 'bloc' || montreAutreChose(n.corps, menu)));
 }
 
+/** « activer notifications » est écrit dans une page ou un composant. */
+const activeLesNotifications = (application: Application): boolean => JSON.stringify([application.ecrans, application.composants]).includes('"type":"activationNotifications"');
+
 /** Le routeur : une route par page, et la vue de chaque route. */
 function routesSwift(application: Application, app: ContexteApple, entree: Ecran, chemins: Map<string, string>): string {
   const e = new Ecrivain();
@@ -793,6 +799,25 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     });
     e.ligne();
     if (application.liensProfonds) lienProfondSwift(e, application, app, entree, chemins);
+    if (activeLesNotifications(application)) {
+      e.ligne('/** Les pages où l\'on se connecte. */');
+      e.ligne(`static let connexions: [Route] = [${pagesDeConnexion(application).filter((p) => app.pages.has(p)).map((p) => (p === entree.nom ? '.accueilHumalis' : routeSimple(p, app))).join(', ')}]`);
+      e.ligne();
+      for (const l of routeDeLAdresseSwift(application, (ecran, { parametres, filtre }) => {
+        if (ecran === entree && !app.pages.get(ecran.nom)!.filtres.length) return '.accueilHumalis';
+        const info = app.pages.get(ecran.nom)!;
+        const valeurs = [...info.parametres.map((p, i) => `${nomSwift(p)}: ${parametres[i] ?? '""'}`), ...info.filtres.map((f) => `${nomSwift(f.nom)}: ${filtre(f.nom, Boolean(f.nombre))}`)];
+        return `.${nomRoute(ecran.nom)}${valeurs.length ? `(${valeurs.join(', ')})` : ''}`;
+      })) e.ligne(l);
+      e.ligne();
+      e.bloc('/** Une page demandée de l\'extérieur : l\'accueil est derrière elle. */\n  func ouvrirDepuisLExterieur(_ route: Route) {', () => {
+        if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); return }');
+        e.ligne('avant = [:]');
+        e.ligne('entreeOuverte = nil');
+        e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
+      });
+      e.ligne();
+    }
     e.bloc('/** L\'adresse publique d\'une page, pour la partager. */\n  nonisolated static func adressePublique(_ page: String) -> String {', () => {
       e.ligne('Configuration.adresseDuSite + "/" + page');
     });
@@ -989,17 +1014,24 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             ${groupes[simplifier(m.menu)] ? `CommandGroup(after: ${groupes[simplifier(m.menu)]})` : `CommandMenu(${chaineSwift(m.menu)})`} {${m.commandes.map((c) => `
                 Button(${chaineSwift(c.titre)}) { Task { await ${c.fonction}() } }${c.raccourci ? touches(c.raccourci) : ''}`).join('')}
             }`).join('');
-  const commandes = menu || menusEcrits
-    ? `
-        .commands {${menu ? `
+  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire.
+  const commandesEcrites = menu || menusEcrits;
+  // Sans menu écrit, iPhone et iPad n'ont aucune commande : un « .commands » vide n'y compile pas avant iOS 27.
+  const commandes = `${commandesEcrites ? '' : `
+        #if os(macOS)`}
+        .commands {${commandesEcrites ? `
+            #if os(macOS)
+            CommandesAgrandirHumalis()
+            #endif` : `
+            CommandesAgrandirHumalis()`}${menu ? `
             CommandMenu("Aller à") {
                 ForEach(entreesDuMenu.prefix(9)) { entree in
                     Button(entree.titre) { Routeur.commun.allerAuMenu(entree.route) }
                         .keyboardShortcut(KeyEquivalent(Character("\\(entree.id + 1)")), modifiers: .command)
                 }
             }` : ''}${menusEcrits}
-        }`
-    : '';
+        }${commandesEcrites ? '' : `
+        #endif`}`;
   const ongletsVue = fonds.onglets
     ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. Sans barre latérale, une page du menu ouverte par-dessus garde son bouton retour. */
     private var ongletsCompacts: some View {
@@ -1147,10 +1179,10 @@ ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVi
         }` : contenu}${fonds.ouverture ? '\n        } }' : ''}
 ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}, racineVisible: $racineVisible) { OuvertureApp() } }
 ` : ''}        ${fonds.dessin ? '.overlay { if StylesSysteme.actifs { PileMessagesDessineeHumalis() } }\n        .overlay(alignment: .top) { if !StylesSysteme.actifs { PileMessagesHumalis(' : '.overlay(alignment: .top) { PileMessagesHumalis('}${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''})${fonds.dessin ? ' }' : ''} }
-        .modifier(QuestionHumalis())${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
+        .modifier(QuestionHumalis())${notifications ? '\n        .modifier(SuivreLeLienHumalis())' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
-        #if os(macOS)
+        #if os(macOS)${fonds.dessin ? '' : '\n        .modifier(AgrandirVueHumalis())'}
         .frame(minWidth: ${fonds.dessin ? 720 : 480}, minHeight: ${fonds.dessin ? 450 : 400})
         #endif
     }
@@ -1319,13 +1351,20 @@ function composantsAvecListe(application: Application): Set<string> {
   return avec;
 }
 
+/** « glisse vers … sur "x" », et l'« action en glissant » d'une page dessinée ; celle d'une liste ordinaire est tenue par le système. */
+function blocsQuiGlissent(application: Application, dessinee: boolean): boolean {
+  const texte = JSON.stringify([application.ecrans, application.composants, application.disposition]) ?? '';
+  return /"declencheur":"glisse"/.test(texte) || (dessinee && /"genre":"glisser"/.test(texte));
+}
+
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   return avecTon(complete.site?.ton, complete, options, produireProjetApple);
 }
 
 function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
-  const application = avecRefusDits(sansCalculsFragiles(complete));
+  // L'espace fine disparaît presque dans les polices d'Apple (moins d'un point en gras) : « Quel projet? ».
+  const application = avecRefusDits(sansCalculsFragiles(sansEspaceFine(complete)));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;
@@ -1381,7 +1420,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
   if (cssExact) cssExact.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
   // La fenêtre principale a au moins 720 points de large, celle des réglages 480 (applicationSwift) ; une barre latérale prend sur la page.
-  if (cssExact && application.disposition?.barre === undefined && !application.barreLaterale) cssExact.fenetreMinimale = application.ecrans.some((e) => e.reglages) ? 480 : 720;
+  // Agrandie au double (⌘ +), elle n'offre plus que la moitié : la page prend alors ses règles d'écran étroit, comme dans un navigateur.
+  if (cssExact && application.disposition?.barre === undefined && !application.barreLaterale) cssExact.fenetreMinimale = (application.ecrans.some((e) => e.reglages) ? 480 : 720) / 2;
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
@@ -1392,6 +1432,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ...(options.cadres ?? process.env.HUMALIS_ESSAI_CADRES === '1' ? { cadres: true } : {}),
     ...(cssExact ? { cssExact } : {}),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
+    ...(blocsQuiGlissent(application, cssExact !== undefined) ? { glissements: true } : {}),
+    ...(couleursDesActions(application.theme).length ? { couleursActions: couleursDesActions(application.theme) } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
     types,
     partages: application.partages,
@@ -1543,7 +1585,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   if (!simple(entree)) refuser(entree.ligne, `la page d'entrée « ${entree.nom} » attend un paramètre`);
   const cheminsPages = cheminsDesPages(application);
   ecrire('Humalis/Routes.swift', routesSwift(application, app, entree, cheminsPages));
-  const notifications = JSON.stringify([application.ecrans, application.composants]).includes('"type":"activationNotifications"');
+  const notifications = activeLesNotifications(application);
   // « mettre a jour activite » : le serveur envoie la mise à jour par APNs, au jeton que l'application lui donne.
   const jetonActivite = (application.formes?.activites.length ?? 0) > 0 && JSON.stringify(application.serveurs ?? []).includes('"type":"activite"');
   if (jetonActivite && !options.equipe) avertir(1, "« mettre a jour activite » : sans --equipe, l'activité en direct ne peut pas recevoir les mises à jour du serveur. Compilez avec --equipe.");
@@ -1916,7 +1958,7 @@ import TexturesHumalis
     fichiers.set('a-publier-sur-le-site/.well-known/apple-app-site-association', associationSite(options.equipe!, identifiantApp, domaineLiens));
     avertir(application.liensProfonds!.ligne, `« domaine "${domaineLiens}" » : publiez a-publier-sur-le-site/.well-known/apple-app-site-association sur ${domaineLiens.split('/')[0]} pour que les liens https:// ouvrent l'application.`);
   }
-  if (notifications) ecrire('Humalis/Notifications.swift', NOTIFICATIONS_SWIFT);
+  if (notifications) ecrire('Humalis/Notifications.swift', NOTIFICATIONS_SWIFT + LIEN_DE_NOTIFICATION_SWIFT);
   ecrire('PrivacyInfo.xcprivacy', CONFIDENTIALITE);
 
   const nomAffiche = application.site?.nom ?? options.nom;
@@ -1926,7 +1968,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  const info = infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) });
+  const info = infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout) || application.serveurs.some((s) => s.appareilsConfiance), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) });
   fichiers.set('Info.plist', misesAJour ? info.replace('\n</dict>\n</plist>', `${reglagesMisesAJour(misesAJour)}\n</dict>\n</plist>`) : info);
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
