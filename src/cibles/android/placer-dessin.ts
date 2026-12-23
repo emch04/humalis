@@ -72,6 +72,8 @@ open class BoiteDuStyle(j: JSONObject) {
     val cv = j.vrai("cv"); val ins = j.vrai("ins"); val dn = j.vrai("dn")
     /** « overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite. */
     val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx")
+    /** « overscroll-behavior: contain » : au bout du défilement, la page derrière ne bouge pas. */
+    val retientLeGeste = j.vrai("rd")
     val gl = j.nombre("gl") ?: 0.0; val gc = j.nombre("gc") ?: 0.0
     val co = pistes(j, "co"); val ro = pistes(j, "ro"); val ra = pistes(j, "ra")
     val gcs = j.nombre("gcs")?.toInt(); val gce = j.nombre("gce")?.toInt(); val grs = j.nombre("grs")?.toInt(); val gre = j.nombre("gre")?.toInt()
