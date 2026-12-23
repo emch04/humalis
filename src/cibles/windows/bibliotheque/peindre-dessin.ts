@@ -493,19 +493,20 @@ public sealed class TexteDessine : FrameworkElement
     }
 
     /// <summary>« letter-spacing » : les avances de chaque lettre, les mêmes pour mesurer et pour dessiner. Null : WPF pose le texte lui-même.</summary>
-    private (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(string t)
+    private (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(string t) => LettreALettre(allure, t, allure.Taille * Z, allure.Espacement * Z);
+    internal static (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(StyleDessine allure, string t, double taille, double ecart)
     {
-        if (allure.Espacement == 0 || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
+        if (ecart == 0 || t.Length == 0 || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
         var (signes, largeursDeLettre) = (police.CharacterToGlyphMap, police.AdvanceWidths);
         if (!t.All(c => signes.ContainsKey(c))) return null;
         double Seule(char c) => largeursDeLettre[signes[c]];
-        return (police, t.Select(c => signes[c]).ToArray(), LettresDessin.Avances(t, allure.Taille * Z, allure.Espacement * Z, Seule, (a, b) => Crenage(Seule, a, b)));
+        return (police, t.Select(c => signes[c]).ToArray(), LettresDessin.Avances(t, taille, ecart, Seule, (a, b) => Crenage(allure, Seule, a, b)));
     }
 
     private static readonly Dictionary<(Typeface, char, char), double> crenages = new();
 
     /// <summary>De combien la police rapproche (ou écarte) deux lettres voisines, pour une taille de 1.</summary>
-    private double Crenage(Func<char, double> seule, char a, char b)
+    private static double Crenage(StyleDessine allure, Func<char, double> seule, char a, char b)
     {
         if (crenages.TryGetValue((allure.Police, a, b), out var lu)) return lu;
         var deux = new FormattedText($"{a}{b}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, allure.Police, 100, Brushes.Black, 1).WidthIncludingTrailingWhitespace / 100;
