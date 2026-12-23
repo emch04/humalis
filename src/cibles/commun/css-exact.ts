@@ -42,7 +42,7 @@ export interface StyleJ {
   /** « animation » : ses étapes (la part du trajet et le style entier), sa durée, son attente, sa courbe, son nombre de fois (0 : sans fin), son sens, ce qui reste avant et après. */
   ka?: { d: number; r?: number; c?: [number, number, number, number]; n?: number; v?: string; f?: string; e: { p: number; s: StyleJ }[] };
   fo?: Fond[]; ar?: [number, number, number, number];
-  bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
+  bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; /** « overscroll-behavior: contain » (Android) : au bout de la zone, la page derrière ne bouge pas. */ rd?: boolean; cach?: boolean;
   ic?: number;
   /** Le contenu centré en hauteur dans la boîte, comme celui d'un <button>. */
   cv?: boolean;
@@ -877,7 +877,7 @@ export interface FichiersCss { svg(url: string): string | undefined; photo(url: 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
 const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -3163,6 +3163,10 @@ export class CssExact {
           else if (v === 'visible') { delete s.oh; delete s.sc; delete s.sx; }
           break;
         }
+        // Au bout de son défilement, la zone garde le geste pour elle. iOS, macOS et Windows ne font déjà pas suivre la page.
+        case 'overscroll-behavior': case 'overscroll-behavior-y':
+          if (this.courant.os === 'android' && /^(contain|none)$/.test(v.split(/\s+/).at(-1)!)) s.rd = true; else delete s.rd;
+          break;
         case 'text-overflow': s.el = v === 'ellipsis'; break;
         // « -webkit-line-clamp: 3 » : le texte s'arrête à trois lignes, avec des points de suspension.
         // « aspect-ratio: 3 / 2 » : la hauteur suit la largeur (rt = largeur / hauteur).

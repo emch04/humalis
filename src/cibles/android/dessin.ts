@@ -60,6 +60,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -768,6 +775,12 @@ private fun DessousDessine(ligne: StyleDessine, actions: List<ActionHumalis>, aD
     }
 }
 
+/** Ce qui reste d'un défilement de haut en bas, une fois la zone au bout : elle le garde, et ce qui l'entoure ne bouge pas. */
+private object GesteRetenu : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = Offset(0f, available.y)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(0f, available.y)
+}
+
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
@@ -777,6 +790,7 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     noeud.contexte = x
     val trajet = LocalTrajetDessin.current
     var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
     if (style.defile || style.defileCote) {
         val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
         noeud.defilement = etat

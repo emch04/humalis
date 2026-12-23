@@ -619,7 +619,7 @@ export class GenerateurPage implements HoteActions {
         e.ligne('}');
         // Les filtres reçus par l'adresse : un lien vers la même page avec un autre filtre relance le chargement.
         const recus = (this.ecran.filtres ?? []).map((filtre) => `${nomKotlin(filtre.nom)}Lu`);
-        e.ligne(`LaunchedEffect(${recus.length ? recus.join(', ') : 'Unit'}) { ${f}() }`);
+        e.ligne(`LaunchedEffect(${this.parametres ? 'Unit' : [...recus, 'toursDePageHumalis()'].join(', ')}) { ${f}() }`);
       }
       // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, retour, toucher dehors, « cacher »).
       for (const [i, { id, fonction }] of this.fermetures.entries()) {

@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +42,11 @@ class EntreeHumalis : ViewModel() {
     private var ecran: WeakReference<Activity>? = null
     /** Les adresses d'avant de cette page, avec leurs filtres. */
     val filtres = ArrayDeque<String>()
+    /** Son adresse du moment, quand un lien vers elle-même l'a changée ; rien : celle qui l'a ouverte. */
+    val adresse = mutableStateOf<String?>(null)
+    /** Combien de fois un lien l'a montrée de nouveau : son chargement se refait. */
+    val tours = mutableIntStateOf(0)
+    fun montrer(route: String) { adresse.value = route; tours.intValue++ }
     /** Vrai quand la page est devant ; faux dès qu'une autre la couvre. */
     val devant = MutableStateFlow(true)
 
@@ -72,6 +79,10 @@ private tailrec fun activiteDe(contexte: Context): Activity? = when (contexte) {
     is ContextWrapper -> activiteDe(contexte.baseContext)
     else -> null
 }
+
+/** Change quand un lien montre de nouveau la page ouverte : son chargement se refait, sans qu'elle se redessine en entier. */
+@Composable
+fun toursDePageHumalis(): Int = LocalEntreeHumalis.current?.tours?.intValue ?: 0
 
 /** Une page posée dans la navigation. */
 @Composable
