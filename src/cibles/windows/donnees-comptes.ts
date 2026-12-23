@@ -6,7 +6,7 @@
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
-import { CLE_ACCES_CS, COEUR_LOCAL_CS, COMPTE_SECURISE_CS, DONNEE_LOCALE_CS } from './bibliotheque/donnees-comptes.js';
+import { CLE_ACCES_CS, COEUR_LOCAL_CS, COMPTE_SECURISE_CS, DONNEE_LOCALE_CS, WINDOWS_HELLO_CS } from './bibliotheque/donnees-comptes.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { gestionnairesArrierePlan } from './formes.js';
 import { chaineCs, cleJson, nomCs } from './noms.js';
@@ -19,6 +19,8 @@ export interface DonneesComptesWindows {
   fichiers: Map<string, string>;
   /** Le projet a besoin de Microsoft.Data.Sqlite. */
   sqlite: boolean;
+  /** « appareils de confiance » : Windows Hello, par une API WinRT (un TargetFramework plus précis). */
+  hello: boolean;
   /** Vrai si App.cs doit appeler DonneesComptes.Demarrer. */
   actif: boolean;
 }
@@ -30,7 +32,8 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
   const locales = application.partages.filter((p) => p.locale);
   const texte = JSON.stringify([application.ecrans, application.composants]);
   const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces) || /"type":"(compteSecurise|signatureDefi)"/.test(texte);
-  if (locales.length === 0 && !securite) return { fichiers, sqlite: false, actif: false };
+  const hello = application.serveurs.some((s) => s.appareilsConfiance);
+  if (locales.length === 0 && !securite) return { fichiers, sqlite: false, hello: false, actif: false };
 
   // Ces corps tournent dans un lancement sans fenêtre, où la base du compte n'est pas ouverte.
   const sansFenetre = [
@@ -55,6 +58,7 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
     e.ligne('{');
     e.indenter(() => {
       if (securite) e.ligne('Session.DemanderCode = CompteSecurise.DemanderCode;');
+      if (hello) e.ligne('Session.ConfirmerLaPersonne = WindowsHello.Confirmer;');
       // Une API existante : avant une action sensible, elle demande une preuve récente.
       if (securite && sourceDeSession(application)) e.ligne('PreuveRecente.Demander = CompteSecurise.Prouver;');
       for (const p of locales) {
@@ -77,8 +81,9 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
   if (securite) {
     fichiers.set('Humalis/CompteSecurise.cs', COMPTE_SECURISE_CS);
     fichiers.set('Humalis/CleAcces.cs', CLE_ACCES_CS);
+    if (hello) fichiers.set('Humalis/WindowsHello.cs', WINDOWS_HELLO_CS);
   }
-  return { fichiers, sqlite: locales.length > 0, actif: true };
+  return { fichiers, sqlite: locales.length > 0, hello, actif: true };
 }
 
 /** La section du LISEZMOI. */

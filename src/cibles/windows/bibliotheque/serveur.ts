@@ -528,6 +528,9 @@ public static class Session
     private const string CleJeton = "humalis.jeton";
     private const string CleRenouvellement = "humalis.renouvellement";
     private const string ClePersonne = "humalis.personne";
+    // « appareils de confiance » : le secret de cet appareil, et le compte à qui il sert. Il reste après une déconnexion.
+    private const string CleAppareil = "humalis.appareil";
+    private const string CleCompteAppareil = "humalis.appareil.compte";
 
     private static readonly Signal personne = new();
     private static readonly Signal recue = new(false);
@@ -627,6 +630,30 @@ public static class Session
             Coffre.Ecrire(CleJeton, jeton);
         }
         if (V.Champ(corps, "refreshToken") is string suite) Coffre.Ecrire(CleRenouvellement, suite);
+        // Le secret change à chaque usage : l'ancien ne vaut plus rien.
+        if (V.Champ(corps, "appareil") is string appareil) Coffre.Ecrire(CleAppareil, appareil);
+    }
+
+    /// <summary>Windows Hello ou le code de l'appareil, avant de rouvrir une session expirée ; vrai si c'est bien la personne.</summary>
+    public static Func<Task<bool>>? ConfirmerLaPersonne;
+
+    /// <summary>La session a expiré, mais cet appareil est de confiance pour ce même compte : la personne se confirme, et elle continue.</summary>
+    private static async Task<bool> ReprendreParAppareil()
+    {
+        if (ConfirmerLaPersonne is null || Coffre.Lire(CleAppareil) is not { } appareil || Coffre.Lire(ClePersonne) is not { } connue) return false;
+        if (Coffre.Lire(CleCompteAppareil) is not { } compte || compte != V.T(V.Champ(V.LireJson(connue), "id"))) return false;
+        var numero = ouverture;
+        if (!await ConfirmerLaPersonne() || numero != ouverture) return false;
+        var (reponse, corps) = await Envoyer("/auth/appareil/connexion", V.FicheDe(("appareil", appareil)));
+        if (numero != ouverture) return false;
+        if (!reponse.IsSuccessStatusCode)
+        {
+            // Retiré, trop ancien ou copié : le garder ne servirait plus.
+            if (reponse.StatusCode == HttpStatusCode.Unauthorized) Coffre.Effacer(CleAppareil);
+            return false;
+        }
+        Garder(V.Champ(corps, "data"));
+        return true;
     }
 
     /// <summary>La session est finie (déconnexion, expiration) : les variables partagées lues sur le serveur s'effacent.</summary>
@@ -747,6 +774,7 @@ public static class Session
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                     if ((int)reponse.StatusCode is 400 or 401 or 403)
                     {
+                        if (await ReprendreParAppareil()) return true;
                         var etaitConnecte = personne.Valeur is Fiche;
                         Oublier();
                         personne.Ecrire(null);
@@ -774,7 +802,7 @@ public static class Session
     }
 
     /// <summary>Le compte a le code : l'écran qui le demande (branché seulement si le serveur a la double authentification).</summary>
-    public static Func<string, Task<bool>>? DemanderCode;
+    public static Func<object?, Task<bool>>? DemanderCode;
 
     /// <summary>Un appel du compte sans rejeu : un code faux répond 401, et ne doit compter qu'une fois.</summary>
     public static async Task<(int statut, object? corps)> Direct(string chemin, string methode, Fiche? corps, bool renouveler = false)
@@ -829,6 +857,7 @@ public static class Session
         Garder(donnees);
         demande = Relire();
         await demande;
+        if (V.Champ(donnees, "appareil") is string && personne.Valeur is Fiche lui) Coffre.Ecrire(CleCompteAppareil, V.T(V.Champ(lui, "id")));
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
     }
@@ -861,7 +890,9 @@ public static class Session
     /// <summary>Vrai si la session est ouverte ; faux si la personne a fermé l'écran du code.</summary>
     public static async Task<bool> SeConnecter(string email, string motDePasse)
     {
-        var (reponse, corps) = await Envoyer("/auth/login", V.FicheDe(("email", email), ("password", motDePasse)));
+        var envoi = V.FicheDe(("email", email), ("password", motDePasse));
+        if (Coffre.Lire(CleAppareil) is { } appareil) envoi["appareil"] = appareil;
+        var (reponse, corps) = await Envoyer("/auth/login", envoi);
         if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429);
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.", statut: (int)reponse.StatusCode);
@@ -869,7 +900,7 @@ public static class Session
         if (V.T(V.Champ(donnees, "etape")) == "code")
         {
             if (DemanderCode is null) throw new ErreurHumalis(Serveur.PasDeReponse);
-            return await DemanderCode(V.T(V.Champ(donnees, "jeton")));
+            return await DemanderCode(donnees);
         }
         await Ouvrir(donnees);
         return true;

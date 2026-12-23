@@ -880,6 +880,34 @@ public sealed class DonneeLocale : ITransportLocal
 `;
 
 /** Humalis/CleAcces.cs */
+export const WINDOWS_HELLO_CS = String.raw`// Produit par Humalis : Windows Hello, avant de rouvrir une session expirée sur un appareil de confiance.
+using System;
+using System.Threading.Tasks;
+using System.Windows.Interop;
+using Windows.Security.Credentials.UI;
+
+namespace Humalis;
+
+public static class WindowsHello
+{
+    /// <summary>Vrai si la personne se confirme ; faux si elle renonce, ou si Windows Hello n'est pas réglé.</summary>
+    public static async Task<bool> Confirmer()
+    {
+        if (System.Windows.Application.Current is not { } application) return false;
+        return await application.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                if (FenetrePrincipale.Courante is not { } fenetre) return false;
+                if (await UserConsentVerifier.CheckAvailabilityAsync() != UserConsentVerifierAvailability.Available) return false;
+                return await UserConsentVerifierInterop.RequestVerificationForWindowAsync(new WindowInteropHelper(fenetre).Handle, "Votre session a expiré. Confirmez que c’est bien vous.") == UserConsentVerificationResult.Verified;
+            }
+            catch (Exception) { return false; }
+        }).Task.Unwrap();
+    }
+}
+`;
+
 export const CLE_ACCES_CS = String.raw`// Produit par Humalis : les clés d'accès par Windows Hello (webauthn.dll, sans paquet MSIX).
 using System;
 using System.Buffers.Text;
@@ -1319,15 +1347,71 @@ public static class CompteSecurise
 
     private static IntPtr Poignee() => FenetrePrincipale.Courante is { } f ? new WindowInteropHelper(f).Handle : IntPtr.Zero;
 
-    /// <summary>Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte.</summary>
-    public static Task<bool> DemanderCode(string jeton)
+    /// <summary>Un moyen de la deuxième étape, tel que le serveur le décrit : son indice est déjà masqué.</summary>
+    private sealed record Moyen(string Genre, bool Actif, string Indice)
     {
+        public string Nom => Genre switch { "email" => "E-mail", "sms" => "SMS", _ => "Application d’authentification" };
+        public string Phrase => Genre switch
+        {
+            "email" => $"Saisissez le code envoyé par e-mail à {Indice}. Regardez aussi dans les indésirables.",
+            "sms" => $"Saisissez le code envoyé par SMS au {Indice}.",
+            _ => "Saisissez le code affiché par votre application d’authentification.",
+        };
+        public string Choix => Genre switch
+        {
+            "email" => $"Recevoir un code par e-mail ({Indice})",
+            "sms" => $"Recevoir un code par SMS ({Indice})",
+            _ => "Utiliser mon application d’authentification",
+        };
+
+        /// <summary>Un moyen que cette application ne connaît pas encore est passé.</summary>
+        public static Moyen[] Lire(object? valeur) => V.L(valeur)
+            .Select(m => new Moyen(V.T(V.Champ(m, "moyen")), V.B(V.Champ(m, "actif")), V.T(V.Champ(m, "indice"))))
+            .Where(m => m.Genre is "application" or "email" or "sms").ToArray();
+    }
+
+    /// <summary>Le code part : avec le jeton de la connexion, ou une fois connecté pour confirmer un réglage. Rend la raison d'un refus.</summary>
+    private static async Task<string?> EnvoyerCode(string moyen, string? jeton = null)
+    {
+        var corps = V.FicheDe(("moyen", moyen));
+        if (jeton is not null) corps["jeton"] = jeton;
+        try
+        {
+            var (statut, reponse) = await Session.Direct("/auth/double/envoyer", "POST", corps, renouveler: jeton is null);
+            return statut is >= 200 and < 300 ? null : RaisonDe(statut, reponse, "Le code n’a pas pu partir.");
+        }
+        catch (ErreurHumalis) { return SansReseau; }
+    }
+
+    /// <summary>Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte.</summary>
+    public static Task<bool> DemanderCode(object? etape)
+    {
+        var jeton = V.T(V.Champ(etape, "jeton"));
+        var moyens = Moyen.Lire(V.Champ(etape, "moyens"));
+        if (moyens.Length == 0) moyens = new[] { new Moyen("application", true, "") };
+        // « appareils de confiance » : combien de jours ; absent, la question n'est pas posée.
+        var jours = V.T(V.Champ(etape, "confiance"));
         var fin = new TaskCompletionSource<bool>();
         var fenetre = new Fenetre("Code de vérification", () => fin.TrySetResult(false));
+        var confiance = false;
         var secours = false;
+        var rang = 0;
+        async void Passer(int nouveau)
+        {
+            // Le code de l'application est toujours là ; les autres partent à la demande.
+            fenetre.Corps.IsEnabled = false;
+            var raison = moyens[nouveau].Genre == "application" ? null : await EnvoyerCode(moyens[nouveau].Genre, jeton);
+            fenetre.Corps.IsEnabled = true;
+            if (raison is not null) { fenetre.Dire(raison); return; }
+            var renvoi = nouveau == rang && !secours;
+            (rang, secours) = (nouveau, false);
+            Dessiner();
+            if (renvoi) fenetre.Dire("Un nouveau code vient de partir.");
+        }
         void Dessiner()
         {
             fenetre.Vider();
+            var courant = moyens[rang];
             var (bloc, entree) = Saisie(secours ? "Code de secours" : "Code à six chiffres");
             var envoi = Bouton("Vérifier", true);
             async void Verifier()
@@ -1335,7 +1419,10 @@ public static class CompteSecurise
                 envoi.IsEnabled = false;
                 try
                 {
-                    var (statut, corps) = await Session.Direct("/auth/double/verifier", "POST", V.FicheDe(("jeton", jeton), ("code", entree.Text)));
+                    var envoye = V.FicheDe(("jeton", jeton), ("code", entree.Text));
+                    if (!secours) envoye["moyen"] = courant.Genre;
+                    if (confiance) { envoye["confiance"] = true; envoye["nomAppareil"] = Environment.MachineName; }
+                    var (statut, corps) = await Session.Direct("/auth/double/verifier", "POST", envoye);
                     if (statut is >= 200 and < 300)
                     {
                         fenetre.Fermer();
@@ -1351,14 +1438,174 @@ public static class CompteSecurise
                 envoi.IsEnabled = true;
             }
             envoi.Click += (_, _) => Verifier();
-            fenetre.Corps.Children.Add(Paragraphe(secours ? "Saisissez un de vos codes de secours : il ne servira qu’une fois." : "Saisissez le code affiché par votre application d’authentification."));
+            fenetre.Corps.Children.Add(Paragraphe(secours ? "Saisissez un de vos codes de secours : il ne servira qu’une fois." : courant.Phrase));
             fenetre.Corps.Children.Add(bloc);
+            if (jours.Length > 0)
+            {
+                var texte = "Ne plus demander de code sur cet appareil pendant " + jours + " jours";
+                var coche = new CheckBox { Content = Paragraphe(texte), IsChecked = confiance };
+                AutomationProperties.SetName(coche, texte);
+                coche.Click += (_, _) => confiance = coche.IsChecked == true;
+                fenetre.Corps.Children.Add(coche);
+            }
             fenetre.Corps.Children.Add(envoi);
-            fenetre.Corps.Children.Add(Bouton(secours ? "Utiliser le code à six chiffres" : "Utiliser un code de secours", false, () => { secours = !secours; Dessiner(); }));
+            if (!secours && courant.Genre != "application") fenetre.Corps.Children.Add(Bouton("Renvoyer le code", false, () => Passer(rang)));
+            for (var n = 0; n < moyens.Length; n++)
+            {
+                var numero = n;
+                if (secours || numero != rang) fenetre.Corps.Children.Add(Bouton(moyens[numero].Choix, false, () => Passer(numero)));
+            }
+            if (!secours) fenetre.Corps.Children.Add(Bouton("Utiliser un code de secours", false, () => { secours = true; Dessiner(); }));
             Focaliser(entree);
         }
         Dessiner();
         return fin.Task;
+    }
+
+    /// <summary>Un code demandé une fois : la fenêtre reste tant qu'il est refusé. Rend la réponse, ou null si la personne ferme.</summary>
+    private static Task<object?> DemanderCodeEnvoye(string titre, string explication, string valider, Func<string, Task<(int statut, object? corps)>> action)
+    {
+        var fin = new TaskCompletionSource<object?>();
+        var fenetre = new Fenetre(titre, () => fin.TrySetResult(null));
+        var (bloc, entree) = Saisie("Code");
+        var envoi = Bouton(valider, true);
+        async void Verifier()
+        {
+            envoi.IsEnabled = false;
+            try
+            {
+                var (statut, corps) = await action(entree.Text);
+                if (statut is >= 200 and < 300)
+                {
+                    fenetre.Fermer();
+                    fin.TrySetResult(corps ?? new Fiche());
+                    return;
+                }
+                fenetre.Dire(RaisonDe(statut, corps, "Ce code est incorrect."));
+                entree.Text = "";
+                Focaliser(entree);
+            }
+            catch (ErreurHumalis) { fenetre.Dire(SansReseau); }
+            envoi.IsEnabled = true;
+        }
+        envoi.Click += (_, _) => Verifier();
+        fenetre.Corps.Children.Add(Paragraphe(explication));
+        fenetre.Corps.Children.Add(bloc);
+        fenetre.Corps.Children.Add(envoi);
+        Focaliser(entree);
+        return fin.Task;
+    }
+
+    private static async Task MontrerCodesDe(object? reponse)
+    {
+        var codes = V.L(V.Champ(reponse, "codesSecours")).Select(V.T).ToArray();
+        if (codes.Length == 0) return;
+        var gardes = new TaskCompletionSource<bool>();
+        MontrerCodes(new Fenetre("Codes de secours", () => gardes.TrySetResult(true)), codes, () => gardes.TrySetResult(true));
+        await gardes.Task;
+    }
+
+    /// <summary>Un réglage confirmé par une deuxième étape : l'application si elle est active, sinon un code envoyé.</summary>
+    private static async Task<object?> ConfirmerReglage(string titre, Moyen[] moyens, Func<string, string, Task<(int statut, object? corps)>> action)
+    {
+        var par = moyens.FirstOrDefault(m => m.Actif && m.Genre == "application") ?? moyens.FirstOrDefault(m => m.Actif);
+        if (par is null) return null;
+        if (par.Genre != "application" && await EnvoyerCode(par.Genre) is { } raison) throw new ErreurHumalis(raison);
+        return await DemanderCodeEnvoye(titre, par.Phrase + " Un code de secours convient aussi.", "Confirmer", code => action(code, par.Genre));
+    }
+
+    /// <summary>La liste des moyens. Rend le moyen touché, « codes », ou null quand la fenêtre se ferme.</summary>
+    private static Task<string?> ChoisirMoyen(object? etat, Moyen[] moyens, string alerte)
+    {
+        var fin = new TaskCompletionSource<string?>();
+        var fenetre = new Fenetre("Double authentification", () => fin.TrySetResult(null));
+        void Rendre(string genre) { fenetre.Fermer(); fin.TrySetResult(genre); }
+        var actif = V.B(V.Champ(etat, "actif"));
+        fenetre.Corps.Children.Add(Paragraphe(actif ? "Un code est demandé après votre mot de passe. Codes de secours restants : " + V.T(V.Champ(etat, "codesRestants")) + "." : "Choisissez comment prouver que c’est vous, après votre mot de passe."));
+        foreach (var moyen in moyens)
+        {
+            var ligne = new DockPanel();
+            var geste = Bouton(moyen.Actif ? "Désactiver" : "Activer", false, () => Rendre(moyen.Genre));
+            AutomationProperties.SetName(geste, (moyen.Actif ? "Désactiver : " : "Activer : ") + moyen.Nom);
+            geste.VerticalAlignment = VerticalAlignment.Center;
+            geste.Margin = new Thickness(12, 0, 0, 0);
+            DockPanel.SetDock(geste, Dock.Right);
+            ligne.Children.Add(geste);
+            var noms = new PileHumalis { Ecart = 2 };
+            noms.Children.Add(new TextBlock { Text = moyen.Nom, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            noms.Children.Add(new TextBlock { Text = moyen.Actif ? (moyen.Indice.Length == 0 ? "Actif" : "Actif : " + moyen.Indice) : (moyen.Indice.Length == 0 ? "Pas encore activé" : moyen.Indice), FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            ligne.Children.Add(noms);
+            fenetre.Corps.Children.Add(ligne);
+        }
+        if (actif) fenetre.Corps.Children.Add(Bouton("Nouveaux codes de secours", false, () => Rendre("codes")));
+        fenetre.Dire(alerte);
+        return fin.Task;
+    }
+
+    private static Task<string?> DemanderNumero()
+    {
+        var fin = new TaskCompletionSource<string?>();
+        var fenetre = new Fenetre("SMS", () => fin.TrySetResult(null));
+        var (bloc, entree) = Saisie("Numéro de téléphone");
+        entree.MaxLength = 30;
+        fenetre.Corps.Children.Add(Paragraphe("Écrivez le numéro avec son pays, par exemple +33 6 12 34 56 78."));
+        fenetre.Corps.Children.Add(bloc);
+        fenetre.Corps.Children.Add(Bouton("Continuer", true, () =>
+        {
+            if (entree.Text.Trim().Length == 0) return;
+            fenetre.Fermer();
+            fin.TrySetResult(entree.Text.Trim());
+        }));
+        Focaliser(entree);
+        return fin.Task;
+    }
+
+    /// <summary>Un moyen de plus : le mot de passe, puis le code reçu, puis les codes de secours de la première protection.</summary>
+    private static async Task AjouterMoyen(Moyen moyen, bool motDePasseRequis)
+    {
+        if (moyen.Genre == "application")
+        {
+            await ActiverApplication(motDePasseRequis, dansUnEssai: true);
+            return;
+        }
+        var corps = V.FicheDe(("moyen", moyen.Genre));
+        if (moyen.Genre == "sms")
+        {
+            if (await DemanderNumero() is not { } numero) return;
+            corps["numero"] = numero;
+        }
+        if (motDePasseRequis)
+        {
+            if (await MotDePasse("Confirmez votre mot de passe") is not { } saisi) return;
+            corps["motDePasse"] = saisi;
+        }
+        var (statut, reponse) = await Session.Direct("/auth/double/moyen", "POST", corps, renouveler: true);
+        if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, reponse, "Le code n’a pas pu partir."));
+        var envoye = moyen with { Indice = V.T(V.Champ(reponse, "indice")) };
+        await MontrerCodesDe(await DemanderCodeEnvoye(moyen.Nom, envoye.Phrase, "Activer", code => Session.Direct("/auth/double/moyen/confirmer", "POST", V.FicheDe(("moyen", moyen.Genre), ("code", code)))));
+    }
+
+    /// <summary>Plusieurs moyens sur ce serveur : après chaque geste, l'état est relu et la liste revient.</summary>
+    private static async Task<bool> ReglerLesMoyens(object? premier)
+    {
+        var etat = premier;
+        var alerte = "";
+        while (true)
+        {
+            var moyens = Moyen.Lire(V.Champ(etat, "moyens"));
+            if (await ChoisirMoyen(etat, moyens, alerte) is not { } touche) return V.B(V.Champ(etat, "actif")) != V.B(V.Champ(premier, "actif"));
+            alerte = "";
+            try
+            {
+                var moyen = moyens.FirstOrDefault(m => m.Genre == touche);
+                if (moyen is null) await MontrerCodesDe(await ConfirmerReglage("Nouveaux codes de secours", moyens, (code, par) => Session.Direct("/auth/double/codes", "POST", V.FicheDe(("code", code), ("moyen", par)))));
+                else if (moyen.Actif) await ConfirmerReglage("Désactiver : " + moyen.Nom, moyens, (code, par) => Session.Direct("/auth/double/moyen/retirer", "POST", V.FicheDe(("moyen", moyen.Genre), ("code", code), ("par", par))));
+                else await AjouterMoyen(moyen, V.B(V.Champ(etat, "motDePasseRequis")));
+                var (statut, relu) = await Session.Direct("/auth/double", "GET", null, renouveler: true);
+                if (statut is >= 200 and < 300) etat = relu;
+            }
+            catch (ErreurHumalis erreur) { alerte = erreur.SansReseau ? SansReseau : erreur.Message; }
+        }
     }
 
     /// <summary>Redemande le mot de passe ; null si la personne ferme la fenêtre.</summary>
@@ -1405,9 +1652,17 @@ public static class CompteSecurise
         if (statut == 401) return Refuser("Connectez-vous pour continuer.", dansUnEssai);
         if (Absente(statut)) return Refuser("Cette API ne propose pas la double authentification.", dansUnEssai);
         if (statut is < 200 or >= 300) return Refuser(RaisonDe(statut, etat, SansReseau), dansUnEssai);
+        // Plusieurs moyens sur ce serveur : la personne choisit.
+        if (Moyen.Lire(V.Champ(etat, "moyens")).Any(m => m.Genre != "application")) return await ReglerLesMoyens(etat);
         if (V.B(V.Champ(etat, "actif"))) return await Gerer(V.Champ(etat, "codesRestants"));
+        return await ActiverApplication(V.B(V.Champ(etat, "motDePasseRequis")), dansUnEssai);
+    }
+
+    private static async Task<bool> ActiverApplication(bool motDePasseRequis, bool dansUnEssai)
+    {
+        int statut;
         var preuve = new Fiche();
-        if (V.B(V.Champ(etat, "motDePasseRequis")))
+        if (motDePasseRequis)
         {
             var saisi = await MotDePasse("Confirmez votre mot de passe");
             if (saisi is null) return false;

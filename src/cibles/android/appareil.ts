@@ -147,11 +147,11 @@ suspend fun lirePosition(): Map<String, Any?>? {
 }
 
 /** « verifier identite » : l'empreinte, le visage ou le code de l'appareil ; vrai si c'est bien la personne. */
-suspend fun verifierIdentite(raison: String = "Confirmez que c'est bien vous"): Boolean {
+suspend fun verifierIdentite(raison: String = "Confirmez que c'est bien vous", discret: Boolean = false): Boolean {
     val activite = Activite.courante ?: return false
     val permis = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     if (BiometricManager.from(activite).canAuthenticate(permis) != BiometricManager.BIOMETRIC_SUCCESS) {
-        Messages.afficher("Cet appareil n'a ni empreinte, ni visage, ni code : la vérification est impossible.", "erreur")
+        if (!discret) Messages.afficher("Cet appareil n'a ni empreinte, ni visage, ni code : la vérification est impossible.", "erreur")
         return false
     }
     return suspendCancellableCoroutine { suite ->

@@ -1216,7 +1216,7 @@ internal static class InitTexturesKtx2Humalis
   ];
   // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
   const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain), misesAJour !== undefined);
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect || donnees.hello, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain), misesAJour !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1253,7 +1253,7 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
   fichiers.set('.config/dotnet-tools.json', outilsDotnet(misesAJour !== undefined));
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain), misesAJour));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect || donnees.hello, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.

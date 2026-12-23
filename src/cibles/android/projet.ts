@@ -1393,7 +1393,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const besoins = {
     photo: /\bprendrePhoto\(/.test(codePages),
     position: /\blirePosition\(/.test(codePages),
-    identite: /\bverifierIdentite\(/.test(codePages),
+    identite: /\bverifierIdentite\(/.test(codePages) || (application.serveurs.some((s) => s.appareilsConfiance) && /\bseConnecter\(/.test(codePages)),
     scanner: /\bscannerCode\(/.test(codePages),
     vibration: /\bvibrer\(/.test(codePages),
     // Un fichier écrit par l'application (photo, bon, CSV) s'ouvre ailleurs par le fournisseur de fichiers.

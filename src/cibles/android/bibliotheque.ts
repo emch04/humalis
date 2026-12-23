@@ -2483,6 +2483,9 @@ object Session {
     private const val CLE_JETON = "humalis.jeton"
     private const val CLE_RENOUVELLEMENT = "humalis.renouvellement"
     private const val CLE_COMPTE = "humalis.compte"
+    // « appareils de confiance » : le secret de cet appareil, et le compte à qui il sert. Il reste après une déconnexion.
+    private const val CLE_APPAREIL = "humalis.appareil"
+    private const val CLE_COMPTE_APPAREIL = "humalis.appareil.compte"
     private const val CLE_PERSONNE = "humalis.personne"
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -2538,6 +2541,30 @@ object Session {
             Coffre.ecrire(CLE_JETON, neuf)
         }
         (champ(corps, "refreshToken") as? String)?.let { Coffre.ecrire(CLE_RENOUVELLEMENT, it) }
+        // Le secret change à chaque usage : l'ancien ne vaut plus rien.
+        (champ(corps, "appareil") as? String)?.let { Coffre.ecrire(CLE_APPAREIL, it) }
+    }
+
+    /** L'empreinte, le visage ou le code de l'appareil, avant de rouvrir une session expirée ; vrai si c'est bien la personne. */
+    var confirmerLaPersonne: (suspend () -> Boolean)? = null
+
+    /** La session a expiré, mais cet appareil est de confiance pour ce même compte : la personne se confirme, et elle continue. */
+    private suspend fun reprendreParAppareil(): Boolean {
+        val confirmer = confirmerLaPersonne ?: return false
+        val appareil = Coffre.lire(CLE_APPAREIL) ?: return false
+        val compte = compteGarde ?: return false
+        if (Coffre.lire(CLE_COMPTE_APPAREIL) != compte) return false
+        val numero = ouverture
+        if (!confirmer() || numero != ouverture) return false
+        val r = brut("/auth/appareil/connexion", "POST", fiche("appareil" to appareil)) ?: return false
+        if (numero != ouverture) return false
+        if (r.first !in 200..299) {
+            // Retiré, trop ancien ou copié : le garder ne servirait plus.
+            if (r.first == 401) Coffre.effacer(CLE_APPAREIL)
+            return false
+        }
+        garder(champ(r.second, "data"))
+        return true
     }
 
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
@@ -2727,6 +2754,7 @@ object Session {
                 if (r.first !in 200..299) {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                     if (r.first in listOf(400, 401, 403)) {
+                        if (reprendreParAppareil()) return@async true
                         val etaitConnecte = personne != null
                         oublier()
                         personne = null
@@ -2745,7 +2773,7 @@ object Session {
     }
 
     suspend fun seConnecter(email: String, motDePasse: String) {
-        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse) + (Coffre.lire(CLE_APPAREIL)?.let { mapOf("appareil" to it) } ?: emptyMap())) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.", statut = r.first)
@@ -2753,14 +2781,14 @@ object Session {
         // Le compte a le code à six chiffres : pas encore de session, l'écran du code l'ouvrira.
         if (texte(champ(donnees, "etape")) == "code") {
             val demander = demanderCode ?: throw ErreurHumalis("Ce compte demande un code à six chiffres, que cette application ne sait pas saisir.")
-            if (!demander(texte(champ(donnees, "jeton")))) throw ErreurHumalis("La connexion a été annulée.")
+            if (!demander(donnees)) throw ErreurHumalis("La connexion a été annulée.")
             return
         }
         ouvrir(donnees)
     }
 
     /** L'écran du code à six chiffres, quand l'application l'a. */
-    var demanderCode: (suspend (String) -> Boolean)? = null
+    var demanderCode: (suspend (Any?) -> Boolean)? = null
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
@@ -2778,6 +2806,7 @@ object Session {
         Coffre.effacer(CLE_RENOUVELLEMENT)
         garder(donnees)
         relire()
+        if (champ(donnees, "appareil") is String) compteGarde?.let { Coffre.ecrire(CLE_COMPTE_APPAREIL, it) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
     }
