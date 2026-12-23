@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESSIN_CS } from '../src/cibles/windows/bibliotheque/dessin.js';
+import { INTERFACE_CS } from '../src/cibles/windows/bibliotheque/interface.js';
 
 // Sur Windows, un élément « position: fixed » au téléphone et dans sa boîte à l'ordinateur : l'application s'ouvre un instant sans connaître sa
 // largeur, et le pose sur la page ; dès que la largeur est connue, il doit revenir à sa place (un menu prenait toute la fenêtre).
@@ -16,5 +17,14 @@ describe('un élément fixe d’un seul côté d’un « @media », sur Windows'
   it('une zone qui ne défile plus rend son contenu et ne le suit plus : sinon, deux boîtes se le disputent', () => {
     expect(DESSIN_CS).toMatch(/deroule\.Lacher\(\);\s+Children\.Clear\(\);\s+\(deroule, zone\) = \(null, null\);/);
     expect(DESSIN_CS).toMatch(/private void Lacher\(\)\s+\{\s+foreach \(var f in suivis\) f\.Change -= Composer;/);
+  });
+});
+
+// Après un zoom, la page se mesurait avec la hauteur visible d'avant : le menu, haut comme la fenêtre, restait coupé jusqu'au redimensionnement.
+describe('la hauteur visible, sur Windows', () => {
+  it('la page dessinée et les zones se mesurent de nouveau quand elle change, et ne la suivent plus une fois parties', () => {
+    expect(DESSIN_CS).toContain('ZoneDefilanteHumalis.SuivreLaHauteur(this);');
+    expect(INTERFACE_CS).toMatch(/a\.OriginalSource == suivie && a\.ViewportHeightChange != 0\) e\.InvalidateMeasure\(\)/);
+    expect(INTERFACE_CS).toMatch(/e\.Unloaded \+= \(_, _\) => \{ if \(suivie is not null\) suivie\.ScrollChanged -= Changee; suivie = null; \}/);
   });
 });

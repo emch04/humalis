@@ -111,6 +111,8 @@ public sealed class GraphiqueHumalis : FrameworkElement
         return figure;
     }
 
+    internal static int PasDesEtiquettes(double plusLarge, double colonne) => Math.Max(1, (int)Math.Ceiling((plusLarge + 6) / colonne));
+
     protected override void OnRender(DrawingContext dc)
     {
         var l = ActualWidth;
@@ -171,12 +173,11 @@ public sealed class GraphiqueHumalis : FrameworkElement
         }
         var n = Libelles.Length;
         var colonne = zone.Width / n;
-        for (var i = 0; i < n; i++)
-        {
-            var t = Texte(Libelles[i], 11, Discret);
-            if (t.Width < colonne + 8 || i % Math.Max(1, (int)Math.Ceiling(t.Width / colonne)) == 0)
-                dc.DrawText(t, new Point(zone.Left + colonne * (i + 0.5) - t.Width / 2, zone.Bottom + 4));
-        }
+        // Une étiquette sur deux, sur trois… : la plus large décide pour toutes, et il reste toujours un blanc entre deux.
+        var etiquettes = Libelles.Select(e => Texte(e, 11, Discret)).ToArray();
+        var pas = PasDesEtiquettes(etiquettes.Max(t => t.Width), colonne);
+        for (var i = 0; i < n; i += pas)
+            dc.DrawText(etiquettes[i], new Point(zone.Left + colonne * (i + 0.5) - etiquettes[i].Width / 2, zone.Bottom + 4));
         if (Genre == "barres")
         {
             var groupe = colonne * 0.7;

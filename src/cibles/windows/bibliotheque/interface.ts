@@ -134,6 +134,7 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
             Unloaded += (_, _) => { if (fil.Zone == this) { fil.Zone = null; fil.Remonte.Ecrire(false); } };
         }
         enBas = depuisLeBas;
+        SuivreLaHauteur(this);
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         ScrollChanged += (_, e) =>
@@ -151,6 +152,15 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
             if (enBas && reste > 0) ScrollToEnd();
             fil?.Remonte.Ecrire(!enBas);
         };
+    }
+
+    /// <summary>Un élément qui se mesure sur la hauteur visible de la page se mesure de nouveau quand elle change.</summary>
+    public static void SuivreLaHauteur(FrameworkElement e)
+    {
+        ScrollViewer? suivie = null;
+        void Changee(object s, ScrollChangedEventArgs a) { if (a.OriginalSource == suivie && a.ViewportHeightChange != 0) e.InvalidateMeasure(); }
+        e.Loaded += (_, _) => { if (suivie is not null) suivie.ScrollChanged -= Changee; suivie = Page; if (suivie is not null) suivie.ScrollChanged += Changee; };
+        e.Unloaded += (_, _) => { if (suivie is not null) suivie.ScrollChanged -= Changee; suivie = null; };
     }
 
     /// <summary>Un contenu qui tient en entier laisse la molette à la page.</summary>

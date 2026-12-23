@@ -1167,6 +1167,8 @@ public sealed class PageDessinee : Grid
         // Revenue devant après une autre page : l'échelle est celle de l'autre, la sienne se recalcule.
         var ouverte = false;
         Loaded += (_, _) => { if (ouverte) { vue = default; InvalidateMeasure(); } ouverte = true; };
+        // La hauteur visible n'est connue qu'après la mise en page (un zoom, une barre qui paraît) : la page se mesure de nouveau avec elle.
+        ZoneDefilanteHumalis.SuivreLaHauteur(this);
     }
 
     protected override Size MeasureOverride(Size dispo)
