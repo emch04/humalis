@@ -87,6 +87,8 @@ describe('Android : une page dessinée suit son CSS', () => {
     image "https://exemple.fr/a.png" avec description "Une photo"
     progression 40
     chargement
+    graphique en courbe douce et remplie [3, 5, 2] avec couleur rouge et description "Les erreurs"
+    graphique en camembert [3, 5, 2] avec description "Les parts"
     compteur places
     bloc avec defilement interne :
         texte "Long"

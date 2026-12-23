@@ -268,6 +268,7 @@ export class GenerateurPage implements HoteActions {
       },
       image: (n) => this.sourceDImage(n),
       champ: (e, n) => this.champDessine(e, n),
+      graphique: (n) => this.graphiqueDessine(n),
       options: (noeuds) => this.actionsSysteme(noeuds),
       ancre: (nom) => this.ancre(nom),
       gestes: (id) => {
@@ -1953,19 +1954,36 @@ export class GenerateurPage implements HoteActions {
     });
   }
 
-  private ecrireGraphique(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
+  /** Le même graphique, pour une page dessinée : la couleur de chaque série par son nom, que le CSS du site connaît. */
+  private graphiqueDessine(noeud: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string } {
+    const { titre, etiquettes, liste } = this.donneesDuGraphique(noeud);
+    const series = noeud.series.map((s) => {
+      const valeurs = `${liste}.map { v -> ${s.valeur !== undefined ? `champ(v, ${chaineKotlin(cleJson(s.valeur))})` : 'v'}?.let { nombre(it) } }`;
+      return `SerieGraphe(${this.enLangues(s.nom, s.nomLangues)}, ${valeurs}${s.couleur ? `, ${chaineKotlin(s.couleur)}` : ''})`;
+    });
+    return {
+      donnees: `${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})`,
+      reglages: `${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${noeud.proportions ? `, proportions = Pair(${noeud.proportions.map((n) => nombreKt(n)).join(', ')})` : ''}${noeud.adoucie ? ', adoucie = true' : ''}`,
+    };
+  }
+
+  private donneesDuGraphique(noeud: Extract<NoeudVue, { type: 'graphique' }>): { titre: string; etiquettes: string; liste: string } {
     const liste = `liste(${this.valeurs.x(noeud.liste)})`;
     const etiquettes = noeud.etiquette !== undefined
       ? `${liste}.map { texte(champ(it, ${chaineKotlin(cleJson(noeud.etiquette))})) }`
       : noeud.etiquettes
         ? `liste(${this.valeurs.x(noeud.etiquettes)}).map { texte(it) }`
         : `${liste}.indices.map { (it + 1).toString() }`;
+    return { liste, etiquettes, titre: noeud.titreLangues && noeud.titreLangues.length > 1 ? this.enLangues(noeud.titre, noeud.titreLangues) : chaineKotlin(noeud.titre) };
+  }
+
+  private ecrireGraphique(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
+    const { titre, etiquettes, liste } = this.donneesDuGraphique(noeud);
     const series = noeud.series.map((s) => {
       const valeurs = s.valeur !== undefined ? `${liste}.map { nombre(champ(it, ${chaineKotlin(cleJson(s.valeur))})) }` : `${liste}.map { nombre(it) }`;
       const nom = s.nomLangues && s.nomLangues.length > 1 ? this.enLangues(s.nom, s.nomLangues) : chaineKotlin(s.nom);
       return `SerieHumalis(${nom}, ${valeurs}${s.couleur ? `, Couleurs.${nomKotlin(s.couleur)}` : ''})`;
     });
-    const titre = noeud.titreLangues && noeud.titreLangues.length > 1 ? this.enLangues(noeud.titre, noeud.titreLangues) : chaineKotlin(noeud.titre);
     const proportions = noeud.proportions ? `, proportions = ${noeud.proportions[0]}f / ${noeud.proportions[1]}f` : '';
     const css = this.css(noeud.classes, 'bloc');
     const m = css.dehors + css.decor + css.dedans;

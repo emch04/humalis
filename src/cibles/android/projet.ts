@@ -92,6 +92,7 @@ import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
+import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
 import { PLACER_DESSIN_KT } from './placer-dessin.js';
 import { chaineKotlin, cleJson, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
@@ -1409,6 +1410,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
+  if (/\bGraphiqueDessine\(/.test(codePages)) {
+    ecrireCode('GeometrieGraphique.kt', kotlin(paquet, GEOMETRIE_GRAPHIQUE_KT));
+    ecrireCode('GraphiqueDessine.kt', kotlin(paquet, GRAPHIQUE_DESSINE_KT));
+  }
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts). Une scène 3d s'en sert aussi
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);

@@ -386,6 +386,28 @@ private class NoeudImage : NoeudDessin(), MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult { tour.intValue; return layout(constraints.minWidth, constraints.minHeight) {} }
 }
 
+/** Un dessin dont la hauteur suit la largeur. */
+private class NoeudProportion : NoeudDessin(), MeasurePolicy {
+    var hauteurPour: (Double) -> Double = { it }
+    var z = 1.0
+    // Sans largeur donnée, comme un <svg> du navigateur : 300 pixels.
+    override fun mesurer(l: Double?, h: Double?): TailleDessin { val large = l ?: (300 * z); return TailleDessin(large, h ?: hauteurPour(large)) }
+    override fun ligneDeBase(l: Double?, h: Double?) = mesurer(l, h).h
+    override fun minimum(hauteur: Boolean, l: Double?) = if (hauteur) mesurer(l, null).h else 0.0
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult { tour.intValue; return layout(constraints.minWidth, constraints.minHeight) {} }
+}
+private val pleineLargeur = StyleDessine.lire("{\"d\":\"block\"}")
+/** Un dessin à la largeur de sa boîte (un graphique) ; « cles » : ce qui change sa hauteur. */
+@Composable
+internal fun ProportionDessinee(hauteurPour: (Double) -> Double, cles: List<Any?>, modifier: Modifier) {
+    val noeud = remember { NoeudProportion() }
+    noeud.allure = pleineLargeur
+    noeud.hauteurPour = hauteurPour
+    noeud.z = LocalContexteDessin.current.z
+    suivre(noeud, cles, noeud.z)
+    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier), noeud)
+}
+
 // ─── Les variantes : la largeur (« @media ») et le mode sombre ───
 
 object Dessin {

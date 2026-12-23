@@ -123,6 +123,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val valeur = couleurDessin(j.opt("pv"))
     /** « appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte. */
     val sansAllure = j.vrai("an"); val auContenu = j.vrai("au")
+    /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill »). */
+    val contourTrait = couleurDessin(j.opt("st")); val epaisseurTrait = j.nombre("sw"); val remplissage = couleurDessin(j.opt("fl"))
     // Le texte.
     val taille = j.nombre("t") ?: 16.0; val graisse = j.nombre("g") ?: 400.0; val espacement = j.nombre("tr") ?: 0.0
     val interligne = j.nombre("li"); val hauteurLigne = j.nombre("lp")

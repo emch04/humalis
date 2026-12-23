@@ -51,6 +51,8 @@ export interface HoteDessin {
   estOuverte(n: Element): string | undefined;
   image(n: Element): { source: string; description: string };
   champ(e: EcrivainKotlin, n: Element): PartiesDuChamp | undefined;
+  /** Un graphique : ses libellés et ses séries, puis ses réglages. */
+  graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string };
   options(noeuds: NoeudVue[]): string;
   ancre(nom: string): string;
   gestes(id: string | undefined): string;
@@ -161,6 +163,15 @@ export class EcrivainDessin {
           const style = this.style(e, entree);
           e.bloc(`BoiteDessinee(${style}${this.modificateur(suivi, true)}) {`, () => this.avecOrnements(e, entree, () => this.h.corps(e, n.corps)));
         });
+        return true;
+      }
+      case 'graphique': {
+        const entree = this.h.exact.de(n), parties = this.h.exact.partiesDe(n);
+        if (!entree || !parties) { this.ordinaire(e, n); return true; }
+        if (entree.masque) return true;
+        const { donnees, reglages } = this.h.graphique(n);
+        const styles = [...parties].map(([cle, code]) => `${chaineKotlin(cle)} to ${this.code(code)}`).join(', ');
+        this.avecEtat(e, n, (suivi) => e.ligne(`GraphiqueDessine(${this.lire(entree)}, ${donnees}, mapOf(${styles})${reglages}${this.modificateur(suivi)})`));
         return true;
       }
       default: this.ordinaire(e, n); return true;
