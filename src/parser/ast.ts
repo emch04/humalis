@@ -550,6 +550,12 @@ export interface Serveur {
   connexionCleAcces?: number;
   /** « double authentification » : un code à six chiffres après le mot de passe, pour les comptes qui l'ont activée. */
   doubleAuthentification?: number;
+  /** « double authentification par application et email et sms » : ce que la personne peut choisir ; sans liste, l'application de codes. */
+  moyensDouble?: MoyenDouble[];
+  /** « appareils de confiance pendant 30 jours ». */
+  appareilsConfiance?: { jours: number; ligne: number };
+  /** « code avant de changer le mot de passe » : un code par e-mail, puis un message qui prévient. */
+  codeMotDePasse?: number;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
   /** « compte : » puis ses champs. */
@@ -1785,6 +1791,9 @@ export interface NombreSurIcone {
   valeur: Expression;
   ligne: number;
 }
+
+/** Un moyen de la double authentification. Les codes de secours vont avec tous. */
+export type MoyenDouble = 'application' | 'email' | 'sms';
 
 /** « vibrer ». */
 export interface Vibration {

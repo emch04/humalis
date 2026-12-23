@@ -518,6 +518,14 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     }
   }
 
+  // La protection des comptes : un code envoyé demande de quoi l'envoyer.
+  if (!serveur.emails) {
+    if (serveur.moyensDouble?.includes('email')) erreur(`« double authentification par email » envoie un code par e-mail : ajoutez la ligne « emails » dans le serveur "${serveur.nom}".`, serveur.doubleAuthentification!);
+    if (serveur.codeMotDePasse !== undefined) erreur(`« code avant de changer le mot de passe » envoie un code par e-mail : ajoutez la ligne « emails » dans le serveur "${serveur.nom}".`, serveur.codeMotDePasse);
+  }
+  if (serveur.appareilsConfiance && serveur.doubleAuthentification === undefined) {
+    erreur(`« appareils de confiance » évite la deuxième étape sur un appareil déjà connu : ajoutez « double authentification » dans le serveur "${serveur.nom}".`, serveur.appareilsConfiance.ligne);
+  }
   for (const lien of [
     { nom: 'invitations', ...serveur.invitations },
     { nom: 'mot de passe oublie', ...serveur.motDePasseOublie },

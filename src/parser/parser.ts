@@ -9,7 +9,8 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import { analyserAppareilsConfiance, analyserCodeAvant, analyserMoyensDouble } from './double-authentification.js';
+import type { MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -1365,6 +1366,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let connexionApple: number | undefined;
   let connexionCleAcces: number | undefined;
   let doubleAuthentification: number | undefined;
+  let moyensDouble: MoyenDouble[] | undefined;
+  let appareilsConfiance: Serveur['appareilsConfiance'];
+  let codeMotDePasse: number | undefined;
   let roles: string[] | undefined;
   let emails: Serveur['emails'];
   let invitations: Serveur['invitations'];
@@ -1553,7 +1557,15 @@ function analyserServeur(flux: FluxTokens): Serveur {
       // « double authentification » : un code à six chiffres après le mot de passe.
       flux.avancer();
       flux.avancer();
+      if (doubleAuthentification !== undefined) throw new ErreurSyntaxique(`« double authentification » est déjà écrit ligne ${doubleAuthentification}.`, token.ligne);
       doubleAuthentification = token.ligne;
+      moyensDouble = analyserMoyensDouble(flux, token.ligne);
+    } else if (estLeMot(token, 'appareils') && estLeMot(flux.regarder(1), 'confiance')) {
+      // « appareils de confiance pendant 30 jours » : l'appareil connu ouvre la connexion.
+      if (appareilsConfiance) throw new ErreurSyntaxique(`« appareils de confiance » est déjà écrit ligne ${appareilsConfiance.ligne}.`, token.ligne);
+      appareilsConfiance = analyserAppareilsConfiance(flux);
+    } else if (estLeMot(token, 'code') && estLeMot(flux.regarder(1), 'avant')) {
+      codeMotDePasse = analyserCodeAvant(flux);
     } else if (estLeMot(token, 'connexion') && estLeMot(flux.regarder(1), 'par') && estLeMot(flux.regarder(2), 'cle') && estLeMot(flux.regarder(3), 'acces')) {
       // « connexion par cle d'acces » : sans mot de passe.
       flux.avancer(); flux.avancer(); flux.avancer(); flux.avancer();
@@ -1620,6 +1632,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(connexionApple !== undefined ? { connexionApple } : {}),
     ...(connexionCleAcces !== undefined ? { connexionCleAcces } : {}),
     ...(doubleAuthentification !== undefined ? { doubleAuthentification } : {}),
+    ...(moyensDouble ? { moyensDouble } : {}),
+    ...(appareilsConfiance ? { appareilsConfiance } : {}),
+    ...(codeMotDePasse !== undefined ? { codeMotDePasse } : {}),
     ...(roles?.length ? { roles } : {}),
     ...(taches.length ? { taches } : {}),
     ...(websockets.length ? { websockets } : {}),

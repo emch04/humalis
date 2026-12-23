@@ -104,6 +104,8 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
     ici('connexion apple', s.connexionApple);
     ici("connexion par cle d'acces", s.connexionCleAcces);
     ici('double authentification', s.doubleAuthentification);
+    ici('appareils de confiance', s.appareilsConfiance?.ligne);
+    ici('code avant de changer le mot de passe', s.codeMotDePasse);
     ici('invitations', s.invitations?.ligne);
     ici('mot de passe oublie', s.motDePasseOublie?.ligne);
     ici('inscription libre', s.inscriptionLibre?.ligne);

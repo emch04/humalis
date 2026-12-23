@@ -679,6 +679,12 @@ export interface ServeurRI {
   connexionCleAcces?: boolean;
   /** « double authentification ». */
   doubleAuthentification?: boolean;
+  /** Ce que la personne peut choisir ; l'application de codes seule quand rien n'est écrit. */
+  moyensDouble?: ('application' | 'email' | 'sms')[];
+  /** « appareils de confiance pendant 30 jours ». */
+  appareilsConfiance?: number;
+  /** « code avant de changer le mot de passe ». */
+  codeMotDePasse?: boolean;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
   /** « paiements ». */

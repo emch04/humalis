@@ -45,7 +45,9 @@ export function ajouterAuServeur(serveur: Serveur, suite: Serveur, diagnostics: 
     else (serveur as unknown as Record<string, unknown>)[cle] = autre;
   }
   // Redire un besoin ou reprendre un rôle ne change rien.
-  for (const cle of ['connexionGoogle', 'connexionApple', 'connexionCleAcces', 'doubleAuthentification'] as const) serveur[cle] ??= suite[cle];
+  for (const cle of ['connexionGoogle', 'connexionApple', 'connexionCleAcces', 'doubleAuthentification', 'codeMotDePasse'] as const) serveur[cle] ??= suite[cle];
+  serveur.appareilsConfiance ??= suite.appareilsConfiance;
+  if (suite.moyensDouble) serveur.moyensDouble = [...new Set([...(serveur.moyensDouble ?? []), ...suite.moyensDouble])];
   serveur.emails ??= suite.emails;
   serveur.paiements ??= suite.paiements;
   if (suite.roles) serveur.roles = [...new Set([...(serveur.roles ?? []), ...suite.roles])];
