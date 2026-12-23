@@ -10,23 +10,28 @@ const copies = new WeakMap<object, NoeudVue[]>();
 
 const menus = new WeakMap<object, string>();
 
-/** Combien de liens vers des pages contient cette partie ; une boucle n'en écrit qu'un, quel que soit le nombre de ses lignes. */
-function liensVersDesPages(noeud: unknown): number {
-  if (Array.isArray(noeud)) return noeud.reduce((n: number, x) => n + liensVersDesPages(x), 0);
+/** Les numéros des blocs d'un composant qui sont des menus, dans l'ordre où ils sont écrits ; lus une seule fois par composant. */
+const menusParComposant = new WeakMap<ComposantHumalis, ReadonlySet<number>>();
+
+/** Passe sur chaque bloc dans l'ordre. Rend le nombre de liens vers des pages ; une boucle n'en écrit qu'un, quel que soit le nombre de ses lignes. */
+function parcourirLesBlocs(noeud: unknown, compte: { numero: number }, bloc: (noeud: object, numero: number, liens: number) => void): number {
   if (!noeud || typeof noeud !== 'object') return 0;
   const o = noeud as { type?: unknown; genre?: unknown; cible?: unknown };
-  if (o.type === 'element' && o.genre === 'lien') return typeof o.cible === 'string' ? 1 : 0;
-  return Object.values(noeud).reduce((n: number, x) => n + liensVersDesPages(x), 0);
+  if (o.type === 'element') return o.genre === 'lien' && typeof o.cible === 'string' ? 1 : 0;
+  const numero = o.type === 'bloc' ? ++compte.numero : 0;
+  let liens = 0;
+  for (const x of Array.isArray(noeud) ? noeud : Object.values(noeud)) liens += parcourirLesBlocs(x, compte, bloc);
+  if (numero) bloc(noeud, numero, liens);
+  return liens;
 }
-function nommerLesMenus(vue: NoeudVue[], composant: string): void {
-  let numero = 0;
-  const visiter = (noeud: unknown): void => {
-    if (Array.isArray(noeud)) return noeud.forEach(visiter);
-    if (!noeud || typeof noeud !== 'object') return;
-    if ((noeud as { type?: unknown }).type === 'bloc') { numero++; if (liensVersDesPages(noeud) >= 2) menus.set(noeud, `${composant}/${numero}`); }
-    Object.values(noeud).forEach(visiter);
-  };
-  visiter(vue);
+function nommerLesMenus(copie: NoeudVue[], composant: ComposantHumalis): void {
+  let siens = menusParComposant.get(composant);
+  if (!siens) {
+    const lus = new Set<number>();
+    parcourirLesBlocs(composant.vue, { numero: 0 }, (_, numero, liens) => { if (liens >= 2) lus.add(numero); });
+    menusParComposant.set(composant, (siens = lus));
+  }
+  if (siens.size) parcourirLesBlocs(copie, { numero: 0 }, (noeud, numero) => { if (siens.has(numero)) menus.set(noeud, `${composant.nom}/${numero}`); });
 }
 
 /**
@@ -58,7 +63,7 @@ export function contenuDeLAppel(appel: Extract<NoeudVue, { type: 'composant' }>,
   if (!lu) {
     lu = structuredClone(composant.vue);
     copies.set(appel, lu);
-    nommerLesMenus(lu, composant.nom);
+    nommerLesMenus(lu, composant);
   }
   return lu;
 }
