@@ -686,11 +686,35 @@ export function creerCompteSecurise(o) {
   };
   const sansReseau = () => "Le serveur n'a pas répondu. Réessayez dans un instant.";
 
-  /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
-  function demanderCode(jeton) {
+  /** Ce que chaque moyen dit à la personne. */
+  const PAR = {
+    application: { phrase: () => 'Saisissez le code affiché par votre application d’authentification.', choix: () => 'Utiliser mon application d’authentification', nom: 'Application d’authentification' },
+    email: { phrase: (indice) => 'Saisissez le code envoyé par e-mail à ' + indice + '. Regardez aussi dans les indésirables.', choix: (indice) => 'Recevoir un code par e-mail (' + indice + ')', nom: 'E-mail' },
+    sms: { phrase: (indice) => 'Saisissez le code envoyé par SMS au ' + indice + '.', choix: (indice) => 'Recevoir un code par SMS (' + indice + ')', nom: 'SMS' },
+  };
+
+  /**
+   * Après un mot de passe juste, quand le compte a une deuxième étape : vrai si la session est ouverte.
+   * « etape » : les moyens de ce compte (moyens), et la durée d'un appareil de confiance en jours (confiance).
+   */
+  function demanderCode(jeton, etape = {}) {
     return new Promise((resoudre) => {
       const fenetre = ouvrirFenetre('Code de vérification', () => resoudre(false));
+      const moyens = (etape.moyens?.length ? etape.moyens : [{ moyen: 'application' }]).filter((m) => PAR[m.moyen]);
+      let courant = moyens[0];
       let secours = false;
+      let garder = false;
+      /** Un code repart, ou un autre moyen prend la suite. */
+      const envoyer = async (moyen) => {
+        try {
+          const reponse = await appeler('/auth/double/envoyer', { jeton, moyen: moyen.moyen });
+          if (reponse.ok) return true;
+          fenetre.dire(raisonDe(reponse, 'Le code n’a pas pu partir.'));
+        } catch {
+          fenetre.dire(sansReseau());
+        }
+        return false;
+      };
       const dessiner = () => {
         fenetre.vider();
         const { label, entree } = secours ? saisie('Code de secours', { autocomplete: 'off', maxLength: 9, required: true }) : saisieCode();
@@ -698,12 +722,19 @@ export function creerCompteSecurise(o) {
         formulaire.className = 'humalis-securite-formulaire';
         const envoi = bouton('Vérifier', true);
         envoi.type = 'submit';
-        formulaire.append(label, envoi);
+        formulaire.append(label);
+        if (etape.confiance > 0) {
+          const { label: accord, entree: coche } = saisie('Ne plus demander de code sur cet appareil pendant ' + etape.confiance + ' jours', { type: 'checkbox', checked: garder });
+          accord.className = 'humalis-securite-confiance';
+          coche.onchange = () => { garder = coche.checked; };
+          formulaire.append(accord);
+        }
+        formulaire.append(envoi);
         formulaire.onsubmit = async (e) => {
           e.preventDefault();
           envoi.disabled = true;
           try {
-            const reponse = await appeler('/auth/double/verifier', { jeton, code: entree.value });
+            const reponse = await appeler('/auth/double/verifier', { jeton, code: entree.value, ...(secours ? {} : { moyen: courant.moyen }), ...(garder ? { confiance: true, nomAppareil: nomDeCetAppareil() } : {}) });
             if (reponse.ok) {
               fenetre.fermer();
               await o.relire();
@@ -717,11 +748,38 @@ export function creerCompteSecurise(o) {
           }
           envoi.disabled = false;
         };
-        fenetre.corps.append(paragraphe(secours ? 'Saisissez un de vos codes de secours : il ne servira qu’une fois.' : 'Saisissez le code affiché par votre application d’authentification.'), formulaire, bouton(secours ? 'Utiliser le code à six chiffres' : 'Utiliser un code de secours', false, () => { secours = !secours; dessiner(); }));
+        fenetre.corps.append(paragraphe(secours ? 'Saisissez un de vos codes de secours : il ne servira qu’une fois.' : PAR[courant.moyen].phrase(courant.indice ?? '')), formulaire);
+        const autre = (texte, faire) => fenetre.corps.append(bouton(texte, false, faire));
+        if (!secours && courant.moyen !== 'application') {
+          autre('Renvoyer le code', async (e) => {
+            const renvoi = e?.currentTarget;
+            if (renvoi) renvoi.disabled = true;
+            if (await envoyer(courant)) fenetre.dire('Un nouveau code vient de partir.');
+            entree.focus();
+          });
+        }
+        for (const m of moyens) {
+          if (!secours && m === courant) continue;
+          autre(PAR[m.moyen].choix(m.indice ?? ''), async () => {
+            // Le code de l'application est toujours là ; les autres partent à la demande.
+            if (m.moyen !== 'application' && !(await envoyer(m))) return;
+            courant = m;
+            secours = false;
+            dessiner();
+          });
+        }
+        if (!secours) autre('Utiliser un code de secours', () => { secours = true; dessiner(); });
         entree.focus();
       };
       dessiner();
     });
+  }
+  /** « Safari sur Mac » : de quoi reconnaître l'appareil dans la liste, rien de plus. */
+  function nomDeCetAppareil() {
+    const agent = navigator.userAgent;
+    const navigateur = /Electron/.test(agent) ? 'Application' : /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Navigateur';
+    const systeme = /iPhone|iPad/.test(agent) ? 'iPhone ou iPad' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : '';
+    return systeme ? navigateur + ' sur ' + systeme : navigateur;
   }
 
   function motDePasse(titre) {
@@ -757,10 +815,16 @@ export function creerCompteSecurise(o) {
     if (etat.statut === 401) return refuser('Connectez-vous pour continuer.', dansUnEssai);
     if (o.existante && absente(etat)) return refuser('Cette API ne propose pas la double authentification.', dansUnEssai);
     if (!etat.ok) return refuser(raisonDe(etat, sansReseau()), dansUnEssai);
+    // Plusieurs moyens sur ce serveur : la personne choisit.
+    if (etat.corps.moyens?.some((m) => m.moyen !== 'application')) return reglerLesMoyens(etat.corps);
     if (etat.corps.actif) return gerer(etat.corps.codesRestants);
+    return activerApplication(etat.corps.motDePasseRequis, dansUnEssai);
+  }
+
+  async function activerApplication(motDePasseRequis, dansUnEssai) {
     let reponse;
     let preuve = {};
-    if (etat.corps.motDePasseRequis) {
+    if (motDePasseRequis) {
       const saisi = await motDePasse('Confirmez votre mot de passe');
       if (saisi === null) return false;
       preuve = { motDePasse: saisi };
@@ -795,6 +859,112 @@ export function creerCompteSecurise(o) {
       };
       fenetre.corps.append(paragraphe('Scannez ce code dans votre application d’authentification, puis saisissez le code qu’elle affiche.'), qr, cle, formulaire);
       entree.focus();
+    });
+  }
+
+  /** Une valeur demandée dans une fenêtre, envoyée tant qu'elle est refusée ; null si la personne renonce. */
+  function demanderJusquAuBout(titre, texte, champ, valider, action, sinon) {
+    return new Promise((resoudre) => {
+      const fenetre = ouvrirFenetre(titre, () => resoudre(null));
+      const { label, entree } = champ;
+      const formulaire = document.createElement('form');
+      formulaire.className = 'humalis-securite-formulaire';
+      const envoi = bouton(valider, true);
+      envoi.type = 'submit';
+      formulaire.append(label, envoi);
+      formulaire.onsubmit = async (e) => {
+        e.preventDefault();
+        envoi.disabled = true;
+        try {
+          const reponse = await action(entree.value);
+          if (reponse.ok) {
+            fenetre.fermer();
+            return resoudre(reponse.corps);
+          }
+          fenetre.dire(raisonDe(reponse, sinon));
+        } catch {
+          fenetre.dire(sansReseau());
+        }
+        envoi.disabled = false;
+      };
+      fenetre.corps.append(paragraphe(texte), formulaire);
+      entree.focus();
+    });
+  }
+
+  /** « activer double authentification » quand le serveur propose plusieurs moyens : la liste, et ce qu'on peut y faire. */
+  function reglerLesMoyens(premier) {
+    return new Promise((resoudre) => {
+      let change = false;
+      const fenetre = ouvrirFenetre('Double authentification', () => resoudre(change));
+      const relire = async () => {
+        const etat = await appeler('/auth/double', undefined, 'GET').catch(() => null);
+        if (etat?.ok) dessiner(etat.corps);
+        else fenetre.dire(sansReseau());
+      };
+      /** Un code pour confirmer un réglage : l'application si elle est active, sinon un code envoyé. */
+      const confirmer = async (etat, titre, action) => {
+        const par = etat.moyens.find((m) => m.actif && m.moyen === 'application') ?? etat.moyens.find((m) => m.actif);
+        if (par.moyen !== 'application') {
+          const envoi = await appeler('/auth/double/envoyer', { moyen: par.moyen }).catch(() => null);
+          if (!envoi?.ok) return void fenetre.dire(envoi ? raisonDe(envoi, 'Le code n’a pas pu partir.') : sansReseau());
+        }
+        return demanderJusquAuBout(titre, PAR[par.moyen].phrase(par.indice) + ' Un code de secours convient aussi.', saisie('Code', { autocomplete: 'one-time-code', maxLength: 9, required: true }), 'Confirmer', (code) => action(code, par.moyen), 'Ce code est incorrect.');
+      };
+      const ajouter = async (etat, m) => {
+        if (m.moyen === 'application') return void (change = (await activerApplication(etat.motDePasseRequis, false)) || change);
+        let numero;
+        if (m.moyen === 'sms') {
+          const saisi = await demanderJusquAuBout('Votre numéro', 'Écrivez le numéro avec son pays, par exemple +33 6 12 34 56 78.', saisie('Numéro de téléphone', { type: 'tel', autocomplete: 'tel', required: true }), 'Continuer', async (valeur) => ({ ok: true, corps: { valeur } }), '');
+          if (!saisi) return;
+          numero = saisi.valeur;
+        }
+        let preuve = {};
+        if (etat.motDePasseRequis) {
+          const saisi = await motDePasse('Confirmez votre mot de passe');
+          if (saisi === null) return;
+          preuve = { motDePasse: saisi };
+        }
+        const parti = await appeler('/auth/double/moyen', { moyen: m.moyen, ...(numero ? { numero } : {}), ...preuve }).catch(() => null);
+        if (!parti?.ok) return void fenetre.dire(parti ? raisonDe(parti, 'Le code n’a pas pu partir.') : sansReseau());
+        const fin = await demanderJusquAuBout(PAR[m.moyen].nom, PAR[m.moyen].phrase(parti.corps.indice), saisieCode(), 'Activer', (code) => appeler('/auth/double/moyen/confirmer', { moyen: m.moyen, code }), 'Ce code est incorrect.');
+        if (!fin) return;
+        change = true;
+        if (fin.codesSecours) await new Promise((suite) => montrerCodes(ouvrirFenetre('Codes de secours', suite), fin.codesSecours, suite));
+      };
+      const retirer = async (etat, m) => {
+        if (await confirmer(etat, 'Désactiver : ' + PAR[m.moyen].nom, (code, par) => appeler('/auth/double/moyen/retirer', { moyen: m.moyen, code, par }))) change = true;
+      };
+      const dessiner = (etat) => {
+        fenetre.vider();
+        fenetre.corps.append(paragraphe(etat.actif ? 'Un code est demandé après votre mot de passe. Codes de secours restants : ' + etat.codesRestants + '.' : 'Choisissez comment prouver que c’est vous, après votre mot de passe.'));
+        for (const m of etat.moyens) {
+          const ligne = document.createElement('div');
+          ligne.className = 'humalis-securite-moyen';
+          const nom = document.createElement('div');
+          const titre = document.createElement('strong');
+          titre.textContent = PAR[m.moyen].nom;
+          const detail = document.createElement('span');
+          detail.textContent = m.actif ? (m.indice ? 'Actif : ' + m.indice : 'Actif') : m.indice || 'Pas encore activé';
+          nom.append(titre, detail);
+          const geste = bouton(m.actif ? 'Désactiver' : 'Activer', !m.actif, async () => {
+            geste.disabled = true;
+            await (m.actif ? retirer(etat, m) : ajouter(etat, m));
+            await relire();
+          });
+          geste.setAttribute('aria-label', (m.actif ? 'Désactiver : ' : 'Activer : ') + PAR[m.moyen].nom);
+          ligne.append(nom, geste);
+          fenetre.corps.append(ligne);
+        }
+        if (etat.actif) {
+          fenetre.corps.append(bouton('Nouveaux codes de secours', false, async () => {
+            const fin = await confirmer(etat, 'Nouveaux codes de secours', (code, moyen) => appeler('/auth/double/codes', { code, moyen }));
+            if (fin?.codesSecours) await new Promise((suite) => montrerCodes(ouvrirFenetre('Codes de secours', suite), fin.codesSecours, suite));
+            await relire();
+          }));
+        }
+      };
+      dessiner(premier);
     });
   }
 
