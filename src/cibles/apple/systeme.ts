@@ -1318,7 +1318,12 @@ ${ADRESSES_SWIFT.trim()}
 
     /** Un appareil qui reçoit les notifications du compte. */
     func enregistrerAppareil(_ jeton: String) async {
-        _ = await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton)])
+        #if os(macOS)
+        let plateforme = "macos"
+        #else
+        let plateforme = "ios"
+        #endif
+        _ = await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton), "plateforme": .texte(plateforme)])
     }
 
     /** « telecharger bon de … » : le PDF arrive avec la session, puis se montre. */
