@@ -123,12 +123,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
+    var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -220,6 +220,8 @@ struct StyleHumalis: Codable, Hashable {
     var pz: CGFloat? { get { stockage.v.pz } set { ecrire { $0.pz = newValue } } }
     var rt: CGFloat? { get { stockage.v.rt } set { ecrire { $0.rt = newValue } } }
     var sx: Bool? { get { stockage.v.sx } set { ecrire { $0.sx = newValue } } }
+    var sp: Bool? { stockage.v.sp }
+    var sa: String? { stockage.v.sa }
     var fx: Bool? { get { stockage.v.fx } set { ecrire { $0.fx = newValue } } }
     var sk: MesureHumalis? { get { stockage.v.sk } set { ecrire { $0.sk = newValue } } }
     var or: Int? { get { stockage.v.or } set { ecrire { $0.or = newValue } } }
@@ -477,6 +479,7 @@ private struct CleJusquEnBas: EnvironmentKey { static let defaultValue = false }
 private struct CleEchelleFenetre: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleHauteurDeZone: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleFondEtendu: EnvironmentKey { static let defaultValue = false }
+private struct CleRangeeAccrochee: EnvironmentKey { static let defaultValue: RangeeAccrocheeHumalis? = nil }
 private struct CleLargeurBarre: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 extension EnvironmentValues {
     /** La hauteur visible de la zone qui défile autour : la base d'un « min-height: 100% » de son contenu. */
@@ -492,6 +495,8 @@ extension EnvironmentValues {
     var echelleFenetreHumalis: CGFloat? { get { self[CleEchelleFenetre.self] } set { self[CleEchelleFenetre.self] = newValue } }
     /** La boîte qui le reçoit dessine son fond jusque sous la zone sûre ; ses enfants, non. */
     var fondEtenduHumalis: Bool { get { self[CleFondEtendu.self] } set { self[CleFondEtendu.self] = newValue } }
+    /** La rangée qui défile autour, si elle s'ouvre sur un élément accroché. */
+    fileprivate var rangeeAccrocheeHumalis: RangeeAccrocheeHumalis? { get { self[CleRangeeAccrochee.self] } set { self[CleRangeeAccrochee.self] = newValue } }
     /** La largeur de la barre dessinée à côté de la page, en points. */
     var largeurBarreHumalis: CGFloat { get { self[CleLargeurBarre.self] } set { self[CleLargeurBarre.self] = newValue } }
 }
@@ -1766,6 +1771,78 @@ private struct AuMoinsLaVueHumalis: Layout {
     }
 }
 
+// ─── « scroll-snap-align » : une rangée qui défile s'ouvre sur l'élément accroché ───
+
+/** Où la rangée se met pour montrer l'élément accroché, par son début, son milieu ou sa fin ; de plusieurs, le plus proche de la place actuelle. */
+func placeAccrocheeHumalis(_ elements: [(x: CGFloat, l: CGFloat, par: String)], vue: CGFloat, tout: CGFloat, ici: CGFloat) -> CGFloat? {
+    let places = elements.map { e -> CGFloat in
+        let voulue = e.par == "c" ? e.x + e.l / 2 - vue / 2 : e.par == "e" ? e.x + e.l - vue : e.x
+        return min(max(0, voulue), max(0, tout - vue))
+    }
+    return places.min { abs($0 - ici) < abs($1 - ici) }
+}
+
+/** Les éléments accrochés d'une rangée : leur place dans son contenu. */
+@MainActor private final class RangeeAccrocheeHumalis: ObservableObject {
+    struct Place: Equatable { var x: CGFloat, l: CGFloat, par: String }
+    @Published var places: [UUID: Place] = [:]
+}
+/** Un élément qui s'accroche à sa rangée : il lui dit où il est. */
+struct ParOuAccrocherHumalis: ViewModifier {
+    let par: String?
+    @Environment(\.rangeeAccrocheeHumalis) private var rangee
+    @State private var cle = UUID()
+    @State private var cadre: CGRect?
+    private var place: RangeeAccrocheeHumalis.Place? { par.flatMap { p in cadre.map { .init(x: $0.minX, l: $0.width, par: p) } } }
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rangeeAccrocheeHumalis")) } action: { cadre = $0 }
+            .onChange(of: place, initial: true) { rangee?.places[cle] = place }
+            .onDisappear { rangee?.places[cle] = nil }
+    }
+}
+/** À l'ouverture, puis quand un autre élément est accroché ; entre les deux, la personne défile librement. */
+private struct DefilementAccrocheHumalis<Contenu: View>: View {
+    let vue: CGFloat?
+    @ViewBuilder let contenu: () -> Contenu
+    @StateObject private var rangee = RangeeAccrocheeHumalis()
+    @State private var tout: CGFloat = 0
+    @State private var ici: CGFloat = 0
+    /** Où la rangée a été mise, et pour quels éléments ; ailleurs, c'est la personne qui l'a déplacée. */
+    @State private var posee: CGFloat?
+    @State private var choisis: Set<UUID>?
+
+    var body: some View {
+        ScrollViewReader { lecteur in
+            ScrollView(.horizontal) {
+                contenu()
+                    .environment(\.rangeeAccrocheeHumalis, rangee)
+                    .coordinateSpace(.named("rangeeAccrocheeHumalis"))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tout = $0 }
+                    .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named("vueAccrocheeHumalis")).minX } action: { ici = $0 }
+                    // Le repère que le système sait atteindre : il est posé à la place voulue, sans rien prendre.
+                    .overlay(alignment: .topLeading) {
+                        HStack(spacing: 0) { Color.clear.frame(width: posee ?? 0, height: 1); Color.clear.frame(width: 1, height: 1).id("accroche") }
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+            }
+            .coordinateSpace(.named("vueAccrocheeHumalis"))
+            .onChange(of: rangee.places, initial: true) { placer(lecteur) }
+            .onChange(of: tout) { placer(lecteur) }
+            .onChange(of: vue) { placer(lecteur) }
+        }
+    }
+    private func placer(_ lecteur: ScrollViewProxy) {
+        guard let vue, vue > 0, tout > 0, !rangee.places.isEmpty else { return }
+        let cles = Set(rangee.places.keys), autre = choisis != nil && choisis != cles
+        if !autre, let posee, abs(ici - posee) > 2 { return }
+        guard let ou = placeAccrocheeHumalis(rangee.places.values.map { ($0.x, $0.l, $0.par) }, vue: vue, tout: tout, ici: ici) else { return }
+        (posee, choisis) = (ou, cles)
+        // Le repère prend sa place, puis la rangée le rejoint.
+        Task { @MainActor in if autre { withAnimation { lecteur.scrollTo("accroche", anchor: .leading) } } else { lecteur.scrollTo("accroche", anchor: .leading) } }
+    }
+}
+
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
 /** Où en est chaque menu qui défile : le même composant, sur une autre page ou au retour, s'y replace. */
 @MainActor private enum PlacesDesMenusHumalis { static var places: [String: CGFloat] = [:] }
@@ -1844,15 +1921,20 @@ struct BoiteHumalis<Contenu: View>: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
-            ScrollView(.horizontal) {
-                AuMoinsLaVueHumalis(largeur: visible?.width) {
-                    LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
-                }
+            Group {
+                if s.sp == true { DefilementAccrocheHumalis(vue: visible?.width) { rangee } } else { ScrollView(.horizontal) { rangee } }
             }
             .scrollIndicators(s.sn == true ? .never : .automatic)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else {
             LayoutBoiteHumalis(s: mesure, x: x) { contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, nil) }
+        }
+    }
+
+    /** Le contenu d'une rangée qui défile : toute sa largeur. */
+    private var rangee: some View {
+        AuMoinsLaVueHumalis(largeur: visible?.width) {
+            LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
         }
     }
 

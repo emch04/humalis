@@ -54,6 +54,10 @@ export interface StyleJ {
   of?: string;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
+  /** « scroll-snap-type: x … » d'une rangée qui défile : elle s'ouvre sur l'élément accroché. */
+  sp?: true;
+  /** « scroll-snap-align » : l'élément s'accroche à la rangée par son début, son milieu ou sa fin. */
+  sa?: 's' | 'c' | 'e';
   /** « aspect-ratio » : la largeur divisée par la hauteur. */
   rt?: number;
   /** « grid-auto-rows » : la taille des rangées implicites. */
@@ -878,7 +882,7 @@ export interface FichiersCss { svg(url: string): string | undefined; photo(url: 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
 const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -926,6 +930,7 @@ export class CssExact {
   private readonly styles = new Map<string, string>();
   /** Les styles, et les choix, qui suivent l'écran ou le défilement (« fixed », « sticky »). */
   private readonly colles = new Set<string>();
+  private readonly accroches = new Set<string>();
   /** Ceux dont la boîte s'efface (« display: contents »), dans une variante au moins. */
   private readonly effaces = new Set<string>();
   readonly iconesDeMasque: IconeDessinee[] = [];
@@ -1066,6 +1071,10 @@ export class CssExact {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.enTransition.has(nom));
   }
 
+  /** Vrai si l'un de ces styles accroche l'élément à sa rangée (« scroll-snap-align »). */
+  estAccroche(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.accroches.has(nom));
+  }
   /** Vrai si l'un de ces styles suit l'écran ou le défilement (« fixed », « sticky »). */
   estColle(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.colles.has(nom));
@@ -1550,6 +1559,7 @@ export class CssExact {
     if (!nom) {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
+      if (codes.some((c) => this.accroches.has(c))) this.accroches.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
       if (codes.some((c) => this.animes.has(c))) this.animes.add(nom);
@@ -1568,6 +1578,7 @@ export class CssExact {
     if (!nom) {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
+      if (cle.includes('"sa":')) this.accroches.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"dz":')) this.auDoigt.add(nom);
       if (cle.includes('"ka":')) this.animes.add(nom);
@@ -3179,6 +3190,8 @@ export class CssExact {
           else if (v === 'visible') { delete s.oh; delete s.sc; delete s.sx; }
           break;
         }
+        // Deux mots : le premier pour la hauteur, le second pour la largeur ; seule une rangée s'accroche.
+        case 'scroll-snap-align': { const par = ({ start: 's', center: 'c', end: 'e' } as const)[v.split(/\s+/).at(-1)!]; if (par) s.sa = par; else delete s.sa; break; }
         // Au bout de son défilement, la zone garde le geste pour elle. iOS, macOS et Windows ne font déjà pas suivre la page.
         case 'overscroll-behavior': case 'overscroll-behavior-y':
           if (this.courant.os === 'android' && /^(contain|none)$/.test(v.split(/\s+/).at(-1)!)) s.rd = true; else delete s.rd;
@@ -3275,10 +3288,25 @@ export class CssExact {
     if (h.cm) s.cm = h.cm;
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;
+    if (s.sx && this.accroche(decl)) s.sp = true;
     const dz = this.auDefilement(decl, s, lg, h.c);
     if (dz) s.dz = dz;
     else { const an = this.arriveeDe(declarations, decl, s, parent, dessin, _defaut); if (an) s.ka = an; }
     return { style: s, herite: h };
+  }
+
+  /**
+   * « scroll-snap-type: x mandatory », écrit sur la rangée, ou donné le temps d'une animation : la rangée s'ouvre alors sur l'élément
+   * accroché, et on la fait défiler librement ensuite.
+   */
+  private accroche(decl: [string, string][]): boolean {
+    const vaut = (v: string) => /^(x|inline|both)\b/.test(v);
+    let oui = false;
+    for (const [p, v] of decl) {
+      if (p === 'scroll-snap-type') oui = vaut(v);
+      else if (p === 'animation' || p === 'animation-name') oui ||= v.split(/[\s,]+/).some((nom) => [...(this.trajets.get(nom)?.etapes.values() ?? [])].some((corps) => corps.split(';').some((d) => /^\s*scroll-snap-type\s*:/.test(d) && vaut(d.slice(d.indexOf(':') + 1).trim()))));
+    }
+    return oui;
   }
 
   /**
@@ -3307,6 +3335,8 @@ export class CssExact {
       }
     }
     if (!nom || reglages.d <= 0) return undefined;
+    // Une animation qui ne fait qu'accrocher une rangée n'a rien à jouer (« accroche »).
+    if ([...this.trajets.get(nom)!.etapes.values()].every((corps) => corps.split(';').every((d) => !d.trim() || /^\s*scroll-/.test(d)))) return undefined;
     if (this.courant.os === 'windows') { this.noter(`@keyframes ${nom}`, 'Windows ne joue pas les animations d’une page dessinée : l’élément est montré arrivé'); return undefined; }
     const etapes = new Map(this.trajets.get(nom)!.etapes);
     for (const bout of [0, 1]) if (!etapes.has(bout)) etapes.set(bout, '');

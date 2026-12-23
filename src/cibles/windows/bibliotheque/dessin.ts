@@ -72,6 +72,9 @@ public sealed partial class StyleDessine
     public bool SansAllure, AuContenu;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
     public bool SansBarre;
+    /// <summary>« scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin.</summary>
+    public bool Accroche;
+    public string? AccrochePar;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
@@ -120,7 +123,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");
@@ -805,6 +808,41 @@ public static class Dessin
     };
 }
 
+/// <summary>« scroll-snap-align » : une rangée qui défile s'ouvre sur l'élément accroché, puis suit celui qui le devient ; entre les deux, la personne défile librement.</summary>
+public sealed class AccrocheDessin(ScrollViewer zone, BoiteDessinee contenu)
+{
+    private List<UIElement>? choisis;
+    private double posee;
+
+    /// <summary>Où la rangée se met pour montrer l'élément accroché ; de plusieurs, le plus proche de la place actuelle.</summary>
+    public static double? PlaceAccrochee(IEnumerable<(double X, double L, string Par)> elements, double vue, double tout, double ici) => elements
+        .Select(e => (double?)Math.Clamp(e.Par switch { "c" => e.X + e.L / 2 - vue / 2, "e" => e.X + e.L - vue, _ => e.X }, 0, Math.Max(0, tout - vue))).MinBy(v => Math.Abs(v!.Value - ici));
+
+    internal void Suivre() => zone.LayoutUpdated += (_, _) =>
+    {
+        if (!zone.IsVisible || zone.ViewportWidth <= 0 || zone.ScrollableWidth <= 0) return;
+        var elements = Accroches(contenu).ToList();
+        if (elements.Count == 0) return;
+        var autre = choisis is null || !choisis.SequenceEqual(elements);
+        // Ailleurs que là où elle a été mise : la personne l'a fait défiler.
+        if (!autre && Math.Abs(zone.HorizontalOffset - posee) > 2) return;
+        var ou = PlaceAccrochee(elements.Select(e => (e.TransformToAncestor(contenu).Transform(default).X, e.RenderSize.Width, Dessin.StyleDe(e)!.AccrochePar!)), zone.ViewportWidth, zone.ExtentWidth, zone.HorizontalOffset);
+        if (ou is not { } place || !autre && Math.Abs(place - posee) < 0.5) return;
+        (posee, choisis) = (place, elements);
+        zone.ScrollToHorizontalOffset(place);
+    };
+
+    private static IEnumerable<UIElement> Accroches(DependencyObject d)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var e = VisualTreeHelper.GetChild(d, i);
+            if (e is UIElement { IsVisible: true } u && Dessin.StyleDe(u)?.AccrochePar is not null) yield return u;
+            else foreach (var dedans in Accroches(e)) yield return dedans;
+        }
+    }
+}
+
 /// <summary>Une boîte CSS : elle place ses enfants comme un navigateur, et peint son fond, ses bords et ses ombres.</summary>
 public sealed class BoiteDessinee : Panel, IElementDessin
 {
@@ -899,6 +937,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
                 zone = new ZoneDefilanteHumalis(depuisLeBas, fil, menu) { Content = deroule, Focusable = false };
                 if (style.SansBarre) zone.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
                 if (style.DefileCote) { zone.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden; zone.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; }
+                if (style.Accroche) new AccrocheDessin(zone, deroule).Suivre();
             }
             if (Children.Count != 1) { Children.Clear(); Children.Add(zone!); }
             return;
