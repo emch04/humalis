@@ -205,6 +205,9 @@ export class EcrivainActions {
         return this.voix(e, a, c);
       case 'affectation':
         return this.affectation(e, a);
+      // Une page préparée d'avance ne se coupe que sur Android : Swift n'a pas de limite de taille.
+      case 'appelDePreparation':
+        return;
       case 'locale': {
         const valeur = this.x(a.valeur, a.typeValeur.genre === 'inconnu' ? undefined : a.typeValeur);
         const type = plusPrecis(a.typeValeur, valeur.type);

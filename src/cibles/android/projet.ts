@@ -1612,8 +1612,15 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     const portee: Portee = { variables: new Map([...partages, ...(application.langues ? [['langue', 'Langues.code'] as const] : [])]), champs: new Map(), fonctions, etatsRequetes: new Set(), horsLigne: new Set() };
     const refus = (m: string) => refuser(application.pagesGardees!.ligne, `« preparer "${page}" » : ${m}`);
     const valeurs = new Valeurs(portee, refus);
-    const actions = new EcrivainActions({ valeurs, visibilite: () => '', texteChange: () => '', route: () => undefined, allerAncre: () => undefined, clesChamps: new Map(), refuser: refus });
-    ecrireCode('Preparations.kt', preparationsKotlin(application, paquet, partages, (corps, faites, nom) => { page = nom; actions.ecrire(corps, faites); }));
+    const depart = new Map(portee.variables);
+    ecrireCode('Preparations.kt', preparationsKotlin(application, paquet, partages, (faites, nom, champs) => {
+      page = nom;
+      portee.variables.clear();
+      for (const [n, code] of [...depart, ...champs]) portee.variables.set(n, code);
+      const corps = new EcrivainKotlin();
+      new EcrivainActions({ valeurs, visibilite: () => '', texteChange: () => '', route: () => undefined, allerAncre: () => undefined, clesChamps: new Map(), refuser: refus }).ecrire(corps, faites);
+      return corps.texte();
+    }));
     const activitePrincipale = `${dossierCode}/MainActivity.kt`;
     fichiers.set(activitePrincipale, fichiers.get(activitePrincipale)!.replace('        setContent { ApplicationHumalis() }', '        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)\n        setContent { ApplicationHumalis() }'));
   }

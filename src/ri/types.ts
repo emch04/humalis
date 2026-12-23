@@ -1421,6 +1421,8 @@ type ActionSeule =
       corps?: Action[];
     }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
+  /** Une page préparée d'avance, trop longue pour une seule fonction : un de ses morceaux (src/cibles/android/lectures-gardees.ts). */
+  | { type: 'appelDePreparation'; nom: string }
   /** L'embarqué : « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » (`valeur` en pourcents). */
   | { type: 'broche'; operation: 'allumer' | 'eteindre' | 'basculer' | 'regler'; broche: string; valeur?: Valeur }
   /** « ecrire [0xF4, 0x27] sur capteurs a 0x76 » ; sans `bus` : dans un pilote, vers son appareil. */

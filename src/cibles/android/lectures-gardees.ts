@@ -2,8 +2,9 @@
  * « pages gardees sur l'appareil », sur Android : ce que les pages ont lu reste sur l'appareil, chiffré, pour ce compte seulement.
  * Une page déjà lue, ou préparée d'avance, se montre dès sa première image ; le serveur répond derrière.
  */
-import type { Application } from '../../ri/types.js';
+import type { Action, Application } from '../../ri/types.js';
 import { EcrivainKotlin } from './ecrivain.js';
+import { nomKotlin } from './noms.js';
 
 export const LECTURES_GARDEES_KT = String.raw`// Produit par Humalis : « pages gardees sur l'appareil ».
 package PAQUET
@@ -385,22 +386,95 @@ export function serveurAvecLectures(code: string): string {
   return changer(t, 'withTimeoutOrNull(3000L) { lecture.await() }', 'withTimeoutOrNull(1L) { lecture.await() }');
 }
 
+/** Au-delà, un morceau de page préparée devient une fonction à part : Java refuse une fonction de plus de 64 Ko. */
+const MORCEAU = 9000;
+
+/**
+ * Les copies des variables deviennent des champs, pour que chaque morceau de la page les voie. Leurs noms sont uniques
+ * (src/ri/lectures-gardees.ts) ; une variable de boucle est recopiée dans le sien à chaque tour.
+ */
+function avecDesChamps(actions: Action[], champs: string[]): Action[] {
+  return actions.map((a): Action => {
+    switch (a.type) {
+      case 'locale': {
+        champs.push(a.nom);
+        return { type: 'affectation', nom: a.nom, valeur: a.valeur };
+      }
+      case 'si': return { ...a, alors: avecDesChamps(a.alors, champs), sinon: avecDesChamps(a.sinon, champs) };
+      case 'selon': return { ...a, cas: a.cas.map((c) => ({ ...c, corps: avecDesChamps(c.corps, champs) })), sinon: avecDesChamps(a.sinon, champs) };
+      case 'repetition': {
+        champs.push(a.variable);
+        const tour = `${a.variable}_tour`;
+        return { ...a, variable: tour, corps: [{ type: 'affectation', nom: a.variable, valeur: { type: 'variable', nom: tour } }, ...avecDesChamps(a.corps, champs)] };
+      }
+      default: return a;
+    }
+  });
+}
+
 /** Preparations.kt : les pages de « preparer », et les variables partagées dont leurs adresses dépendent. */
-export function preparationsKotlin(application: Application, paquet: string, partages: ReadonlyMap<string, string>, ecrire: (e: EcrivainKotlin, actions: NonNullable<Application['preparations']>[number]['actions'], page: string) => void): string {
+export function preparationsKotlin(application: Application, paquet: string, partages: ReadonlyMap<string, string>, ecrire: (actions: Action[], page: string, champs: ReadonlyMap<string, string>) => string): string {
   const e = new EcrivainKotlin();
+  const pages = application.preparations ?? [];
   e.ligne('// Produit par Humalis : les pages préparées d’avance, sans écran (« preparer »).');
   e.ligne(`package ${paquet}`);
   e.ligne();
   e.bloc('object Preparations {', () => {
-    const pages = application.preparations ?? [];
     // Les textes, nombres et oui ou non partagés que les pages lisent au départ (l'espace choisi, un filtre) : changés, elles se préparent de nouveau.
     const reperes = new Set(pages.flatMap((p) => p.actions.flatMap((a) => (a.type === 'locale' && a.valeur.type === 'variable' && ['texte', 'nombre', 'booleen'].includes(a.typeValeur.genre) ? [a.valeur.nom] : []))).filter((nom) => partages.has(nom)));
     e.ligne(`fun reperes(): List<Any?> = listOf(${[...reperes].map((nom) => partages.get(nom)).join(', ')})`);
-    e.ligne(`val pages: List<suspend () -> Unit> = listOf(${pages.map((_, i) => `{ page${i + 1}() }`).join(', ')})`);
-    pages.forEach((p, i) => {
-      e.ligne(`/** « ${p.page.replace(/\*\//g, '')} » */`);
-      e.bloc(`private suspend fun page${i + 1}() {`, () => ecrire(e, p.actions, p.page));
+    e.ligne(`val pages: List<suspend () -> Unit> = listOf(${pages.map((_, i) => `{ PagePreparee${i + 1}().preparer() }`).join(', ')})`);
+  });
+  pages.forEach((p, i) => {
+    const noms: string[] = [];
+    const actions = avecDesChamps(p.actions, noms);
+    const champs = new Map(noms.map((nom) => [nom, nomKotlin(nom)]));
+    const morceaux: string[] = [];
+    /** Le code de ces actions, en appels de fonctions quand il est trop long. */
+    const decouper = (corps: Action[]): string => {
+      const entier = ecrire(corps, p.page, champs);
+      if (entier.length <= MORCEAU) return entier;
+      const lignes: string[] = [];
+      let suite: Action[] = [];
+      const poser = (): void => {
+        if (!suite.length) return;
+        lignes.push(`partie${morceaux.push(ecrire(suite, p.page, champs))}()\n`);
+        suite = [];
+      };
+      for (const a of corps) {
+        const seule = ecrire([a], p.page, champs).length;
+        if (seule > MORCEAU && (a.type === 'si' || a.type === 'selon' || a.type === 'repetition')) {
+          poser();
+          // Ses branches d'abord, chacune dans sa fonction ; la condition ou la boucle ne garde que des appels.
+          lignes.push(ecrire([avecDesAppels(a, (c) => `partie${morceaux.push(decouper(c))}`)], p.page, champs));
+        } else {
+          if (suite.length && ecrire([...suite, a], p.page, champs).length > MORCEAU) poser();
+          suite.push(a);
+        }
+      }
+      if (lignes.length) poser();
+      return lignes.length ? lignes.join('') : ecrire(suite, p.page, champs);
+    };
+    const code = decouper(actions);
+    e.ligne();
+    e.ligne(`/** « ${p.page.replace(/\*\//g, '')} » */`);
+    e.bloc(`private class PagePreparee${i + 1} {`, () => {
+      for (const champ of champs.values()) e.ligne(`private var ${champ}: Any? = null`);
+      const fonction = (entete: string, texte: string): void => { e.bloc(`${entete} {`, () => { for (const l of texte.trimEnd().split('\n')) if (l) e.ligne(l); }); };
+      fonction('suspend fun preparer()', code);
+      morceaux.forEach((texte, n) => fonction(`private suspend fun partie${n + 1}()`, texte));
     });
   });
   return e.texte();
+}
+
+/** La même condition, ou la même boucle, dont chaque branche n'est plus qu'un appel. */
+function avecDesAppels(a: Extract<Action, { type: 'si' | 'selon' | 'repetition' }>, appeler: (corps: Action[]) => string): Action {
+  const appel = (corps: Action[]): Action[] => (corps.length ? [{ type: 'appelDePreparation', nom: appeler(corps) }] : []);
+  switch (a.type) {
+    case 'si': return { ...a, alors: appel(a.alors), sinon: appel(a.sinon) };
+    case 'selon': return { ...a, cas: a.cas.map((c) => ({ ...c, corps: appel(c.corps) })), sinon: appel(a.sinon) };
+    // Le tour se recopie dans son champ avant l'appel.
+    case 'repetition': return { ...a, corps: [a.corps[0]!, ...appel(a.corps.slice(1))] };
+  }
 }

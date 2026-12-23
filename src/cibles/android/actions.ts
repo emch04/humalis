@@ -152,6 +152,9 @@ export class EcrivainActions {
         else e.ligne(`${cible} = avecChamp(${cible}, listOf(${a.champs.map((ch) => chaineKotlin(cleJson(ch))).join(', ')}), ${this.v.x(a.valeur)})`);
         return;
       }
+      case 'appelDePreparation':
+        e.ligne(`${a.nom}()`);
+        return;
       case 'locale': {
         const nom = this.nomLocal(a.nom);
         e.ligne(`var ${nom}: Any? = ${this.v.pourListeEnPlace(a.nom, a.valeur)}`);

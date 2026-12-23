@@ -72,8 +72,33 @@ describe('ce qui ne reste pas sur l’appareil', () => {
   });
 });
 
+/** Une page très longue : Java refuse une fonction de plus de 64 Ko. */
+const LONGUE = [
+  'variable rubrique = "r1" avec partagee', '',
+  ...Array.from({ length: 60 }, (_, i) => i).flatMap((i) => [`composant "Rubrique${i}" :`, `>variable lignes${i} = []`, `>variable combien${i} = 0`, '>quand la page se charge :', `>>envoyer requete vers "rubriques/{rubrique}/r${i}" de la source "api" dans lignes${i}`,
+    `>>pour chaque x dans lignes${i} :`, `>>>changer combien${i} par combien${i} + 1`, `>>si combien${i} est superieur a 2 :`, `>>>envoyer requete vers "suite/{combien${i}}/r${i}" de la source "api" dans lignes${i}`, `>texte "{combien${i}}"`, '']),
+  'page "accueil" :', '>titre "A"', '>si rubrique n\'est pas "vide" :', ...Array.from({ length: 60 }, (_, i) => `>>Rubrique${i}`),
+];
+describe('une page préparée très longue', () => {
+  const p = produire("pages gardees sur l'appareil :", '>preparer "accueil"', ...LONGUE).get('Preparations.kt')!;
+  it('se coupe en plusieurs fonctions, qui partagent les mêmes copies ; aucune lecture ne se perd', () => {
+    const fonctions = p.split(/\n(?= {4}(?:private )?suspend fun )/);
+    expect(p.length).toBeGreaterThan(20_000);
+    expect(fonctions.length).toBeGreaterThan(3);
+    for (const f of fonctions.slice(1)) expect(f.length).toBeLessThan(16_000);
+    expect(p.match(/LecturesGardees\.preparer\(/g)).toHaveLength(120);
+    // Chaque morceau est appelé une seule fois.
+    for (const [, n] of p.matchAll(/private suspend fun (partie\d+)\(\)/g)) expect(p.match(new RegExp(`^\\s+${n}\\(\\)$`, 'gm'))).toHaveLength(1);
+  });
+});
+
 describe('le Kotlin produit', () => {
   const manque = manqueCompose();
+  it.skipIf(manque !== null)('une page très longue se compile aussi', () => {
+    const r = compiler(programme('source "api" :', '>adresse "https://api.exemple.fr"', '>session astratra', '', "pages gardees sur l'appareil :", '>preparer "accueil"', ...LONGUE));
+    const { fichiers } = genererProjetAndroid(pourLaCible(r.application!, 'android'), { nom: 'Essai', source: 'a.humalis' } as never);
+    expect(compilerCompose(fichiers as Map<string, unknown>)).toEqual([]);
+  }, 300_000);
   it.skipIf(manque !== null)('se compile contre le vrai Android', () => {
     const r = compiler(programme('source "api" :', '>adresse "https://api.exemple.fr"', '>session astratra', '', "pages gardees sur l'appareil :", '>preparer "accueil"', ...PAGE,
       '>variable choix = rien', '>variable refus = ""', '>quand la page se charge :', '>>essayer :', '>>>envoyer requete vers "choix" de la source "api" dans choix', '>>si erreur :', '>>>changer refus par raison',
