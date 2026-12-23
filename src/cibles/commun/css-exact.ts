@@ -1742,13 +1742,14 @@ export class CssExact {
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
       else if (!etat && (marque || c.classes.some((cl) => visees.aHas.has(cl)))) {
-        // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
+        // Dans une boucle qui ne contient pas l'élément, une condition qui lit la ligne n'a pas de sens ici.
         let dansUneBoucle = false;
+        const litLaLigne = nomsVus(c.si).some((n) => this.nomsDeBoucle.has(n)) || !lisibleIci(c);
         // Une marque lit la ligne de la boucle où sa condition est écrite : seulement pour un élément de cette ligne.
         const bouclesIci = new Set<object>();
         for (const p of ancetres) if (p.boucle) bouclesIci.add(p.boucle);
         for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle && !(marque && bouclesIci.has(p.boucle))) dansUneBoucle = true;
-        if (!dansUneBoucle) ailleurs.push(c);
+        if (!dansUneBoucle || !litLaLigne) ailleurs.push(c);
       }
     }
     // Les états en dernier : au-delà de quatre conditions, celles du programme passent avant.
@@ -1835,6 +1836,8 @@ export class CssExact {
   /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
   private localesVues: ReadonlySet<string> = new Set();
   private readonly nomsLocaux = new Set<string>();
+  /** Les noms que les boucles donnent à leur ligne : une condition qui en lit un ne se comprend que dans sa boucle. */
+  private readonly nomsDeBoucle = new Set<string>();
 
   private construireSuite(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
     for (const n of noeuds) {
@@ -1874,6 +1877,8 @@ export class CssExact {
           this.construire(n.sinon, parent, boucle, [...branches, [n, 1]]);
           break;
         case 'repetition':
+          this.nomsDeBoucle.add(n.variable);
+          if (n.rang) this.nomsDeBoucle.add(n.rang);
           this.construire(n.corps, parent, n, branches);
           break;
         case 'composant': {
@@ -1886,7 +1891,11 @@ export class CssExact {
             if (!composantDessinable(composant)) this.porteeCourante = {};
             const appelAvant = this.instanceCourante;
             this.instanceCourante = { noms: new Set(composant.parametres.map((x) => x.nom)), ...(appelAvant ? { dans: appelAvant } : {}) };
+            // Comme sur le site : un composant compte ses propres titres, et la page les siens.
+            const titreAvant = this.titreVu;
+            this.titreVu = false;
             this.construire(contenuDeLAppel(n, composant), parent, boucle, branches);
+            this.titreVu = titreAvant;
             this.instanceCourante = appelAvant;
             this.porteeCourante = avant;
             this.profondeurComposants--;
