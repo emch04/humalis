@@ -1,0 +1,80 @@
+/** « dessinee pour » sur Android : chaque élément suit le CSS du projet, sans les composants de Material. */
+import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { compiler } from '../src/compilateur.js';
+
+const CSS = `.cadre { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:16px; }
+.chiffre { padding:14px; border:1px solid #ccc; border-radius:16px; background:#fff; }
+.chiffre.fort { background:#111; }
+.chiffre::before { content:""; width:8px; height:8px; background:#d00; }
+.barre { position:fixed; left:14px; right:14px; bottom:18px; display:flex; }
+@media (max-width:700px) { .cadre { grid-template-columns:1fr; } }
+@media (prefers-color-scheme:dark) { .chiffre { background:#111; } }`;
+
+function projet(vue: string, avant = '') {
+  const { application, diagnostics } = compiler(`utiliser style "./essai.css"\n\n${avant}page "accueil" en pleine fenetre dessinee pour 1440 par 900 :\n${vue}`);
+  expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  const { fichiers, diagnostics: dits } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./essai.css', CSS]]) } as never);
+  const lire = (nom: string) => String([...fichiers].find(([c]) => c.endsWith(`/${nom}.kt`))?.[1] ?? '');
+  return { lire, dits: dits.map((d) => d.message), noms: [...fichiers.keys()] };
+}
+
+describe('Android : une page dessinée suit son CSS', () => {
+  it('chaque élément est une boîte du CSS, et la page n’avertit plus', () => {
+    const { lire, dits } = projet('    bloc avec style "cadre" :\n        bloc avec style "chiffre" :\n            texte "30 erreurs"\n    bloc avec style "barre" :\n        texte "Accueil"\n');
+    const page = lire('PageAccueil');
+    expect(page).toMatch(/PageDessinee\(\{ .+ \}, \{ .+ \}, false\) \{/);
+    expect(page).toContain('OrnementDessine(');
+    expect(page).toMatch(/TexteDessine\(\w+(\.\w+)?, "30 erreurs"\)/);
+    expect(page).not.toContain('ColonneHumalis(');
+    expect(lire('StylesDessines')).toContain('\\"fx\\":true');
+    expect(dits.join('\n')).not.toContain('sans effet sur Android');
+    for (const nom of ['Dessin', 'PlacerDessin', 'PeindreDessin']) expect(lire(nom)).toContain('package local.humalis.essai');
+  });
+
+  it('la largeur et le mode sombre choisissent le style, à l’écran', () => {
+    const styles = projet('    bloc avec style "cadre" :\n        texte "a"\n').lire('StylesDessines');
+    expect(styles).toMatch(/val plages = doubleArrayOf\(0\.0, 700\.01/);
+    expect(styles).toContain('const val sombre = true');
+  });
+
+  it('une classe sous condition change le style de la boîte et de son texte', () => {
+    const page = projet('    variable fort = faux\n    bloc avec style "chiffre" et style "fort" si fort :\n        texte "a"\n    bouton "Changer"\n    quand l\'utilisateur clique sur "Changer" :\n        changer fort par vrai\n').lire('PageAccueil');
+    expect(page).toMatch(/val style\w* = \(if \(vrai\(fort\)\) .+ else .+\)/);
+    expect(page).toMatch(/BoutonDessine\(\S+, \{ portee\.launch \{ quandClique\w+\(\) \} \}\)/);
+  });
+
+  it('un champ garde sa saisie, son nom et son clavier', () => {
+    const page = projet('    champ email "Adresse" avec indice "toi@exemple.fr"\n    champ mot de passe "Secret"\n    case a cocher "Rester connecté"\n').lire('PageAccueil');
+    expect(page).toMatch(/SaisieDessinee\(.+, champ\w+, \{ .+ = it \}, "Adresse", indice = "toi@exemple\.fr", clavier = KeyboardOptions\(keyboardType = KeyboardType\.Email\)\)/);
+    expect(page).toMatch(/SaisieDessinee\(.+"Secret".+oeil = /);
+    expect(page).toMatch(/EtiquetteDessinee\(.+\{\n.*CaseDessinee\(/s);
+    expect(page).not.toContain('OutlinedTextField');
+  });
+
+  it('une boucle dit la place de chaque ligne ; une fenêtre se pose par-dessus la page', () => {
+    const page = projet('    variable noms = ["a", "b"]\n    pour chaque nom dans noms :\n        texte "{nom}" avec style "chiffre"\n    fenetre "Détails" :\n        texte "Plus"\n    bouton "Voir"\n    quand l\'utilisateur clique sur "Voir" :\n        afficher "Détails"\n').lire('PageAccueil');
+    expect(page).toMatch(/val lignes = liste\(noms\)\n\s+for \(\(depuisZero, nom\) in lignes\.withIndex\(\)\) \{/);
+    expect(page).toMatch(/if \(visible\w+\) \{\n\s+(val style.+\n\s+)?FenetreDessinee\(/);
+    expect(page).not.toContain('Dialog(');
+  });
+
+  it('un composant qui garde des données est dessiné à l’endroit de son appel', () => {
+    const { lire, noms } = projet('    bloc avec style "chiffre" :\n        Compte\n', 'composant "Compte" :\n    variable nombre = 0\n    texte "{nombre}"\n    bouton "Plus"\n    quand l\'utilisateur clique sur "Plus" :\n        changer nombre par nombre + 1\n\n');
+    expect(noms.some((n) => /Dessine1\.kt$/.test(n))).toBe(true);
+    expect(lire('PageAccueil')).toMatch(/Dessine1\(nav\)/);
+  });
+
+  it('« theme est sombre » se lit dans un événement', () => {
+    const { lire } = projet('    variable dit = ""\n    bouton "Dire"\n    quand l\'utilisateur clique sur "Dire" :\n        si theme est sombre :\n            changer dit par "nuit"\n');
+    expect(lire('PageAccueil')).toContain('if (Apparence.sombre()) {');
+    expect(lire('Theme')).toMatch(/\*\/\n    fun sombre\(\): Boolean =/);
+  });
+
+  it('une application sans page dessinée ne change pas', () => {
+    const { application } = compiler('page "accueil" :\n    texte "Bonjour"\n');
+    const { fichiers } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis' } as never);
+    expect([...fichiers.keys()].filter((c) => /Dessin/.test(c))).toEqual([]);
+    expect(String([...fichiers].find(([c]) => c.endsWith('MainActivity.kt'))![1])).not.toContain('dessinee');
+  });
+});

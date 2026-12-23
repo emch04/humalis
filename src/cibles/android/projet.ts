@@ -1648,7 +1648,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       .replace(/(dependencyResolutionManagement \{[\s\S]*?mavenCentral\(\)\n)/, (bloc) => (avecReunion ? bloc + DEPOT_JITPACK : bloc)),
   );
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
-  fichiers.set('gradle.properties', PROPRIETES_GRADLE);
+  // Des pages dessinées très imbriquées : le compilateur de Kotlin demande plus de mémoire, et une pile plus profonde.
+  fichiers.set('gradle.properties', app.dessin ? `${PROPRIETES_GRADLE}kotlin.daemon.jvmargs=-Xmx4096m -Xss32m\n` : PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');
