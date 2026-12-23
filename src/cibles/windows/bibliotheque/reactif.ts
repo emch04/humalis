@@ -219,6 +219,7 @@ public sealed class Effet : IDisposable, ISuspendre
 
     private static void Vider()
     {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? echec = null;
         lot++;
         try
         {
@@ -227,10 +228,17 @@ public sealed class Effet : IDisposable, ISuspendre
             {
                 var tries = file.OrderBy(e => e.profondeur).ToList();
                 file.Clear();
-                foreach (var e in tries) if (e.planifie) e.Executer();
+                foreach (var e in tries)
+                {
+                    if (!e.planifie) continue;
+                    // Une réaction qui échoue n'arrête pas les autres : l'erreur est rendue une fois que toutes sont reparties.
+                    try { e.Executer(); }
+                    catch (Exception erreur) { echec ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreur); }
+                }
             }
         }
         finally { lot--; }
+        echec?.Throw();
     }
 }
 
