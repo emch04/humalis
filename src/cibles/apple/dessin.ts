@@ -66,6 +66,14 @@ struct TuileHumalis: Codable, Hashable {
 struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
 struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
+/** « animation-timeline: scroll() » : ce que l'élément devient pendant que la page défile de « de » à « a » points. */
+struct TrajetHumalis: Codable, Hashable {
+    let de: CGFloat, a: CGFloat
+    var op: [CGFloat]?, sc: [CGFloat]?, ty: [MesureHumalis]?, fo: [[Double]]?, fl: [CGFloat]?, ox: CGFloat, oy: CGFloat
+    /** La part du chemin faite, de 0 à 1. */
+    func part(_ defile: CGFloat, _ z: CGFloat) -> CGFloat { min(1, max(0, (defile / z - de) / (a - de))) }
+}
+
 /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
 struct TransitionHumalis: Codable, Hashable {
     let d: Double; var r: Double?; var c: [Double]?
@@ -102,11 +110,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -206,6 +214,7 @@ struct StyleHumalis: Codable, Hashable {
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
     var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
     var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
@@ -1675,6 +1684,7 @@ struct BoiteHumalis<Contenu: View>: View {
             contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
         }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+            .coordinateSpace(.named("contenuHumalis"))
     }
 
     @ViewBuilder private var corps: some View {
@@ -1790,6 +1800,54 @@ private enum ImagesDuCss {
         guard let adresse = Bundle.main.url(forResource: nom, withExtension: nil), let source = CGImageSourceCreateWithURL(adresse as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         lues.setObject(image, forKey: nom as NSString)
         return image
+    }
+}
+
+/**
+ * « animation-timeline: scroll() » : l'échelle, la place, l'opacité et le fond suivent le doigt, sans refaire la mise en page. La page
+ * entière sert de repère : un élément posé dans l'écran suit aussi son défilement.
+ */
+struct AuDefilementHumalis: ViewModifier {
+    let s: StyleHumalis
+    @Environment(\.echelleHumalis) private var z
+    init(_ s: StyleHumalis) { self.s = s }
+
+    /** Ce qui a défilé : la place de l'élément dans le contenu, moins celle qu'on lui voit. */
+    nonisolated private static func part(_ t: TrajetHumalis, _ place: GeometryProxy, _ z: CGFloat) -> CGFloat {
+        t.part(place.frame(in: .named("contenuHumalis")).minY - place.frame(in: .scrollView).minY, z)
+    }
+
+    func body(content: Content) -> some View {
+        if let t = s.dz {
+            let z = z, x = ContexteDessin(z: z, vue: .zero)
+            content
+                .background { fond(t) }
+                .visualEffect { vue, place in
+                    let p = Self.part(t, place, z)
+                    let entre = { (a: CGFloat, b: CGFloat) in a + (b - a) * p }
+                    let haute = place.size.height
+                    return vue
+                        .scaleEffect(t.sc.map { entre($0[0], $0[1]) } ?? 1, anchor: UnitPoint(x: t.ox / 100, y: t.oy / 100))
+                        .opacity(t.op.map { entre($0[0], $0[1]) } ?? 1)
+                        .offset(y: t.ty.map { entre($0[0].en(haute, x) ?? 0, $0[1].en(haute, x) ?? 0) } ?? 0)
+                }
+        } else { content }
+    }
+
+    /** Le flou et la couleur qui viennent derrière l'élément : le verre du système tient lieu de « backdrop-filter ». */
+    private func fond(_ t: TrajetHumalis) -> some View {
+        let z = z, a = (s.ar ?? [0, 0, 0, 0]).map { $0 * z }
+        return ZStack {
+            if let fl = t.fl, fl.contains(where: { $0 > 0 }) {
+                Rectangle().fill(.ultraThinMaterial).visualEffect { v, place in v.opacity(fl[0] == fl[1] ? 1 : fl[0] < fl[1] ? Self.part(t, place, z) : 1 - Self.part(t, place, z)) }
+            }
+            if let fo = t.fo {
+                Rectangle().fill(fo[0].couleurHumalis).visualEffect { v, place in v.opacity(1 - Self.part(t, place, z)) }
+                Rectangle().fill(fo[1].couleurHumalis).visualEffect { v, place in v.opacity(Self.part(t, place, z)) }
+            }
+        }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
+        .allowsHitTesting(false)
     }
 }
 
@@ -2095,6 +2153,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
                     .modifier(SuiviDuDefilementHumalis())
+                    .coordinateSpace(.named("contenuHumalis"))
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
@@ -2140,6 +2199,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .frame(minHeight: bords.hauteur, alignment: .topLeading)
                     .modifier(QuitterLaSaisieHumalis())
                     .modifier(SuiviDuDefilementHumalis())
+                    .coordinateSpace(.named("contenuHumalis"))
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)

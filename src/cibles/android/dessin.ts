@@ -494,12 +494,21 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     }
     val vers = s.auDefilement
     val etat = LocalDefilementDessin.current
-    // L'échelle et l'opacité suivent le doigt sans refaire la mise en page.
-    if (vers != null && etat != null && (vers.echelle != null || vers.opacite != null)) m = m.graphicsLayer {
+    // L'échelle, la place et l'opacité suivent le doigt sans refaire la mise en page.
+    if (vers != null && etat != null && vers.peint) m = m.graphicsLayer {
         val part = vers.part(etat.value, x.z).toFloat()
-        vers.echelle?.let { val k = 1f + (it.toFloat() - 1f) * part; scaleX = k; scaleY = k }
-        vers.opacite?.let { alpha = 1f + (it.toFloat() - 1f) * part }
+        fun entre(p: DoubleArray) = (p[0] + (p[1] - p[0]) * part).toFloat()
+        vers.echelle?.let { scaleX = entre(it); scaleY = scaleX }
+        vers.opacite?.let { alpha = entre(it) }
+        vers.descente?.let { d -> val haute = size.height.toDouble(); translationY = entre(doubleArrayOf(d[0].en(haute, x) ?: 0.0, d[1].en(haute, x) ?: 0.0)) }
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin((vers.ox / 100).toFloat(), (vers.oy / 100).toFloat())
+    }
+    vers?.fond?.let { f ->
+        m = m.drawBehind {
+            val c = androidx.compose.ui.graphics.lerp(f[0], f[1], vers.part(etat?.value ?: 0, x.z).toFloat())
+            val r = PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)
+            drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(r) }, c)
+        }
     }
     if (s.cache) m = m.semantics { hideFromAccessibility() }
     val forme = if (s.contour != null || s.retient || coupeAussi && s.coins.any { it > 0 }) FormeDessin(s, x) else null

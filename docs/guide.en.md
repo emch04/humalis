@@ -899,7 +899,7 @@ that bar: the page uses it to keep its text below, and an image can reach the to
 of the screen. Only a reading that serves the page (a padding, a margin, a height)
 takes it there: an element merely placed at the top of the screen
 (`top: max(24px, env(safe-area-inset-top))`) is not enough, and the value is then 0.
-The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
+On the left and right they are always 0. Each element sits in the same structure as on the website:
 `main.humalis-page` around the page, `header.humalis-entete` for the sidebar,
 `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and
 forms therefore follow their CSS. On the website, a sidebar fixed to the left
@@ -928,6 +928,21 @@ eight points of travel to change direction, and the top of the page (the first t
 points) counts as going up; a browser changes its mind at the slightest pixel. A browser that
 does not know this rule yet, and Windows, keep the full bar. The longest duration written in
 `transition` applies to the whole element, and "reduce motion" makes the change immediate.
+
+An element can also follow the scroll point by point, with `animation-timeline: scroll()`: a
+large title fades while the header gets its background.
+
+```css
+h1 { transform-origin: left top; animation: partir linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+@keyframes partir { to { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.entete { position: sticky; top: 0; animation: fond linear both; animation-timeline: scroll(); animation-range: 10px 60px; }
+@keyframes fond { to { background-color: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); } }
+```
+
+The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
+`scale`) and `background-color`, with a range in pixels. `backdrop-filter` becomes the
+system glass on iPhone, iPad and Mac; Android cannot blur what is behind an element, and
+keeps the colour alone.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
