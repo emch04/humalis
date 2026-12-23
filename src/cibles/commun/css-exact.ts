@@ -780,7 +780,7 @@ const SANS_CONDITION: ConditionsDUneBoite = { conds: [], changeantes: AUCUNE_CLA
 /** Ce que le contenu d'un élément reprend de lui : ses conditions, son héritage dans chaque cas. */
 interface CasDUneBoite { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }
 interface CalculDUneBoite { milieu: { style: StyleJ; herite: Herite }; cas: CasDeClasses; pourLesEnfants: CasDUneBoite; entree?: EntreeStyle; zone: boolean; taille?: string }
-interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean }
+interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean; conditions: ClassesSi[]; deLargeur?: Regle[] }
 /** Ce dont hérite <html>, avant toute règle. */
 const HERITE_DE_BASE: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
 
@@ -919,6 +919,17 @@ export class CssExact {
     return ranges.filter((d) => d >= premiere);
   }
 
+  /** Les règles qui dépendent de la largeur et qui peuvent viser un élément de cette page : leurs classes y sont toutes. */
+  private reglesDeLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): Regle[] {
+    const arbre = this.arbreDe(vue, cadre, os);
+    if (arbre.deLargeur) return arbre.deLargeur;
+    const presentes = new Set<string>(['humalis-actif']);
+    const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
+    parcourir(arbre.html);
+    for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+    return (arbre.deLargeur = this.regles.filter((r) => (r.condition.min !== undefined || r.condition.max !== undefined) && r.selecteur.parties.every((p) => p.classes.every((c) => presentes.has(c)))));
+  }
+
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
   variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
@@ -933,7 +944,20 @@ export class CssExact {
    */
   resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil, cadre: Cadre = 'page'): ResolutionPage {
     const variantes = this.variantes(os, dessin);
-    const lues = variantes.map((v) => this.resoudre(vue, { largeur: v.largeur, hauteur: dessin.hauteur }, cadre, os, v.sombre));
+    // Deux largeurs où les mêmes règles peuvent viser cette page donnent les mêmes styles : la page n'y est résolue qu'une fois.
+    const faites = new Map<string, ResolutionPage>();
+    const lues = variantes.map((v) => {
+      const taille = { largeur: v.largeur, hauteur: dessin.hauteur };
+      this.courant = { largeur: v.largeur, sombre: v.sombre, os };
+      const cle = `${v.sombre} ${this.reglesDeLargeur(vue, cadre, os).filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ')}`;
+      const faite = faites.get(cle) ?? faites.get(`${v.largeur} ${cle}`);
+      if (faite) return faite;
+      this.tailleLue = false;
+      const lue = this.resoudre(vue, taille, cadre, os, v.sombre);
+      // Un style qui lit la taille de l'écran ne vaut que pour cette largeur.
+      faites.set(this.tailleLue ? `${v.largeur} ${cle}` : cle, lue);
+      return lue;
+    });
     if (lues.length === 1) return lues[0];
     const choisir = (codes: string[]) => this.choixDeVariante(codes);
     const aucun = this.ref({ d: 'none' });
@@ -1054,6 +1078,7 @@ export class CssExact {
     if (!gardes) return undefined;
     const calcul = gardes.get(this.cleDuCalcul(b, h, duParent)) ?? gardes.get(this.cleDuCalcul(b, h, duParent, `${dessin.largeur} ${dessin.hauteur}`));
     if (calcul?.zone) this.zoneHautLue = true;
+    if (calcul?.taille) this.tailleLue = true;
     return calcul;
   }
   private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite, taille = ''): string {
@@ -1090,7 +1115,7 @@ export class CssExact {
     if (cadre === 'page') racine.enfants.push(page);
     this.construire(vue, page, undefined, []);
     const conditions = this.classesSi(page);
-    return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0 });
+    return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
   }
   private arbre?: ArbrePage;
 
