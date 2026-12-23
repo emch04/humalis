@@ -924,16 +924,19 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
     if (Messages.enCours.isEmpty()) return
     val s = StylesDessines::systeme
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, LocalPleinEcran.current)
+        // Sous la barre d'état, comme une page qui ne passe pas dessous.
+        val ecran = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, LocalPleinEcran.current)
+        val haut = entier(ecran.surHaut)
+        val x = ecran.copy(vueH = ecran.vueH - haut, surHaut = 0.0)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
-            RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) {
+            RacineDessinee(StyleDessine.racine, Modifier.placeDessin(0, haut, constraints.maxWidth, constraints.maxHeight - haut)) {
                 BoiteDessinee(s("messages")) {
                     for (m in Messages.enCours.toList()) key(m) {
                         if (!m.persistant) LaunchedEffect(m) { kotlinx.coroutines.delay(m.duree); Messages.enCours.remove(m) }
                         val nom = "message-" + m.genre
                         BoiteDessinee(s(nom), Modifier.semantics { liveRegion = if (m.genre == "erreur") LiveRegionMode.Assertive else LiveRegionMode.Polite }) {
                             OrnementDessine(s(nom + "-avant"))
-                            TexteDessine(s(nom + "-texte"), m.texte)
+                            BoiteDessinee(s(nom + "-texte")) { TexteDessine(s(nom + "-texte"), m.texte) }
                             m.action?.let { (libelle, actions) -> BoutonDessine(s(nom + "-texte"), { Messages.enCours.remove(m); lancer(actions) }) { TexteDessine(s(nom + "-texte"), libelle) } }
                             BoutonDessine(s(nom + "-fermer"), { Messages.enCours.remove(m) }, "Fermer le message") { TexteDessine(s(nom + "-fermer"), "×") }
                         }

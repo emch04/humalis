@@ -827,7 +827,7 @@ export class CssExact {
    */
   constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet } of [{ css: BASE_DU_NAVIGATEUR }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
+    for (const { css, os, projet, navigateur } of [{ css: BASE_DU_NAVIGATEUR, navigateur: true }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean; navigateur?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
         const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
@@ -848,7 +848,8 @@ export class CssExact {
           const deplies = deplierIs(ecrit);
           const lus = deplies.map(lireSelecteur);
           if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
-          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
+          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
+            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition });
         }
       }
     }
@@ -2383,13 +2384,13 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
     };
     for (const [p, v] of decl) {
-      if (v === 'inherit') { if (p === 'font-size') h.t = parent.t; continue; }
+      if (v === 'inherit') { if (p === 'font-size' || p === 'font') h.t = parent.t; continue; }
       if (p === 'font-size') {
         const m = mesure(v, contexte0);
         if (m?.p !== undefined) h.t = m.p;
@@ -2459,15 +2460,18 @@ export class CssExact {
     let rangIcone: number | undefined;
     const rangUrl = (v: string) => Math.max(0, parVirgules(v).findIndex((c) => /url\(/i.test(c)));
     const photo = (url: string) => this.fichiers?.photo(url);
+    // « stroke-opacity » vaut pour la couleur du trait, que « stroke » vienne avant ou après elle.
+    let trait: CouleurJ | undefined, opaciteDuTrait = 1;
+    const teinterLeTrait = () => { if (trait) s.st = [trait[0], trait[1], trait[2], arrondir(trait[3] * opaciteDuTrait)]; };
     for (const [p, v] of decl) {
       propriete = p;
       switch (p) {
         case 'background-size': tailles = parVirgules(v); break;
         case 'background-position': places = parVirgules(v); break;
-        case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.st = c; break; }
+        case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) { trait = c; teinterLeTrait(); } break; }
         case 'fill': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.fl = c; break; }
         case 'stroke-width': { const n = parseFloat(v); if (!Number.isNaN(n)) s.sw = n; break; }
-        case 'stroke-opacity': if (s.st) s.st = [s.st[0], s.st[1], s.st[2], arrondir(s.st[3] * parseFloat(v))]; break;
+        case 'stroke-opacity': { const n = parseFloat(v); if (!Number.isNaN(n)) { opaciteDuTrait = v.trim().endsWith('%') ? n / 100 : n; teinterLeTrait(); } break; }
         case 'order': s.or = Number(v) || 0; break;
         case 'pointer-events': if (v === 'none') s.pe = true; else delete s.pe; break;
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;

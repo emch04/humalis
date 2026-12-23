@@ -64,6 +64,7 @@ import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
+import { sansEspaceFine } from '../../ri/typographie.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_SWIFT } from './suites.js';
@@ -1298,7 +1299,8 @@ export function genererProjetApple(complete: Application, options: OptionsApple)
 }
 
 function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
-  const application = avecRefusDits(sansCalculsFragiles(complete));
+  // L'espace fine disparaît presque dans les polices d'Apple (moins d'un point en gras) : « Quel projet? ».
+  const application = avecRefusDits(sansCalculsFragiles(sansEspaceFine(complete)));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;

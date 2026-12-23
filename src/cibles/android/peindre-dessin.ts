@@ -150,7 +150,7 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             textAlign = when (ta) { "c" -> TextAlign.Center; "e" -> TextAlign.End; else -> TextAlign.Start },
-            textDecoration = when (trait) { "underline" -> TextDecoration.Underline; "line-through" -> TextDecoration.LineThrough; else -> null },
+            textDecoration = when (trait) { "u" -> TextDecoration.Underline; "b" -> TextDecoration.LineThrough; else -> null },
             fontFeatureSettings = if (tabulaire) "tnum" else null,
         )
         ecrite = e to style

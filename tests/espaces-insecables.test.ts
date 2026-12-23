@@ -40,8 +40,12 @@ describe('les espaces insécables du français', () => {
       expect(sortie, nom).toContain(`Merci${FINE}!`);
     }
     const apple = tout(genererProjetApple(app, OPTIONS as never).fichiers);
-    expect(/Bonjour( |\\u\{202[fF]\})!/.test(apple)).toBe(true);
-    expect(/Merci( |\\u\{202[fF]\})!/.test(apple)).toBe(true);
+    // Les polices d'Apple dessinent l'espace fine presque sans largeur : une espace insécable ordinaire, à sa place.
+    expect(apple).toContain(`Bonjour${INSECABLE}!`);
+    expect(apple).toContain(`Merci${INSECABLE}!`);
+    expect(apple).not.toContain(`Bonjour${FINE}!`);
+    // L'application donnée ne change pas : une autre cible garde l'espace fine.
+    expect(tout(genererProjetStatique(app, OPTIONS as never))).toContain(`Bonjour${FINE}!`);
   });
 
 });
