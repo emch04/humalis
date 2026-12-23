@@ -48,6 +48,20 @@ describe('le CSS', () => {
     expect(lire(`${DEHORS}@container equipe (max-width:760px){.dedans .x{opacity:.5}.ailleurs .x{opacity:.1}}`).cas).toEqual([1, 0.5]);
     expect(lire(`${DEHORS}@container equipe (max-width:760px){.x{opacity:.5}}.x{opacity:.9}`).si).toEqual([]);
   });
+  it('au-delà de quatre conditions, la largeur du bloc passe avant le survol et le focus, après celles du programme', () => {
+    const vise = { type: 'element', genre: 'bouton', id: 'b', texte: { type: 'texte', parties: [{ texte: 'B' }] }, options: [], classes: ['x'], ligne: 1 } as unknown as NoeudVue;
+    const si = (nom: string) => ({ gauche: { type: 'variable', nom }, operateur: 'vrai' }) as unknown as Test;
+    const lus = (...noms: string[]) => {
+      const dehors = { ...bloc(['dehors'], vise), classesSi: noms.map((nom) => ({ classes: [nom], si: si(nom) })) } as unknown as NoeudVue;
+      const regles = noms.map((nom, i) => `.${nom} .x{margin-top:${i + 1}px}`).join('');
+      const exact = new CssExact([{ css: `${DEHORS}.x{opacity:.9}.x:hover{color:red}.x:focus-visible{color:blue}${regles}@container equipe (max-width:760px){.x{opacity:.5}}` }], new Set());
+      return (exact.resoudre([dehors], { largeur: 1000, hauteur: 800 }).de(vise)!.selon?.si ?? []).map((t) => conditionDEtat(t)?.replace(/\d+/, '') ?? (t as unknown as { gauche: { nom: string } }).gauche.nom);
+    };
+    expect(lus('un').sort()).toEqual(['etat.focus', 'etat.survol', 'largeur.auPlus(760)', 'un']);
+    expect(lus('un', 'deux').sort()).toEqual(['deux', 'etat.survol', 'largeur.auPlus(760)', 'un']);
+    expect(lus('un', 'deux', 'trois').sort()).toEqual(['deux', 'largeur.auPlus(760)', 'trois', 'un']);
+    expect(lus('un', 'deux', 'trois', 'quatre').sort()).toEqual(['deux', 'quatre', 'trois', 'un']);
+  });
   it('ce que le dessin ne lit pas est dit', () => {
     expect(lire(`${DEHORS}@container equipe (max-height:300px){.x{opacity:.5}}`).notes.join()).toMatch(/@container equipe \(max-height/);
   });
