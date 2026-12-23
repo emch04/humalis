@@ -91,6 +91,7 @@ import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, P
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
+import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
@@ -1071,7 +1072,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       const { composant, vue, exact: place, fonction, page } = demandes[i]!;
       ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page }).generer());
     }
-    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT));
+    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT));
     ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));

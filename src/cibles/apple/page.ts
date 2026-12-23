@@ -1025,9 +1025,10 @@ export class GenerateurPage implements HotePage {
         e.ligne('}');
       } else if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
+        const jusquEnBas = this.app.cssExact!.basLu;
         const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: boolean }, ios: boolean) => {
           const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
-          const plein = ios && lu.pleinEcran ? ', pleinEcran: true' : '';
+          const plein = ios ? `${lu.pleinEcran ? ', pleinEcran: true' : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
           e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}${!ios && d.pleine ? `, titre: ${titreCode}` : ''}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.
           const boite = this.nomForce !== 'BarreSite';
@@ -1038,7 +1039,7 @@ export class GenerateurPage implements HotePage {
         };
         e.ligne('Group {');
         // Le même code sur les deux appareils : écrit une seule fois.
-        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce) && !corpsExact.ios.pleinEcran && (!d.pleine || this.nomForce)) page(corpsExact.mac, false);
+        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce) && !corpsExact.ios.pleinEcran && (!jusquEnBas || this.nomForce) && (!d.pleine || this.nomForce)) page(corpsExact.mac, false);
         else {
           e.ligne('#if os(macOS)');
           page(corpsExact.mac, false);

@@ -842,24 +842,24 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val d = LocalDensity.current
         val l = constraints.maxWidth
         val ecran = contexteDeLEcran(l, constraints.maxHeight, plein)
-        val haut = if (sousLaBarre) 0.0 else ecran.surHaut
-        val bas = if (jusquEnBas) 0.0 else ecran.surBas
-        val h = constraints.maxHeight - entier(bas)
-        val x = ecran.copy(vueH = h - haut, surHaut = ecran.surHaut - haut, surBas = ecran.surBas - bas)
+        // Dans la place que l'application laisse à ses pages, la barre de navigation est déjà dessous.
+        val clavier = max(0, WindowInsets.ime.getBottom(d) - if (plein) 0 else WindowInsets.navigationBars.getBottom(d))
+        val bords = bordsDePage(constraints.maxHeight.toDouble(), ecran.surHaut, ecran.surBas, clavier.toDouble(), sousLaBarre, jusquEnBas)
+        val haut = entier(bords.depart)
+        val h = entier(bords.hauteur)
+        val x = ecran.copy(vueH = bords.hauteur, surHaut = bords.haut, surBas = bords.bas)
         Dessin.Regler(l / d.density.toDouble())
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
-        // Le clavier couvre le bas de la page : elle défile jusqu'au champ, sans se remettre en page.
-        val clavier = max(0, WindowInsets.ime.getBottom(d) - if (plein) entier(bas) else WindowInsets.navigationBars.getBottom(d))
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, entier(haut), l, h - entier(haut) - clavier)) {
+                Box(Modifier.placeDessin(0, haut, l, h)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
-            Box(Modifier.placeDessin(0, entier(haut), l, h - entier(haut))) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
+            Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
         }
     }
 }
@@ -898,9 +898,10 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
     Popup(plein, fermer, PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = false, clippingEnabled = false, usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, true)
-            val clavier = WindowInsets.ime.getBottom(LocalDensity.current)
-            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = x.vueH - clavier), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
-                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, constraints.maxHeight - clavier)) { contenu() }
+            // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
+            val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
+            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
+                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur))) { contenu() }
             }
         }
     }

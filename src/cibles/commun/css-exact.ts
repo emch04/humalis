@@ -2374,9 +2374,8 @@ export class CssExact {
       // pour placer un élément (« top », « inset », un bouton posé en haut de l'écran), elle ne fait pas passer la page
       // dessous : sans plein écran, elle vaut 0 et l'élément reste sous la barre, comme dans Safari ; les titres aussi.
       x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { if (p !== 'top' && p !== 'inset') this.zoneHautLue = true; return '1szt'; });
-      // Le bas ne compte que pour un élément posé sur le bas de l'écran (« position: fixed ») ; la page, elle, s'arrête avant.
-      // Sur Android, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
-      if (p === 'bottom' || p === 'inset' || this.courant.os === 'android') x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
+      // Sur un téléphone ou une tablette, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
+      if (p === 'bottom' || p === 'inset' || auDoigt(this.courant.os)) x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v, p)] as [string, string]);
