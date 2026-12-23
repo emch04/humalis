@@ -340,8 +340,8 @@ export class EcrivainActions {
         if (a.vers !== undefined) {
           const route = this.hote.route(a.vers);
           if (!route) return this.hote.refuser(`« revenir vers "${a.vers}" » : cette page n'existe pas`);
-          e.ligne(`if (!nav.popBackStack()) allerVers(nav, ${route})`);
-        } else e.ligne('nav.popBackStack()');
+          e.ligne(`if (!revenirHumalis(nav)) allerVers(nav, ${route})`);
+        } else e.ligne('revenirHumalis(nav)');
         return;
       case 'transcription': {
         const cible = this.variable(a.variable);

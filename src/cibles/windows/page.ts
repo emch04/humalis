@@ -483,6 +483,7 @@ export class GenerateurBloc implements HoteActions {
       e.ligne();
       if (this.genre === 'page') {
         e.ligne(`public override string Nom => ${chaineCs(ecran.nom)};`);
+        if (ecran.parametresAdresse?.length) e.ligne(`public override string[] ParametresDAdresse => new[] { ${ecran.parametresAdresse.map((p) => chaineCs(p)).join(', ')} };`);
         if (ecran.reservee) {
           e.ligne(`public override string? Reservee => ${chaineCs(ecran.reservee.qui)};`);
           e.ligne(`public override string? Sinon => ${chaineCs(ecran.reservee.sinon)};`);

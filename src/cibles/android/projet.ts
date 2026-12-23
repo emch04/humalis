@@ -397,8 +397,30 @@ object Routes {
     var ancre: String? = null
 }
 
+/** L'adresse d'une page de l'historique, avec ses paramètres et ses filtres. */
+private fun adresseDe(e: androidx.navigation.NavBackStackEntry): String =
+    Regex("\\{([^}]+)\\}").replace(e.destination.route ?: "") { m -> android.net.Uri.encode(e.arguments?.getString(m.groupValues[1]) ?: "") }
+
+private fun entreeDe(e: androidx.navigation.NavBackStackEntry): EntreeHumalis = androidx.lifecycle.ViewModelProvider(e)[EntreeHumalis::class.java]
+
+/**
+ * Une page se pose sur la précédente. La même page avec un autre filtre (un onglet, un tri) la remplace : cent changements n'en gardent
+ * qu'une, et « revenir » retrouve le filtre d'avant (les cinquante derniers).
+ */
 fun allerVers(nav: NavHostController, route: String) {
-    nav.navigate(route) { launchSingleTop = true }
+    val ici = nav.currentBackStackEntry
+    val avant = ici?.let { adresseDe(it) }
+    if (ici != null && avant != null && avant.substringBefore('?') == route.substringBefore('?')) {
+        if (avant != route) entreeDe(ici).filtres.apply { addLast(avant); if (size > 50) removeFirst() }
+        nav.navigate(route) { launchSingleTop = true }
+    } else nav.navigate(route)
+}
+
+/** « revenir » : le filtre d'avant de cette page, sinon la page d'avant ; faux s'il n'y a rien. */
+fun revenirHumalis(nav: NavHostController): Boolean {
+    val filtre = nav.currentBackStackEntry?.let { entreeDe(it).filtres.removeLastOrNull() } ?: return nav.popBackStack()
+    nav.navigate(filtre) { launchSingleTop = true }
+    return true
 }
 
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */

@@ -38,6 +38,8 @@ class EntreeHumalis : ViewModel() {
     private var suivant = kotlin.random.Random.nextInt()
     private val vies = LinkedHashSet<VieHumalis>()
     private var ecran: WeakReference<Activity>? = null
+    /** Les adresses d'avant de cette page, avec leurs filtres. */
+    val filtres = ArrayDeque<String>()
     /** Vrai quand la page est devant ; faux dès qu'une autre la couvre. */
     val devant = MutableStateFlow(true)
 

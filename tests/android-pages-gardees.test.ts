@@ -41,3 +41,15 @@ describe('les pages de l’historique, sur Android', () => {
     expect(garde).toMatch(/fun departs\(\): CoroutineScope \{\s*depart\?\.cancel\(\)/);
   });
 });
+
+describe('la même page avec un autre filtre, sur Android', () => {
+  const m = String(new Map(fichiers('page "accueil" :\n    titre "A"\n    lien "R" vers "reglages" avec vue "x"\n\npage "reglages" avec filtre vue :\n    titre "R"\n    bouton "Revenir"\n    quand l\'utilisateur clique sur "Revenir" :\n        revenir\n')).get('MainActivity.kt'));
+  it('elle remplace la précédente ; un autre paramètre d’adresse se pose dessus', () => {
+    expect(m).toMatch(/if \(ici != null && avant != null && avant\.substringBefore\('\?'\) == route\.substringBefore\('\?'\)\) \{[\s\S]+?launchSingleTop = true[\s\S]+?\} else nav\.navigate\(route\)/);
+  });
+  it('« revenir » retrouve le filtre d’avant ; cinquante au plus sont retenus', () => {
+    expect(String(new Map(fichiers('page "a" :\n    titre "A"\n    bouton "Revenir"\n    quand l\'utilisateur clique sur "Revenir" :\n        revenir\n')).get('PageA.kt'))).toContain('revenirHumalis(nav)');
+    expect(garde).toContain('val filtres = ArrayDeque<String>()');
+    expect(m).toContain('if (size > 50) removeFirst()');
+  });
+});

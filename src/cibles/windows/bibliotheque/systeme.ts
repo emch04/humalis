@@ -617,6 +617,8 @@ public abstract class PageHumalis : BlocHumalis
     public virtual string Titre => Configuration.Nom;
     /// <summary>« connecte », « admin » ou « role:gerant,vendeur » ; null pour une page ouverte à tous.</summary>
     public virtual string? Reservee => null;
+    /// <summary>Les paramètres de son adresse : les mêmes, avec d'autres filtres, montrent la même page autrement.</summary>
+    public virtual string[] ParametresDAdresse => Array.Empty<string>();
     public virtual string? Sinon => null;
     public virtual bool SansEntete => false;
     public virtual bool SansPied => false;
@@ -702,6 +704,7 @@ public sealed class PageImbriquee : PageHumalis
     public override string Nom => enfant.Nom;
     public override string Titre => enfant.Titre;
     public override string? Reservee => enfant.Reservee ?? parente.Reservee;
+    public override string[] ParametresDAdresse => enfant.ParametresDAdresse;
     public override string? Sinon => enfant.Reservee is not null ? enfant.Sinon : parente.Sinon;
     public override bool SansEntete => enfant.SansEntete || parente.SansEntete;
     public override bool SansPied => enfant.SansPied || parente.SansPied;
@@ -822,7 +825,7 @@ public static class Routeur
     public static bool EstOuverte(string nom) => Page?.Nom == nom;
 
     /// <summary>Une page couverte : « revenir » la retrouve telle qu'elle était.</summary>
-    private sealed class Etape(string nom, Arguments arguments, PageHumalis page)
+    private sealed class Etape(string nom, Arguments arguments, PageHumalis? page)
     {
         public string Nom => nom;
         public Arguments Arguments => arguments;
@@ -851,6 +854,23 @@ public static class Routeur
         historique.Add(new Etape(ou.nom, ou.arguments, page));
         if (historique.Count > VuesGardees) historique[^(VuesGardees + 1)].Page?.LacherVue();
         if (historique.Count > PagesGardees) Jeter(historique[^(PagesGardees + 1)]);
+    }
+
+    /// <summary>
+    /// La même page avec un autre filtre (un onglet, un tri) remplace la précédente au lieu de la couvrir : cent changements ne
+    /// gardent qu'une page. « Revenir » refait celle du filtre d'avant ; les cinquante derniers sont retenus.
+    /// </summary>
+    private static bool Remplacer(PageHumalis nouvelle, string nom, Arguments arguments, (string nom, Arguments arguments) ici)
+    {
+        static string Texte(object? v) => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        bool Pareil(string cle) => Texte(ici.arguments.Lire(cle)) == Texte(arguments.Lire(cle));
+        if (nom != ici.nom || Page is null || !nouvelle.ParametresDAdresse.All(Pareil)) return false;
+        Page.Jeter();
+        if (ici.arguments.Keys.Union(arguments.Keys).All(Pareil)) return true;
+        historique.Add(new Etape(ici.nom, ici.arguments, null));
+        var filtres = 0;
+        for (var i = historique.Count - 1; i >= 0 && historique[i] is { Page: null } e && e.Nom == nom; i--) if (++filtres > 50) historique.RemoveAt(i);
+        return true;
     }
 
     public static void Aller(string nom, Arguments? arguments = null) => Ouvrir(nom, arguments ?? new Arguments(), garder: true);
@@ -994,7 +1014,7 @@ public static class Routeur
                 return;
             }
         }
-        if (garder && Page is not null && actuelle is { } ici) Couvrir(Page, ici);
+        if (garder && Page is not null && actuelle is { } ici) { if (!Remplacer(page, nom, arguments, ici)) Couvrir(Page, ici); }
         else Page?.Jeter();
         actuelle = (nom, arguments);
         PeutRevenir.Ecrire(historique.Count > 0);

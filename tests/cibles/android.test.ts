@@ -210,7 +210,7 @@ page "aide" :
   it('un lien et « rediriger vers » vont à la page ; « revenir » remonte l\'historique', () => {
     expect(page(f, 'PageAccueil')).toContain('allerVers(nav, "produit/${Uri.encode("42")}")');
     expect(page(f, 'PageAccueil')).toContain('allerVers(nav, "aide")');
-    expect(page(f, 'PageProduit')).toContain('nav.popBackStack()');
+    expect(page(f, 'PageProduit')).toContain('revenirHumalis(nav)');
   });
 
   it('une adresse externe s\'ouvre dans l\'application du système', () => {
