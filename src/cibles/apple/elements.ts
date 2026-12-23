@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { NOMBRE_ICONE_SWIFT } from '../commun/nombre-icone.js';
 import { GRAPHIQUE_DESSINE_SWIFT } from './graphique-dessine.js';
 import { filtrerRealiste } from '../commun/rendu-realiste.js';
@@ -1377,7 +1378,8 @@ import VisionKit
     let contexte = LAContext()
     var probleme: NSError?
     guard contexte.canEvaluatePolicy(.deviceOwnerAuthentication, error: &probleme) else {
-        Messages.commun.afficher("Cet appareil ne peut pas vérifier votre identité.", .avertissement)
+        // Sans code, l'application l'explique ; un autre refus (l'accès fermé après trop d'essais) se dit en message.
+        if await VerrouillageHumalis.proposer(VerrouillageHumalis.pourIdentite) { Messages.commun.afficher("Cet appareil ne peut pas vérifier votre identité.", .avertissement) }
         return false
     }
     return (try? await contexte.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirmez que c'est bien vous.")) ?? false
@@ -1891,6 +1893,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   if (emploie(/\b(prendrePhoto|scannerCode|verifierIdentite|vibrer|SignatureHumalis)\(/)) {
     fichiers.set('Humalis/Appareil.swift', APPAREIL);
+    fichiers.set('Humalis/Verrouillage.swift', VERROUILLAGE_SWIFT);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   }
   if (emploie(/\bnombreSurIcone\(/)) fichiers.set('Humalis/NombreIcone.swift', NOMBRE_ICONE_SWIFT);

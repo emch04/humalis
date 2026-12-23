@@ -47,6 +47,13 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ['Rechargez la page.', 'Recharge la page.'],
   ['non retiré : rechargez la page', 'non retiré : recharge la page'],
 
+  // ─── L'appareil sans verrouillage ───
+  ["Une clé d'accès a besoin du verrouillage de votre appareil. Créez un code, une empreinte ou un visage dans ses réglages.", "Une clé d'accès a besoin du verrouillage de ton appareil. Crée un code, une empreinte ou un visage dans ses réglages."],
+  ["Pour confirmer que c'est vous, cet appareil a besoin d'un verrouillage. Créez un code, une empreinte ou un visage dans ses réglages.", "Pour confirmer que c'est toi, cet appareil a besoin d'un verrouillage. Crée un code, une empreinte ou un visage dans ses réglages."],
+  ["Une clé d'accès a besoin d'un code sur votre appareil. Créez-le dans Réglages, « Face ID et code » ou « Touch ID et code », puis recommencez.", "Une clé d'accès a besoin d'un code sur ton appareil. Crée-le dans Réglages, « Face ID et code » ou « Touch ID et code », puis recommence."],
+  ["Pour confirmer que c'est vous, cet appareil a besoin d'un code. Créez-le dans Réglages, « Face ID et code » ou « Touch ID et code », puis recommencez.", "Pour confirmer que c'est toi, cet appareil a besoin d'un code. Crée-le dans Réglages, « Face ID et code » ou « Touch ID et code », puis recommence."],
+  ["Une clé d'accès a besoin de Windows Hello. Créez un code PIN dans les paramètres de Windows, puis recommencez.", "Une clé d'accès a besoin de Windows Hello. Crée un code PIN dans les paramètres de Windows, puis recommence."],
+
   // ─── La session et la connexion ───
   ['Votre session a expiré. Connectez-vous de nouveau.', 'Ta session a expiré. Connecte-toi de nouveau.'],
   ['Connectez-vous pour continuer', 'Connecte-toi pour continuer'],
@@ -85,7 +92,6 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ["Saisissez le code affiché par votre application d'authentification.", "Saisis le code affiché par ton application d'authentification."],
   ["Scannez ce code dans votre application d'authentification, puis saisissez le code qu'elle affiche.", "Scanne ce code dans ton application d'authentification, puis saisis le code qu'elle affiche."],
   ['Placez le code dans le cadre', 'Place le code dans le cadre'],
-  ['créez un code PIN dans les paramètres de Windows.', 'crée un code PIN dans les paramètres de Windows.'],
 
   // ─── Les formulaires et les fichiers ───
   ['Choisissez…', 'Choisis…'],

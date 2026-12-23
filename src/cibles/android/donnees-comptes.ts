@@ -6,6 +6,7 @@
  *
  * Les gabarits Kotlin s'écrivent `#{…}` ici : `kotlin()` les remet en `${…}`.
  */
+import { VERROUILLAGE_KT } from './verrouillage.js';
 import type { DonneeLocaleOptions } from '../../parser/ast.js';
 import type { Application } from '../../ri/types.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
@@ -1420,6 +1421,7 @@ private suspend fun signerPourLeCompte(annulee: String): String? {
 
 /** La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre. */
 suspend fun prouverParCle() {
+    if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) throw ErreurHumalis(SANS_PREUVE)
     val signee = signerPourLeCompte(SANS_PREUVE) ?: throw ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.")
     val fin = Serveur.echange("/auth/preuve-recente", "POST", fiche("assertionHex" to enHexa(signee)))
     if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, PREUVE_REFUSEE))
@@ -1453,6 +1455,8 @@ private suspend fun donnerALApi(cle: String) {
 /** « ajouter cle d'acces » : créée sur l'appareil, vérifiée par le serveur. */
 suspend fun ajouterCleAcces(): Boolean {
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
+    // Avant de parler au serveur : sans verrouillage, l'appareil ne crée aucune clé.
+    if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) return false
     val origine = listOf("x-humalis-origine" to origineDeLApplication())
     val lue = if (Configuration.ERREUR_DE_L_API != null) optionsDeLApi(origine) ?: return false else null
     val pack = lue != null && !absente(lue)
@@ -1533,6 +1537,7 @@ private suspend fun signer(options: String, annulee: String): String {
 suspend fun signerDefi(options: Any?): Any? {
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
     if (texte(champ(options, "challenge")).isEmpty()) throw ErreurHumalis("Ce défi ne se signe pas : il lui manque « challenge ».")
+    if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) throw ErreurHumalis("La signature a été annulée.")
     return lireJson(signer(versJson(options), "La signature a été annulée."))
 }
 
@@ -1595,6 +1600,10 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
     sortie.demarrage.push('Session.demanderCode = { demanderCodeDeConnexion(it) }');
     if (codeMotDePasse) sortie.demarrage.push('Session.demanderCodeMotDePasse = { indice, action -> demanderCodeDuMotDePasse(indice, action) }');
     if (application.serveurs.some((s) => s.appareilsConfiance)) sortie.demarrage.push('Session.confirmerLaPersonne = { verifierIdentite("Votre session a expiré : confirmez que c\'est bien vous", discret = true) }');
+  }
+  if (avecCle || /\bverifierIdentite\(/.test(code) || (application.serveurs.some((s) => s.appareilsConfiance) && /\bseConnecter\(/.test(code))) {
+    ecrireCode('Verrouillage.kt', kotlin(paquet, VERROUILLAGE_KT));
+    sortie.aTraduire.push('Verrouillage.kt');
   }
   if (avecCle) {
     ecrireCode('ClesAcces.kt', kotlin(paquet, CLES_ACCES_KT));

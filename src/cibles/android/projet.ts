@@ -1727,7 +1727,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   );
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   // Des pages dessinées très imbriquées : le compilateur de Kotlin demande plus de mémoire, et une pile plus profonde.
-  fichiers.set('gradle.properties', app.dessin ? `${PROPRIETES_GRADLE}kotlin.daemon.jvmargs=-Xmx4096m -Xss32m\n` : PROPRIETES_GRADLE);
+  // Le compilateur de Kotlin garde toute l'application en mémoire : plus elle a de fichiers, plus il lui en faut.
+  const fichiersKotlin = [...fichiers.keys()].filter((f) => f.endsWith('.kt')).length;
+  const memoireKotlin = fichiersKotlin > 2500 ? 8192 : fichiersKotlin > 1000 ? 6144 : app.dessin ? 4096 : undefined;
+  fichiers.set('gradle.properties', memoireKotlin ? `${PROPRIETES_GRADLE}kotlin.daemon.jvmargs=-Xmx${memoireKotlin}m -Xss32m\n` : PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');
