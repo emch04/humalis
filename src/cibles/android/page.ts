@@ -5,7 +5,7 @@
  */
 import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
-import type { CssExact, ResolutionPage } from '../commun/css-exact.js';
+import type { ConditionsRecues, CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte } from '../commun/dictee-web.js';
@@ -173,7 +173,7 @@ export class GenerateurPage implements HoteActions {
     private readonly parametres?: { nom: string }[],
     private readonly nomFonction?: string,
     /** Un composant dessiné pour un appel : les styles de cet endroit, et la page où il est. */
-    private readonly place?: { exact: ResolutionPage; page: string },
+    private readonly place?: { exact: ResolutionPage; page: string; recues: ConditionsRecues },
   ) {
     this.ligneCourante = ecran.ligne;
     this.portee = {
@@ -244,13 +244,13 @@ export class GenerateurPage implements HoteActions {
         this.horsDessin = true;
         try { this.ecrireNoeud(e, n); } finally { this.horsDessin = avant; }
       },
-      demander: (appel, composant) => {
+      demander: (appel, composant, recues) => {
         const vue = contenuDeLAppel(appel, composant);
         // Le même appel, écrit deux fois : la même fonction.
         const lue = demandes.find((d) => d.vue === vue && d.exact === exact);
         if (lue) return lue.fonction;
         const fonction = `${nomComposant(composant.nom)}Dessine${demandes.length + 1}`;
-        demandes.push({ composant, vue, exact, fonction, page });
+        demandes.push({ composant, vue, exact, fonction, page, recues });
         return fonction;
       },
       avecVariables: (variables, faire) => {
@@ -488,7 +488,7 @@ export class GenerateurPage implements HoteActions {
 
     const nom = this.nomFonction ?? `Page${majuscule(simplifier(this.ecran.nom).replace(/_(.)/g, (_, c: string) => c.toUpperCase()))}`;
     const resolue = this.place?.exact ?? (this.ecran.dessin && this.app.dessin && !this.parametres ? this.app.dessin.css.resoudreVariantes(this.ecran.vue, this.ecran.dessin, 'android') : undefined);
-    if (resolue) this.dessin = new EcrivainDessin(this.hoteDessin(resolue), this.place !== undefined);
+    if (resolue) this.dessin = new EcrivainDessin(this.hoteDessin(resolue), this.place?.recues);
     const vue = new EcrivainKotlin();
     vue.indenter(() => vue.indenter(() => vue.indenter(() => this.ecrireCorps(vue, this.ecran.vue))));
     const evenements = this.ecrireFonctions();
@@ -502,7 +502,7 @@ export class GenerateurPage implements HoteActions {
     const signature = [
       'nav: NavHostController',
       ...(this.parametres ?? []).map((p) => `${nomKotlin(p.nom)}: Any? = null`),
-      ...(this.place ? ['placeDessin: Pair<Int, Int> = Pair(0, 1)'] : []),
+      ...(this.place ? ['placeDessin: Pair<Int, Int> = Pair(0, 1)', ...this.place.recues.tous().map((nom) => `${nom}: Boolean = false`)] : []),
       ...(this.ecran.parametresAdresse ?? []).map((p) => `${nomKotlin(p)}: String`),
       ...(this.ecran.filtres ?? []).map((f) => `${nomKotlin(f.nom)}Lu: String = ""`),
       ...(JSON.stringify(this.ecran.vue).includes('"type":"sousPage"') ? ['sousPage: (@Composable () -> Unit)? = null'] : []),

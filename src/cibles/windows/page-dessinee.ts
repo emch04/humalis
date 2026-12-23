@@ -6,7 +6,7 @@ import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
-import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
 import { chaineCs, nomCs } from './noms.js';
@@ -18,7 +18,7 @@ type Bloc = Extract<NoeudVue, { type: 'bloc' }>;
 type Appel = Extract<NoeudVue, { type: 'composant' }>;
 
 /** Un composant qui garde des données, dessiné pour un appel : ses styles sont ceux de l'endroit où il est écrit. */
-export interface DemandeDessinCs { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; classe: string }
+export interface DemandeDessinCs { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; classe: string; /** Les conditions de style que l'appel lui donne. */ recues: ConditionsRecues }
 
 /** Ce que la page ordinaire sait déjà écrire, et que la page dessinée reprend. */
 export interface HoteDessin {
@@ -26,7 +26,7 @@ export interface HoteDessin {
   css: CssExact;
   exact: ResolutionPage;
   /** Un nom de classe pour un composant dessiné à cet endroit. */
-  demander(appel: Appel, composant: ComposantHumalis): string;
+  demander(appel: Appel, composant: ComposantHumalis, recues: ConditionsRecues): string;
   avertir(message: string, ligne: number): void;
   /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
   ordinaire(n: NoeudVue, boucles: string[], formulaire?: string): string | undefined;
@@ -78,7 +78,7 @@ export class EcrivainDessin {
   /** Dans un composant écrit à la place de son appel : ses variables de boucle prennent un nom à elles. */
   private profondeur = 0;
 
-  constructor(private readonly h: HoteDessin, dansUnComposant = false) {
+  constructor(private readonly h: HoteDessin, dansUnComposant = false, private readonly recues?: ConditionsRecues) {
     if (dansUnComposant) this.rangs.push('placeDessin.Item1, placeDessin.Item2');
   }
 
@@ -90,7 +90,9 @@ export class EcrivainDessin {
   }
 
   private condition(si: Test): string {
-    return conditionDEtat(si) ?? this.x.condition(si);
+    const duParent = conditionDuParent(si), recue = duParent && this.recues?.nom(duParent);
+    // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
+    return conditionDEtat(si) ?? (recue ? `${recue}()` : this.x.condition(duParent?.si ?? si));
   }
 
   /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
@@ -246,7 +248,11 @@ export class EcrivainDessin {
       const donnee = n.proprietes.find((p) => p.nom === nom)?.valeur as Valeur | undefined;
       return donnee ? this.x.expr(donnee) : '(object?)null';
     };
-    if (!composantDessinable(composant)) return [`Dessin.Composant(() => new ${this.h.demander(n, composant)}(${composant.parametres.map((p) => `() => ${valeur(p.nom)}`).join(', ')}${this.rangs.length ? `${composant.parametres.length ? ', ' : ''}placeDessin: (${this.rangs.at(-1)})` : ''}))`];
+    if (!composantDessinable(composant)) {
+      const donnees = this.h.css.conditionsDonnees(this.h.exact, n);
+      const args = [...composant.parametres.map((p) => `() => ${valeur(p.nom)}`), ...donnees.map((c) => `() => ${this.condition(c as unknown as Test)}`), ...(this.rangs.length ? [`placeDessin: (${this.rangs.at(-1)})`] : [])];
+      return [`Dessin.Composant(() => new ${this.h.demander(n, composant, new ConditionsRecues(donnees))}(${args.join(', ')}))`];
+    }
     // Sans données à lui : son contenu est écrit ici, ses paramètres lus là où il est appelé.
     const lieux = composant.parametres.map((p): [string, Lieu] => [p.nom, { lire: `(${valeur(p.nom)})` }]);
     this.profondeur++;

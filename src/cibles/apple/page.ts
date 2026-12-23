@@ -33,7 +33,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
-import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
@@ -120,6 +120,8 @@ export interface DemandeDessin {
   composant: ComposantHumalis;
   macos?: ResolutionPage;
   ios?: ResolutionPage;
+  /** Les conditions de style que l'appel lui donne : celles des blocs qui l'entourent. */
+  recues: ConditionsRecues;
 }
 
 interface Fonction {
@@ -676,6 +678,8 @@ export class GenerateurPage implements HotePage {
     const types = this.app.types;
     if (/\bplaceDessin\b/.test(tout)) e.ligne('let placeDessin: (Int, Int)');
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type, p.ouRien === true)}`);
+    // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition, calculée là-bas.
+    for (const nom of this.dessinAppel?.recues.tous() ?? []) e.ligne(`var ${nom}: Bool = false`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
@@ -843,7 +847,9 @@ export class GenerateurPage implements HotePage {
   private ecrireInitialisation(e: Ecrivain, tout: string, ensemble: ReadonlySet<string>): void {
     const types = this.app.types;
     const parametres = [
+      ...(/\bplaceDessin\b/.test(tout) ? [['placeDessin', '(Int, Int)']] as const : []),
       ...(this.parametres ?? []).map(({ nom, type }) => [nomSwift(nom), types.swift(type)] as const),
+      ...(this.dessinAppel?.recues.tous() ?? []).map((nom) => [nom, 'Bool = false'] as const),
       ...(this.ecran.parametresAdresse ?? []).map((nom) => [nomSwift(nom), 'String'] as const),
       ...(this.ecran.filtres ?? []).map(({ nom, nombre }) => [nomSwift(nom), nombre ? 'Double? = nil' : 'String? = nil'] as const),
       ...(/\bsousPage\b/.test(tout) ? [['sousPage', 'AnyView? = nil']] as const : []),
@@ -1433,9 +1439,15 @@ export class GenerateurPage implements HotePage {
       const etat = conditionDEtat(si[i]!);
       if (etat === TOUJOURS) return alors;
       if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
-      return alors === sinon ? sinon : `(${etat ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
+      return alors === sinon ? sinon : `(${etat ?? this.conditionDeStyle(si[i]!)} ? ${alors} : ${sinon})`;
     };
     return choix(0, 0);
+  }
+
+  /** Une condition de style : reçue de l'appel (« duParent1 »), ou calculée ici. */
+  private conditionDeStyle(si: Test): string {
+    const duParent = conditionDuParent(si);
+    return (duParent && this.dessinAppel?.recues.nom(duParent)) ?? this.valeurs.condition(duParent?.si ?? si);
   }
 
   /** ::before ou ::after, choisi comme le style de l'élément quand une condition de style le change. */
@@ -1792,10 +1804,14 @@ export class GenerateurPage implements HotePage {
       return false;
     }
     if (!composantDessinable(composant)) {
-      const lue = this.demandes.get(noeud) ?? { rang: this.demandes.size, demande: { appel: noeud, composant } };
+      const lue = this.demandes.get(noeud) ?? { rang: this.demandes.size, demande: { appel: noeud, composant, recues: new ConditionsRecues() } };
       lue.demande[this.osExact] = this.exact!;
       this.demandes.set(noeud, lue);
-      this.appelerComposant(e, noeud, `⟦${lue.rang}|${this.rangsExacts.at(-1) ?? '0, 1'}⟧`, composant.parametres);
+      // Le Mac et l'iPhone peuvent en donner d'autres : une même vue, celles que l'un ne donne pas y restent fausses.
+      const { recues } = lue.demande, donnees = this.app.cssExact!.conditionsDonnees(this.exact!, noeud);
+      recues.ajouter(donnees);
+      const suite = recues.tous().flatMap((nom) => { const c = donnees.find((x) => recues.nom(x) === nom); return c ? [`${nom}: ${this.conditionDeStyle(c as unknown as Test)}`] : []; });
+      this.appelerComposant(e, noeud, `⟦${lue.rang}|${this.rangsExacts.at(-1) ?? '0, 1'}⟧`, composant.parametres, suite);
       return true;
     }
     const avant = new Map(this.portee.variables);
@@ -1842,13 +1858,13 @@ export class GenerateurPage implements HotePage {
     this.appelerComposant(e, noeud, nomComposant(noeud.nom), parametres);
   }
 
-  private appelerComposant(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>, nom: string, parametres: { nom: string; type: TypeValeur; ouRien?: true }[]): void {
+  private appelerComposant(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>, nom: string, parametres: { nom: string; type: TypeValeur; ouRien?: true }[], suite: string[] = []): void {
     // Les arguments dans l'ordre de la déclaration : c'est l'ordre des paramètres en Swift.
     const args = parametres.flatMap((p) => {
       const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
       return [`${nomSwift(p.nom)}: ${donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type)}`];
     });
-    e.ligne(`${nom}(${args.join(', ')})`);
+    e.ligne(`${nom}(${[...args, ...suite].join(', ')})`);
     if (this.app.composantsAvecListe.has(noeud.nom)) {
       const dans = this.placeIci();
       e.ligne(`  .environment(\\.cheminHumalis, "${dans ? `\\(${dans})` : ''}c${this.numeroDe(noeud)}/")`);
