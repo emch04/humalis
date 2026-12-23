@@ -220,8 +220,12 @@ public static class Messages
 
     /// <summary>Les messages à l'écran, sans bouton : le même, redemandé, ne s'empile pas ; il reste, et son délai repart de zéro.</summary>
     private static readonly Dictionary<(string texte, string genre), DispatcherTimer?> aLEcran = new();
-    internal static void Montre(string texte, string genre, DispatcherTimer? fin) => aLEcran[(texte, genre)] = fin;
-    internal static void Oublie(string texte, string genre) => aLEcran.Remove((texte, genre));
+    private static readonly Dictionary<(string texte, string genre), Action> retraits = new();
+    internal static void Montre(string texte, string genre, DispatcherTimer? fin, Action retirer) => (aLEcran[(texte, genre)], retraits[(texte, genre)]) = (fin, retirer);
+    internal static void Oublie(string texte, string genre) { aLEcran.Remove((texte, genre)); retraits.Remove((texte, genre)); }
+    /// <summary>Un message encore à l'écran, et son départ avant l'heure (le serveur répond de nouveau).</summary>
+    public static bool EstMontre(string texte, string genre) => aLEcran.ContainsKey((texte, genre));
+    public static void Retirer(string texte, string genre) { if (retraits.TryGetValue((texte, genre), out var retirer)) retirer(); }
     private static bool DejaMontre(string texte, string genre, string? libelle)
     {
         if (libelle is not null || !aLEcran.TryGetValue((texte, genre), out var fin)) return false;
@@ -258,7 +262,7 @@ public static class Messages
         AutomationProperties.SetLiveSetting(carte, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         Zone.Children.Add(carte);
         var minuterie = persistant ? null : new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
-        if (libelle is null) Montre(texte, genre, minuterie);
+        if (libelle is null) Montre(texte, genre, minuterie, Retirer);
         void Retirer()
         {
             minuterie?.Stop();

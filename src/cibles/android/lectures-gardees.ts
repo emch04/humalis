@@ -60,6 +60,9 @@ object LecturesGardees {
         private set
     private var enCours = 0
     private var derniereDemande = 0L
+    /** Le message « le serveur ne répond pas », tant qu'il est à l'écran, et s'il dit déjà une date. */
+    private var avis: MessageHumalis? = null
+    private var avisDate = false
     private var ditA = 0L
 
     init { Session.quandSessionFermee.add { toutOublier() } }
@@ -156,13 +159,32 @@ object LecturesGardees {
     /** Pas de réseau, ou un serveur en panne : ce qui est gardé vaut mieux que rien. */
     private fun coupure(e: ErreurHumalis) = e.sansReseau || (e.statut ?: 0) >= 500
 
-    /** L'heure de ce qui est montré, une fois par minute au plus. */
-    private fun direHorsLigne(lueA: Long) {
+    /**
+     * Un seul message, qui dit de quand datent les données et reste jusqu'au retour du serveur. Sans date : rien n'était gardé.
+     * Fermé par la personne, il ne revient pas avant une minute.
+     */
+    private fun direHorsLigne(lueA: Long?) {
+        val ouvert = avis?.takeIf { it in Messages.enCours }
+        val texte = "Le serveur ne répond pas." + if (lueA == null) "" else " Données du " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(lueA)) + "."
+        if (ouvert != null && (ouvert.texte == texte || (lueA == null && avisDate))) return
         val maintenant = System.currentTimeMillis()
-        if (maintenant - ditA < 60_000) return
+        if (ouvert == null && maintenant - ditA < 60_000) return
         ditA = maintenant
-        val quand = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(lueA))
-        Messages.afficher("Le serveur ne répond pas. Données du $quand.", "info")
+        ouvert?.let { Messages.enCours.remove(it) }
+        avisDate = lueA != null
+        Messages.afficher(texte, "info", persistant = true)
+        avis = Messages.enCours.lastOrNull()
+    }
+
+    /** Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième. */
+    fun coupureDite(e: ErreurHumalis): Boolean { if (!coupure(e)) return false; direHorsLigne(null); return true }
+
+    /** Le serveur a répondu : le message s'en va. */
+    fun serveurRevenu() {
+        val ouvert = avis ?: return
+        avis = null
+        ditA = 0
+        portee.launch { Messages.enCours.remove(ouvert) }
     }
 
     /** Une lecture que le serveur fait vraiment ; sa réponse se garde, un droit retiré l'efface. */
@@ -198,7 +220,7 @@ object LecturesGardees {
 
     suspend fun lire(adresse: String, id: String? = null, source: SourceHumalis? = null, filtres: List<Pair<String, String>> = emptyList(), dans: String? = null, suivi: ((EtatRequete) -> Unit)? = null, horsLigne: Boolean = false): Any? =
         try { appel(adresse, id, source, filtres, dans, suivi) } catch (e: ErreurHumalis) {
-            if (suivi == null && !(horsLigne && e.sansReseau)) Messages.afficher(e.raison, "erreur")
+            if (suivi == null && !(horsLigne && e.sansReseau) && !coupureDite(e)) Messages.afficher(e.raison, "erreur")
             null
         }
 
@@ -381,7 +403,8 @@ export function serveurAvecLectures(code: string): string {
   t = changer(t, '    private fun adresseComplete(', '    internal fun adresseDeLecture(adresse: String, id: String?, source: SourceHumalis?, filtres: List<Pair<String, String>>): String = adresseComplete(adresse, id, source, filtres)\n\n    private fun adresseComplete(');
   t = changer(t, '        cleEnvoi: String? = null,\n        sansReponse: Boolean = false,\n    ): Any? {', '        cleEnvoi: String? = null,\n        sansReponse: Boolean = false,\n        prive: ((Boolean) -> Unit)? = null,\n    ): Any? {');
   t = changer(t, '            suivi?.invoke(EtatRequete())\n            if (vide) return null\n', '            prive?.invoke(r.prive)\n            suivi?.invoke(EtatRequete())\n            if (vide) return null\n');
-  t = changer(t, '        retenirCsrf(r)\n        return r\n    }', '        retenirCsrf(r)\n        if (methode != "GET" && r.code in 200..299) LecturesGardees.envoiReussi()\n        return r\n    }');
+  t = changer(t, '        retenirCsrf(r)\n        return r\n    }', '        retenirCsrf(r)\n        if (methode != "GET" && r.code in 200..299) LecturesGardees.envoiReussi()\n        if (r.code < 500) LecturesGardees.serveurRevenu()\n        return r\n    }');
+  t = changer(t, 'if (suivi == null && !(horsLigne && e.sansReseau)) Messages.afficher(e.raison, "erreur")', 'if (suivi == null && !(horsLigne && e.sansReseau) && !LecturesGardees.coupureDite(e)) Messages.afficher(e.raison, "erreur")');
   // Une personne déjà connue voit ses pages tout de suite ; la réponse du serveur compte dès qu'elle arrive.
   return changer(t, 'withTimeoutOrNull(3000L) { lecture.await() }', 'withTimeoutOrNull(1L) { lecture.await() }');
 }

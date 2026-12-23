@@ -657,7 +657,7 @@ public static class Dessin
         montres.Add(ici);
         messages.Remplacer(montres.ToArray());
         var minuterie = persistant ? null : new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
-        if (libelle is null) Messages.Montre(texte, genre, minuterie);
+        if (libelle is null) Messages.Montre(texte, genre, minuterie, Retirer);
         if (minuterie is null) return;
         minuterie.Tick += (_, _) => { minuterie.Stop(); Retirer(); };
         minuterie.Start();

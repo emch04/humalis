@@ -19,7 +19,7 @@ func raisonDe(_ e: Error) -> String { if case .refusDuServeur(let r, _)? = e as?
 struct EtatRequete { enum Statut { case repos, chargement, erreur, introuvable }; var statut: Statut = .repos; var message = "" }
 struct SourceHumalis: Sendable { let nom: String }
 @MainActor enum Configuration { static let langueEnvoyee = "fr" }
-@MainActor final class Messages { static let commun = Messages(); enum Genre { case info, erreur }; var dits: [String] = []; func afficher(_ t: String, _ g: Genre) { dits.append(t) } }
+@MainActor final class Messages { static let commun = Messages(); enum Genre { case info, erreur }; struct Un { let id: Int; let texte: String }; var dits: [String] = []; var liste: [Un] = []; func afficher(_ t: String, _ g: Genre, persistant: Bool = false) { dits.append(t); liste.append(Un(id: dits.count, texte: t)) }; func fermer(_ id: Int) { liste.removeAll { $0.id == id } } }
 enum Coffre {
     nonisolated(unsafe) static var tout: [String: Data] = [:]; static let v = NSLock()
     static func lire(_ c: String) -> Data? { v.withLock { tout[c] } }
@@ -36,7 +36,7 @@ enum Coffre {
         if !coupe { try? await Task.sleep(for: .milliseconds(delai)) }
         if coupe { suivi?(EtatRequete(statut: .erreur)); throw ErreurHumalis.sansReseau }
         if let s = refus[a] { suivi?(EtatRequete(statut: .erreur)); throw ErreurHumalis.refusDuServeur("refusé", statut: s) }
-        prive?(prives.contains(a)); suivi?(EtatRequete())
+        LecturesGardees.commun.serveurRevenu(); prive?(prives.contains(a)); suivi?(EtatRequete())
         return reponses[a].flatMap { Self.decoder($0, T.self) }
     }
     static func decoder<T: Decodable>(_ v: ValeurHumalis, _ t: T.Type) -> T? { (try? JSONEncoder().encode(v)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
@@ -75,7 +75,9 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         p = Page(); await p.ouvrir("montrer"); dire("après un envoi, serveur lent", p.vues); await pause(800); s.delai = 20
         await pause(2100); s.coupe = true
         p = Page(); await p.ouvrir("montrer"); await pause(40); dire("hors ligne", "\(p.vues) \(p.etat) \(Messages.commun.dits.count) message")
-        dire("un geste hors ligne", await LecturesGardees.commun.lire("/l", comme: [String].self) ?? ["rien"]); s.coupe = false
+        dire("un geste hors ligne", await LecturesGardees.commun.lire("/l", comme: [String].self) ?? ["rien"])
+        _ = await LecturesGardees.commun.lire("/jamais-lue", comme: [String].self); dire("une lecture sans rien de gardé", "\(Messages.commun.liste.count) message, daté : \(Messages.commun.liste[0].texte.contains("Données du"))"); s.coupe = false
+        _ = await LecturesGardees.commun.lire("/l", comme: [String].self); dire("le serveur revient", "\(Messages.commun.liste.count) message")
         s.prives = ["/p"]; s.reponses["/p"] = t(["secret"])
         _ = await LecturesGardees.commun.lire("/p", comme: [String].self); s.coupe = true
         dire("réponse privée, hors ligne", await LecturesGardees.commun.lire("/p", comme: [String].self) ?? ["rien"]); s.coupe = false
@@ -117,6 +119,8 @@ describe('les lectures gardées, sur Apple', () => {
         'après un envoi, serveur lent : ["e"]',
         'hors ligne : ["e"] repos 1 message',
         'un geste hors ligne : ["e"]',
+        'une lecture sans rien de gardé : 1 message, daté : true',
+        'le serveur revient : 0 message',
         'réponse privée, hors ligne : ["rien"]',
         'droit retiré : ["e", ""] erreur',
         'puis hors ligne : ["rien"]',

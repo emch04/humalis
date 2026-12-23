@@ -119,6 +119,9 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     private(set) var dernierEnvoi = Date.distantPast
     private var enCours = 0
     private var derniereDemande = Date.distantPast
+    /** Le message « le serveur ne répond pas », tant qu'il est à l'écran, et s'il dit déjà une date. */
+    private var avis: String?
+    private var avisDate = false
     private var ditA = Date.distantPast
 
     private init() { Session.commun.quandSessionFermee.append { LecturesGardees.commun.toutOublier() } }
@@ -185,11 +188,33 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         return false
     }
 
-    /** L'heure de ce qui est montré, une fois par minute au plus. */
-    private func direHorsLigne(_ lueA: Date) {
-        guard Date().timeIntervalSince(ditA) > 60 else { return }
+    /**
+     * Un seul message, qui dit de quand datent les données et reste jusqu'au retour du serveur. Sans date : rien n'était gardé.
+     * Fermé par la personne, il ne revient pas avant une minute.
+     */
+    private func direHorsLigne(_ lueA: Date?) {
+        let ouvert = avis.flatMap { texte in Messages.commun.liste.first { $0.texte == texte } }
+        let texte = "Le serveur ne répond pas." + (lueA.map { " Données du \($0.formatted(date: .numeric, time: .shortened))." } ?? "")
+        if let ouvert, ouvert.texte == texte || (lueA == nil && avisDate) { return }
+        if ouvert == nil, Date().timeIntervalSince(ditA) < 60 { return }
         ditA = Date()
-        Messages.commun.afficher("Le serveur ne répond pas. Données du \(lueA.formatted(date: .numeric, time: .shortened)).", .info)
+        if let ouvert { Messages.commun.fermer(ouvert.id) }
+        (avis, avisDate) = (texte, lueA != nil)
+        Messages.commun.afficher(texte, .info, persistant: true)
+    }
+
+    /** Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième. */
+    func coupureDite(_ erreur: Error) -> Bool {
+        guard coupure(erreur) else { return false }
+        direHorsLigne(nil)
+        return true
+    }
+
+    /** Le serveur a répondu : le message s'en va. */
+    func serveurRevenu() {
+        guard let texte = avis else { return }
+        (avis, ditA) = (nil, .distantPast)
+        for message in Messages.commun.liste where message.texte == texte { Messages.commun.fermer(message.id) }
     }
 
     private typealias Suivi = @MainActor (EtatRequete) -> Void
@@ -229,7 +254,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     func lire<T: Decodable>(_ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false) async -> T? {
         do { return try await appel(adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi) } catch {
             if (horsLigne && raisonDe(error) == pasDeReponse) || Task.isCancelled { return nil }
-            if suivi == nil { Serveur.commun.dire(error) }
+            if suivi == nil, !coupureDite(error) { Serveur.commun.dire(error) }
             return nil
         }
     }
@@ -331,7 +356,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         func lire<T: Decodable>(_ genre: String, _ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false, vider: (@MainActor () -> Void)? = nil, plusTard: (@MainActor (T) -> Void)? = nil) async -> T? {
             do { return try await lireOuEchouer(genre, adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi, horsLigne: horsLigne, vider: vider, plusTard: plusTard) } catch {
                 if (horsLigne && raisonDe(error) == pasDeReponse) || Task.isCancelled { return nil }
-                if suivi == nil { Serveur.commun.dire(error) }
+                if suivi == nil, !tout.coupureDite(error) { Serveur.commun.dire(error) }
                 return nil
             }
         }
@@ -445,8 +470,9 @@ export function serveurSwiftAvecLectures(code: string): string {
   t = changer(t, '    private func url(_ adresse: String, id: String?,', '    func adresseDeLecture(_ adresse: String, id: String?, source: SourceHumalis?, filtres: [(String, String)]) -> String? {\n        (try? url(adresse, id: id, source: source, filtres: filtres))?.absoluteString\n    }\n\n    private func url(_ adresse: String, id: String?,');
   t = changer(t, '    fileprivate static func decoder<T: Decodable>', '    static func decoder<T: Decodable>');
   t = changer(t, '    private func dire(_ erreur: Error) {', '    func dire(_ erreur: Error) {');
-  t = changer(t, '        retenirCsrf(reponse)\n        return (donnees, reponse)\n', '        retenirCsrf(reponse)\n        if requete.httpMethod != "GET", (200..<300).contains(reponse.statusCode) { LecturesGardees.commun.envoiReussi() }\n        return (donnees, reponse)\n');
+  t = changer(t, '        retenirCsrf(reponse)\n        return (donnees, reponse)\n', '        retenirCsrf(reponse)\n        if requete.httpMethod != "GET", (200..<300).contains(reponse.statusCode) { LecturesGardees.commun.envoiReussi() }\n        if reponse.statusCode < 500 { LecturesGardees.commun.serveurRevenu() }\n        return (donnees, reponse)\n');
   t = changer(t, '    var jeton: String? { Coffre.lire(Session.cleJeton)', '    /** Le compte de la personne connectée. */\n    var compteConnecte: String? { personne?.id?.enTexte }\n    var jeton: String? { Coffre.lire(Session.cleJeton)');
+  t = changer(t, '            if suivi == nil { dire(error) }', '            if suivi == nil, !LecturesGardees.commun.coupureDite(error) { dire(error) }');
   // Une personne déjà connue voit ses pages tout de suite ; la réponse du serveur compte dès qu'elle arrive.
   return changer(t, 'try? await Task.sleep(for: .seconds(3)); fin.finish()', 'try? await Task.sleep(for: .milliseconds(1)); fin.finish()');
 }

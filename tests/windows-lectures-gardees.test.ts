@@ -23,7 +23,7 @@ public sealed class EtatRequete { public string Statut = "repos"; public List<st
 public static class V { public static Liste ListeDe(params object?[] e) => new(e); public static string T(object? v) => v?.ToString() ?? ""; public static string EnJson(object? v) => JsonSerializer.Serialize(v is Liste l ? l.Select(T).ToArray() : v); public static object? LireJson(string t) => new Liste(JsonSerializer.Deserialize<string[]>(t)!); }
 public static class Langues { public static string Actuelle = "fr"; }
 public static class Memoire { public static string Dossier = ""; }
-public static class Messages { public static int Dits; public static void Afficher(string t, string g = "info") => Dits++; }
+public static class Messages { public static int Dits; public static readonly List<string> Montres = new(); public static void Afficher(string t, string g = "info", bool persistant = false) { Dits++; Montres.Add(t); } public static bool EstMontre(string t, string g) => Montres.Contains(t); public static void Retirer(string t, string g) => Montres.Remove(t); }
 public static class Coffre { static readonly Dictionary<string, string> tout = new(); public static string? Lire(string c) { lock (tout) return tout.GetValueOrDefault(c); } public static void Ecrire(string c, string v) { lock (tout) tout[c] = v; } public static void Effacer(string c) { lock (tout) tout.Remove(c); } }
 public static class Session { public static string? IdCompte = "anna"; public static event Action? SessionFermee; public static void Fermer() { IdCompte = null; SessionFermee?.Invoke(); } }
 public static class UI { public static async void Lancer(Func<Task>? a) { if (a is not null) await a(); } }
@@ -37,7 +37,7 @@ public static class Serveur
         if (!Coupe) await Task.Delay(Delai);
         if (Coupe) { suivi?.Changer("erreur"); throw new ErreurHumalis("coupé", true); }
         if (Refus.TryGetValue(a, out var s)) { suivi?.Changer("erreur"); throw new ErreurHumalis("refusé", statut: s); }
-        prive?.Invoke(Prives.Contains(a)); suivi?.Changer("repos");
+        LecturesGardees.ServeurRevenu(); prive?.Invoke(Prives.Contains(a)); suivi?.Changer("repos");
         return Reponses.GetValueOrDefault(a);
     }
 }
@@ -63,7 +63,9 @@ await Task.Delay(5); LecturesGardees.EnvoiReussi(); Serveur.Delai = 700;
 p = new(); await p.Ouvrir("montrer"); Dire("après un envoi, serveur lent", p); await Task.Delay(800); Serveur.Delai = 20;
 await Task.Delay(2100); Serveur.Coupe = true;
 p = new(); await p.Ouvrir("montrer"); await Task.Delay(60); Dire("hors ligne", $"{p} {p.Etat.Statut} {Messages.Dits} message");
-Dire("un geste hors ligne", await Geste("/l")); Serveur.Coupe = false;
+Dire("un geste hors ligne", await Geste("/l"));
+await Geste("/jamais-lue"); Dire("une lecture sans rien de gardé", $"{Messages.Montres.Count} message, daté : {Messages.Montres[0].Contains("Données du")}"); Serveur.Coupe = false;
+await Geste("/l"); Dire("le serveur revient", $"{Messages.Montres.Count} message");
 Serveur.Prives.Add("/p"); Serveur.Reponses["/p"] = L("secret"); await Geste("/p"); Serveur.Coupe = true;
 Dire("réponse privée, hors ligne", await Geste("/p")); Serveur.Coupe = false;
 await Task.Delay(2100); Serveur.Refus["/l"] = 403;
@@ -101,7 +103,7 @@ describe('les lectures gardées, sur Windows', () => {
       expect(r.status, (r.stdout + r.stderr).split('\n').filter((l) => /error|xception/.test(l)).slice(0, 8).join('\n')).toBe(0);
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
         'première fois : […, a]', 'déjà lue : [a]', 'puis le serveur : [a, a+b]', 'réponse pareille : [a+b]', "la suite s'en sert : 2", 'rejouée une fois : 3 en 2 tours',
-        'la suite attend le serveur : [a+b+c, d]', 'après un envoi : [e]', 'après un envoi, serveur lent : [e]', 'hors ligne : [e] repos 1 message', 'un geste hors ligne : e',
+        'la suite attend le serveur : [a+b+c, d]', 'après un envoi : [e]', 'après un envoi, serveur lent : [e]', 'hors ligne : [e] repos 1 message', 'un geste hors ligne : e', 'une lecture sans rien de gardé : 1 message, daté : True', 'le serveur revient : 0 message',
         'réponse privée, hors ligne : rien', 'droit retiré : [e, ] erreur', 'puis hors ligne : rien', 'un autre compte : rien', 'sur le disque : 1 fichier, lisible : False',
         'après la déconnexion : 0 fichier, clé effacée',
       ]);

@@ -37,6 +37,9 @@ public static class LecturesGardees
     private static DateTime dernierEnvoi = DateTime.MinValue;
     private static int enCours;
     private static DateTime derniereDemande = DateTime.MinValue, ditA = DateTime.MinValue;
+    /// <summary>Le message « le serveur ne répond pas », tant qu'il est à l'écran, et s'il dit déjà une date.</summary>
+    private static string? avis;
+    private static bool avisDate;
 
     static LecturesGardees() => Session.SessionFermee += ToutOublier;
 
@@ -173,12 +176,36 @@ public static class LecturesGardees
     /// <summary>Pas de réseau, ou un serveur en panne : ce qui est gardé vaut mieux que rien.</summary>
     private static bool Coupure(ErreurHumalis e) => e.SansReseau || e.Statut >= 500;
 
-    /// <summary>L'heure de ce qui est montré, une fois par minute au plus.</summary>
-    private static void DireHorsLigne(DateTime lueA)
+    /// <summary>
+    /// Un seul message, qui dit de quand datent les données et reste jusqu'au retour du serveur. Sans date : rien n'était gardé.
+    /// Fermé par la personne, il ne revient pas avant une minute.
+    /// </summary>
+    private static void DireHorsLigne(DateTime? lueA)
     {
-        if (DateTime.UtcNow - ditA < TimeSpan.FromMinutes(1)) return;
+        var ouvert = avis is not null && Messages.EstMontre(avis, "info") ? avis : null;
+        var texte = "Le serveur ne répond pas." + (lueA is { } quand ? $" Données du {quand.ToLocalTime():g}." : "");
+        if (ouvert is not null && (ouvert == texte || (lueA is null && avisDate))) return;
+        if (ouvert is null && DateTime.UtcNow - ditA < TimeSpan.FromMinutes(1)) return;
         ditA = DateTime.UtcNow;
-        Messages.Afficher($"Le serveur ne répond pas. Données du {lueA.ToLocalTime():g}.", "info");
+        if (ouvert is not null) Messages.Retirer(ouvert, "info");
+        (avis, avisDate) = (texte, lueA is not null);
+        Messages.Afficher(texte, "info", persistant: true);
+    }
+
+    /// <summary>Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième.</summary>
+    public static bool CoupureDite(ErreurHumalis e)
+    {
+        if (!Coupure(e)) return false;
+        DireHorsLigne(null);
+        return true;
+    }
+
+    /// <summary>Le serveur a répondu : le message s'en va.</summary>
+    public static void ServeurRevenu()
+    {
+        if (avis is not { } texte) return;
+        (avis, ditA) = (null, DateTime.MinValue);
+        Messages.Retirer(texte, "info");
     }
 
     /// <summary>Une lecture que le serveur fait vraiment ; sa réponse se garde, un droit retiré l'efface.</summary>
@@ -223,7 +250,7 @@ public static class LecturesGardees
         try { return (true, await Appel(adresse, id, source, filtres, dans, suivi)); }
         catch (ErreurHumalis e)
         {
-            if (suivi is null && !(horsLigne && e.SansReseau)) Messages.Afficher(e.Message, "erreur");
+            if (suivi is null && !(horsLigne && e.SansReseau) && !CoupureDite(e)) Messages.Afficher(e.Message, "erreur");
             return (false, null);
         }
     }
@@ -426,7 +453,8 @@ export function serveurCsAvecLectures(code: string): string {
   t = changer(t, '                suivi?.Changer("introuvable");\n                return null;\n            }\n            if (code == 401', () => '                introuvable?.Invoke("");\n                suivi?.Changer("introuvable");\n                return null;\n            }\n            if (code == 401');
   t = changer(t, "            // Une réponse qu'aucune variable n'attend n'est pas lue", (l) => `            // « Cache-Control: no-store » : rien de cette réponse ne reste sur l'ordinateur.\n            prive?.Invoke(reponse.Headers.CacheControl?.NoStore == true);\n${l}`);
   t = changer(t, '    private static Uri Adresse(string adresse, string? id,', (l) => `    internal static string AdresseDeLecture(string adresse, string? id, Source? source, IEnumerable<(string cle, object? valeur)>? filtres) => Adresse(adresse, id, source, filtres).AbsoluteUri;\n\n${l}`);
-  t = changer(t, '                return (reponse, await reponse.Content.ReadAsStringAsync(annulation.Token));', (l) => `                if (requete.Method != HttpMethod.Get && reponse.IsSuccessStatusCode) LecturesGardees.EnvoiReussi();\n${l}`);
+  t = changer(t, '                return (reponse, await reponse.Content.ReadAsStringAsync(annulation.Token));', (l) => `                if (requete.Method != HttpMethod.Get && reponse.IsSuccessStatusCode) LecturesGardees.EnvoiReussi();\n                if ((int)reponse.StatusCode < 500) LecturesGardees.ServeurRevenu();\n${l}`);
+  t = changer(t, 'if (suivi is null && !(horsLigne && e.SansReseau)) Messages.Afficher(e.Message, "erreur");', () => 'if (suivi is null && !(horsLigne && e.SansReseau) && !LecturesGardees.CoupureDite(e)) Messages.Afficher(e.Message, "erreur");');
   // Une personne déjà connue voit ses pages tout de suite ; la réponse du serveur compte dès qu'elle arrive.
   return changer(t, 'Task.Delay(TimeSpan.FromSeconds(3))', () => 'Task.Delay(1)');
 }
