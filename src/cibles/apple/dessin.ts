@@ -557,6 +557,12 @@ extension View {
     }
 }
 
+/**
+ * La largeur proposée à une vue pour lui demander la plus petite qu'elle accepte, son plus long mot. SwiftUI n'a pas d'autre moyen de poser
+ * la question, et zéro est une vraie largeur (« width: 0 »).
+ */
+private let auPlusEtroitHumalis: CGFloat = 1 / 1024
+
 private func fini(_ v: CGFloat?) -> CGFloat? { if let v, v.isFinite { return v }; return nil }
 
 struct LayoutBoiteHumalis: Layout {
@@ -597,7 +603,33 @@ struct LayoutBoiteHumalis: Layout {
         return bounds.minY + rect.minY + subviews[i].dimensions(in: ProposedViewSize(rect.size))[.firstTextBaseline]
     }
 
+    /** La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto »). */
+    private func minimum(_ sub: Subviews) -> CGFloat {
+        let pa = s.pa ?? [0, 0, 0, 0], bd = s.bordsEp
+        let horiz = (0..<4).filter { $0 % 2 == 1 }.reduce(CGFloat(0)) { $0 + (s.pm?[$1].map { max(0, $0.en(nil, x) ?? 0) } ?? pa[$1] * x.z) + bd[$1] * x.z }
+        let lus = sub.indices.compactMap { i -> CGFloat? in
+            let t = sub[i][CleItemHumalis.self]
+            if t?.estAbsolu == true || t?.d == "none" { return nil }
+            let m = marges(t, nil)
+            return borne(t?.la?.en(nil, x) ?? auMoins(sub[i], t), t?.lm, t?.lM, nil) + m[1] + m[3]
+        }
+        // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
+        let cote = s.d == "flex" && s.col != true && s.wr != true
+        return horiz + (cote ? lus.reduce(0, +) + CGFloat(max(0, lus.count - 1)) * (s.gc ?? 0) * x.z : lus.max() ?? 0)
+    }
+    /** Le plus long mot d'un élément ; rien s'il défile ou se coupe ; toute sa ligne s'il ne passe pas à la ligne. */
+    private func auMoins(_ v: LayoutSubview, _ t: StyleHumalis?) -> CGFloat {
+        if t?.oh == true || t?.sc == true || t?.sx == true { return 0 }
+        return v.sizeThatFits(t == nil && s.nw == true ? .unspecified : ProposedViewSize(width: auPlusEtroitHumalis, height: nil)).width
+    }
+
     private func resultat(_ p: ProposedViewSize, _ sub: Subviews, _ cache: Memoire) -> Resultat {
+        if p.width == auPlusEtroitHumalis {
+            if let r = cache.r["mot"] { return r }
+            let r = Resultat(taille: CGSize(width: borne(s.la?.en(nil, x) ?? minimum(sub), s.lm, s.lM, nil), height: 0), places: [])
+            cache.r["mot"] = r
+            return r
+        }
         let cle = "\(p.width ?? -1)x\(p.height ?? -1)"
         if let r = cache.r[cle] { return r }
         let r = calculer(p, sub)
@@ -819,7 +851,10 @@ struct LayoutBoiteHumalis: Layout {
                         let t = items[k].t
                         // Dans une colonne, un élément garde la hauteur de son contenu (« min-height: auto »), sauf s'il défile, se coupe ou en déclare une.
                         if colonne { return t?.hm == nil && t?.oh != true && t?.sc != true && t?.fb == nil ? items[k].base : 0 }
-                        return t?.ins == true ? items[k].base : 0
+                        if t?.ins == true { return items[k].base }
+                        // Dans une rangée, il garde son plus long mot (« min-width: auto »), sauf si son style donne un minimum.
+                        if t?.lm != nil { return 0 }
+                        return min(t?.la?.en(principal, x) ?? .infinity, auMoins(sub[items[k].i], t))
                     }
                     var figes = Set<Int>()
                     for _ in 0...l.count {
@@ -972,9 +1007,14 @@ struct LayoutBoiteHumalis: Layout {
             if let m = p.m?.en(w, x) { largeurs[k] = w == nil ? m : p.mi?.en(w, x) ?? m }
             else if let fr = p.fr { totalFr += fr }
         }
-        func auto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(.unspecified).width }.max() ?? 0 }
+        func auto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { c in let m = marges(c.t, w); return (c.t?.la?.en(nil, x) ?? sub[c.i].sizeThatFits(.unspecified).width) + m[1] + m[3] }.max() ?? 0 }
         /** Le contenu le plus étroit d'une colonne (le mot le plus long) : une piste « auto » ne descend pas en dessous. */
-        func minAuto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0 }
+        func minAuto(_ k: Int) -> CGFloat {
+            cases.filter { $0.c == k && $0.nc == 1 }.map { c in
+                let m = marges(c.t, w)
+                return (c.t?.lm?.en(nil, x) ?? (c.t?.la?.en(nil, x)) ?? auMoins(sub[c.i], c.t)) + m[1] + m[3]
+            }.max() ?? 0
+        }
         for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = max(auto(k), p.mi?.en(w, x) ?? 0) }
         // La colonne d'un bloc réglable a sa largeur : elle ne grandit plus.
         var reglees = Set<Int>()
@@ -987,7 +1027,7 @@ struct LayoutBoiteHumalis: Layout {
         let ecartsC = CGFloat(nc - 1) * ecartC
         if let w {
             largeurs = pistesBorneesHumalis(bases: largeurs, maxis: pistes.indices.map { reglees.contains($0) || pistes[$0].mi == nil ? nil : pistes[$0].m?.en(w, x) }, parts: pistes.indices.map { reglees.contains($0) ? 0 : pistes[$0].fr ?? 0 },
-                planchers: pistes.indices.map { reglees.contains($0) || pistes[$0].fr == nil ? 0 : max(0, pistes[$0].mi?.en(w, x) ?? 0) }, place: w - ecartsC)
+                planchers: pistes.indices.map { reglees.contains($0) || pistes[$0].fr == nil ? 0 : pistes[$0].mi.map { max(0, $0.en(w, x) ?? 0) } ?? minAuto($0) }, place: w - ecartsC)
             let libre = w - ecartsC - largeurs.reduce(0, +)
             if totalFr > 0 {
                 // Les parts ont déjà pris ce qui restait.
@@ -2254,10 +2294,13 @@ private struct MotsEntiersHumalis: Layout {
         let t = (s.t ?? 16) * z
         #if os(macOS)
         let base = s.f == "monospace" ? NSFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? NSFont.systemFont(ofSize: t, weight: NSFont.Weight(poidsHumalis(s.g ?? 400)))
+        // Des chiffres à largeur fixe (« tabular-nums ») : le réglage 6, valeur 0, des polices d'Apple.
+        let police = s.nb == true ? NSFont(descriptor: base.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: 6, .selectorIdentifier: 0]]]), size: t) ?? base : base
         #else
         let base = s.f == "monospace" ? UIFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? UIFont.systemFont(ofSize: t, weight: UIFont.Weight(poidsHumalis(s.g ?? 400)))
+        let police = s.nb == true ? UIFont(descriptor: base.fontDescriptor.addingAttributes([.featureSettings: [[UIFontDescriptor.FeatureKey.type: 6, .selector: 0]]]), size: t) : base
         #endif
-        let reglages: [NSAttributedString.Key: Any] = [.font: base, .kern: (s.tr ?? 0) * z]
+        let reglages: [NSAttributedString.Key: Any] = [.font: police, .kern: (s.tr ?? 0) * z]
         // Le trait d'union et la barre laissent passer à la ligne, comme dans un navigateur.
         let mots = texte.split(whereSeparator: { $0.isWhitespace && $0 != "\u{00A0}" && $0 != "\u{202F}" }).flatMap { mot in mot.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { i, p in i < mot.split(separator: "-", omittingEmptySubsequences: false).count - 1 ? p + "-" : p } }
         let large = mots.map { (String($0) as NSString).size(withAttributes: reglages).width }.max() ?? 0
@@ -2265,7 +2308,9 @@ private struct MotsEntiersHumalis: Layout {
         return large.rounded(.up)
     }
     private func place(_ p: ProposedViewSize, _ cache: Memoire) -> ProposedViewSize {
-        guard let l = p.width, l.isFinite, l < CGFloat(texte.utf16.count) * (s.t ?? 16) * z * 1.2 else { return p }
+        if p.width == auPlusEtroitHumalis { return ProposedViewSize(width: largeurDuMot(cache), height: p.height) }
+        // « overflow-wrap: break-word » : le mot se coupe s'il manque de place.
+        guard s.cm == nil, let l = p.width, l.isFinite, l < CGFloat(texte.utf16.count) * (s.t ?? 16) * z * 1.2 else { return p }
         return ProposedViewSize(width: max(l, largeurDuMot(cache)), height: p.height)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGSize { subviews.first?.sizeThatFits(place(proposal, cache)) ?? .zero }
