@@ -1353,14 +1353,14 @@ public static class CompteSecurise
         public string Nom => Genre switch { "email" => "E-mail", "sms" => "SMS", _ => "Application d’authentification" };
         public string Phrase => Genre switch
         {
-            "email" => $"Saisissez le code envoyé par e-mail à {Indice}. Regardez aussi dans les indésirables.",
-            "sms" => $"Saisissez le code envoyé par SMS au {Indice}.",
+            "email" => "Saisissez le code envoyé par e-mail à " + Indice + ". Regardez aussi dans les indésirables.",
+            "sms" => "Saisissez le code envoyé par SMS au " + Indice + ".",
             _ => "Saisissez le code affiché par votre application d’authentification.",
         };
         public string Choix => Genre switch
         {
-            "email" => $"Recevoir un code par e-mail ({Indice})",
-            "sms" => $"Recevoir un code par SMS ({Indice})",
+            "email" => "Recevoir un code par e-mail (" + Indice + ")",
+            "sms" => "Recevoir un code par SMS (" + Indice + ")",
             _ => "Utiliser mon application d’authentification",
         };
 

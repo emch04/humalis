@@ -1536,15 +1536,15 @@ struct MoyenHumalis: Identifiable, Sendable {
         func phrase(_ indice: String) -> String {
             switch self {
             case .application: "Saisissez le code affiché par votre application d’authentification."
-            case .email: "Saisissez le code envoyé par e-mail à \(indice). Regardez aussi dans les indésirables."
-            case .sms: "Saisissez le code envoyé par SMS au \(indice)."
+            case .email: "Saisissez le code envoyé par e-mail à " + indice + ". Regardez aussi dans les indésirables."
+            case .sms: "Saisissez le code envoyé par SMS au " + indice + "."
             }
         }
         func choix(_ indice: String) -> String {
             switch self {
             case .application: "Utiliser mon application d’authentification"
-            case .email: "Recevoir un code par e-mail (\(indice))"
-            case .sms: "Recevoir un code par SMS (\(indice))"
+            case .email: "Recevoir un code par e-mail (" + indice + ")"
+            case .sms: "Recevoir un code par SMS (" + indice + ")"
             }
         }
     }
@@ -1594,7 +1594,7 @@ private struct EcranCodeHumalis: View {
             Text(verbatim: secours ? "Saisissez un de vos codes de secours : il ne servira qu’une fois." : courant.genre.phrase(courant.indice))
             SaisieCodeHumalis(etiquette: secours ? "Code de secours" : "Code à six chiffres", chiffres: !secours, texte: $code)
             if jours > 0 {
-                Toggle(isOn: $confiance) { Text(verbatim: "Ne plus demander de code sur cet appareil pendant \(jours) jours").font(.callout) }
+                Toggle(isOn: $confiance) { Text(verbatim: "Ne plus demander de code sur cet appareil pendant " + String(jours) + " jours").font(.callout) }
                     .accessibilityIdentifier("appareil_de_confiance")
             }
             BoutonCompteHumalis(titre: "Vérifier", occupe: occupe) {
@@ -1707,7 +1707,7 @@ private struct EcranMoyensHumalis: View {
             if let codes {
                 CodesSecoursHumalis(codes: codes) { self.codes = nil }
             } else {
-                Text(verbatim: etat["actif"].enBooleen ? "Un code est demandé après votre mot de passe. Codes de secours restants : \(Int(etat["codesRestants"].enNombre))." : "Choisissez comment prouver que c’est vous, après votre mot de passe.")
+                Text(verbatim: etat["actif"].enBooleen ? "Un code est demandé après votre mot de passe. Codes de secours restants : " + String(Int(etat["codesRestants"].enNombre)) + "." : "Choisissez comment prouver que c’est vous, après votre mot de passe.")
                 ForEach(moyens) { moyen in
                     Divider()
                     HStack(spacing: 12) {
@@ -1847,7 +1847,7 @@ private struct EcranActivationHumalis: View {
             } else {
                 Text(verbatim: "Scannez ce code dans votre application d’authentification, puis saisissez le code qu’elle affiche.")
                 QrCompteHumalis(texte: uri)
-                Text(verbatim: "Clé à saisir à la main : \(secret)").font(.footnote).textSelection(.enabled).accessibilityIdentifier("cle_double_authentification")
+                Text(verbatim: "Clé à saisir à la main : " + secret).font(.footnote).textSelection(.enabled).accessibilityIdentifier("cle_double_authentification")
                 SaisieCodeHumalis(etiquette: "Code à six chiffres", chiffres: true, texte: $code)
                 BoutonCompteHumalis(titre: "Activer", occupe: occupe) {
                     occupe = true
@@ -1898,7 +1898,7 @@ private struct EcranGestionDoubleHumalis: View {
             if let codes {
                 CodesSecoursHumalis(codes: codes) { fin(true) }
             } else {
-                Text(verbatim: "La double authentification est active. Codes de secours restants : \(codesRestants).")
+                Text(verbatim: "La double authentification est active. Codes de secours restants : " + String(codesRestants) + ".")
                 SaisieCodeHumalis(etiquette: "Code à six chiffres", chiffres: true, texte: $code)
                 BoutonCompteHumalis(titre: "Nouveaux codes de secours", occupe: occupe) { agir("/auth/double/codes") }
                 BoutonCompteHumalis(titre: "Désactiver", principal: false, occupe: occupe) { agir("/auth/double/desactiver") }

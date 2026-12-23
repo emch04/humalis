@@ -46,3 +46,15 @@ describe.each(Object.entries(CIBLES))('les écrans de la double authentification
     expect(produire()).not.toMatch(brancher);
   });
 });
+
+describe.each(Object.entries(CIBLES))('dans deux langues : %s', (_, produire) => {
+  it('aucune phrase de la double authentification ne reste en français', () => {
+    const source = programme('double authentification par application et email et sms', 'appareils de confiance pendant 30 jours', 'code avant de changer le mot de passe');
+    const code = tout((produire === CIBLES.apple ? genererProjetApple : produire === CIBLES.android ? genererProjetAndroid : genererProjetWindows)(compiler(`langues :\n    francais\n    anglais\n\n${source}`).application! as never, OPTIONS as never) as never);
+    for (const [fr, en] of [['Renvoyer le code', 'Send the code again'], ['Saisissez le code envoyé par e-mail à ', 'Type the code emailed to '], ['Pas encore activé', 'Not turned on yet'], ['Écrivez le numéro avec son pays, par exemple +33 6 12 34 56 78.', 'Write the number with its country code']]) {
+      expect(code, fr).toContain(en);
+      const seules = code.split('\n').filter((l) => l.includes(`"${fr}"`) && !l.includes(en!));
+      expect(seules, fr).toEqual([]);
+    }
+  });
+});

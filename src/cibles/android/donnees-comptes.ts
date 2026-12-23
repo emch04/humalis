@@ -984,7 +984,7 @@ fun CodesDeSecours(codes: List<String>, explication: String = "Gardez ces codes 
         }
     }
     OutlinedButton(onClick = { copier(codes.joinToString("\n"), null); copie = true }, modifier = Modifier.fillMaxWidth()) { Text(if (copie) "Copié" else "Copier") }
-    Button(onClick = fin, modifier = Modifier.fillMaxWidth()) { Text("J'ai gardé ces codes") }
+    Button(onClick = fin, modifier = Modifier.fillMaxWidth()) { Text("J’ai gardé ces codes") }
 }
 
 /** La raison d'un refus, écrite pour la personne. */
@@ -1047,17 +1047,17 @@ class MoyenHumalis(val genre: String, val actif: Boolean, val indice: String) {
     val nom get() = when (genre) {
         "email" -> "E-mail"
         "sms" -> "SMS"
-        else -> "Application d'authentification"
+        else -> "Application d’authentification"
     }
     val phrase get() = when (genre) {
-        "email" -> "Saisissez le code envoyé par e-mail à #{indice}. Regardez aussi dans les indésirables."
-        "sms" -> "Saisissez le code envoyé par SMS au #{indice}."
-        else -> "Saisissez le code affiché par votre application d'authentification."
+        "email" -> "Saisissez le code envoyé par e-mail à " + indice + ". Regardez aussi dans les indésirables."
+        "sms" -> "Saisissez le code envoyé par SMS au " + indice + "."
+        else -> "Saisissez le code affiché par votre application d’authentification."
     }
     val choix get() = when (genre) {
-        "email" -> "Recevoir un code par e-mail (#{indice})"
-        "sms" -> "Recevoir un code par SMS (#{indice})"
-        else -> "Utiliser mon application d'authentification"
+        "email" -> "Recevoir un code par e-mail (" + indice + ")"
+        "sms" -> "Recevoir un code par SMS (" + indice + ")"
+        else -> "Utiliser mon application d’authentification"
     }
 }
 
@@ -1071,7 +1071,7 @@ private suspend fun envoyerCode(moyen: String, jeton: String? = null): String? {
     val reponse = try {
         if (jeton != null) Session.brut("/auth/double/envoyer", "POST", fiche("moyen" to moyen, "jeton" to jeton)) else Serveur.echange("/auth/double/envoyer", "POST", fiche("moyen" to moyen))
     } catch (e: ErreurHumalis) { null } ?: return SANS_REPONSE
-    return if (reponse.first in 200..299) null else raisonRefus(reponse, "Le code n'a pas pu partir.")
+    return if (reponse.first in 200..299) null else raisonRefus(reponse, "Le code n’a pas pu partir.")
 }
 
 /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
@@ -1126,12 +1126,12 @@ suspend fun demanderCodeDeConnexion(etape: Any?): Boolean = demanderDansFenetre(
             }
         }
     }
-    Text(if (secours) "Saisissez un de vos codes de secours : il ne servira qu'une fois." else courant.phrase)
+    Text(if (secours) "Saisissez un de vos codes de secours : il ne servira qu’une fois." else courant.phrase)
     ChampFenetre(if (secours) "Code de secours" else "Code à six chiffres", code, { code = it.take(LONGUEUR_CODE) }, verifier, if (secours) KeyboardType.Ascii else KeyboardType.Number)
     if (jours > 0) {
         Row(Modifier.fillMaxWidth().toggleable(value = confiance, role = Role.Checkbox, onValueChange = { confiance = it }), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Checkbox(checked = confiance, onCheckedChange = null)
-            Text("Ne plus demander de code sur cet appareil pendant #{jours} jours", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
+            Text("Ne plus demander de code sur cet appareil pendant " + jours + " jours", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
         }
     }
     Button(onClick = verifier, enabled = !occupe, modifier = Modifier.fillMaxWidth()) { Text("Vérifier") }
@@ -1191,7 +1191,7 @@ private suspend fun confirmerReglage(titre: String, moyens: List<MoyenHumalis>, 
 private suspend fun choisirMoyen(etat: Any?, moyens: List<MoyenHumalis>, alerte: String): String? = demanderDansFenetre<String?>("Double authentification", null) { fenetre, fin ->
     androidx.compose.runtime.LaunchedEffect(Unit) { fenetre.alerte = alerte }
     val actif = vrai(champ(etat, "actif"))
-    Text(if (actif) "Un code est demandé après votre mot de passe. Codes de secours restants : #{nombre(champ(etat, "codesRestants")).toInt()}." else "Choisissez comment prouver que c'est vous, après votre mot de passe.")
+    Text(if (actif) "Un code est demandé après votre mot de passe. Codes de secours restants : " + nombre(champ(etat, "codesRestants")).toInt() + "." else "Choisissez comment prouver que c’est vous, après votre mot de passe.")
     for (moyen in moyens) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
@@ -1223,7 +1223,7 @@ private suspend fun ajouterMoyen(moyen: MoyenHumalis, motDePasseRequis: Boolean)
     if (moyen.genre == "sms") corps["numero"] = demanderNumero() ?: return
     if (motDePasseRequis) corps["motDePasse"] = demanderMotDePasse("Confirmez votre mot de passe") ?: return
     val debut = Serveur.echange("/auth/double/moyen", "POST", corps)
-    if (debut.first !in 200..299) throw ErreurHumalis(raisonRefus(debut, "Le code n'a pas pu partir."))
+    if (debut.first !in 200..299) throw ErreurHumalis(raisonRefus(debut, "Le code n’a pas pu partir."))
     val envoye = MoyenHumalis(moyen.genre, false, texte(champ(debut.second, "indice")))
     montrerCodes(demanderCodeEnvoye(moyen.nom, envoye.phrase, "Activer") { Serveur.echange("/auth/double/moyen/confirmer", "POST", fiche("moyen" to moyen.genre, "code" to it)) } ?: return)
 }
@@ -1301,9 +1301,9 @@ private suspend fun activerApplication(motDePasseRequis: Boolean): Boolean {
                     }
                 }
             }
-            Text("Scannez ce code dans votre application d'authentification, puis saisissez le code qu'elle affiche.")
+            Text("Scannez ce code dans votre application d’authentification, puis saisissez le code qu’elle affiche.")
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrHumalis(uri, "Code QR à scanner dans une application d'authentification") }
-            SelectionContainer { Text("Clé à saisir à la main : #{secret}", style = MaterialTheme.typography.bodySmall) }
+            SelectionContainer { Text("Clé à saisir à la main : " + secret, style = MaterialTheme.typography.bodySmall) }
             // Sur le téléphone même, on ne scanne pas son propre écran : l'application d'authentification s'ouvre directement.
             OutlinedButton(onClick = { ouvrirAuthentificateur(uri) }, modifier = Modifier.fillMaxWidth()) { Text("Ouvrir dans l'application d'authentification") }
             ChampFenetre("Code à six chiffres", code, { code = it.take(LONGUEUR_CODE) }, activer, KeyboardType.Number)
@@ -1347,7 +1347,7 @@ private suspend fun gererDoubleAuthentification(codesRestants: Int): Boolean = d
     val lus = codes
     if (lus != null) CodesDeSecours(lus) { fin(true) }
     else {
-        Text("La double authentification est active. Codes de secours restants : #{codesRestants}.")
+        Text("La double authentification est active. Codes de secours restants : " + codesRestants + ".")
         ChampFenetre("Code à six chiffres", code, { code = it.take(LONGUEUR_CODE) }, {}, KeyboardType.Number)
         Button(onClick = { agir("/auth/double/codes") }, modifier = Modifier.fillMaxWidth()) { Text("Nouveaux codes de secours") }
         OutlinedButton(onClick = { agir("/auth/double/desactiver") }, modifier = Modifier.fillMaxWidth()) { Text("Désactiver") }
