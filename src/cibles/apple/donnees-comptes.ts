@@ -934,6 +934,7 @@ import SwiftUI
 #if !HUMALIS_SANS_FENETRE
 import AuthenticationServices
 import CoreImage.CIFilterBuiltins
+import LocalAuthentication
 #endif
 
 private let sansReseauCompte = "Le serveur n'a pas répondu. Réessayez dans un instant."
@@ -966,6 +967,12 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     /** Au lancement de l'application : le compte qui a le code passe par l'écran du code. */
     static func brancher() {
         Session.commun.quandCodeDemande = { await demanderCode($0) }
+        #if !HUMALIS_SANS_FENETRE
+        // Sans son explication dans les réglages de l'application, iOS ferme celle qui demande Face ID.
+        if Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil {
+            Session.commun.confirmerLaPersonne = { (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Votre session a expiré. Confirmez que c’est bien vous.")) ?? false }
+        }
+        #endif
         // Une API existante : avant une action sensible, elle demande une preuve récente.
         if Configuration.erreurDeLApi != nil { PreuveRecenteHumalis.commun.demander = { try await prouver() } }
     }
@@ -999,7 +1006,7 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     }
 
     #if HUMALIS_SANS_FENETRE
-    static func demanderCode(_ jeton: String) async -> Bool { false }
+    static func demanderCode(_ etape: ValeurHumalis) async -> Bool { false }
     static func activer() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas la double authentification.") }
     static func ajouterCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     static func seConnecterParCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
@@ -1008,13 +1015,30 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     #else
 
     /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
-    static func demanderCode(_ jeton: String) async -> Bool {
-        await demanderDansFenetre(sinon: false) { fin in EcranCodeHumalis(jeton: jeton, fin: fin) }
+    static func demanderCode(_ etape: ValeurHumalis) async -> Bool {
+        let lus = MoyenHumalis.lire(etape["moyens"])
+        let moyens = lus.isEmpty ? [MoyenHumalis(genre: .application, actif: true, indice: "")] : lus
+        return await demanderDansFenetre(sinon: false) { fin in EcranCodeHumalis(jeton: etape["jeton"].enTexte, moyens: moyens, jours: Int(etape["confiance"].enNombre), fin: fin) }
     }
 
-    fileprivate static func verifierCode(_ jeton: String, _ code: String) async -> String? {
+    /** Le code part : avec le jeton de la connexion, ou une fois connecté pour confirmer un réglage. Rend la raison d'un refus. */
+    fileprivate static func envoyerCode(_ moyen: MoyenHumalis.Genre, jeton: String? = nil) async -> String? {
         do {
-            let reponse = try await appeler("/auth/double/verifier", ["jeton": .texte(jeton), "code": .texte(code)])
+            var corps: [String: ValeurHumalis] = ["moyen": .texte(moyen.rawValue)]
+            if let jeton { corps["jeton"] = .texte(jeton) }
+            let reponse = try await appeler("/auth/double/envoyer", corps)
+            return (200..<300).contains(reponse.statut) ? nil : raisonDuServeur(reponse, sinon: "Le code n’a pas pu partir.")
+        } catch {
+            return sansReseauCompte
+        }
+    }
+
+    fileprivate static func verifierCode(_ jeton: String, _ code: String, moyen: MoyenHumalis.Genre?, confiance: Bool) async -> String? {
+        do {
+            var corps: [String: ValeurHumalis] = ["jeton": .texte(jeton), "code": .texte(code)]
+            if let moyen { corps["moyen"] = .texte(moyen.rawValue) }
+            if confiance { corps["confiance"] = .booleen(true); corps["nomAppareil"] = .texte(nomAppareil) }
+            let reponse = try await appeler("/auth/double/verifier", corps)
             guard (200..<300).contains(reponse.statut) else { return raisonDuServeur(reponse, sinon: "Ce code est incorrect.") }
             await Session.commun.ouvrirSession(reponse.corps)
             return nil
@@ -1033,12 +1057,80 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
         if etat.statut == 401 { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
         if absente(etat) { throw ErreurHumalis.refus("Cette API ne propose pas la double authentification.") }
         guard (200..<300).contains(etat.statut) else { throw ErreurHumalis.refus(raisonDuServeur(etat, sinon: sansReseauCompte)) }
+        // Plusieurs moyens sur ce serveur : la personne choisit.
+        if MoyenHumalis.lire(etat.corps["moyens"]).contains(where: { $0.genre != .application }) {
+            return await demanderDansFenetre(sinon: false) { fin in EcranMoyensHumalis(premier: etat.corps, fin: fin) }
+        }
         if etat.corps["actif"].enBooleen {
             let restants = Int(etat.corps["codesRestants"].enNombre)
             return await demanderDansFenetre(sinon: false) { fin in EcranGestionDoubleHumalis(codesRestants: restants, fin: fin) }
         }
+        return try await activerApplication(motDePasseRequis: etat.corps["motDePasseRequis"].enBooleen)
+    }
+
+    /** L'état des moyens, relu après chaque réglage. */
+    fileprivate static func etatDesMoyens() async -> ValeurHumalis? {
+        guard let etat = try? await appeler("/auth/double", methode: "GET"), (200..<300).contains(etat.statut) else { return nil }
+        return etat.corps
+    }
+
+    /** Un moyen de plus : le mot de passe, puis le code reçu. Rend les codes de secours de la première protection. */
+    fileprivate static func ajouterMoyen(_ moyen: MoyenHumalis.Genre, numero: String?, motDePasseRequis: Bool) async -> (codes: [String]?, raison: String?) {
+        var corps: [String: ValeurHumalis] = ["moyen": .texte(moyen.rawValue)]
+        if let numero { corps["numero"] = .texte(numero) }
+        if motDePasseRequis {
+            guard let saisi = await motDePasse("Confirmez votre mot de passe") else { return (nil, nil) }
+            corps["motDePasse"] = .texte(saisi)
+        }
+        do {
+            let reponse = try await appeler("/auth/double/moyen", corps)
+            guard (200..<300).contains(reponse.statut) else { return (nil, raisonDuServeur(reponse, sinon: "Le code n’a pas pu partir.")) }
+            let indice = reponse.corps["indice"].enTexte
+            let fini = await demanderCodeEnvoye(moyen.nom, moyen.phrase(indice), valider: "Activer") { code in
+                try await appeler("/auth/double/moyen/confirmer", ["moyen": .texte(moyen.rawValue), "code": .texte(code)])
+            }
+            guard let fini else { return (nil, nil) }
+            if case .liste(let codes) = fini["codesSecours"] { return (codes.map(\.enTexte), nil) }
+            return (nil, nil)
+        } catch {
+            return (nil, sansReseauCompte)
+        }
+    }
+
+    /** Un réglage confirmé par une deuxième étape : l'application si elle est active, sinon un code envoyé. */
+    fileprivate static func confirmer(_ titre: String, moyens: [MoyenHumalis], _ action: @escaping @MainActor (String, String) async throws -> (statut: Int, corps: ValeurHumalis)) async -> (corps: ValeurHumalis?, raison: String?) {
+        guard let par = moyens.first(where: { $0.actif && $0.genre == .application }) ?? moyens.first(where: \.actif) else { return (nil, nil) }
+        if par.genre != .application, let raison = await envoyerCode(par.genre) { return (nil, raison) }
+        return (await demanderCodeEnvoye(titre, par.genre.phrase(par.indice) + " Un code de secours convient aussi.", valider: "Confirmer") { try await action($0, par.genre.rawValue) }, nil)
+    }
+    fileprivate static func retirerMoyen(_ moyen: MoyenHumalis, parmi moyens: [MoyenHumalis]) async -> String? {
+        await confirmer("Désactiver : " + moyen.genre.nom, moyens: moyens) { code, par in
+            try await appeler("/auth/double/moyen/retirer", ["moyen": .texte(moyen.genre.rawValue), "code": .texte(code), "par": .texte(par)])
+        }.raison
+    }
+    fileprivate static func nouveauxCodes(parmi moyens: [MoyenHumalis]) async -> (codes: [String]?, raison: String?) {
+        let fini = await confirmer("Nouveaux codes de secours", moyens: moyens) { code, par in
+            try await appeler("/auth/double/codes", ["code": .texte(code), "moyen": .texte(par)])
+        }
+        guard case .liste(let codes)? = fini.corps?["codesSecours"] else { return (nil, fini.raison) }
+        return (codes.map(\.enTexte), nil)
+    }
+    private static func demanderCodeEnvoye(_ titre: String, _ texte: String, valider: String, _ action: @escaping @MainActor (String) async throws -> (statut: Int, corps: ValeurHumalis)) async -> ValeurHumalis? {
+        await demanderDansFenetre(sinon: nil) { fin in
+            EcranUnCodeHumalis(titre: titre, texte: texte, valider: valider, action: { code in
+                do {
+                    let reponse = try await action(code)
+                    return (200..<300).contains(reponse.statut) ? (reponse.corps, nil) : (nil, raisonDuServeur(reponse, sinon: "Ce code est incorrect."))
+                } catch {
+                    return (nil, sansReseauCompte)
+                }
+            }, fin: fin)
+        }
+    }
+
+    fileprivate static func activerApplication(motDePasseRequis: Bool) async throws -> Bool {
         var preuve: [String: ValeurHumalis] = [:]
-        if etat.corps["motDePasseRequis"].enBooleen {
+        if motDePasseRequis {
             guard let saisi = await motDePasse("Confirmez votre mot de passe") else { return false }
             preuve["motDePasse"] = .texte(saisi)
         }
@@ -1425,22 +1517,86 @@ private struct BoutonCompteHumalis: View {
     private var etiquette: some View { Text(verbatim: titre).frame(maxWidth: .infinity) }
 }
 
+/** Un moyen de la deuxième étape, tel que le serveur le décrit : son indice est déjà masqué. */
+struct MoyenHumalis: Identifiable, Sendable {
+    enum Genre: String, Sendable {
+        case application, email, sms
+
+        var nom: String {
+            switch self {
+            case .application: "Application d’authentification"
+            case .email: "E-mail"
+            case .sms: "SMS"
+            }
+        }
+        func phrase(_ indice: String) -> String {
+            switch self {
+            case .application: "Saisissez le code affiché par votre application d’authentification."
+            case .email: "Saisissez le code envoyé par e-mail à \(indice). Regardez aussi dans les indésirables."
+            case .sms: "Saisissez le code envoyé par SMS au \(indice)."
+            }
+        }
+        func choix(_ indice: String) -> String {
+            switch self {
+            case .application: "Utiliser mon application d’authentification"
+            case .email: "Recevoir un code par e-mail (\(indice))"
+            case .sms: "Recevoir un code par SMS (\(indice))"
+            }
+        }
+    }
+    let genre: Genre
+    let actif: Bool
+    let indice: String
+    var id: String { genre.rawValue }
+
+    /** Un moyen que cette application ne connaît pas encore est passé. */
+    static func lire(_ valeur: ValeurHumalis) -> [MoyenHumalis] {
+        guard case .liste(let lignes) = valeur else { return [] }
+        return lignes.compactMap { l in Genre(rawValue: l["moyen"].enTexte).map { MoyenHumalis(genre: $0, actif: l["actif"].enBooleen, indice: l["indice"].enTexte) } }
+    }
+}
+
 private struct EcranCodeHumalis: View {
     let jeton: String
+    let moyens: [MoyenHumalis]
+    /** « appareils de confiance » : combien de jours ; 0, la question n'est pas posée. */
+    let jours: Int
     let fin: @MainActor (Bool) -> Void
+    @State private var rang = 0
     @State private var code = ""
     @State private var secours = false
+    @State private var confiance = false
     @State private var alerte: String?
     @State private var occupe = false
 
+    private var courant: MoyenHumalis { moyens[rang] }
+
+    private func passer(a nouveau: Int) {
+        occupe = true
+        Task {
+            // Le code de l'application est toujours là ; les autres partent à la demande.
+            let raison = moyens[nouveau].genre == .application ? nil : await CompteSecuriseHumalis.envoyerCode(moyens[nouveau].genre, jeton: jeton)
+            occupe = false
+            alerte = raison ?? (nouveau == rang && !secours ? "Un nouveau code vient de partir." : nil)
+            guard raison == nil else { return }
+            rang = nouveau
+            secours = false
+            code = ""
+        }
+    }
+
     var body: some View {
         CadreCompteHumalis(titre: "Code de vérification", alerte: alerte, fermer: { fin(false) }) {
-            Text(verbatim: secours ? "Saisissez un de vos codes de secours : il ne servira qu’une fois." : "Saisissez le code affiché par votre application d’authentification.")
+            Text(verbatim: secours ? "Saisissez un de vos codes de secours : il ne servira qu’une fois." : courant.genre.phrase(courant.indice))
             SaisieCodeHumalis(etiquette: secours ? "Code de secours" : "Code à six chiffres", chiffres: !secours, texte: $code)
+            if jours > 0 {
+                Toggle(isOn: $confiance) { Text(verbatim: "Ne plus demander de code sur cet appareil pendant \(jours) jours").font(.callout) }
+                    .accessibilityIdentifier("appareil_de_confiance")
+            }
             BoutonCompteHumalis(titre: "Vérifier", occupe: occupe) {
                 occupe = true
                 Task {
-                    if let raison = await CompteSecuriseHumalis.verifierCode(jeton, code) {
+                    if let raison = await CompteSecuriseHumalis.verifierCode(jeton, code, moyen: secours ? nil : courant.genre, confiance: confiance) {
                         alerte = raison
                         code = ""
                         occupe = false
@@ -1449,10 +1605,136 @@ private struct EcranCodeHumalis: View {
                     }
                 }
             }
-            BoutonCompteHumalis(titre: secours ? "Utiliser le code à six chiffres" : "Utiliser un code de secours", principal: false) {
-                secours.toggle()
-                code = ""
-                alerte = nil
+            if !secours, courant.genre != .application {
+                BoutonCompteHumalis(titre: "Renvoyer le code", principal: false, occupe: occupe) { passer(a: rang) }
+            }
+            ForEach(Array(moyens.enumerated()), id: \.element.id) { numero, moyen in
+                if secours || numero != rang {
+                    BoutonCompteHumalis(titre: moyen.genre.choix(moyen.indice), principal: false, occupe: occupe) { passer(a: numero) }
+                }
+            }
+            if !secours {
+                BoutonCompteHumalis(titre: "Utiliser un code de secours", principal: false) {
+                    secours = true
+                    code = ""
+                    alerte = nil
+                }
+            }
+        }
+    }
+}
+
+/** Un code demandé une fois : il reste à l'écran tant qu'il est refusé. */
+private struct EcranUnCodeHumalis: View {
+    let titre: String
+    let texte: String
+    let valider: String
+    let action: @MainActor (String) async -> (corps: ValeurHumalis?, raison: String?)
+    let fin: @MainActor (ValeurHumalis?) -> Void
+    @State private var code = ""
+    @State private var alerte: String?
+    @State private var occupe = false
+
+    var body: some View {
+        CadreCompteHumalis(titre: titre, alerte: alerte, fermer: { fin(nil) }) {
+            Text(verbatim: texte)
+            SaisieCodeHumalis(etiquette: "Code", chiffres: false, texte: $code)
+            BoutonCompteHumalis(titre: valider, occupe: occupe || code.isEmpty) {
+                occupe = true
+                Task {
+                    let resultat = await action(code)
+                    if let corps = resultat.corps { return fin(corps) }
+                    alerte = resultat.raison
+                    code = ""
+                    occupe = false
+                }
+            }
+        }
+    }
+}
+
+/** « activer double authentification » quand le serveur propose plusieurs moyens : la liste, et ce qu'on peut y faire. */
+private struct EcranMoyensHumalis: View {
+    let premier: ValeurHumalis
+    let fin: @MainActor (Bool) -> Void
+    @State private var relu: ValeurHumalis?
+    @State private var numero = ""
+    @State private var numeroDemande = false
+    @State private var codes: [String]?
+    @State private var alerte: String?
+    @State private var occupe = false
+    @State private var change = false
+
+    private var etat: ValeurHumalis { relu ?? premier }
+    private var moyens: [MoyenHumalis] { MoyenHumalis.lire(etat["moyens"]) }
+
+    /** Un geste, puis l'état relu : l'écran montre toujours ce que le serveur sait. */
+    private func faire(_ geste: @escaping @MainActor () async -> (codes: [String]?, raison: String?)) {
+        occupe = true
+        Task {
+            let resultat = await geste()
+            alerte = resultat.raison
+            codes = resultat.codes
+            if let lu = await CompteSecuriseHumalis.etatDesMoyens() {
+                change = change || lu["actif"].enBooleen != etat["actif"].enBooleen || resultat.codes != nil
+                relu = lu
+            }
+            occupe = false
+        }
+    }
+
+    private func toucher(_ moyen: MoyenHumalis) {
+        if moyen.actif { return faire { (nil, await CompteSecuriseHumalis.retirerMoyen(moyen, parmi: moyens)) } }
+        if moyen.genre == .sms, !numeroDemande { return numeroDemande = true }
+        let requis = etat["motDePasseRequis"].enBooleen
+        faire {
+            if moyen.genre == .application {
+                do { _ = try await CompteSecuriseHumalis.activerApplication(motDePasseRequis: requis); return (nil, nil) } catch { return (nil, raisonDe(error)) }
+            }
+            let resultat = await CompteSecuriseHumalis.ajouterMoyen(moyen.genre, numero: moyen.genre == .sms ? numero : nil, motDePasseRequis: requis)
+            if resultat.raison == nil { numeroDemande = false }
+            return resultat
+        }
+    }
+
+    var body: some View {
+        CadreCompteHumalis(titre: "Double authentification", alerte: alerte, fermer: { fin(change) }) {
+            if let codes {
+                CodesSecoursHumalis(codes: codes) { self.codes = nil }
+            } else {
+                Text(verbatim: etat["actif"].enBooleen ? "Un code est demandé après votre mot de passe. Codes de secours restants : \(Int(etat["codesRestants"].enNombre))." : "Choisissez comment prouver que c’est vous, après votre mot de passe.")
+                ForEach(moyens) { moyen in
+                    Divider()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: moyen.genre.nom).font(.body.weight(.semibold))
+                            Text(verbatim: moyen.actif ? (moyen.indice.isEmpty ? "Actif" : "Actif : " + moyen.indice) : (moyen.indice.isEmpty ? "Pas encore activé" : moyen.indice))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button { toucher(moyen) } label: { Text(verbatim: moyen.actif ? "Désactiver" : "Activer") }
+                            .buttonStyle(.bordered)
+                            .disabled(occupe)
+                            .accessibilityLabel((moyen.actif ? "Désactiver : " : "Activer : ") + moyen.genre.nom)
+                    }
+                    if moyen.genre == .sms, numeroDemande, !moyen.actif {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: "Écrivez le numéro avec son pays, par exemple +33 6 12 34 56 78.").font(.footnote)
+                            TextField("", text: $numero)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("Numéro de téléphone")
+                                .accessibilityIdentifier("champ_numero")
+                                #if os(iOS)
+                                .textContentType(.telephoneNumber)
+                                .keyboardType(.phonePad)
+                                #endif
+                        }
+                    }
+                }
+                if etat["actif"].enBooleen {
+                    Divider()
+                    BoutonCompteHumalis(titre: "Nouveaux codes de secours", principal: false, occupe: occupe) { faire { await CompteSecuriseHumalis.nouveauxCodes(parmi: moyens) } }
+                }
             }
         }
     }

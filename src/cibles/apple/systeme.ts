@@ -1589,6 +1589,9 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     private static let cleRenouvellement = "humalis.renouvellement"
 
     private static let cleCompte = "humalis.compte"
+    /** « appareils de confiance » : le secret de cet appareil, et le compte à qui il sert. Il reste après une déconnexion. */
+    private static let cleAppareil = "humalis.appareil"
+    private static let cleCompteAppareil = "humalis.appareil.compte"
     private static let clePersonne = "humalis.personne"
 
     private var personne: Personne? {
@@ -1651,6 +1654,28 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         if case .texte(let v) = corps["token"], let avant = jeton, avant != v { anciensJetons = anciensJetons.suffix(19) + [avant] }
         if case .texte(let v) = corps["token"] { Coffre.ecrire(Session.cleJeton, Data(v.utf8)) }
         if case .texte(let v) = corps["refreshToken"] { Coffre.ecrire(Session.cleRenouvellement, Data(v.utf8)) }
+        // Le secret change à chaque usage : l'ancien ne vaut plus rien.
+        if case .texte(let v) = corps["appareil"] { Coffre.ecrire(Session.cleAppareil, Data(v.utf8)) }
+    }
+    private var appareil: String? { Coffre.lire(Session.cleAppareil).flatMap { String(data: $0, encoding: .utf8) } }
+
+    /** Face ID, Touch ID ou le code de l'appareil, avant de rouvrir une session expirée ; vrai si c'est bien la personne. */
+    var confirmerLaPersonne: (@MainActor () async -> Bool)?
+
+    /** La session a expiré, mais cet appareil est de confiance pour ce même compte : la personne se confirme, et elle continue. */
+    private func reprendreParAppareil() async -> Bool {
+        guard let confirmerLaPersonne, let appareil, let compteGarde else { return false }
+        guard Coffre.lire(Session.cleCompteAppareil).flatMap({ String(data: $0, encoding: .utf8) }) == compteGarde else { return false }
+        let numero = ouverture
+        guard await confirmerLaPersonne(), numero == ouverture else { return false }
+        guard let (donnees, http) = try? await envoyer("/auth/appareil/connexion", ["appareil": appareil]), numero == ouverture else { return false }
+        guard (200..<300).contains(http.statusCode), let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else {
+            // Retiré, trop ancien ou copié : le garder ne servirait plus.
+            if http.statusCode == 401 { Coffre.effacer(Session.cleAppareil) }
+            return false
+        }
+        garder(corps["data"])
+        return true
     }
 
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
@@ -1813,6 +1838,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
+                    if await reprendreParAppareil() { return true }
                     let etaitConnecte = personne != nil
                     oublier()
                     personne = nil
@@ -1848,7 +1874,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     func seConnecter(email: String, motDePasse: String) async throws {
-        let (donnees, http) = try await envoyer("/auth/login", ["email": email, "password": motDePasse])
+        let (donnees, http) = try await envoyer("/auth/login", ["email": email, "password": motDePasse].merging(appareil.map { ["appareil": $0] } ?? [:]) { $1 })
         if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429) }
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         guard (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refusDuServeur("Email ou mot de passe incorrect.", statut: http.statusCode) }
@@ -1856,14 +1882,14 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Le compte a le code : pas encore de session, l'écran du code la demande.
         if corps?["data"]["etape"].enTexte == "code" {
             guard let quandCodeDemande else { throw ErreurHumalis.refus("Ce compte demande un code que cette application ne sait pas recevoir.") }
-            guard await quandCodeDemande(corps?["data"]["jeton"].enTexte ?? "") else { throw ErreurHumalis.annulee }
+            guard await quandCodeDemande(corps?["data"] ?? .rien) else { throw ErreurHumalis.annulee }
             return
         }
         if let corps { await ouvrirSession(corps) } else { await relire() }
     }
 
     /** Appelée après un mot de passe juste, quand le compte a le code : vraie si la session est ouverte. */
-    var quandCodeDemande: (@MainActor (String) async -> Bool)?
+    var quandCodeDemande: (@MainActor (ValeurHumalis) async -> Bool)?
 
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
@@ -1881,6 +1907,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         Coffre.effacer(Session.cleRenouvellement)
         garder(corps["data"])
         await relire()
+        if case .texte = corps["data"]["appareil"], let compteGarde { Coffre.ecrire(Session.cleCompteAppareil, Data(compteGarde.utf8)) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
     }
