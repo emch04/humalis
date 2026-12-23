@@ -672,10 +672,19 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     // Le nom de la page, sans ses paramètres : l'en-tête et le pied se cachent selon lui.
     e.ligne(`var pageHumalis: String { switch self { ${application.ecrans.map((ecran) => `case .${nomRoute(ecran.nom)}: return ${chaineSwift(nomRoute(ecran.nom))}`).join('; ')} } }`);
     e.ligne();
+    // La page et ses paramètres d'adresse, sans ses filtres : deux routes égales ici montrent la même page autrement.
+    e.ligne(`private var memeAdresse: [String] { switch self { ${application.ecrans.map((ecran) => {
+      const info = app.pages.get(ecran.nom)!;
+      const fixes = info.parametres.map(nomSwift);
+      const valeurs = [...fixes.map((n) => `let ${n}`), ...info.filtres.map(() => '_')];
+      return `case .${nomRoute(ecran.nom)}${fixes.length ? `(${valeurs.join(', ')})` : ''}: return [${[chaineSwift(nomRoute(ecran.nom)), ...fixes].join(', ')}]`;
+    }).join('; ')} } }`);
+    e.ligne('func memePage(que autre: Route) -> Bool { memeAdresse == autre.memeAdresse }');
+    e.ligne();
     e.ligne('/** Ouverte par-dessus les autres : elle est couverte dès que la pile monte plus haut qu\'elle. */');
     e.bloc('@MainActor var etage: some View {', () => {
       e.ligne('let rang = (Routeur.commun.chemin.lastIndex(of: self) ?? 0) + 1');
-      e.ligne('return EtageHumalis(cachee: { Routeur.commun.chemin.count > rang }) { vue }');
+      e.ligne('return EtageHumalis(cachee: { Routeur.commun.chemin.count > rang }) { vue }.id(self)');
     });
     e.ligne();
     e.ligne('/** La vue de chaque page ; une sous-page se montre dans sa page parente. */');
@@ -704,7 +713,12 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
   e.ligne('@MainActor @Observable final class Routeur {');
   e.indenter(() => {
     e.ligne('static let commun = Routeur()');
-    e.ligne('var chemin: [Route] = []');
+    e.bloc('var chemin: [Route] = [] {', () => {
+      e.ligne('// Une page retirée emporte ses filtres d\'avant.');
+      e.ligne('didSet { if chemin.count < oldValue.count { avant = avant.filter { $0.key < chemin.count } } }');
+    });
+    e.ligne('/** Mac : les filtres d\'avant de chaque page de la pile, pour « revenir ». */');
+    e.ligne('private var avant: [Int: [Route]] = [:]');
     e.ligne('var ancre: String?');
     e.ligne('private(set) var apresConnexion: Route?');
     e.ligne('/** L\'entrée ouverte par un lien de la navigation commune : seule sur la pile, elle n\'a pas de bouton retour. */');
@@ -712,11 +726,23 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne();
     e.bloc('func aller(_ route: Route, ancre: String? = nil) {', () => {
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); self.ancre = ancre; return }');
-      e.ligne('if route == .accueilHumalis { chemin = [] } else if chemin.last != route { chemin.append(route) }');
+      e.ligne('if route == .accueilHumalis { chemin = []; self.ancre = ancre; return }');
+      // Une page de plus reste vivante dans la pile : sur Mac, un onglet ou un tri remplace la page au lieu de s'y ajouter.
+      e.ligne('#if os(macOS)');
+      e.bloc('if let ici = chemin.last, ici != route, ici.memePage(que: route) {', () => {
+        e.ligne('let rang = chemin.count - 1');
+        e.ligne('avant[rang] = Array(((avant[rang] ?? []) + [ici]).suffix(50))');
+        e.ligne('chemin[rang] = route');
+        e.ligne('self.ancre = ancre');
+        e.ligne('return');
+      });
+      e.ligne('#endif');
+      e.ligne('if chemin.last != route { chemin.append(route) }');
       e.ligne('self.ancre = ancre');
     });
     e.ligne();
     e.bloc('/** Un lien du menu : la pile repart de cette page. */\n  func allerAuMenu(_ route: Route) {', () => {
+      e.ligne('avant = [:]');
       e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
       e.ligne('entreeOuverte = route');
     });
@@ -732,6 +758,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne();
     }
     e.bloc('func revenir(sinon: Route? = nil) {', () => {
+      e.ligne('if let precedente = avant[chemin.count - 1]?.popLast() { chemin[chemin.count - 1] = precedente; return }');
       e.ligne('if !chemin.isEmpty { chemin.removeLast() } else if let sinon { aller(sinon) }');
     });
     e.ligne();
