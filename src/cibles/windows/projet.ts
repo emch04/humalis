@@ -79,6 +79,7 @@ import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
+import { LECTURES_GARDEES_CS, preparationsCs, serveurCsAvecLectures } from './lectures-gardees.js';
 import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
@@ -909,7 +910,7 @@ ${iconesADessiner(application).map(([nom, svg]) => `        Icones.Dessins[${cha
         application.MainWindow = fenetre;
 ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${(['titres', 'texte'] as const).map((role) => ({ role, graisse: application.theme?.polices.find((p) => p.role === role)?.graisse })).map(({ role, graisse }) => (graisse === undefined ? '' : role === 'titres' ? `        Polices.GraisseTitres = FontWeight.FromOpenTypeWeight(${graisse});\n` : `        fenetre.FontWeight = FontWeight.FromOpenTypeWeight(${graisse});\n`)).join('')}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
-${misesAJour ? '        MisesAJour.Demarrer();\n' : ''}        application.Run();
+${misesAJour ? '        MisesAJour.Demarrer();\n' : ''}${application.preparations?.length ? '        UI.Lancer(() => LecturesGardees.Demarrer(Preparations.Pages, Preparations.Reperes));\n' : ''}        application.Run();
 ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
 }
 `;
@@ -1019,7 +1020,19 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/BordReglable.cs', BORD_REGLABLE_CS);
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
-  fichiers.set('Humalis/Serveur.cs', serveurCs(application));
+  fichiers.set('Humalis/Serveur.cs', application.pagesGardees ? serveurCsAvecLectures(serveurCs(application)) : serveurCs(application));
+  if (application.pagesGardees) fichiers.set('Humalis/LecturesGardees.cs', LECTURES_GARDEES_CS);
+  // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
+  if (application.preparations?.length) {
+    let page = '';
+    const { ligne } = application.pagesGardees!;
+    const refuser = (quoi: string) => { diagnostics.push({ gravite: 'erreur', ligne, message: `« preparer "${page}" » : ${quoi} n'existe pas encore dans une page préparée d'avance sur la cible Windows.` }); };
+    fichiers.set('Humalis/Preparations.cs', preparationsCs(application, app, (nom) => partages.get(nom)?.lire, (e, faites, nom) => {
+      page = nom;
+      const x = new ExpressionsCs({ variables: new Map(partages), champs: new Map(), fonctions: fonctionsConnues(application) }, refuser);
+      new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: true }).ecrire(e, faites);
+    }));
+  }
   // Les expériences : le seau recopié, la clé dans la mémoire de l'appareil, les mesures par le client réseau (experiences-natif.ts).
   if (application.experiences?.length) fichiers.set('Humalis/Experiences.cs', experiencesCs(application));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.

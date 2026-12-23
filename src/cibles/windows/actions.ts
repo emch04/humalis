@@ -859,16 +859,33 @@ export class EcrivainActions {
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const ecrire = (valeur: string) => this.affecter(resultat, a.resultat!, valeur) ?? '';
 
+    // « pages gardees sur l'appareil » : la réponse se garde (LecturesGardees.cs) ; dans une page préparée d'avance, elle ne sert qu'à garder.
+    if (a.garde === 'preparer') {
+      e.ligne(`if (await LecturesGardees.Preparer(${adresse}${fin}) is { } hPrete${n}) ${ecrire(`hPrete${n}`)}`);
+      return;
+    }
+    const lecteur = a.garde ? 'LecturesGardees' : 'Serveur';
+    // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
+    const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
+    const lireGardee = (): void => {
+      const g = ++this.numero, dernier = `EstDernier(${cle}, hJeton${g})`;
+      e.ligne(`var hJeton${g} = Jeton(${cle});`);
+      e.ligne(`await chargementHumalis.Lire(${chaineCs(a.garde!)}, ${adresse}, hRecue${g} => { if (${dernier}) ${ecrire(`hRecue${g}`)} }${fin.replaceAll(derniere, () => dernier)}${c.essai ? ', essai: true' : ''});`);
+    };
+
     if (c.essai) {
-      numeroter();
-      e.ligne(`var hValeur${n} = await Serveur.Appel(${adresse}${fin});`);
-      e.ligne(`if (hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
+      if (gardeeDAbord) lireGardee();
+      else {
+        numeroter();
+        e.ligne(`var hValeur${n} = await ${lecteur}.Appel(${adresse}${fin});`);
+        e.ligne(`if (hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
+      }
       // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
       if (a.direct) {
         e.ligne(`EnDirect(${adresse}, async () =>`);
         e.ligne('{');
         e.indenter(() => {
-          e.ligne(`var (hOk${n}, hRelue${n}) = await Serveur.Lire(${adresse}${fin});`);
+          e.ligne(`var (hOk${n}, hRelue${n}) = await ${lecteur}.Lire(${adresse}${fin});`);
           e.ligne(`if (hOk${n} && hRelue${n} is not null) ${ecrire(`hRelue${n}`)}`);
         });
         e.ligne('});');
@@ -882,7 +899,7 @@ export class EcrivainActions {
       e.ligne('{');
       e.indenter(() => {
         numeroter();
-        e.ligne(`var (hOk${n}, hValeur${n}) = await Serveur.Lire(${adresse}${fin});`);
+        e.ligne(`var (hOk${n}, hValeur${n}) = await ${lecteur}.Lire(${adresse}${fin});`);
         if (!a.suite?.length) e.ligne(`if (hOk${n} && hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
         else {
           // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
@@ -892,14 +909,16 @@ export class EcrivainActions {
         }
       });
       e.ligne('};');
-      e.ligne(`await Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}]();`);
+      if (gardeeDAbord) lireGardee();
+      else e.ligne(`await Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}]();`);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
       if (a.direct) e.ligne(`EnDirect(${adresse}, Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}]);`);
       return;
     }
+    if (gardeeDAbord) return lireGardee();
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
     numeroter();
-    e.ligne(`var (hOk${n}, hValeur${n}) = await Serveur.Lire(${adresse}${fin});`);
+    e.ligne(`var (hOk${n}, hValeur${n}) = await ${lecteur}.Lire(${adresse}${fin});`);
     if (!lecture) e.ligne(`if (!hOk${n}) ${sortie(c)}`);
     e.ligne(`if (hOk${n} && hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
     // La page sait aussi relire cette lecture : « recharger », et le retour d'un paiement (RelireTout).

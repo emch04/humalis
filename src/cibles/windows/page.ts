@@ -310,6 +310,7 @@ export class GenerateurBloc implements HoteActions {
     this.ligne = g.ligne;
     const e = new Ecrivain();
     const params = m.boucles.map((b) => `object? ${nomCs(b)}`).join(', ');
+    if (g.declencheur === 'chargement' && /"garde":"(montrer|rejouer|peindre)"/.test(JSON.stringify(g.actions))) e.ligne(`private readonly LecturesGardees.Chargement garde${m.nom} = new();`);
     e.ligne(`private async Task ${m.nom}(${params})`);
     e.ligne('{');
     e.indenter(() => {
@@ -339,6 +340,11 @@ export class GenerateurBloc implements HoteActions {
         const texte = corps.texte();
         if (/\bSession\.(Connecte|Admin|ARole)\b/.test(texte)) e.ligne('await Session.Attendre();');
         if (g.tantQue) e.ligne(`if (!(${this.x.condition(g.tantQue)})) return;`);
+        // « pages gardees sur l'appareil » : ses lectures montrent d'abord ce qui est gardé ; il se rejoue si la suite en dépend.
+        if (/\bchargementHumalis\./.test(texte)) {
+          e.ligne(`var chargementHumalis = garde${m.nom};`);
+          e.ligne(`chargementHumalis.Commencer(${m.nom});`);
+        }
         for (const l of texte.trimEnd().split('\n')) if (l.length) e.ligne(l);
       });
       if (!finitToujours(g.actions)) e.ligne('await Task.CompletedTask;');
