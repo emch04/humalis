@@ -656,7 +656,9 @@ export class GenerateurPage implements HotePage {
       // Une page qui lit la session attend de savoir qui est connecté.
       const session = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(texte) ? '  await Session.commun.attendre()\n' : '';
       const nom = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
-      return `private func ${nom}() async {\n${seulementSur(g, session + texte)}}\n`;
+      // « pages gardees sur l'appareil » : ses lectures montrent d'abord ce qui est gardé ; il se rejoue si la suite en dépend.
+      const garde = /\bchargementHumalis\./.test(texte) ? `  let chargementHumalis = chargementGarde${i + 1}\n  chargementHumalis.commencer { await ${nom}() }\n` : '';
+      return `private func ${nom}() async {\n${seulementSur(g, session + garde + texte)}}\n`;
     });
   }
 
@@ -712,6 +714,7 @@ export class GenerateurPage implements HotePage {
     for (const nom of this.etatsRequetes) if (!this.calculsDeTableaux().has(nom) && !this.estPartagee(nom)) e.ligne(`@State private var ${this.nomEtatRequete(nom)} = EtatRequete()`);
     if (/(?<!\.)\brelances\[/.test(tout)) e.ligne('@State private var relances: [String: @MainActor () async -> Void] = [:]');
     if (/\bjetons\./.test(tout)) e.ligne('@State private var jetons = JetonsRequetes()');
+    for (const nom of new Set(tout.match(/\bchargementGarde\d+\b/g) ?? [])) e.ligne(`@State private var ${nom} = LecturesGardees.Chargement()`);
     if (this.tablesTriees.length > 0) {
       e.ligne('#if os(macOS)');
       for (const t of this.tablesTriees) e.ligne(`@State private var ${t.nom}: [KeyPathComparator<LigneTableHumalis<${t.type}>>] = []`);
@@ -1456,9 +1459,9 @@ export class GenerateurPage implements HotePage {
     return cas ? this.codeExact({ ...entree, selon: { si: entree.selon!.si, cas } }) : entree[cle];
   }
 
-  private pseudoExact(code: string): string {
+  private pseudoExact(code: string, bouton = false): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-    const boite = (s: string) => `BoiteHumalis(${s}) { EmptyView() }.itemHumalis(${s})${this.colle(s, lu).join('')}`;
+    const boite = (s: string) => `BoiteHumalis(${s}) { EmptyView() }${bouton ? `.modifier(OrnementToucheHumalis(s: ${s}))` : ''}.itemHumalis(${s})${this.colle(s, lu).join('')}`;
     return this.app.cssExact!.estAnime(lu) ? `EtapesHumalis(${lu}) { s in ${boite('s')} }` : boite(lu);
   }
 
@@ -1686,16 +1689,16 @@ export class GenerateurPage implements HotePage {
           const enMenu = this.debutBouton(e, faire);
           e.indenter(() => {
             e.bloc(`BoiteHumalis(${style}) {`, () => {
-              if (this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
+              if (this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!, true));
               this.texteExact(e, noeud, style);
-              if (this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
+              if (this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!, true));
             });
             e.indenter(() => e.ligne('.modifier(CibleTactileHumalis())'));
           });
           e.ligne('}');
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }

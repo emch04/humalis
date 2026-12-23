@@ -290,6 +290,8 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
     e.ligne(`val encreAccent = CouleurHumalis(${hex(marque.encreClair)}, ${hex(marque.encreSombre)})`);
+    e.ligne('/** Vrai si le thème écrit « couleur marque … ». */');
+    e.ligne(`const val MARQUE_CHOISIE = ${theme?.couleurs.some((c) => c.nom === 'marque') ?? false}`);
     // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages.
     if (theme?.page) e.ligne(`val page = CouleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})`);
     if (theme?.encre) e.ligne(`val encre = CouleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})`);
@@ -1607,7 +1609,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
   if (application.preparations?.length) {
     let page = '';
-    const portee: Portee = { variables: new Map(partages), champs: new Map(), fonctions, etatsRequetes: new Set(), horsLigne: new Set() };
+    const portee: Portee = { variables: new Map([...partages, ...(application.langues ? [['langue', 'Langues.code'] as const] : [])]), champs: new Map(), fonctions, etatsRequetes: new Set(), horsLigne: new Set() };
     const refus = (m: string) => refuser(application.pagesGardees!.ligne, `« preparer "${page}" » : ${m}`);
     const valeurs = new Valeurs(portee, refus);
     const actions = new EcrivainActions({ valeurs, visibilite: () => '', texteChange: () => '', route: () => undefined, allerAncre: () => undefined, clesChamps: new Map(), refuser: refus });

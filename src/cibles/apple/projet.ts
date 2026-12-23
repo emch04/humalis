@@ -57,7 +57,7 @@ import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
-import { EcrivainActions, modifies, type HotePage } from './actions.js';
+import { EcrivainActions, modifies, type HotePage, enValeurSwift } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
 import { cartesSwift } from './jeux.js';
 import { dessins3dSwift } from './jeux3d.js';
@@ -84,6 +84,7 @@ import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
 import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
+import { LECTURES_GARDEES_SWIFT, reperesDesPreparations, serveurSwiftAvecLectures } from './lectures-gardees.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
 import { genererFormesApple, aDesFormes, type FormesProduites } from './formes.js';
@@ -470,6 +471,35 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
 }
 
 /** « en arriere plan : » : du code sans page ouverte, qui ne voit donc que les variables partagées. */
+/** Preparations.swift : les pages de « preparer », sans écran, sur des copies des variables. */
+function preparationsSwift(application: Application, app: ContexteApple, portee: Portee): string {
+  portee.variables.clear();
+  for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false, origine: originePartage(p.nom) });
+  if (application.langues) portee.variables.set('langue', { code: 'Langues.commun.code', type: { genre: 'texte' }, opt: false });
+  const ligne = application.pagesGardees!.ligne;
+  const pages = application.preparations!.map((p, i) => {
+    const refuser = (l: number, quoi: string) => app.refuser(l, `« preparer "${p.page}" » : ${quoi}`);
+    const hote: HotePage = {
+      valeurs: new Valeurs(app.types, portee, (quoi) => refuser(ligne, quoi)),
+      refuser, ligne, pages: app.pages, etatsRequetes: new Set(), estEtat: () => false, nomEtatRequete: (n) => n, relancesDe: () => 'relances', estHorsLigne: () => false,
+    };
+    const corps = new Ecrivain();
+    corps.indenter(() => corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, p.actions)));
+    return `    /** « ${p.page.replace(/\*\//g, '')} » */\n    private static func page${i + 1}() async {\n${corps.texte()}    }`;
+  });
+  const reperes = reperesDesPreparations(application).map((nom) => enValeurSwift(portee.variables.get(nom)!.code));
+  return `// Produit par Humalis : les pages préparées d'avance, sans écran (« preparer »).
+import Foundation
+
+@MainActor enum Preparations {
+    static let pages: [@MainActor () async -> Void] = [${pages.map((_, i) => `{ await page${i + 1}() }`).join(', ')}]
+    static func reperes() -> [ValeurHumalis] { [${reperes.join(', ')}] }
+
+${pages.join('\n\n')}
+}
+`;
+}
+
 function arrierePlanSwift(application: Application, app: ContexteApple, portee: Portee, identifiant: string, envois: boolean): string {
   portee.variables.clear();
   for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false, origine: originePartage(p.nom) });
@@ -924,7 +954,7 @@ export function avecPoliceDuTheme(code: string, police: string): string {
       `.font(.custom(${nom}, size: ${STYLES_POLICE[style]}, relativeTo: .${style})${style === 'headline' ? '.weight(.semibold)' : ''})`);
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -1100,7 +1130,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
 `
     : '';
   const phase = fonds.envois || fonds.arrierePlan;
-  const auLancement = [...(fonds.domaine ? ['if let lien = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_LIEN"], let url = URL(string: lien) { Routeur.commun.ouvrirLien(url) }'] : []), ...(fonds.envois ? ['EnvoisGardes.commun.demarrer()'] : []), ...(fonds.arrierePlan ? ['ArrierePlanHumalis.lancerSiEssai()'] : []), ...(fonds.compteSecurise ? ['CompteSecuriseHumalis.brancher()'] : []), ...(fonds.locales ? ['LocalesHumalis.demarrerHumalis()'] : [])];
+  const auLancement = [...(fonds.domaine ? ['if let lien = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_LIEN"], let url = URL(string: lien) { Routeur.commun.ouvrirLien(url) }'] : []), ...(fonds.envois ? ['EnvoisGardes.commun.demarrer()'] : []), ...(fonds.arrierePlan ? ['ArrierePlanHumalis.lancerSiEssai()'] : []), ...(fonds.compteSecurise ? ['CompteSecuriseHumalis.brancher()'] : []), ...(fonds.locales ? ['LocalesHumalis.demarrerHumalis()'] : []), ...(fonds.preparations ? ['LecturesGardees.commun.demarrer(Preparations.pages, reperes: Preparations.reperes)'] : [])];
   // Les formes reçoivent les adresses (widget, fichier, partage) et rendent les autres aux liens profonds.
   const ouvrir = fonds.formes?.url ? 'FormesHumalis.ouvrir($0)' : 'Routeur.commun.ouvrirLien($0)';
   const racineScene = `RacineHumalis()${fonds.liens || fonds.formes?.url ? `
@@ -1579,6 +1609,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   });
   const pageReglages = application.ecrans.find((x) => x.reglages);
   if (pageReglages && (app.pages.get(pageReglages.nom)?.parametres.length ?? 0) > 0) refuser(pageReglages.ligne, `« page "${pageReglages.nom}" en reglages » : une page de réglages n'attend pas de paramètre.`);
+  if (application.preparations?.length) ecrire('Humalis/Preparations.swift', preparationsSwift(application, app, portee));
   if (avecArrierePlan) ecrire('Humalis/ArrierePlan.swift', arrierePlanSwift(application, app, portee, identifiantFond, avecEnvois));
   if (avecEnvois) ecrire('Humalis/Envois.swift', ENVOIS_SWIFT);
 
@@ -1599,7 +1630,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
-  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
+  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
     // La page en cours, pour « erreur.page ».
@@ -1693,7 +1724,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   // Les expériences : le seau recopié, la clé dans UserDefaults, les mesures par le client réseau (experiences-natif.ts).
   if (application.experiences?.length) ecrire('Humalis/Experiences.swift', experiencesSwift(application));
   if (reseau || application.sources.length > 0 || experiencesParlentAuReseau(application)) {
-    const codeServeur = serveurSwift(application);
+    const codeServeur = application.pagesGardees ? serveurSwiftAvecLectures(serveurSwift(application)) : serveurSwift(application);
+    if (application.pagesGardees) ecrire('Humalis/LecturesGardees.swift', LECTURES_GARDEES_SWIFT);
     ecrire(
       'Humalis/Serveur.swift',
       (avecParlerAgent ? codeServeur.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : codeServeur) + (emploieLesSuites(application) ? SUITES_SWIFT : ''),

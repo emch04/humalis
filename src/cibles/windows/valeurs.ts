@@ -1,3 +1,4 @@
+import { peutRefuser } from '../commun/valeurs-affichees.js';
 import { affecterCs, emploiDuTempsCs, fichierModeleCs, optimiserCs, tourneesCs } from './optim.js';
 import { symboliqueCs } from './symbolique.js';
 import { defautsCs } from './salons.js';
@@ -50,6 +51,9 @@ export interface Portee {
 
 export class ExpressionsCs {
   private numero = 0;
+
+  /** Pendant l'affichage (la page, ses calculs) : une valeur qui se refuse est vide. Dans une action, l'erreur arrive à « essayer », ou s'affiche. */
+  affichage = false;
 
   /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
   tache: string | undefined;
@@ -207,6 +211,12 @@ export class ExpressionsCs {
   }
 
   expr(v: Valeur): string {
+    const code = this.exprNue(v);
+    if (!this.affichage || !peutRefuser(v) || code === '(object?)null') return code;
+    return this.entier(v) ? `V.OuVide(() => ${code}, 0L)` : `V.OuVide(() => ${code})`;
+  }
+
+  private exprNue(v: Valeur): string {
     switch (v.type) {
       case 'nomsDeLApi':
         return `Sources.${v.source.replace(/(^|[_-])(\w)/g, (_, __, c: string) => c.toUpperCase())}.Noms!.DeLApi(${this.expr(v.valeur)})`;

@@ -249,7 +249,10 @@ export class EcrivainActions {
         const erreur = `erreur${++this.numero}`;
         // Toute erreur, comme sur le web : un refus, une position hors de la liste, une division par zéro… L'arrêt d'une
         // coroutine (la page quittée) n'en est pas une : il continue son chemin.
+        const refus = this.v.refus;
         e.bloc('try {', () => this.branche(e, a.corps, a.implicite ? c : { ...c, essai: true }), `} catch (${erreur}: Exception) {`);
+        // Tout ce qui se refuse dans ce bloc arrive à son « catch ».
+        this.v.refus = refus;
         e.indenter(() => {
           const avant = this.v.portee.variables.get('raison');
           e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
@@ -632,6 +635,7 @@ export class EcrivainActions {
         return this.hote.refuser('« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).
       case 'refus':
+        this.v.refus++;
         e.ligne(`throw ErreurHumalis(texte(${this.v.x(a.message)}))`);
         return;
       // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.

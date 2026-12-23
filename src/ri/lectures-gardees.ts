@@ -166,7 +166,7 @@ class Preparation {
 
   page(page: Ecran): Action[] {
     const corps = this.ecran(page, new Map(), []);
-    return this.lit(corps) ? [...this.departs, ...corps] : [];
+    return this.lit(corps) ? sansInutiles([...this.departs, ...corps]) : [];
   }
 
   private lit(actions: Action[]): boolean {
@@ -333,6 +333,43 @@ class Preparation {
       }
     }
     return this.lit(faites) ? faites : [];
+  }
+}
+
+/** Sans les copies que rien ne lit : une préparation ne calcule que ce qui mène à une lecture. */
+function sansInutiles(actions: Action[]): Action[] {
+  for (;;) {
+    const ecrites = new Set<string>();
+    parcourir(actions, (a) => { if (a.type === 'locale') ecrites.add(a.nom); });
+    const utiles = new Set<string>();
+    objets(actions, (o) => {
+      if (o.type === 'variable') utiles.add(o.nom as string);
+      else if (typeof o.variable === 'string' && o.type !== 'repetition') utiles.add(o.variable);
+      if (o.type === 'requete' && typeof o.resultat === 'string') utiles.add(o.resultat);
+    });
+    const inutile = (nom: string): boolean => ecrites.has(nom) && !utiles.has(nom);
+    let change = false;
+    const trier = (corps: Action[]): Action[] => corps.flatMap((a): Action[] => {
+      if ((a.type === 'locale' && inutile(a.nom)) || (a.type === 'affectation' && inutile(a.nom)) || ((a.type === 'ajout' || a.type === 'retrait') && inutile(a.liste))) { change = true; return []; }
+      switch (a.type) {
+        case 'si': {
+          const reste = { ...a, alors: trier(a.alors), sinon: trier(a.sinon) };
+          if (reste.alors.length || reste.sinon.length) return [reste];
+          change = true;
+          return [];
+        }
+        case 'selon': return [{ ...a, cas: a.cas.map((c) => ({ ...c, corps: trier(c.corps) })), sinon: trier(a.sinon) }];
+        case 'repetition': {
+          const reste = { ...a, corps: trier(a.corps) };
+          if (reste.corps.length) return [reste];
+          change = true;
+          return [];
+        }
+        default: return [a];
+      }
+    });
+    actions = trier(actions);
+    if (!change) return actions;
   }
 }
 

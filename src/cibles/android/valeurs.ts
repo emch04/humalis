@@ -1,3 +1,4 @@
+import { peutRefuser } from '../commun/valeurs-affichees.js';
 import { affecterKotlin, fichierModeleKotlin, optimiserKotlin } from './optim.js';
 import { symboliqueKotlin } from './symbolique.js';
 import { defautsKotlin } from './salons.js';
@@ -47,6 +48,11 @@ const nombreKotlin = (n: number): string => (Number.isInteger(n) ? `${n}.0` : St
 export class Valeurs {
   /** Le numéro de la dernière fonction sans nom : chacune nomme ses valeurs reçues à part. */
   private anonymes = 0;
+
+  /** Pendant l'affichage (la page, ses calculs) : une valeur qui se refuse est vide. Ailleurs, l'erreur arrive à « essayer », ou s'affiche. */
+  affichage = false;
+  /** Combien de valeurs, hors de l'affichage, peuvent se refuser : l'action qui en lit une hors d'« essayer » dit l'erreur sans fermer l'application. */
+  refus = 0;
 
   /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
   tache: string | undefined;
@@ -166,6 +172,14 @@ export class Valeurs {
   }
 
   x(v: Valeur): string {
+    const code = this.xNu(v);
+    if (!peutRefuser(v)) return code;
+    if (!this.affichage) { this.refus++; return code; }
+    // Un code lu par Compose lui-même (« mouvementReduit() ») ne s'écrit pas dans un « try ».
+    return /\bmouvementReduit\(\)/.test(code) ? code : `valeurOuVide(${this.entier(v) ? '0L' : 'null'}) { ${code} }`;
+  }
+
+  private xNu(v: Valeur): string {
     switch (v.type) {
       case 'nomsDeLApi':
         return `Sources.${nomKotlin(v.source)}.noms.deLApi(${this.x(v.valeur)})`;

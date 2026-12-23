@@ -184,7 +184,20 @@ export class GenerateurPage implements HoteActions {
       horsLigne: new Set([...ecran.etat.filter((x) => x.horsLigne).map((x) => x.nom), ...app.partagesHorsLigne]),
     };
     this.valeurs = new Valeurs(this.portee, (quoi) => this.refuser(`${quoi} ne se traduit pas en Kotlin`));
+    this.valeurs.affichage = true;
     this.actions = new EcrivainActions(this);
+  }
+
+  /** Écrit une action, et dit si une valeur peut s'y refuser hors d'« essayer » : l'erreur s'affiche alors en message (« actionHumalis »). */
+  private refuseDans(ecrire: () => void): boolean {
+    const avant = this.valeurs.refus;
+    this.valeurs.affichage = false;
+    try { ecrire(); } finally { this.valeurs.affichage = true; }
+    return this.valeurs.refus > avant;
+  }
+  /** Les lignes d'une fonction, dans « actionHumalis » s'il le faut. */
+  private protegees(lignes: string[], refuse: boolean): string[] {
+    return refuse ? ['    actionHumalis {', ...lignes.map((l) => (l ? `    ${l}` : l)), '    }'] : lignes;
   }
 
   refuser(message: string): void {
@@ -591,7 +604,7 @@ export class GenerateurPage implements HoteActions {
       for (const [i, g] of this.chargements.entries()) {
         const corps = new EcrivainKotlin();
         this.ligneCourante = g.ligne;
-        corps.indenter(() => this.actions.ecrire(corps, g.actions));
+        const refuse = this.refuseDans(() => corps.indenter(() => this.actions.ecrire(corps, g.actions)));
         // Le chargement repart au retour de la page : ses minuteries d'avant s'arrêtent. Celles de la page, elles, tournent toujours.
         const brut = corps.texte(), minuterie = g.declencheur === 'minuterie';
         const texte = minuterie ? brut : brut.replace(/\bportee\.launch \{ (?=delay\(|while \()/g, 'departHumalis.launch { ');
@@ -608,7 +621,7 @@ export class GenerateurPage implements HoteActions {
           e.ligne(`    val chargementHumalis = chargementGarde${i + 1}`);
           e.ligne(`    chargementHumalis.commencer { ${f}() }`);
         }
-        for (const l of texte.trimEnd().split('\n')) e.ligne(l);
+        for (const l of this.protegees(texte.trimEnd().split('\n'), refuse)) e.ligne(l);
         e.ligne('}');
         // Les filtres reçus par l'adresse : un lien vers la même page avec un autre filtre relance le chargement.
         const recus = (this.ecran.filtres ?? []).map((filtre) => `${nomKotlin(filtre.nom)}Lu`);
@@ -696,7 +709,7 @@ export class GenerateurPage implements HoteActions {
       const avant = new Map(this.portee.variables);
       for (const p of f.parametres) this.portee.variables.set(p, nomKotlin(p));
       const corps = new EcrivainKotlin();
-      corps.indenter(() => {
+      const refuse = this.refuseDans(() => corps.indenter(() => {
         if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.cacher()');
         if (f.gestionnaire.declencheur === 'soumission') this.ecrireVerifications(corps, f.gestionnaire.cibles[0] ?? '');
         if (f.gestionnaire.tantQue) corps.ligne(`if (!(${this.valeurs.b(f.gestionnaire.tantQue)})) return`);
@@ -714,14 +727,14 @@ export class GenerateurPage implements HoteActions {
             else if (champ) corps.ligne(`${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
           }
         }
-      });
+      }));
       this.portee.variables.clear();
       for (const [n, c] of avant) this.portee.variables.set(n, c);
       lignes.push(`suspend fun ${f.nom}(${f.parametres.map((p) => `${nomKotlin(p)}: Any?`).join(', ')}) {`);
       // « changer t.fait » : un paramètre de Kotlin ne change pas, sa copie si.
       const changes = nomsChanges(f.gestionnaire.actions);
       for (const p of f.parametres) if (changes.has(p)) lignes.push(`    var ${nomKotlin(p)} = ${nomKotlin(p)}`);
-      lignes.push(...corps.texte().trimEnd().split('\n').filter((l, i, t) => !(t.length === 1 && l === '')));
+      lignes.push(...this.protegees(corps.texte().trimEnd().split('\n').filter((l, i, t) => !(t.length === 1 && l === '')), refuse));
       lignes.push('}');
     }
     return lignes;
@@ -1636,7 +1649,7 @@ export class GenerateurPage implements HoteActions {
           ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
-        e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
+        e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m}${envoi ? `.entreeEnvoie { ${envoi} }` : ''})`);
       }
     }
   }

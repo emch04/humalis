@@ -38,6 +38,19 @@ describe('Android : le clavier et le doigt, comme dans un navigateur', () => {
     const page = lire(projet(false), 'PageAccueil.kt');
     expect(page.match(/OutlinedTextField\([^\n]*ImeAction\.Done\)[^\n]*onDone = \{[^\n]*portee\.launch \{ quandSoumis\w+\(\) \} \}\)/g)).toHaveLength(2);
   });
+  it('« Entrée » d’un clavier branché l’envoie aussi, une fois, sans rien écrire dans le champ', () => {
+    const tout = [...projet(true).values()].map(String).join('\n');
+    expect(tout).toMatch(/fun Modifier\.entreeEnvoie\([\s\S]{0,560}?KeyDown && touche\.nativeKeyEvent\.repeatCount == 0\) \{ clavier\?\.hide\(\); envoyer\(\) \}\s+true/);
+    expect(tout).toMatch(/BasicTextField\([\s\S]{0,400}?Modifier\.entreeEnvoie\(envoyer\)/);
+    expect(lire(projet(false), 'PageAccueil.kt').match(/OutlinedTextField\([^\n]*\.entreeEnvoie \{ portee\.launch \{ quandSoumis\w+\(\) \} \}\)/g)).toHaveLength(2);
+  });
+  it('le repère du curseur et le rond de chargement : la couleur du projet, pas le bleu d’Android', () => {
+    const dessin = [...projet(true).values()].map(String).join('\n');
+    expect(dessin).toContain('const val MARQUE_CHOISIE = false');
+    expect(dessin).toContain('if (Couleurs.MARQUE_CHOISIE) Couleurs.accent.lue() else style.encre');
+    expect(dessin).toMatch(/LocalTextSelectionColors provides TextSelectionColors\(repere, repere\.copy\(alpha = 0\.3f\)\)/);
+    expect(dessin).toMatch(/fun ChargementDessine\([\s\S]{0,700}?val accent = teinteDuProjet\(style\)/);
+  });
   it('« ::before » d’un bouton : son toucher est celui du bouton', () => {
     const dessin = [...projet(true).values()].map(String).join('\n');
     expect(dessin).toMatch(/LocalToucherDessin provides ToucherDessin\(source, actif, appuiLong, action\)/);

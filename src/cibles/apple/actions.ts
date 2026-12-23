@@ -124,6 +124,14 @@ export class EcrivainActions {
     return this.v.portee.variables.get(nom);
   }
 
+  /**
+   * La vue a été remplacée pendant l'attente : iOS a annulé la demande, et sa réponse vide n'en est pas une. La suite ne la lit pas.
+   * Une fonction, un outil d'agent doivent rendre leur valeur.
+   */
+  private siQuittee(e: Ecrivain, c: Cadre): void {
+    if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
+  }
+
   private suite(e: Ecrivain, actions: Action[], c: Cadre, vars: Set<string>): void {
     for (const action of actions) this.action(e, action, c, vars);
   }
@@ -302,6 +310,7 @@ export class EcrivainActions {
         return this.essayer(e, a, c, vars);
       case 'attente':
         e.ligne(`try? await Task.sleep(nanoseconds: UInt64(Swift.max(0, ${this.v.nombre(a.duree)}) * ${a.millisecondes} * 1_000_000))`);
+        this.siQuittee(e, c);
         // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
         if (this.v.tache) e.ligne(`try verifierArretHumalis(${this.v.tache})`);
         return;
@@ -444,6 +453,7 @@ export class EcrivainActions {
         return this.requete(e, a, c);
       case 'recharger':
         e.ligne(`await ${this.hote.relancesDe(a.variable)}[${chaineSwift(a.variable)}]?()`);
+        this.siQuittee(e, c);
         return;
       case 'suppression':
       case 'modification':
@@ -943,8 +953,8 @@ export class EcrivainActions {
     const avant = this.v.portee.variables.get('raison');
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
-      // La page a été quittée pendant l'attente : ce n'est pas une panne, il n'y a rien à dire. Une fonction doit rendre sa valeur.
-      if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
+      // Ce n'est pas une panne : il n'y a rien à dire.
+      this.siQuittee(e, c);
       e.ligne('let raison = raisonDe(error)');
       // « erreur.statut » : écrit seulement si « si erreur » le lit.
       if (litLeStatut(a.siErreur)) {
@@ -1123,14 +1133,35 @@ export class EcrivainActions {
     if (!resultat) {
       if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}${fin})`);
       else if (a.mode === 'envoyer') e.ligne(`guard await Serveur.commun.appelReussi(${adresse}${fin}) else { ${sortie(c)} }`);
-      else e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}${fin})`);
+      else {
+        e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}${fin})`);
+        this.siQuittee(e, c);
+      }
       return;
     }
 
     const type = this.v.types.swift(resultat.type);
-    const appel = c.essai ? `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${fin})` : `await Serveur.commun.lire(${adresse}, comme: ${type}.self${fin}${this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''})`;
+    // « pages gardees sur l'appareil » : la réponse se garde (LecturesGardees.swift) ; dans une page préparée d'avance, elle ne sert qu'à garder.
+    if (a.garde === 'preparer') {
+      const lue = `prete${++this.numero}`;
+      e.bloc(`if let ${lue} = await LecturesGardees.commun.preparer(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = ${lue}`));
+      return;
+    }
+    const lecteur = a.garde ? 'LecturesGardees.commun' : 'Serveur.commun';
+    const appel = c.essai ? `try await ${lecteur}.appel(${adresse}, comme: ${type}.self${fin})` : `await ${lecteur}.lire(${adresse}, comme: ${type}.self${fin}${this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''})`;
     const nom = `reponse${++this.numero}`;
     const lecture = a.mode !== 'envoyer';
+    // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
+    const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
+    const lireGardee = (): void => {
+      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${cle}, ${jetonGarde})`, lue = `gardee${++this.numero}`;
+      // Une variable écrite dans le chargement lui-même ne change plus après lui.
+      const reste = this.hote.estEtat(a.resultat!) || resultat.code.startsWith('Partage.commun.');
+      const plusTard = reste ? `${resultat.opt ? `, vider: { if ${dernier} { ${resultat.code} = nil } }` : ''}, plusTard: { if ${dernier} { ${resultat.code} = $0 } }` : '';
+      e.ligne(`let ${jetonGarde} = ${registre}.nouveau(${cle})`);
+      const demande = `(${chaineSwift(a.garde!)}, ${adresse}, comme: ${type}.self${fin.replaceAll(derniere, () => dernier)}${!c.essai && this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''}${plusTard})`;
+      e.bloc(`if let ${lue} = ${c.essai ? 'try await chargementHumalis.lireOuEchouer' : 'await chargementHumalis.lire'}${demande}, ${dernier} {`, () => e.ligne(`${resultat.code} = ${lue}`));
+    };
     // Une lecture sait se rejouer : « recharger » et le bouton « Réessayer » s'en servent.
     if (lecture && (suivie || a.direct) && !c.essai) {
       const charge = `charger${this.numero}`;
@@ -1143,13 +1174,16 @@ export class EcrivainActions {
         });
       });
       if (suivie) e.ligne(`${this.hote.relancesDe(a.resultat!)}[${chaineSwift(a.resultat!)}] = ${charge}`);
-      e.ligne(`await ${charge}()`);
+      if (gardeeDAbord) lireGardee();
+      else e.ligne(`await ${charge}()`);
+      this.siQuittee(e, c);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
       if (a.direct) e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${charge})`);
       return;
     }
+    if (gardeeDAbord) lireGardee();
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
-    e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
+    else e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
     if (!lecture && !c.essai) {
       // Une réponse vide n'est pas un refus : la variable garde sa valeur, et la suite s'exécute.
       const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${fin})`;
@@ -1157,12 +1191,13 @@ export class EcrivainActions {
       e.ligne(`if let ${nom}, ${derniere} { ${resultat.code} = ${nom} }`);
       return;
     }
-    e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => e.ligne(`${resultat.code} = ${nom}`));
+    if (!gardeeDAbord) e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => e.ligne(`${resultat.code} = ${nom}`));
+    if (!c.essai) this.siQuittee(e, c);
     // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
     if (a.direct && c.essai) {
       const relire = `relire${this.numero}`;
       e.bloc(`let ${relire}: @MainActor () async -> Void = {`, () => {
-        e.bloc(`if let direct = await Serveur.commun.lire(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = direct`));
+        e.bloc(`if let direct = await ${lecteur}.lire(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = direct`));
       });
       e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${relire})`);
     }
@@ -1246,6 +1281,6 @@ export class EcrivainActions {
 }
 
 /** Une valeur envoyée au serveur ; « [] » seul n'a pas de type en Swift. */
-function enValeurSwift(code: string): string {
+export function enValeurSwift(code: string): string {
   return code.trim() === '[]' ? '.liste([])' : `ValeurHumalis(${code})`;
 }
