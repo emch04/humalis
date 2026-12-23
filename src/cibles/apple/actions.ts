@@ -124,6 +124,14 @@ export class EcrivainActions {
     return this.v.portee.variables.get(nom);
   }
 
+  /**
+   * La vue a été remplacée pendant l'attente : iOS a annulé la demande, et sa réponse vide n'en est pas une. La suite ne la lit pas.
+   * Une fonction, un outil d'agent doivent rendre leur valeur.
+   */
+  private siQuittee(e: Ecrivain, c: Cadre): void {
+    if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
+  }
+
   private suite(e: Ecrivain, actions: Action[], c: Cadre, vars: Set<string>): void {
     for (const action of actions) this.action(e, action, c, vars);
   }
@@ -302,6 +310,7 @@ export class EcrivainActions {
         return this.essayer(e, a, c, vars);
       case 'attente':
         e.ligne(`try? await Task.sleep(nanoseconds: UInt64(Swift.max(0, ${this.v.nombre(a.duree)}) * ${a.millisecondes} * 1_000_000))`);
+        this.siQuittee(e, c);
         // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
         if (this.v.tache) e.ligne(`try verifierArretHumalis(${this.v.tache})`);
         return;
@@ -444,6 +453,7 @@ export class EcrivainActions {
         return this.requete(e, a, c);
       case 'recharger':
         e.ligne(`await ${this.hote.relancesDe(a.variable)}[${chaineSwift(a.variable)}]?()`);
+        this.siQuittee(e, c);
         return;
       case 'suppression':
       case 'modification':
@@ -943,8 +953,8 @@ export class EcrivainActions {
     const avant = this.v.portee.variables.get('raison');
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
-      // La page a été quittée pendant l'attente : ce n'est pas une panne, il n'y a rien à dire. Une fonction doit rendre sa valeur.
-      if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
+      // Ce n'est pas une panne : il n'y a rien à dire.
+      this.siQuittee(e, c);
       e.ligne('let raison = raisonDe(error)');
       // « erreur.statut » : écrit seulement si « si erreur » le lit.
       if (litLeStatut(a.siErreur)) {
@@ -1123,7 +1133,10 @@ export class EcrivainActions {
     if (!resultat) {
       if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}${fin})`);
       else if (a.mode === 'envoyer') e.ligne(`guard await Serveur.commun.appelReussi(${adresse}${fin}) else { ${sortie(c)} }`);
-      else e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}${fin})`);
+      else {
+        e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}${fin})`);
+        this.siQuittee(e, c);
+      }
       return;
     }
 
@@ -1144,6 +1157,7 @@ export class EcrivainActions {
       });
       if (suivie) e.ligne(`${this.hote.relancesDe(a.resultat!)}[${chaineSwift(a.resultat!)}] = ${charge}`);
       e.ligne(`await ${charge}()`);
+      this.siQuittee(e, c);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
       if (a.direct) e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${charge})`);
       return;
@@ -1158,6 +1172,7 @@ export class EcrivainActions {
       return;
     }
     e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => e.ligne(`${resultat.code} = ${nom}`));
+    if (!c.essai) this.siQuittee(e, c);
     // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
     if (a.direct && c.essai) {
       const relire = `relire${this.numero}`;

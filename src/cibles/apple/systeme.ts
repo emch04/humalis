@@ -1231,7 +1231,8 @@ ${ADRESSES_SWIFT.trim()}
             try await appelSansReponse(adresse, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans)
             return true
         } catch {
-            dire(error)
+            // La page a été quittée pendant l'envoi : ce n'est pas une panne, il n'y a rien à dire.
+            if !Task.isCancelled { dire(error) }
             return false
         }
     }
