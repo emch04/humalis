@@ -34,7 +34,7 @@ import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpSe
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
-import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
+import { avecChemins, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
 import { symboliqueServeurMjs, NOMS_SYMBOLIQUE_SERVEUR } from './symbolique.js';
@@ -208,7 +208,7 @@ const avecCache = (serveur: ServeurRI): boolean => serveur.routes.some((r) => r.
 const avecModuleCache = (_serveur: ServeurRI): boolean => true;
 
 export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur): Map<string, string> {
-  return avecTon(complet.ton, complet, options, produireProjetServeur);
+  return avecChemins(options.chemins, () => avecTon(complet.ton, complet, options, produireProjetServeur));
 }
 
 function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map<string, string> {

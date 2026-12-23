@@ -2201,9 +2201,23 @@ export function analyserEnvoiNotification(flux: FluxTokens): EnvoiNotification {
   const titre = lireTexte('titre');
   flux.attendre('MOT_CLE', 'et', `« et texte "…" » après le titre : ${exemple}`);
   const texte = lireTexte('texte');
-  // « et boutons "Accepter" et "Refuser" » : la personne répond depuis la notification.
+  // « et boutons "Accepter" et "Refuser" » : la personne répond depuis la notification. « et lien vers "probleme" avec id … » : la page
+  // que son toucher ouvre. L'un, l'autre ou les deux, dans l'ordre qu'on veut.
   let boutons: string[] | undefined;
-  if (estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'boutons')) {
+  let lien: EnvoiNotification['lien'];
+  for (;;) {
+    if (!lien && estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'lien')) {
+      const ligne = flux.avancer().ligne;
+      flux.avancer();
+      flux.attendre('MOT_CLE', 'vers', `« vers "page" » après « lien » : ${exemple} et lien vers "commande" avec id commande.id`);
+      lien = { page: flux.attendre('CHAINE', undefined, 'le nom de la page entre guillemets').valeur, valeurs: [], ligne };
+      if (flux.accepter('MOT_CLE', 'avec')) {
+        do lien.valeurs.push(analyserArgumentPage(flux));
+        while (estLeMot(flux.actuel(), 'et') && !(estLeMot(flux.regarder(1), 'boutons') && flux.regarder(2).type === 'CHAINE') && flux.avancer());
+      }
+      continue;
+    }
+    if (boutons || !estLeMot(flux.actuel(), 'et') || !estLeMot(flux.regarder(1), 'boutons')) break;
     flux.avancer();
     flux.avancer();
     boutons = [];
@@ -2211,7 +2225,7 @@ export function analyserEnvoiNotification(flux: FluxTokens): EnvoiNotification {
     while (estLeMot(flux.actuel(), 'et') && flux.regarder(1).type === 'CHAINE' && flux.avancer());
     if (boutons.length > 3) throw new ErreurSyntaxique('une notification a au plus trois boutons : les systèmes n’en montrent pas davantage.', debut.ligne);
   }
-  return { destinataire, titre, texte, ...(boutons ? { boutons } : {}), ligne: debut.ligne };
+  return { destinataire, titre, texte, ...(boutons ? { boutons } : {}), ...(lien ? { lien } : {}), ligne: debut.ligne };
 }
 
 export function analyserEnvoiEmail(flux: FluxTokens): EnvoiEmail {
@@ -2716,10 +2730,17 @@ function analyserComposantNatif(flux: FluxTokens): Instruction | undefined {
     const ligne = flux.avancer().ligne;
     flux.avancer();
     flux.avancer();
+    // « vers la droite » ; « vers la gauche », le sens habituel, peut s'écrire aussi.
+    let sens: 'droite' | undefined;
+    if (estLeMot(flux.actuel(), 'vers')) {
+      const exemple = 'action en glissant vers la droite "Marquer comme lue" :';
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'droite')) { flux.avancer(); sens = 'droite'; } else motAttendu(flux, 'gauche', exemple);
+    }
     const titre = flux.attendre('CHAINE', undefined, 'le titre de l’action entre guillemets').valeur;
     const icone = lireIcone(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
-    return blocNatif({ genre: 'glisser' }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
+    return blocNatif({ genre: 'glisser', ...(sens ? { sens } : {}) }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
   }
   if (estLeMot(a, 'actualiser') && estLeMot(b, 'en') && estLeMot(c, 'tirant')) {
     const ligne = flux.avancer().ligne;

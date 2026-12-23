@@ -221,9 +221,34 @@ function destinataires(i: Pick<Extract<InstructionServeurRI, { type: 'notificati
   return `const groupe = ${groupe}; const notifier = (n: typeof envoi) => notifications.aDesRoles(${JSON.stringify(i.a.roles)}, n, groupe);`;
 }
 
-/** Les textes d'une notification, et ses boutons (« et boutons "Accepter" et "Refuser" »). */
+/** L'adresse de chaque page du projet (« /probleme/:id »), le temps d'écrire son serveur. */
+let chemins = new Map<string, string>();
+export function avecChemins<T>(lus: Map<string, string> | undefined, faire: () => T): T {
+  const avant = chemins;
+  chemins = lus ?? new Map();
+  try { return faire(); } finally { chemins = avant; }
+}
+
+/** « et lien vers "probleme" avec id … » : une valeur que l'adresse attend y prend sa place, les autres sont des filtres. */
+function lienDeNotification({ page, valeurs }: NonNullable<Extract<InstructionServeurRI, { type: 'notification' }>['lien']>): string {
+  const reste = new Map(valeurs.map((v) => [camel(v.nom), v]));
+  const encode = (v: ValeurServeurRI) => `encodeURIComponent(enTexte(${valeur(v)}))`;
+  const morceaux: string[] = [];
+  let fixe = '';
+  const poser = (code: string) => { if (fixe) morceaux.push(chaine(fixe)); fixe = ''; morceaux.push(code); };
+  for (const m of (chemins.get(page) ?? `/${page}`).split('/').filter(Boolean)) {
+    fixe += '/';
+    const donnee = m.startsWith(':') ? reste.get(m.slice(1)) : undefined;
+    if (donnee) { reste.delete(m.slice(1)); poser(encode(donnee.valeur)); } else fixe += m;
+  }
+  [...reste.values()].forEach((v, i) => { fixe += `${i ? '&' : '?'}${encodeURIComponent(v.nom)}=`; poser(encode(v.valeur)); });
+  if (fixe || !morceaux.length) morceaux.push(chaine(fixe || '/'));
+  return morceaux.join(' + ');
+}
+
+/** Les textes d'une notification, ses boutons (« et boutons "Accepter" et "Refuser" ») et son lien. */
 const contenuNotification = (n: Extract<InstructionServeurRI, { type: 'notification' }>): string =>
-  `{ titre: ${valeur(n.titre)}, texte: ${valeur(n.texte)}${n.boutons?.length ? `, boutons: ${JSON.stringify(n.boutons)}` : ''} }`;
+  `{ titre: ${valeur(n.titre)}, texte: ${valeur(n.texte)}${n.boutons?.length ? `, boutons: ${JSON.stringify(n.boutons)}` : ''}${n.lien ? `, lien: ${lienDeNotification(n.lien)}` : ''} }`;
 
 /** Après une création : la fiche créée, puis les notifications ; un échec n'annule pas la création. */
 export function codeNotificationsCreation(route: Route): string {
@@ -270,6 +295,8 @@ export interface Notification {
   texte: string;
   /** « et boutons "Accepter" et "Refuser" » : la personne répond sans ouvrir l'application (trois au plus). */
   boutons?: string[];
+  /** « et lien vers "probleme" avec id … » : l'adresse de la page que son toucher ouvre. */
+  lien?: string;
 }
 
 /** La catégorie Apple d'une notification à boutons : l'application déclare la même, avec un bouton par texte. */
@@ -303,10 +330,11 @@ function jetonAPNs(): string | null {
   return jetonApple.valeur;
 }
 
-function envoyerApple(jeton: string, n: Notification): Promise<number> {
+function envoyerApple(jeton: string, n: Notification, compte: string): Promise<number> {
   const boutons = n.boutons?.slice(0, 3);
   const aps = { alert: { title: n.titre, body: n.texte }, ...(boutons?.length ? { category: categorie(boutons) } : {}) };
-  return envoyerAPNs(jeton, 'alert', { aps, ...(boutons?.length ? { boutons } : {}) });
+  // Le compte va avec le lien : une autre personne, sur le même appareil, ne l'ouvre pas.
+  return envoyerAPNs(jeton, 'alert', { aps, ...(boutons?.length ? { boutons } : {}), ...(n.lien ? { lien: n.lien, compte } : {}) });
 }
 
 /**
@@ -376,11 +404,12 @@ async function accesFirebase(compte: NonNullable<ReturnType<typeof compteFirebas
  * Un message à un téléphone Android. Une notification simple est montrée par le système ; une notification à
  * boutons, ou la mise à jour d'une activité, part en message de données : l'application la construit elle-même.
  */
-async function envoyerAndroid(jeton: string, n: Notification): Promise<number> {
+async function envoyerAndroid(jeton: string, n: Notification, compte: string): Promise<number> {
   const boutons = n.boutons?.slice(0, 3);
+  const lien = n.lien ? { lien: n.lien, compte } : undefined;
   const message = boutons?.length
-    ? { data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons) } }
-    : { notification: { title: n.titre, body: n.texte } };
+    ? { data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons), ...lien } }
+    : { notification: { title: n.titre, body: n.texte }, ...(lien ? { data: lien } : {}) };
   return envoyerFCM(jeton, message);
 }
 
@@ -440,13 +469,13 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
   const envoyerA = (appareil: Enregistrement, n: Notification): Promise<void> => aSonTour(async () => {
     try {
       if (appareil.genre === 'apple') {
-        const statut = await envoyerApple(String(appareil.cle), n);
+        const statut = await envoyerApple(String(appareil.cle), n, String(appareil.compte));
         if (statut === 410 || statut === 400) await appareils.supprimer(appareil.id);
         return;
       }
       if (appareil.genre === 'android') {
         // Un jeton que Firebase ne connaît plus (application retirée) : on l'oublie.
-        const statut = await envoyerAndroid(String(appareil.cle), n);
+        const statut = await envoyerAndroid(String(appareil.cle), n, String(appareil.compte));
         if (statut === 404 || statut === 400) await appareils.supprimer(appareil.id);
         return;
       }
@@ -792,7 +821,7 @@ export function codeReceveurs(serveur: ServeurRI): string {
         await noterRecu(s.humalisRecus!, id, ${chaine(de)}, 'humalis:notification');
       });
       const boutons = Array.isArray(corps.boutons) ? corps.boutons.map((b) => enTexte(b)).slice(0, 3) : [];
-      await notifications.aUnCompte(enTexte(corps.compte), { titre: enTexte(corps.titre), texte: enTexte(corps.texte), ...(boutons.length ? { boutons } : {}) });
+      await notifications.aUnCompte(enTexte(corps.compte), { titre: enTexte(corps.titre), texte: enTexte(corps.texte), ...(boutons.length ? { boutons } : {}), ...(typeof corps.lien === 'string' ? { lien: corps.lien } : {}) });
     },
 `).join('');
   return confiees + (serveur.projet?.receveurs ?? [])

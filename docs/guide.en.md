@@ -1566,7 +1566,9 @@ equivalent.
 In a `dessinee pour` page, `action en glissant "Delete" avec icone "corbeille" :` makes the row
 follow the finger, on iPhone, iPad and Android: its action appears underneath, within the
 row's corners. Past a third of the width, the device vibrates, and releasing plays the action;
-releasing earlier puts the row back. With several actions, they stay open to choose from. On the
+releasing earlier puts the row back. With several actions, they stay open to choose from.
+`action en glissant vers la droite "Mark as read" avec icone "coche" :` does the same on the other
+side, in every page. On the
 same row, do not also write `quand l'utilisateur glisse vers la gauche`: both would play.
 
 The application menu has no web equivalent: the compiler refuses it.
@@ -6230,6 +6232,11 @@ prix` shows the records of another data type.
 action, a task or `quand commande est cree :`. You can also target the account stored in a
 record: `envoyer notification a commande.compte avec …`. If the record is separated by group,
 only accounts in that group receive it.
+
+`et lien vers "probleme" avec id commande.id` adds the page that a touch opens, with the values
+its address expects and its filters (`avec id commande.id et vue "trace"`). It goes before or
+after `et boutons …`. The app opens on that page, with the home page behind it, even if it was
+closed; only the account the notification is for opens it.
 
 In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPID_PUBLIQUE`,
 `HUMALIS_VAPID_PRIVEE` and `HUMALIS_VAPID_SUJET`; Apple needs `HUMALIS_APNS_CLE`,

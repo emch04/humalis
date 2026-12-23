@@ -40,6 +40,32 @@ describe('les actions d’une ligne dessinée', () => {
       expect(page.slice(page.indexOf('GlisserDessine(')).match(/BoiteDessinee\(/g)).toHaveLength(2);
     });
   }
+  it('« vers la droite » : l’autre côté de la même ligne, dessinée ou non', () => {
+    const lignes = (dessinee: boolean) => `${dessinee ? 'utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :' : 'page "accueil" :'}
+    variable noms = ["un", "deux"]
+    variable dit = "rien"
+    titre "Notifications {dit}"
+    pour chaque nom dans noms :
+        bloc :
+            texte nom
+        action en glissant vers la gauche "Supprimer" :
+            changer dit par "supprimer {nom}"
+        action en glissant vers la droite "Marquer comme lue" avec icone "coche" :
+            changer dit par "lue {nom}"
+`;
+    const page = (g: unknown, dessinee: boolean, fichier: string) => {
+      const { application, diagnostics } = compiler(lignes(dessinee));
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      return String([...(g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', '.x { color:red; }']]) }).fichiers].find(([c]) => c.endsWith(fichier))![1]);
+    };
+    expect(page(genererProjetApple, true, 'PageAccueil.swift')).toMatch(/\[ActionGlisseeHumalis\(titre: "Supprimer", icone: nil\)[^\n]*\], droite: \[ActionGlisseeHumalis\(titre: "Marquer comme lue", icone: "checkmark"\)/);
+    expect(page(genererProjetAndroid, true, 'PageAccueil.kt')).toMatch(/GlisserDessine\([^\n]*, listOf\(ActionHumalis\("Supprimer"\)[^\n]*, listOf\(ActionHumalis\("Marquer comme lue", Icones\.\w+\)/);
+    const ordinaire = page(genererProjetApple, false, 'PageAccueil.swift');
+    expect(ordinaire).toMatch(/\.swipeActions\(edge: \.trailing\) \{\s+Button\("Supprimer"\)/);
+    expect(ordinaire).toMatch(/\.swipeActions\(edge: \.leading\) \{\s+Button\("Marquer comme lue"/);
+    expect(page(genererProjetAndroid, false, 'PageAccueil.kt')).toMatch(/GlisserHumalis\(listOf\(ActionHumalis\("Supprimer"\)[^\n]*, listOf\(ActionHumalis\("Marquer comme lue"/);
+    expect(compiler(lignes(true).replace('vers la droite "', 'vers le haut "')).diagnostics.map((d) => d.message).join()).toMatch(/vers la droite "Marquer comme lue"/);
+  });
   it('Android : un geste ne prend que le sens qu’il attend', () => {
     const { tout } = produire(genererProjetAndroid, false, 'PageAccueil.kt');
     expect(tout).toMatch(/awaitTouchSlopOrCancellation\([\s\S]{0,300}if \(attendu\(/);

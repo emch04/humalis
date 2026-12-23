@@ -1071,6 +1071,8 @@ export interface EnvoiNotification {
   texte: MorceauTexte[];
   /** « … et boutons "Accepter" et "Refuser" » : la personne répond sans ouvrir l'application. */
   boutons?: string[];
+  /** « … et lien vers "probleme" avec id commande.id » : la page que son toucher ouvre. */
+  lien?: { page: string; valeurs: ArgumentPage[]; ligne: number };
   ligne: number;
 }
 type MorceauTexte = EnvoiEmail['sujet'][number];
@@ -2184,6 +2186,8 @@ export interface NatifBloc {
   variable?: string;
   indice?: string;
   colonnes?: string[];
+  /** « action en glissant vers la droite » ; sans lui, vers la gauche. */
+  sens?: 'droite';
 }
 
 export interface Bloc {

@@ -46,6 +46,8 @@ const separee = (regle: string) => serveur('roles client', 'donnee commande par 
 
 /** Une route avec les lignes d'action données, et deux données pour tester une action mal placée. */
 const actions = (lignes: string[]) => serveur('roles gerant', 'donnee commande :', '    total : nombre', 'donnee produit :', '    nom : texte', 'route "commandes" :', '    seul gerant peut lire commande', '    seul gerant peut modifier commande', ...lignes.map((l) => `    ${l}`), 'route "produits" :', '    seul gerant peut lire produit', '    seul gerant peut modifier produit');
+/** Une action qui envoie une notification avec ce lien ; la page « commande » attend id. */
+const avecLien = (lien: string) => `${actions(['seul gerant peut faire "a" sur commande :', `    envoyer notification aux gerant avec titre "T" et texte "X" et ${lien}`])}\npage "commande" avec parametre id :\n    titre "Commande {id}"\n`;
 
 /** Une page qui agit sur une fiche lue sur sa route. */
 const PAGE_FICHE = (action: string) => `page "action" reservee a gerant sinon vers "bienvenue" :\n    variable liste = []\n    titre "Action"\n    quand la page se charge :\n        envoyer requete vers "commandes" dans liste\n    pour chaque c dans liste :\n        bouton "Go"\n        quand l'utilisateur clique sur "Go" :\n            ${action}\n\npage "bienvenue" :`;
@@ -707,6 +709,24 @@ export const ENTREES_ERREURS_COMPTES: readonly EntreeErreur[] = [
     actions(['seul gerant peut faire "a" sur commande :', '    envoyer notification avec titre "T" et texte "X"']),
     actions(['seul gerant peut faire "a" sur commande :', '    envoyer notification aux gerant avec titre "T" et texte "X"']),
     'à qui part cette notification'),
+  e('notification-lien-page', 'sens', 'Une notification qui ouvre une page inconnue',
+    'Toucher la notification ouvre une page de l’application : son nom est celui écrit après « page ».',
+    'Écris le nom d’une page du programme.',
+    avecLien('lien vers "commandes"'),
+    avecLien('lien vers "commande" avec id commande.id'),
+    '« lien vers "commandes" » : cette page n\'existe pas'),
+  e('notification-lien-valeur', 'sens', 'Une valeur manque au lien d’une notification',
+    'La page attend une valeur dans son adresse : sans elle, la notification ne saurait pas quoi montrer.',
+    'Donne la valeur après « avec » : lien vers "commande" avec id commande.id.',
+    avecLien('lien vers "commande"'),
+    avecLien('lien vers "commande" avec id commande.id'),
+    '» attend « id » : écrivez « lien vers'),
+  e('notification-lien-de-trop', 'sens', 'Une valeur de trop dans le lien d’une notification',
+    'Le lien ne porte que les paramètres et les filtres de la page qu’il ouvre.',
+    'Retire cette valeur, ou ajoute-la aux filtres de la page.',
+    avecLien('lien vers "commande" avec id commande.id et couleur "rouge"'),
+    avecLien('lien vers "commande" avec id commande.id'),
+    'n\'attend pas « couleur ». Elle attend'),
   e('notification-forme', 'grammaire', 'Une notification sans titre ou sans texte',
     'Une notification a toujours un titre et un texte.',
     'Écris : avec titre "…" et texte "…".',

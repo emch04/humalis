@@ -678,62 +678,81 @@ private val LocalTrajetDessin = compositionLocalOf<State<Float>?> { null }
 private val ligneGlissee = StyleDessine.lire("{\"d\":\"block\",\"as\":\"x\"}")
 private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"e\",\"ab\":true,\"oh\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0}}")
 private val rouge = org.json.JSONArray("[{\"c\":[0.82,0.16,0.18,1]}]")
+private val bleu = org.json.JSONArray("[{\"c\":[0.04,0.42,0.9,1]}]")
 private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
 private val iconeGlissee = StyleDessine.lire("{\"d\":\"block\",\"la\":{\"p\":22},\"ha\":{\"p\":22},\"c\":[1,1,1,1]}")
 
 /**
- * « action en glissant » dans une page dessinée : la ligne suit le doigt vers la gauche, son action apparaît dessous. Passé le tiers de la
- * largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs actions restent ouvertes, au choix.
- * TalkBack les propose.
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt, son action apparaît dessous (vers la gauche, et « vers la
+ * droite »). Passé le tiers de la largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs
+ * actions du même côté restent ouvertes, au choix. TalkBack les propose.
  */
 @Composable
-fun GlisserDessine(ligne: StyleDessine, actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
-    val seule = actions.size == 1
-    var largeur by remember { mutableFloatStateOf(0f) }
+fun GlisserDessine(ligne: StyleDessine, gauche: List<ActionHumalis>, droite: List<ActionHumalis> = emptyList(), contenu: @Composable () -> Unit) {
+    var largeurGauche by remember { mutableFloatStateOf(0f) }
+    var largeurDroite by remember { mutableFloatStateOf(0f) }
     var toute by remember { mutableFloatStateOf(0f) }
     var decalage by remember { mutableFloatStateOf(0f) }
     var tenue by remember { mutableStateOf(false) }
     var franchi by remember { mutableStateOf(false) }
     val portee = rememberCoroutineScope()
     val vibreur = LocalHapticFeedback.current
-    val lues by rememberUpdatedState(actions)
+    val aGauche by rememberUpdatedState(gauche)
+    val aDroite by rememberUpdatedState(droite)
     val trajet = animateFloatAsState(decalage, if (tenue) snap() else spring(stiffness = Spring.StiffnessMediumLow), label = "glisser")
-    val geste = Modifier.onSizeChanged { toute = it.width.toFloat() }.semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(seule) {
+    val geste = Modifier.onSizeChanged { toute = it.width.toFloat() }.semantics { customActions = (gauche + droite).map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(Unit) {
+        // Jusqu'où la ligne va de chaque côté : au bout pour une action, à la largeur de plusieurs.
+        fun bout(siennes: List<ActionHumalis>, large: Float) = when (siennes.size) { 0 -> 0f; 1 -> toute; else -> large }
         detectHorizontalDragGestures(
             onDragStart = { tenue = true },
             onDragEnd = {
                 tenue = false
-                if (!seule) decalage = if (-decalage > largeur / 2) -largeur else 0f
-                else if (!franchi) decalage = 0f
+                val versLaDroite = decalage > 0
+                val siennes = if (versLaDroite) aDroite else aGauche
+                if (siennes.size != 1) {
+                    val b = bout(siennes, if (versLaDroite) largeurDroite else largeurGauche)
+                    decalage = if (kotlin.math.abs(decalage) > b / 2) (if (versLaDroite) b else -b) else 0f
+                } else if (!franchi) decalage = 0f
                 else {
-                    decalage = -toute
-                    lues.firstOrNull()?.faire?.invoke()
-                    // La ligne que l'action n'a pas retirée revient.
-                    portee.launch { delay(450); franchi = false; decalage = 0f }
+                    // Vers la gauche, la ligne s'en va ; vers la droite, elle reste et se referme. Celle que l'action n'a pas retirée revient.
+                    decalage = if (versLaDroite) 0f else -toute
+                    siennes[0].faire()
+                    portee.launch { delay(450); franchi = false; if (!versLaDroite) decalage = 0f }
                 }
             },
             onDragCancel = { tenue = false; franchi = false; decalage = 0f },
         ) { c, de ->
             c.consume()
-            decalage = (decalage + de).coerceIn(if (seule) -toute else -largeur, 0f)
-            val passe = seule && -decalage > toute / 3
+            decalage = (decalage + de).coerceIn(-bout(aGauche, largeurGauche), bout(aDroite, largeurDroite))
+            val passe = (if (decalage > 0) aDroite else aGauche).size == 1 && kotlin.math.abs(decalage) > toute / 3
             if (passe != franchi) { franchi = passe; if (passe) vibreur.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
     }
-    val fond = remember(ligne, seule) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to if (seule) rouge else null) }
     BoiteDessinee(ligneGlissee, geste) {
-        // Au repos, rien ne se voit et rien ne se touche.
-        if (decalage != 0f || trajet.value != 0f) BoiteDessinee(fond, Modifier.clearAndSetSemantics { }) {
-            if (seule) BoiteDessinee(actionGlissee) {
+        DessousDessine(ligne, gauche, false, decalage < 0f || trajet.value < 0f, franchi, { decalage = 0f }) { largeurGauche = it }
+        DessousDessine(ligne, droite, true, decalage > 0f || trajet.value > 0f, franchi, { decalage = 0f }) { largeurDroite = it }
+        CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
+    }
+}
+
+/** Les actions d'un côté, sous la ligne et dans ses coins. Au repos, rien ne se voit et rien ne se touche. */
+@Composable
+private fun DessousDessine(ligne: StyleDessine, actions: List<ActionHumalis>, aDroite: Boolean, vu: Boolean, franchi: Boolean, fermer: () -> Unit, large: (Float) -> Unit) {
+    if (actions.isEmpty()) return
+    val couleur = if (aDroite) bleu else rouge
+    if (actions.size == 1) {
+        if (!vu) return
+        BoiteDessinee(remember(ligne) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to couleur, "jc" to if (aDroite) "s" else "e") }, Modifier.clearAndSetSemantics { }) {
+            BoiteDessinee(actionGlissee) {
                 val a = actions[0]
                 if (a.icone != null) IconeDessinee(iconeGlissee, "", a.icone, modifier = Modifier.graphicsLayer { val k = if (franchi) 1.2f else 1f; scaleX = k; scaleY = k }) else TexteDessine(actionGlissee, a.titre)
             }
         }
-        // Mesurées dès le départ : la ligne s'arrête à leur largeur.
-        if (!seule) BoiteDessinee(remember(fond) { fond.avec("fo" to null, "le" to null) }, Modifier.onSizeChanged { largeur = it.width.toFloat() }.alpha(if (decalage == 0f && trajet.value == 0f) 0f else 1f).clearAndSetSemantics { }) {
-            for (a in actions) BoutonDessine(remember { actionGlissee.avec("fo" to rouge) }, { decalage = 0f; a.faire() }) { TexteDessine(actionGlissee, a.titre) }
-        }
-        CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
+        return
+    }
+    // Mesurées dès le départ : la ligne s'arrête à leur largeur.
+    BoiteDessinee(remember(ligne) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), (if (aDroite) "ri" else "le") to null) }, Modifier.onSizeChanged { large(it.width.toFloat()) }.alpha(if (vu) 1f else 0f).clearAndSetSemantics { }) {
+        for (a in actions) BoutonDessine(remember { actionGlissee.avec("fo" to couleur) }, if (vu) ({ fermer(); a.faire() }) else null) { TexteDessine(actionGlissee, a.titre) }
     }
 }
 

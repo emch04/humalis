@@ -639,7 +639,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     contextes: ['tournure'],
     cibles: { ...ecran('(toutes les cibles)', null) },
     couvre: [],
-    description: 'Dans « action en glissant "…" : » : une action sur une ligne.',
+    description: 'Dans « action en glissant "…" : » et « action en glissant vers la droite "…" : » : une action sur une ligne.',
     exemple: 'page "p" :\n    titre "P"',
   }),
   mot({

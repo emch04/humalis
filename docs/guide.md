@@ -1539,7 +1539,8 @@ Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbe
 suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les
 coins de la ligne. Passé le tiers de la largeur, l'appareil vibre, et relâcher joue l'action ;
 relâcher avant remet la ligne en place. Avec plusieurs actions, elles restent ouvertes, au
-choix. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
+choix. `action en glissant vers la droite "Marquer comme lue" avec icone "coche" :` fait la même
+chose de l'autre côté, dans toutes les pages. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
 deux joueraient.
 
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
@@ -6237,6 +6238,11 @@ séparée par groupe, seuls les comptes de ce groupe la reçoivent.
 Avec plusieurs services, `envoyer notification a suivi.compte avec …` s'écrit dans n'importe
 lequel : le service des comptes l'envoie aux appareils, après la transaction (par la boîte
 d'envoi signée). Vers des rôles (`aux gerant`), elle s'écrit dans le service des comptes.
+
+`et lien vers "probleme" avec id commande.id` ajoute la page que le toucher ouvre, avec les
+valeurs que son adresse attend et ses filtres (`avec id commande.id et vue "trace"`). Il
+s'écrit avant ou après `et boutons …`. L'application s'ouvre sur cette page, l'accueil
+derrière elle, même si elle était fermée ; seul le compte de la notification l'ouvre.
 
 Dans une page, après un geste : `activer notifications`. Il faut les variables
 `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web,

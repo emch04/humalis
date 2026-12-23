@@ -766,8 +766,9 @@ export class ServeurMemoire {
         const titre = enTexte(this.valeur(i.titre, e));
         const texte = enTexte(this.valeur(i.texte, e));
         const boutons = i.boutons?.length ? ` [boutons : ${i.boutons.join(', ')}]` : '';
+        const lien = i.lien ? ` [ouvre : ${i.lien.page}${i.lien.valeurs.map((v) => ` ${v.nom}=${enTexte(this.valeur(v.valeur, e))}`).join('')}]` : '';
         const destinataires = this.destinataires(i.a, e);
-        e.travail.apres.push(() => { for (const a of destinataires) this.captee({ genre: 'notification', a, sujet: titre, texte: texte + boutons }); });
+        e.travail.apres.push(() => { for (const a of destinataires) this.captee({ genre: 'notification', a, sujet: titre, texte: texte + boutons + lien }); });
         return;
       }
       case 'activite': {
