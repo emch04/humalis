@@ -137,6 +137,7 @@ describe('Android : une page dessinée suit son CSS', () => {
   }, 300_000);
 
   it('l’heure et les icônes du système suivent ce qui est peint derrière elles', () => {
+    const { lire } = projet('    texte "Bonjour"\n');
     expect(lire('MainActivity')).toMatch(/enableEdgeToEdge\(\)\s+BarreDEtat\.suivre\(this\)/);
   });
 
