@@ -94,7 +94,7 @@ describe.skipIf(!avecDotnet || !module)('Windows : une page dessinée place ses 
         const poser = new Function(`${code}; return largeurReglable;`)();
         for (const e of d.querySelectorAll('[data-regle]')) {
           const n = e.dataset.regle === 'null' ? null : Number(e.dataset.regle);
-          poser(e, { lire: () => n, ecrire: () => {}, depart: null, nom: 'Régler', repere: 'r' }).largeurHumalis.placer();
+          poser(e, { lire: () => n, ecrire: () => {}, depart: null, nom: () => 'Régler', repere: 'r' }).largeurHumalis.placer();
         }
         await new Promise((fini) => (globalThis as any).requestAnimationFrame(() => (globalThis as any).requestAnimationFrame(fini)));
         for (const e of d.querySelectorAll('[data-regle]')) {
