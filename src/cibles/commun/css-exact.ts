@@ -54,6 +54,8 @@ export interface StyleJ {
   of?: string;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
+  /** Un bloc « fixed » sous un voisin dont le « z-index » est plus grand : il reste à sa place dans la page, au lieu d'être posé devant elle. */
+  ep?: true;
   /** « scroll-snap-type: x … » d'une rangée qui défile : elle s'ouvre sur l'élément accroché. */
   sp?: true;
   /** « scroll-snap-align » : l'élément s'accroche à la rangée par son début, son milieu ou sa fin. */
@@ -2835,8 +2837,25 @@ export class CssExact {
     return r.style.d === 'none' ? undefined : r.style;
   }
 
+  /**
+   * Un bloc « fixed » dont un voisin a un « z-index » plus grand. Android et Windows posent un bloc fixe devant toute la page : celui-là
+   * reste dans la page, si rien autour ne le couperait et si rien, après ce qui le contient, ne passerait devant lui.
+   */
+  private sousUnVoisin(b: Boite, s: StyleJ, h: Herite, dessin: { largeur: number; hauteur: number }): boolean {
+    if ((this.courant.os !== 'android' && this.courant.os !== 'windows') || !b.parent) return false;
+    const de = (x: Boite) => this.appliquer(this.declarationsDe(x, DEDANS), h, dessin, 'block').style;
+    if (!b.parent.enfants.some((v) => { if (v === b || v.partieDe) return false; const x = de(v); return !x.fx && x.d !== 'none' && (x.z ?? 0) > (s.z ?? 0); })) return false;
+    for (let p: Boite | undefined = b.parent; p?.noeud; p = p.parent) {
+      const x = de(p), suite = p.parent?.enfants.slice(p.parent.enfants.indexOf(p) + 1).some((v) => !v.partieDe);
+      if (!x.oh && !x.sc && !x.sx && !suite) continue;
+      this.noter('position: fixed; z-index', 'un bloc fixe est posé devant toute la page, même sous un voisin au « z-index » plus grand, quand son bloc coupe ce qui dépasse ou que la page continue après lui');
+      return false;
+    }
+    return true;
+  }
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
-    const lu = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const ecrit = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
     const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
     const accent = lu.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
     if (!barre && !accent && !BALISES_COMPLETEES.has(b.tag)) return lu;
