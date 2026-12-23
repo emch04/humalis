@@ -2368,7 +2368,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
         if let titre { aSaTaille.modifier(HoteDesFenetresHumalis()).navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()).background(FenetreAuDessinHumalis(hauteur: hauteur)) } else { aLEchelle.modifier(HoteDesFenetresHumalis()) }
     }
     private var aSaTaille: some View {
-        let agrandi = ZoomHumalis.commun.facteur
+        let agrandi = AgrandissementHumalis.commun.facteur
         return GeometryReader { g in
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
             ScrollView(.vertical) {
@@ -2391,7 +2391,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark))) } }
     }
     private var aLEchelle: some View {
-        let agrandi = ZoomHumalis.commun.facteur
+        let agrandi = AgrandissementHumalis.commun.facteur
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
@@ -2491,7 +2491,7 @@ private struct VoileHumalis: View {
 
 /** « confirmer » dans une application dessinée : le <dialog class="humalis-confirmation"> du site, au-dessus de tout. */
 struct QuestionDessineeHumalis: View {
-    var body: some View { dedans.environment(\.echelleHumalis, ZoomHumalis.commun.facteur) }
+    var body: some View { dedans.environment(\.echelleHumalis, AgrandissementHumalis.commun.facteur) }
     @ViewBuilder private var dedans: some View {
         let c = Confirmation.commun
         let st = StylesSysteme.table
@@ -2510,7 +2510,7 @@ struct QuestionDessineeHumalis: View {
                         }
                         .itemHumalis(st["question-boutons"] ?? .racine)
                     }
-                    .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: ZoomHumalis.commun.facteur, vue: g.size)))
+                    .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: g.size)))
                     // La hauteur de son contenu, comme un <dialog>.
                     .fixedSize(horizontal: boite.la == nil, vertical: boite.ha == nil)
                     .accessibilityElement(children: .contain)
@@ -2527,12 +2527,12 @@ struct QuestionDessineeHumalis: View {
 
 /** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu ; ou contre le bord que son CSS nomme (« right » sans « left », ou l'inverse). */
 struct PileMessagesDessineeHumalis: View {
-    var body: some View { dedans.environment(\.echelleHumalis, ZoomHumalis.commun.facteur) }
+    var body: some View { dedans.environment(\.echelleHumalis, AgrandissementHumalis.commun.facteur) }
     @ViewBuilder private var dedans: some View {
         let st = StylesSysteme.table
         GeometryReader { g in
             if let pile = st["messages"] {
-                let x = ContexteDessin(z: ZoomHumalis.commun.facteur, vue: g.size)
+                let x = ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: g.size)
                 let droite = pile.le == nil ? pile.ri?.en(g.size.width, x) : nil
                 let gauche = pile.ri == nil && pile.tx == nil ? pile.le?.en(g.size.width, x) : nil
                 BoiteHumalis(boiteSeuleHumalis(pile)) {
@@ -3054,7 +3054,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     var body: some View {
         GeometryReader { g in
             #if os(macOS)
-            let agrandi = ZoomHumalis.commun.facteur
+            let agrandi = AgrandissementHumalis.commun.facteur
             let z = (pleineFenetre ? 1 : echelleDessinHumalis(g.size, largeur, hauteur)) * agrandi
             #else
             let agrandi: CGFloat = 1

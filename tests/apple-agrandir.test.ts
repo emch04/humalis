@@ -12,16 +12,16 @@ import { programme } from './analyse/aide.js';
  * navigateur (ses tailles, ses lettres, et ses @media qui voient moins de place) ; une page ordinaire aussi. Fenêtre ouverte pour de vrai.
  */
 const page = (dessinee: boolean) => programme(...(dessinee ? ['utiliser style "./page.css"', ''] : []), `page "accueil"${dessinee ? ' en pleine fenetre dessinee pour 1000 par 700' : ''} :`, '>titre "Bonjour"',
-  '>bloc avec style "carte" :', '>>texte "Une phrase assez longue pour montrer que les lettres grandissent avec le reste."', '>bouton "Valider" avec style "bouton"', '>champ "Nom"');
+  '>bloc avec style "carte" :', '>>texte "Une phrase assez longue pour montrer que les lettres grandissent avec le reste."', '>bouton "Valider" avec style "bouton"', '>champ "Nom"', '>image "photo.jpg" avec description "Une photo" et zoom');
 const CSS = '.carte { width:300px; height:120px; padding:16px; background:#e2e8f0; }\n@media (max-width:700px) { .carte { width:200px; } }\n.bouton { padding:10px 20px; background:#dc2626; color:white; border-radius:8px; }';
 const projet = (dessinee: boolean) => genererProjetApple(compiler(page(dessinee)).application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', CSS]]) }).fichiers;
 const PEUT = process.platform === 'darwin' && spawnSync('swiftc', ['--version']).status === 0;
 
 describe('agrandir et rétrécir une application Mac', () => {
   it('les trois gestes sont au menu de toute application Mac, dessinée ou non', () => {
-    for (const d of [true, false]) expect(String(projet(d).get('Essai/EssaiApp.swift'))).toMatch(/#if os\(macOS\)\n\s+CommandesZoomHumalis\(\)/);
-    expect(String(projet(false).get('Essai/EssaiApp.swift'))).toContain('.modifier(ZoomNatifHumalis())');
-    expect(String(projet(true).get('Essai/EssaiApp.swift'))).not.toContain('ZoomNatifHumalis');
+    for (const d of [true, false]) expect(String(projet(d).get('Essai/EssaiApp.swift'))).toMatch(/#if os\(macOS\)\n\s+CommandesAgrandirHumalis\(\)/);
+    expect(String(projet(false).get('Essai/EssaiApp.swift'))).toContain('.modifier(AgrandirVueHumalis())');
+    expect(String(projet(true).get('Essai/EssaiApp.swift'))).not.toContain('AgrandirVueHumalis');
   });
 
   it.skipIf(!PEUT).each([['dessinée', true], ['ordinaire', false]] as const)('page %s : la touche agrandit pour de vrai, puis revient', (nomPage, dessinee) => {
@@ -55,7 +55,7 @@ MainActor.assumeIsolated {
     UserDefaults.standard.removeObject(forKey: "humalis.zoom")
     NSApplication.shared.setActivationPolicy(.prohibited)
     let fenetre = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
-    fenetre.contentView = NSHostingView(rootView: PageAccueil()${dessinee ? '' : '.modifier(ZoomNatifHumalis())'})
+    fenetre.contentView = NSHostingView(rootView: PageAccueil()${dessinee ? '' : '.modifier(AgrandirVueHumalis())'})
     fenetre.orderFront(nil)
     @MainActor func attendre() { RunLoop.main.run(until: Date().addingTimeInterval(0.7)) }
     @MainActor func touche(_ t: String, _ plus: NSEvent.ModifierFlags = []) {
@@ -67,7 +67,7 @@ MainActor.assumeIsolated {
         for (cle, c) in mesures.sorted(by: { $0.key < $1.key }) { print(nom, cle, Int(c.width), Int(c.height)) }
         let v = fenetre.contentView!
         if let image = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: image); try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "${d}/\\(nom).png")) }
-        print(nom, "facteur", Int(ZoomHumalis.commun.facteur * 100), 0)
+        print(nom, "facteur", Int(AgrandissementHumalis.commun.facteur * 100), 0)
     }
     dire("avant")
     touche("="); touche("+", .shift); touche("="); dire("grand")

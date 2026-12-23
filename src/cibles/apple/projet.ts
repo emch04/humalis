@@ -1018,7 +1018,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
   const commandes = `
         .commands {
             #if os(macOS)
-            CommandesZoomHumalis()
+            CommandesAgrandirHumalis()
             #endif${menu ? `
             CommandMenu("Aller à") {
                 ForEach(entreesDuMenu.prefix(9)) { entree in
@@ -1177,7 +1177,7 @@ ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouvertur
         .modifier(QuestionHumalis())${notifications ? '\n        .modifier(SuivreLeLienHumalis())' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
-        #if os(macOS)${fonds.dessin ? '' : '\n        .modifier(ZoomNatifHumalis())'}
+        #if os(macOS)${fonds.dessin ? '' : '\n        .modifier(AgrandirVueHumalis())'}
         .frame(minWidth: ${fonds.dessin ? 720 : 480}, minHeight: ${fonds.dessin ? 450 : 400})
         #endif
     }
