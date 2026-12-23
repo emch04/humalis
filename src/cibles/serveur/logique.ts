@@ -557,17 +557,6 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
 }
 `;
 
-/** public/humalis/notifications.js */
-export const TRAVAILLEUR_NOTIFICATIONS = `self.addEventListener('push', (evenement) => {
-  const message = evenement.data ? evenement.data.json() : {};
-  evenement.waitUntil(self.registration.showNotification(message.titre || '', { body: message.texte || '' }));
-});
-self.addEventListener('notificationclick', (evenement) => {
-  evenement.notification.close();
-  evenement.waitUntil(self.clients.openWindow('/'));
-});
-`;
-
 class Ecriture {
   /**
    * personne : vrai dans une action lancée par quelqu'un (« req » existe) ; ses calculs ne lisent alors que ce

@@ -25,6 +25,35 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.State
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import kotlin.coroutines.coroutineContext
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.draw.drawWithContent
+import android.os.Build
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
@@ -472,7 +501,33 @@ private fun photosDe(s: StyleDessine): Map<String, Bitmap?> {
 }
 
 @Composable
-private fun decor(s: StyleDessine): Modifier {
+private fun decor(ecrit: StyleDessine): Modifier {
+    val derriere = LocalDerriere.current
+    if (ecrit.flou != null && derriere != null) return flouDerriere(ecrit, ecrit.flou, derriere).then(peinture(ecrit))
+    return peinture(if (ecrit.flou != null) ecrit.sansFlou else ecrit)
+}
+
+/** Ce qui défile sous les éléments posés dans l'écran, gardé pour être flouté, et sa place dans la fenêtre. */
+private class DerriereDessin(val image: androidx.compose.ui.graphics.layer.GraphicsLayer) { var place by mutableStateOf(Offset.Zero) }
+private val LocalDerriere = compositionLocalOf<DerriereDessin?> { null }
+
+/** Le flou de ce qui est derrière un élément, dans ses coins arrondis (Android 12 et plus). */
+@Composable
+private fun flouDerriere(s: StyleDessine, rayon: Double, derriere: DerriereDessin): Modifier {
+    val x = LocalContexteDessin.current
+    val copie = rememberGraphicsLayer()
+    var ici by remember { mutableStateOf(Offset.Zero) }
+    val force = (rayon * x.z).toFloat()
+    return Modifier.onGloballyPositioned { ici = it.positionInRoot() }.drawBehind {
+        copie.renderEffect = BlurEffect(force, force, TileMode.Clamp)
+        copie.record { translate(derriere.place.x - ici.x, derriere.place.y - ici.y) { drawLayer(derriere.image) } }
+        val forme = Path().apply { addRoundRect(PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)) }
+        clipPath(forme) { drawLayer(copie) }
+    }
+}
+
+@Composable
+private fun peinture(s: StyleDessine): Modifier {
     val peint = s.fonds.isNotEmpty() || s.ombres.isNotEmpty() || s.masque != null || s.iconeFond != null || s.bords.any { it > 0 }
     if (!peint) return Modifier
     val x = LocalContexteDessin.current
@@ -536,6 +591,23 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
 
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
+
+/** « animation » : l'élément à cette image. Jouée une fois : revenir sur la page ne la rejoue pas ; sans animations dans le système, il est arrivé. */
+@Composable
+private fun enAnimation(cible: StyleDessine): StyleDessine {
+    val a = cible.animation ?: return cible
+    val cle = remember(cible) { cible.j.optString("ka").hashCode() }
+    var jouee by rememberSaveable { mutableIntStateOf(0) }
+    var temps by remember(cle) { mutableDoubleStateOf(if (jouee == cle && a.fois > 0) Double.MAX_VALUE / 4 else 0.0) }
+    LaunchedEffect(cle) {
+        if (a.finie(temps)) return@LaunchedEffect
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) { temps = Double.MAX_VALUE / 4; return@LaunchedEffect }
+        val debut = withFrameNanos { it }
+        while (!a.finie(temps)) temps = withFrameNanos { (it - debut) / 1e9 }
+        jouee = cle
+    }
+    return if (temps > 1e9 && a.fois <= 0) cible else a.a(temps, cible)
+}
 
 /** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : rien ne se refait à chaque image. */
 object DefilementHumalis {
@@ -601,14 +673,79 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
     }
 }
 
+/** Le trajet d'une ligne qui glisse : sa boîte entière le suit, fond compris, sans se remettre en page. */
+private val LocalTrajetDessin = compositionLocalOf<State<Float>?> { null }
+private val ligneGlissee = StyleDessine.lire("{\"d\":\"block\",\"as\":\"x\"}")
+private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"e\",\"ab\":true,\"oh\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0}}")
+private val rouge = org.json.JSONArray("[{\"c\":[0.82,0.16,0.18,1]}]")
+private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
+private val iconeGlissee = StyleDessine.lire("{\"d\":\"block\",\"la\":{\"p\":22},\"ha\":{\"p\":22},\"c\":[1,1,1,1]}")
+
+/**
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt vers la gauche, son action apparaît dessous. Passé le tiers de la
+ * largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs actions restent ouvertes, au choix.
+ * TalkBack les propose.
+ */
+@Composable
+fun GlisserDessine(ligne: StyleDessine, actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
+    val seule = actions.size == 1
+    var largeur by remember { mutableFloatStateOf(0f) }
+    var toute by remember { mutableFloatStateOf(0f) }
+    var decalage by remember { mutableFloatStateOf(0f) }
+    var tenue by remember { mutableStateOf(false) }
+    var franchi by remember { mutableStateOf(false) }
+    val portee = rememberCoroutineScope()
+    val vibreur = LocalHapticFeedback.current
+    val lues by rememberUpdatedState(actions)
+    val trajet = animateFloatAsState(decalage, if (tenue) snap() else spring(stiffness = Spring.StiffnessMediumLow), label = "glisser")
+    val geste = Modifier.onSizeChanged { toute = it.width.toFloat() }.semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(seule) {
+        detectHorizontalDragGestures(
+            onDragStart = { tenue = true },
+            onDragEnd = {
+                tenue = false
+                if (!seule) decalage = if (-decalage > largeur / 2) -largeur else 0f
+                else if (!franchi) decalage = 0f
+                else {
+                    decalage = -toute
+                    lues.firstOrNull()?.faire?.invoke()
+                    // La ligne que l'action n'a pas retirée revient.
+                    portee.launch { delay(450); franchi = false; decalage = 0f }
+                }
+            },
+            onDragCancel = { tenue = false; franchi = false; decalage = 0f },
+        ) { c, de ->
+            c.consume()
+            decalage = (decalage + de).coerceIn(if (seule) -toute else -largeur, 0f)
+            val passe = seule && -decalage > toute / 3
+            if (passe != franchi) { franchi = passe; if (passe) vibreur.performHapticFeedback(HapticFeedbackType.LongPress) }
+        }
+    }
+    val fond = remember(ligne, seule) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to if (seule) rouge else null) }
+    BoiteDessinee(ligneGlissee, geste) {
+        // Au repos, rien ne se voit et rien ne se touche.
+        if (decalage != 0f || trajet.value != 0f) BoiteDessinee(fond, Modifier.clearAndSetSemantics { }) {
+            if (seule) BoiteDessinee(actionGlissee) {
+                val a = actions[0]
+                if (a.icone != null) IconeDessinee(iconeGlissee, "", a.icone, modifier = Modifier.graphicsLayer { val k = if (franchi) 1.2f else 1f; scaleX = k; scaleY = k }) else TexteDessine(actionGlissee, a.titre)
+            }
+        }
+        // Mesurées dès le départ : la ligne s'arrête à leur largeur.
+        if (!seule) BoiteDessinee(remember(fond) { fond.avec("fo" to null, "le" to null) }, Modifier.onSizeChanged { largeur = it.width.toFloat() }.alpha(if (decalage == 0f && trajet.value == 0f) 0f else 1f).clearAndSetSemantics { }) {
+            for (a in actions) BoutonDessine(remember { actionGlissee.avec("fo" to rouge) }, { decalage = 0f; a.faire() }) { TexteDessine(actionGlissee, a.titre) }
+        }
+        CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
+    }
+}
+
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
-    val style = auDefilement(auSensDuDefilement(ecrit))
+    val style = auDefilement(auSensDuDefilement(enAnimation(ecrit)))
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
-    var m = Modifier.then(LienDessin(noeud)).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    val trajet = LocalTrajetDessin.current
+    var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.defile || style.defileCote) {
         val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
         noeud.defilement = etat
@@ -617,8 +754,8 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x)
-    if (noeud.defilement != null) CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
-    else CompositionLocalProvider(LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
+    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
 }
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
@@ -922,15 +1059,17 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
+        val image = rememberGraphicsLayer()
+        val derriere = remember(image) { if (StylesDessines.floute && Build.VERSION.SDK_INT >= 31) DerriereDessin(image) else null }
         if (StylesDessines.suitLeDefilement) SuivreLeSens(defilement)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h)) {
+                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h).garderLImage(derriere)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
-            Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
+            CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
         }
     }
 }
@@ -956,6 +1095,12 @@ private fun Modifier.quitterLaSaisie(bas: Int): Modifier {
                 }
             }
         }
+}
+
+/** Garde l'image de la page qui défile, pour les éléments qui la floutent. */
+private fun Modifier.garderLImage(derriere: DerriereDessin?): Modifier = if (derriere == null) this else onGloballyPositioned { derriere.place = it.positionInRoot() }.drawWithContent {
+    derriere.image.record { this@drawWithContent.drawContent() }
+    drawLayer(derriere.image)
 }
 
 @Composable
@@ -994,7 +1139,7 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
             val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, true)
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
-            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
+            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
                 Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
             }
         }
@@ -1068,7 +1213,7 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
         val ecran = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, LocalPleinEcran.current)
         val haut = entier(ecran.surHaut)
         val x = ecran.copy(vueH = ecran.vueH - haut, surHaut = 0.0)
-        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
+        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
             RacineDessinee(StyleDessine.racine, Modifier.placeDessin(0, haut, constraints.maxWidth, constraints.maxHeight - haut)) {
                 BoiteDessinee(s("messages")) {
                     for (m in Messages.enCours.toList()) key(m) {

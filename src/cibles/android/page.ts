@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import type { CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
@@ -274,9 +275,10 @@ export class GenerateurPage implements HoteActions {
       gestes: (id) => {
         const gestes = id !== undefined ? this.gestes.get(id) : undefined;
         const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-        return sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '';
+        return sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '';
       },
       basDuBloc: (e, id) => this.ecrireBasDuBloc(e, id),
+      dansUneLigneQuiGlisse: () => this.dansGlisser,
       aUnBas: (id) => id !== undefined && this.basDesBlocs.has(id),
       fil: (id) => (id !== undefined && this.app.filsSuivis ? `FilsHumalis.fil(${chaineKotlin(id)})` : undefined),
       visibilite: (id) => this.visibilite(id),
@@ -761,11 +763,13 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Les boutons d'un composant natif (glisser, options) : leur titre et ce que leur clic fait. */
-  private actionsSysteme(noeuds: NoeudVue[]): string {
+  private actionsSysteme(noeuds: NoeudVue[], avecIcones = false): string {
     const actions = noeuds.flatMap((n) => {
       if (n.type !== 'element' || n.genre !== 'bouton') return [];
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appelFonction(f)).join('; ');
-      return [`ActionHumalis(${this.valeurs.t(n.contenu)}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
+      const icone = avecIcones ? n.reglages?.icone : undefined;
+      if (icone) this.app.icones.add(icone);
+      return [`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
     });
     return `listOf(${actions.join(', ')})`;
   }
@@ -855,12 +859,14 @@ export class GenerateurPage implements HoteActions {
           return;
         }
         if (noeud.deplacement) this.app.avertir(noeud.ligne, "« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.");
-        const glisser = noeud.corps.filter((c): c is Extract<NoeudVue, { type: 'bloc' }> => c.type === 'bloc' && c.natif?.genre === 'glisser');
+        const glisser = actionsDeLaLigne(noeud.corps, this.dessine);
         const contenu = () => {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
           if (glisser.length) {
             const avant = this.dansGlisser;
-            e.bloc(`GlisserHumalis(${this.actionsSysteme(glisser.flatMap((g) => g.corps))}) {`, () => {
+            const siennes = this.actionsSysteme(glisser.flatMap((g) => g.corps), this.dessine);
+            const bloc = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = this.dessine && bloc ? this.dessin!.styleDe(bloc) : undefined;
+            e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;
               this.ecrireCorps(e, noeud.corps);
               this.dansGlisser = avant;
@@ -1744,7 +1750,7 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());

@@ -940,9 +940,28 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 ```
 
 The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
-`scale`) and `background-color`, with a range in pixels. `backdrop-filter` becomes the
-system glass on iPhone, iPad and Mac; Android cannot blur what is behind an element, and
-keeps the colour alone.
+`scale`), `width`, `height` and `background-color`, with a range in pixels. `backdrop-filter` becomes the
+system glass on iPhone, iPad and Mac; on Android, the colour follows alone.
+
+Written on the element itself, outside an animation, `backdrop-filter: blur(20px)` blurs what
+passes behind it: with the system glass on iPhone, iPad and Mac (the radius changes nothing
+there), with a real blur on Android 12 and later for a `position: fixed` element. Elsewhere,
+the app makes the background almost opaque so that the text stays readable; Windows keeps the
+colour as written.
+
+An animation without scrolling plays when the element arrives, on iPhone, iPad, Mac and
+Android:
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Every step of `@keyframes` is read, with the duration, the delay, the curve, the number of
+times, the direction and what remains before and after (`backwards`, `forwards`, `both`). An
+animation that has played does not start again when you come back to the page. With "reduce
+motion", the element is shown as arrived. If an element has several animations, the first one
+plays. Windows shows the element as arrived.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
@@ -1543,6 +1562,12 @@ equivalent.
 | `page "x" en pleine fenetre :` | page up to the edges | page up to the edges | page | page (no effect) |
 | `page "x" dessinee pour 1440 par 900 :` | its CSS to the point, at the screen width | its CSS to the point, scaled to the window | page (no effect) | page (its CSS) |
 | `barre d'outils :` | top bar | toolbar | row | row |
+
+In a `dessinee pour` page, `action en glissant "Delete" avec icone "corbeille" :` makes the row
+follow the finger, on iPhone, iPad and Android: its action appears underneath, within the
+row's corners. Past a third of the width, the device vibrates, and releasing plays the action;
+releasing earlier puts the row back. With several actions, they stay open to choose from. On the
+same row, do not also write `quand l'utilisateur glisse vers la gauche`: both would play.
 
 The application menu has no web equivalent: the compiler refuses it.
 
@@ -6214,6 +6239,15 @@ for the sandbox). Android goes through Firebase Cloud Messaging: compile the app
 `HUMALIS_FCM_COMPTE`, the service account's JSON file (as is or in base 64).
 An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way.
 Notifications leave in small batches.
+
+A server not written in Humalis can attach two pieces of data to its notification: `lien`,
+the address of a page of the app with its filters (`/probleme/42?vue=trace`), and `compte`,
+the identifier of the person it is for. For Apple, they go next to `aps`; for Firebase, in
+`data`; for the web, next to `titre` and `texte`. When touched, the app opens on that page,
+with the home page behind it, even if it was closed. Without a session, it shows the sign-in
+page, then opens the page; another account never opens it on iPhone, iPad, Mac and Android.
+On the web, the page opens for the signed-in person, and the server refuses them what is not
+theirs. An external or unknown address opens the home page.
 
 With `et boutons "Accepter" et "Refuser"` (three at most), the notification carries its
 buttons: on iPhone, a `humalis.boutons.Accepter|Refuser` category; on Android, a data

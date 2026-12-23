@@ -6,7 +6,7 @@
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import type { EcrivainKotlin } from './ecrivain.js';
@@ -57,6 +57,8 @@ export interface HoteDessin {
   ancre(nom: string): string;
   gestes(id: string | undefined): string;
   /** « arrive en bas de » ce bloc : son bouton « Voir plus ». */
+  /** Les « action en glissant » d'une ligne sont derrière elle : rien ne s'écrit à leur place. */
+  dansUneLigneQuiGlisse(): boolean;
   aUnBas(id: string | undefined): boolean;
   basDuBloc(e: EcrivainKotlin, id: string | undefined): void;
   fil(id: string | undefined): string | undefined;
@@ -94,6 +96,7 @@ export class EcrivainDessin {
       const { si, cas } = entree.selon!;
       if (i === si.length) return this.code(cas[k]!);
       const alors = choix(i + 1, k | (1 << i)), sinon = choix(i + 1, k);
+      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
       return alors === sinon ? sinon : `(if (${this.condition(si[i]!)}) ${alors} else ${sinon})`;
     };
     return entree.selon ? choix(0, 0) : this.code(entree.code);
@@ -231,10 +234,17 @@ export class EcrivainDessin {
     }));
   }
 
+  /** Le style d'un bloc, pour ce qui l'entoure. */
+  styleDe(n: NoeudVue): string | undefined {
+    const entree = this.h.exact.de(n);
+    return entree && !entree.masque ? this.lire(entree) : undefined;
+  }
+
   private bloc(e: EcrivainKotlin, recu: Bloc): void {
     const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     // Le CSS est rangé sous le bloc tel que la page l'écrit.
     const entree = this.h.exact.de(recu) ?? this.h.exact.de(n);
+    if (n.natif?.genre === 'glisser' && this.h.dansUneLigneQuiGlisse()) return;
     if (n.natif || !BOITES.includes(n.genre) || !entree) { this.ordinaire(e, recu); return; }
     if (entree.masque) return;
     this.avecEtat(e, recu, (suivi) => {

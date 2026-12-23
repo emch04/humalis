@@ -66,10 +66,24 @@ struct TuileHumalis: Codable, Hashable {
 struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
 struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
+/** « animation » : chaque étape est un style entier ; « n » : combien de fois (0 : sans fin). */
+struct AnimationDuCssHumalis: Codable, Hashable {
+    struct Etape: Codable, Hashable { let p: Double; let s: StyleHumalis }
+    let d: Double; var r: Double?; var c: [Double]?; var n: Double?; var v: String?; var f: String?; let e: [Etape]
+    var avant: Bool { f == "backwards" || f == "both" }
+    var apres: Bool { f == "forwards" || f == "both" }
+    /** Ce tour va-t-il de l'arrivée au départ ? */
+    func inverse(_ tour: Int) -> Bool { (v == "reverse" || v == "alternate-reverse") != ((v == "alternate" || v == "alternate-reverse") && tour % 2 == 1) }
+    func courbe(_ duree: Double) -> Animation {
+        let c = c ?? [0.25, 0.1, 0.25, 1]
+        return .timingCurve(c[0], c[1], c[2], c[3], duration: duree)
+    }
+}
+
 /** « animation-timeline: scroll() » : ce que l'élément devient pendant que la page défile de « de » à « a » points. */
 struct TrajetHumalis: Codable, Hashable {
     let de: CGFloat, a: CGFloat
-    var op: [CGFloat]?, sc: [CGFloat]?, ty: [MesureHumalis]?, fo: [[Double]]?, fl: [CGFloat]?, ox: CGFloat, oy: CGFloat
+    var op: [CGFloat]?, sc: [CGFloat]?, ty: [MesureHumalis]?, fo: [[Double]]?, fl: [CGFloat]?, la: CGFloat?, ha: CGFloat?, ox: CGFloat, oy: CGFloat
     /** La part du chemin faite, de 0 à 1. */
     func part(_ defile: CGFloat, _ z: CGFloat) -> CGFloat { min(1, max(0, (defile / z - de) / (a - de))) }
 }
@@ -110,11 +124,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -214,6 +228,8 @@ struct StyleHumalis: Codable, Hashable {
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
     var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var ka: AnimationDuCssHumalis? { stockage.v.ka }
+    var bl: CGFloat? { get { stockage.v.bl } set { ecrire { $0.bl = newValue } } }
     var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
@@ -1467,7 +1483,6 @@ struct IconeDessineeHumalis: View {
     }
 }
 
-/** Le fond, les bordures et les ombres d'une boîte, dessinés comme un navigateur. */
 /** Entre le bord d'une boîte et son contenu : dehors, ses coins ; dedans, ces coins moins l'épaisseur de chaque côté. */
 private struct AnneauHumalis: Shape {
     let coins: [CGFloat], bords: [CGFloat]
@@ -1511,6 +1526,7 @@ private func coteHumalis(_ i: Int, _ r: CGRect, _ e: [CGFloat]) -> Path {
     return Path { $0.addLines([coins[i], coins[j], dedans(j), dedans(i)]); $0.closeSubpath() }
 }
 
+/** Le fond, les bordures et les ombres d'une boîte, dessinés comme un navigateur. */
 private struct DecorHumalis: View {
     let s: StyleHumalis
     let x: ContexteDessin
@@ -1529,6 +1545,8 @@ private struct DecorHumalis: View {
                 forme().fill(o.c.couleurHumalis).padding(-o.e * x.z).shadow(color: o.c.couleurHumalis, radius: o.f * x.z / 2, x: o.x * x.z, y: o.y * x.z)
                     .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
             }
+            // « backdrop-filter » : le verre du système, sous la couleur du fond.
+            if s.bl != nil { forme().fill(.ultraThinMaterial) }
             if let ic = s.ic, ic < IconesDessinees.masques.count {
                 IconeTraceeHumalis(icone: IconesDessinees.masques[ic], couleur: (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
             } else if let fo = s.fo, !fo.isEmpty {
@@ -1766,6 +1784,180 @@ struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
     }
 }
 
+struct ActionGlisseeHumalis { let titre: String; let icone: String?; let faire: () -> Void }
+
+/**
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt vers la gauche, son action apparaît dessous. Passé le tiers de la
+ * largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs actions restent ouvertes, au choix.
+ * VoiceOver les propose. La page défile toujours : seul un trajet plus long en travers qu'en hauteur déplace la ligne.
+ */
+struct ActionsEnGlissantHumalis: ViewModifier {
+    let ligne: StyleHumalis
+    let actions: [ActionGlisseeHumalis]
+    @Environment(\.echelleHumalis) private var z
+    @State private var decalage: CGFloat = 0
+    @State private var depart: CGFloat?
+    @State private var enTravers: Bool?
+    @State private var franchi = false
+    @State private var largeur: CGFloat = 0
+    @State private var toute: CGFloat = 0
+    init(_ ligne: StyleHumalis, _ actions: [ActionGlisseeHumalis]) { self.ligne = ligne; self.actions = actions }
+
+    private var seule: Bool { actions.count == 1 }
+    private func fermer() { withAnimation(.snappy(duration: 0.25)) { decalage = 0 } }
+
+    private func passer(_ n: Bool) {
+        guard n != franchi else { return }
+        withAnimation(.snappy(duration: 0.15)) { franchi = n }
+        #if os(iOS)
+        if n { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        #endif
+    }
+
+    private func relacher() {
+        guard seule else { withAnimation(.snappy(duration: 0.25)) { decalage = -decalage > largeur / 2 ? -largeur : 0 }; return }
+        guard franchi else { fermer(); return }
+        withAnimation(.snappy(duration: 0.2)) { decalage = -toute }
+        actions[0].faire()
+        // La ligne que l'action n'a pas retirée revient.
+        Task { try? await Task.sleep(for: .milliseconds(450)); franchi = false; fermer() }
+    }
+
+    private func bouton(_ i: Int) -> some View {
+        HStack(spacing: 6) {
+            if let icone = actions[i].icone { Image(systemName: icone).scaleEffect(franchi ? 1.2 : 1) }
+            if actions[i].icone == nil || !seule { Text(verbatim: actions[i].titre).lineLimit(1) }
+        }
+        .font(.body.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var dessous: some View {
+        if seule {
+            Color.red.overlay(alignment: .trailing) { bouton(0) }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(actions.indices, id: \.self) { i in
+                    Button { fermer(); actions[i].faire() } label: { bouton(i).background(i == actions.count - 1 ? Color.red : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let a = (ligne.ar ?? [0, 0, 0, 0]).map { $0 * z }
+        content
+            // Ouverte, la ligne se referme au toucher, sans jouer ce qu'elle contient.
+            .overlay { if decalage < 0, depart == nil { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fermer) } }
+            .offset(x: decalage)
+            .background {
+                dessous
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toute = $0 }
+                    // Au repos, rien ne se voit et rien ne se touche.
+                    .opacity(decalage < 0 ? 1 : 0).allowsHitTesting(decalage < 0).accessibilityHidden(true)
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 15).onChanged { v in
+                if enTravers == nil { enTravers = abs(v.translation.width) > abs(v.translation.height); depart = decalage }
+                guard enTravers == true, let depart else { return }
+                decalage = min(0, max(seule ? -toute : -largeur, depart + v.translation.width))
+                if seule { passer(-decalage > toute / 3) }
+            }.onEnded { _ in
+                if enTravers == true { relacher() }
+                (enTravers, depart) = (nil, nil)
+            })
+            .accessibilityActions { ForEach(actions.indices, id: \.self) { i in Button(actions[i].titre) { actions[i].faire() } } }
+    }
+}
+
+/** Une largeur ou une hauteur qui suit le défilement : l'élément se remet en page, lui seul, à chaque cinquantième du trajet. */
+struct TailleAuDefilementHumalis<Contenu: View>: View {
+    let s: StyleHumalis
+    let contenu: (StyleHumalis) -> Contenu
+    @State private var etape = 0
+    @Environment(\.echelleHumalis) private var z
+
+    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping (StyleHumalis) -> Contenu) { self.s = s; self.contenu = contenu }
+
+    private var ici: StyleHumalis {
+        guard let t = s.dz, etape > 0 else { return s }
+        let k = CGFloat(etape) / 50
+        // Seule une taille en pixels a un milieu.
+        let entre = { (de: MesureHumalis?, a: CGFloat?) -> MesureHumalis? in
+            guard let a, let de, de.c == nil, let p = de.p else { return nil }
+            return MesureHumalis(p: p + (a - p) * k)
+        }
+        var r = s
+        if let la = entre(s.la, t.la) { r.la = la }
+        if let ha = entre(s.ha, t.ha) { r.ha = ha }
+        return r
+    }
+
+    var body: some View {
+        contenu(ici).background {
+            GeometryReader { g in
+                Color.clear.onChange(of: s.dz.map { Int((AuDefilementHumalis.part($0, g, z) * 50).rounded()) } ?? 0, initial: true) { _, n in etape = n }
+            }
+        }
+    }
+}
+
+/**
+ * « animation: arriver .4s » : l'élément passe d'une étape à la suivante, et SwiftUI anime tout ce qui change entre leurs styles, sa
+ * largeur comprise. Jouée une fois : revenir sur la page ne la rejoue pas. « Réduire les animations » montre l'élément arrivé.
+ */
+struct EtapesHumalis<Contenu: View>: View {
+    let s: StyleHumalis
+    let contenu: (StyleHumalis) -> Contenu
+    @State private var etape: Int?
+    @State private var suivie: AnimationDuCssHumalis?
+    @State private var jouee: AnimationDuCssHumalis?
+
+    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping (StyleHumalis) -> Contenu) { self.s = s; self.contenu = contenu }
+
+    /** Avant la première image de l'animation, l'élément est déjà à son départ. */
+    private var ici: StyleHumalis {
+        guard let a = s.ka, !a.e.isEmpty else { return s }
+        if suivie != a { return (a.r ?? 0) <= 0 || a.avant ? a.e[a.inverse(0) ? a.e.count - 1 : 0].s : s }
+        return etape.map { a.e[$0].s } ?? s
+    }
+
+    var body: some View {
+        // La tâche vit derrière : posée sur la vue elle-même, elle effacerait la place que la boîte d'au-dessus y lit.
+        contenu(ici).background { Color.clear.task(id: s.ka) {
+            guard let a = s.ka, !a.e.isEmpty else { return }
+            let fois = a.n.map { $0 == 0 ? Int.max : max(1, Int($0.rounded(.up))) } ?? 1
+            let ordre = { (tour: Int) in a.inverse(tour) ? Array(a.e.indices.reversed()) : Array(a.e.indices) }
+            #if os(macOS)
+            let sansMouvement = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            #else
+            let sansMouvement = UIAccessibility.isReduceMotionEnabled
+            #endif
+            if sansMouvement || (jouee == a && fois != Int.max) { etape = a.apres ? ordre(fois == Int.max ? 0 : fois - 1).last : nil; suivie = a; return }
+            etape = (a.r ?? 0) <= 0 || a.avant ? ordre(0).first : nil
+            suivie = a
+            // L'image du départ se pose avant le premier mouvement.
+            try? await Task.sleep(for: .seconds(max(0.02, a.r ?? 0)))
+            var tour = 0
+            while tour < fois, !Task.isCancelled {
+                let suite = ordre(tour)
+                if etape != suite[0] { etape = suite[0]; try? await Task.sleep(for: .milliseconds(17)) }
+                for (de, vers) in zip(suite, suite.dropFirst()) where !Task.isCancelled {
+                    let duree = abs(a.e[vers].p - a.e[de].p) * a.d
+                    withAnimation(a.courbe(duree)) { etape = vers }
+                    try? await Task.sleep(for: .seconds(duree))
+                }
+                tour += 1
+            }
+            if Task.isCancelled { return }
+            jouee = a
+            if !a.apres { etape = nil }
+        } }
+    }
+}
+
 /** Une image dans sa boîte : coupée par ses coins arrondis, moins l'épaisseur de sa bordure. */
 struct CoinsImageHumalis: ViewModifier {
     let s: StyleHumalis
@@ -1813,7 +2005,7 @@ struct AuDefilementHumalis: ViewModifier {
     init(_ s: StyleHumalis) { self.s = s }
 
     /** Ce qui a défilé : la place de l'élément dans le contenu, moins celle qu'on lui voit. */
-    nonisolated private static func part(_ t: TrajetHumalis, _ place: GeometryProxy, _ z: CGFloat) -> CGFloat {
+    nonisolated fileprivate static func part(_ t: TrajetHumalis, _ place: GeometryProxy, _ z: CGFloat) -> CGFloat {
         t.part(place.frame(in: .named("contenuHumalis")).minY - place.frame(in: .scrollView).minY, z)
     }
 

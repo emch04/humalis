@@ -712,7 +712,7 @@ struct CommandesVocalesHumalis: AppShortcutsProvider {
 
     /** Un bouton touché dans une notification : son « quand l'utilisateur touche … », sans ouvrir l'application. */
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse) async {
-        let bouton = reponse.actionIdentifier
+${c.notifications ? '        if let (lien, compte) = lienDeLaReponseHumalis(reponse) { await LienDeNotification.commun.recevoir(lien, compte: compte); return }\n' : ''}        let bouton = reponse.actionIdentifier
         await FormesHumalis.boutonNotification(bouton)
     }`
       : '';

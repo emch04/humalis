@@ -3021,6 +3021,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.DisposableEffect
@@ -3051,18 +3054,18 @@ fun Modifier.gesteHumalis(gauche: (() -> Unit)? = null, droite: (() -> Unit)? = 
     val h by rememberUpdatedState(haut)
     val b by rememberUpdatedState(bas)
     this.pointerInput(Unit) {
-        var total = Offset.Zero
-        detectDragGestures(
-            onDragStart = { total = Offset.Zero },
-            onDragEnd = {
-                val dx = total.x
-                val dy = total.y
-                if (EtatZoomHumalis.agrandies == 0 && maxOf(abs(dx), abs(dy)) >= 50.dp.toPx()) {
-                    if (abs(dx) > abs(dy)) (if (dx < 0) g else d)?.invoke() else (if (dy < 0) h else b)?.invoke()
-                }
-            },
-            onDrag = { _, deplacement -> total += deplacement },
-        )
+        /** Le geste qui répond à ce trajet ; rien : il n'est pas pour nous, la page défile ou la ligne glisse. */
+        fun attendu(v: Offset): (() -> Unit)? = if (abs(v.x) > abs(v.y)) (if (v.x < 0) g else d) else (if (v.y < 0) h else b)
+        awaitEachGesture {
+            val appui = awaitFirstDown(requireUnconsumed = false)
+            var total = Offset.Zero
+            val parti = awaitTouchSlopOrCancellation(appui.id) { c, _ ->
+                val trajet = c.position - appui.position
+                if (attendu(trajet) != null) { c.consume(); total = trajet }
+            } ?: return@awaitEachGesture
+            val fini = drag(parti.id) { total += it.positionChange(); it.consume() }
+            if (fini && EtatZoomHumalis.agrandies == 0 && maxOf(abs(total.x), abs(total.y)) >= 50.dp.toPx()) attendu(total)?.invoke()
+        }
     }
 }
 

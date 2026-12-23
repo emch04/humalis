@@ -81,6 +81,7 @@ import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
+import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
@@ -647,6 +648,9 @@ function montreAutreChose(noeuds: NoeudVue[], menu: NoeudVue): boolean {
   return noeuds.some((n) => n !== menu && (n.type !== 'bloc' || montreAutreChose(n.corps, menu)));
 }
 
+/** « activer notifications » est écrit dans une page ou un composant. */
+const activeLesNotifications = (application: Application): boolean => JSON.stringify([application.ecrans, application.composants]).includes('"type":"activationNotifications"');
+
 /** Le routeur : une route par page, et la vue de chaque route. */
 function routesSwift(application: Application, app: ContexteApple, entree: Ecran, chemins: Map<string, string>): string {
   const e = new Ecrivain();
@@ -794,6 +798,25 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     });
     e.ligne();
     if (application.liensProfonds) lienProfondSwift(e, application, app, entree, chemins);
+    if (activeLesNotifications(application)) {
+      e.ligne('/** Les pages où l\'on se connecte. */');
+      e.ligne(`static let connexions: [Route] = [${pagesDeConnexion(application).filter((p) => app.pages.has(p)).map((p) => (p === entree.nom ? '.accueilHumalis' : routeSimple(p, app))).join(', ')}]`);
+      e.ligne();
+      for (const l of routeDeLAdresseSwift(application, (ecran, { parametres, filtre }) => {
+        if (ecran === entree && !app.pages.get(ecran.nom)!.filtres.length) return '.accueilHumalis';
+        const info = app.pages.get(ecran.nom)!;
+        const valeurs = [...info.parametres.map((p, i) => `${nomSwift(p)}: ${parametres[i] ?? '""'}`), ...info.filtres.map((f) => `${nomSwift(f.nom)}: ${filtre(f.nom, Boolean(f.nombre))}`)];
+        return `.${nomRoute(ecran.nom)}${valeurs.length ? `(${valeurs.join(', ')})` : ''}`;
+      })) e.ligne(l);
+      e.ligne();
+      e.bloc('/** Une page demandée de l\'extérieur : l\'accueil est derrière elle. */\n  func ouvrirDepuisLExterieur(_ route: Route) {', () => {
+        if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); return }');
+        e.ligne('avant = [:]');
+        e.ligne('entreeOuverte = nil');
+        e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
+      });
+      e.ligne();
+    }
     e.bloc('/** L\'adresse publique d\'une page, pour la partager. */\n  nonisolated static func adressePublique(_ page: String) -> String {', () => {
       e.ligne('Configuration.adresseDuSite + "/" + page');
     });
@@ -1148,7 +1171,7 @@ ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVi
         }` : contenu}${fonds.ouverture ? '\n        } }' : ''}
 ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}, racineVisible: $racineVisible) { OuvertureApp() } }
 ` : ''}        ${fonds.dessin ? '.overlay { if StylesSysteme.actifs { PileMessagesDessineeHumalis() } }\n        .overlay(alignment: .top) { if !StylesSysteme.actifs { PileMessagesHumalis(' : '.overlay(alignment: .top) { PileMessagesHumalis('}${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''})${fonds.dessin ? ' }' : ''} }
-        .modifier(QuestionHumalis())${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
+        .modifier(QuestionHumalis())${notifications ? '\n        .modifier(SuivreLeLienHumalis())' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
         #if os(macOS)
@@ -1545,7 +1568,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   if (!simple(entree)) refuser(entree.ligne, `la page d'entrée « ${entree.nom} » attend un paramètre`);
   const cheminsPages = cheminsDesPages(application);
   ecrire('Humalis/Routes.swift', routesSwift(application, app, entree, cheminsPages));
-  const notifications = JSON.stringify([application.ecrans, application.composants]).includes('"type":"activationNotifications"');
+  const notifications = activeLesNotifications(application);
   // « mettre a jour activite » : le serveur envoie la mise à jour par APNs, au jeton que l'application lui donne.
   const jetonActivite = (application.formes?.activites.length ?? 0) > 0 && JSON.stringify(application.serveurs ?? []).includes('"type":"activite"');
   if (jetonActivite && !options.equipe) avertir(1, "« mettre a jour activite » : sans --equipe, l'activité en direct ne peut pas recevoir les mises à jour du serveur. Compilez avec --equipe.");
@@ -1918,7 +1941,7 @@ import TexturesHumalis
     fichiers.set('a-publier-sur-le-site/.well-known/apple-app-site-association', associationSite(options.equipe!, identifiantApp, domaineLiens));
     avertir(application.liensProfonds!.ligne, `« domaine "${domaineLiens}" » : publiez a-publier-sur-le-site/.well-known/apple-app-site-association sur ${domaineLiens.split('/')[0]} pour que les liens https:// ouvrent l'application.`);
   }
-  if (notifications) ecrire('Humalis/Notifications.swift', NOTIFICATIONS_SWIFT);
+  if (notifications) ecrire('Humalis/Notifications.swift', NOTIFICATIONS_SWIFT + LIEN_DE_NOTIFICATION_SWIFT);
   ecrire('PrivacyInfo.xcprivacy', CONFIDENTIALITE);
 
   const nomAffiche = application.site?.nom ?? options.nom;

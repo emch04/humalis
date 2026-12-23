@@ -14,7 +14,7 @@ import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-d
 import { verificationDesEntetes, type ReglageVerification } from '../commun/verification-humaine.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { avecLangueDeRendu } from '../statique/valeurs.js';
-import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
+import { travailleurDesNotifications } from '../commun/lien-de-notification.js';
 import type { Application, ComposantHumalis, DispositionRI, Ecran, NoeudVue } from '../../ri/types.js';
 import { avecRefusDits } from '../../ri/refus.js';
 import { captureClient, codeCaptureNavigateur } from '../capture-erreurs.js';
@@ -561,7 +561,7 @@ document.title = ${traduit('Page introuvable')};
     adressesRecues: emploie(/naviguer\(String\(/),
   };
   fichiers.set('public/humalis/reprise.js', `${REPRISE_DES_CLICS}\n`);
-  if (application.serveurs.some((s) => s.activeNotifications)) fichiers.set('public/humalis/notifications.js', TRAVAILLEUR_NOTIFICATIONS);
+  if (application.serveurs.some((s) => s.activeNotifications)) fichiers.set('public/humalis/notifications.js', travailleurDesNotifications(application));
   // « quand une erreur arrive » avec un secret : le script de capture envoie ses rapports au serveur, à cette adresse.
   fichiers.set('src/humalis/moteur.js', captureClient(application.formes).relais ? `${MOTEUR_JS}\n// L'adresse du serveur Humalis, pour les rapports d'erreur qu'il complète avec sa clé.\nwindow.humalisServeur ??= import.meta.env.VITE_HUMALIS_SERVEUR ?? '';\n` : MOTEUR_JS);
   if (utiliseReunion(application)) {

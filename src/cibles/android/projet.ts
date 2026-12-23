@@ -92,6 +92,7 @@ import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, P
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
+import { lienDeNotificationKotlin } from '../commun/lien-de-notification.js';
 import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
 import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
@@ -244,6 +245,7 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
+    e.ligne(`const val floute = ${css.floute}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
     e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
     e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');
@@ -1626,7 +1628,13 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (formes.notifications && !/\bactiverNotifications\(/.test(codePages)) avertir(1, "les boutons des notifications et l'activité mise à jour par le serveur arrivent par Firebase : écrivez « activer notifications » dans une page, sinon cet appareil ne les reçoit pas.");
   if (avecNotifications) {
     ecrireCode('Notifications.kt', notificationsKotlin(paquet, options.firebase, formes.donnees));
-    fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        setContent { ApplicationHumalis() }'));
+    // La notification touchée ouvre la page de son lien, l'application déjà ouverte ou non.
+    ecrireCode('LienDeNotification.kt', lienDeNotificationKotlin(paquet, application, routes, routes.get(entree.nom)!.motif.split('/{')[0]!.split('?')[0]!));
+    let code = fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        LienDeNotification.brancher()\n        if (savedInstanceState == null) LienDeNotification.recevoir(intent)\n        setContent { ApplicationHumalis() }');
+    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n');
+    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n    }\n\n    override fun onDestroy() {');
+    const suivie = '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n';
+    fichiers.set(activite, code.replace(suivie, `${suivie}        SuivreLeLien(nav, actuelle)\n`));
     if (!options.firebase) avertir(1, "« activer notifications » : sans --firebase, l'application demande la permission mais ne peut pas recevoir de notification. Compilez avec --firebase google-services.json (téléchargé depuis la console Firebase), et réglez HUMALIS_FCM_COMPTE sur le serveur.");
   }
   const connexions = { google: /\bseConnecter(AvecGoogle|ParAPI)\(/.test(codePages), apple: /\bseConnecterAvecApple\(/.test(codePages) };

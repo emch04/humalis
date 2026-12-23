@@ -927,9 +927,28 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 ```
 
 L'application lit le départ et l'arrivée (`from`, `to`) de `opacity`, `transform`
-(`translateY`, `scale`) et `background-color`, avec une plage en pixels. `backdrop-filter`
-devient le verre du système sur iPhone, iPad et Mac ; Android ne sait pas flouter ce qui est
-derrière un élément, et garde la couleur seule.
+(`translateY`, `scale`), `width`, `height` et `background-color`, avec une plage en pixels. `backdrop-filter`
+devient le verre du système sur iPhone, iPad et Mac ; sur Android, la couleur suit seule.
+
+Écrit sur l'élément lui-même, hors d'une animation, `backdrop-filter: blur(20px)` floute ce
+qui passe derrière lui : avec le verre du système sur iPhone, iPad et Mac (le rayon n'y
+change rien), avec un vrai flou sur Android 12 et plus pour un élément en `position: fixed`.
+Ailleurs, l'application rend le fond presque opaque, pour que le texte reste lisible ;
+Windows garde la couleur écrite.
+
+Une animation sans défilement se joue quand l'élément arrive, sur iPhone, iPad, Mac et
+Android :
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Toutes les étapes de `@keyframes` se lisent, avec la durée, l'attente, la courbe, le nombre
+de fois, le sens et ce qui reste avant et après (`backwards`, `forwards`, `both`). Une
+animation jouée ne recommence pas quand on revient sur la page. Avec « réduire les
+animations », l'élément est montré arrivé. S'il y a plusieurs animations sur le même
+élément, la première est jouée. Windows montre l'élément arrivé.
 
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :
@@ -1515,6 +1534,13 @@ web avec un équivalent simple.
 | `page "x" en pleine fenetre :` | page jusqu'aux bords | page jusqu'aux bords | page | page (sans effet) |
 | `page "x" dessinee pour 1440 par 900 :` | son CSS au point près, à la largeur de l'écran | son CSS au point près, à l'échelle de la fenêtre | page (sans effet) | page (son CSS) |
 | `barre d'outils :` | barre du haut | barre d'outils | rangée | rangée |
+
+Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbeille" :` fait
+suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les
+coins de la ligne. Passé le tiers de la largeur, l'appareil vibre, et relâcher joue l'action ;
+relâcher avant remet la ligne en place. Avec plusieurs actions, elles restent ouvertes, au
+choix. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
+deux joueraient.
 
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
 ni bouton « Revenir » (Alt+← revient toujours). `page "x" dessinee pour 1280 par 820`
@@ -6221,6 +6247,16 @@ les notifications passent par Firebase Cloud Messaging : compile l'application a
 serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou en base 64).
 Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa
 place. Les envois partent par petits lots.
+
+Un serveur écrit autrement qu'en Humalis peut joindre deux données à sa notification :
+`lien`, l'adresse d'une page de l'application avec ses filtres (`/probleme/42?vue=trace`),
+et `compte`, l'identifiant de la personne à qui elle s'adresse. Pour Apple, elles se mettent à
+côté de `aps` ; pour Firebase, dans `data` ; pour le web, à côté de `titre` et `texte`. Au
+toucher, l'application s'ouvre sur cette page, l'accueil derrière elle, même si elle était
+fermée. Sans session, elle montre la connexion, puis ouvre la page ; un autre compte ne
+l'ouvre jamais sur iPhone, iPad, Mac et Android. Sur le web, la page s'ouvre pour la
+personne connectée, et le serveur lui refuse ce qui n'est pas à elle. Une adresse
+extérieure ou inconnue ouvre l'accueil.
 
 Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses
 boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un
