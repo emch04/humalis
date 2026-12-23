@@ -362,14 +362,17 @@ public static class Dessin
 
     public static FrameworkElement Image(Func<StyleDessine> style, FrameworkElement image)
     {
-        if (image is Image i)
+        // « avec zoom » : l'image est dans le cadre qui l'agrandit.
+        var photo = image as ImageHumalis ?? (image as Border)?.Child as ImageHumalis;
+        if (photo is not null) photo.Arrivee += () => BoiteDessinee.Changer(photo);
+        if ((photo ?? image as Image) is { } i)
         {
             i.StretchDirection = StretchDirection.Both;
             i.HorizontalAlignment = HorizontalAlignment.Stretch;
             i.VerticalAlignment = VerticalAlignment.Stretch;
             new Effet(() => i.Stretch = style().Ajustement switch { "cover" => Stretch.UniformToFill, "contain" => Stretch.Uniform, _ => style() is { La: not null, Ha: not null } ? Stretch.Fill : Stretch.Uniform });
         }
-        return Poser(new BoiteDessinee(style, new object?[] { Poser(image, () => StyleDessine.Plein) }) { CoupeSonContenu = true }, style);
+        return Poser(new BoiteDessinee(style, new object?[] { Poser(image, () => StyleDessine.Plein) }) { CoupeSonContenu = true, Photo = photo }, style);
     }
 
     /// <summary>Un élément qui garde l'allure de Windows (un composant natif, un lecteur), à sa place dans le CSS.</summary>
@@ -794,6 +797,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         public double LigneDeBase(double? l, double? h) => Dessin.Base(e, l, h);
         public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
         public void Contenir(double? largeur) => (e as BoiteDessinee ?? (e as IPorteBoite)?.Boite)?.Contenir(largeur);
+        public bool Remplace => e is BoiteDessinee { Photo: not null };
     }
 
     private readonly object?[] contenu;
@@ -818,6 +822,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     public ReglageHumalis? Reglage { get; set; }
     /// <summary>Son contenu suit ses coins arrondis (une image).</summary>
     public bool CoupeSonContenu { get; init; }
+    /// <summary>L'image que la boîte montre : elle lui donne sa taille.</summary>
+    public ImageHumalis? Photo { get; init; }
+    bool IElementDessin.Remplace => Photo is not null;
 
     StyleDessine? IElementDessin.Style => style;
     TailleDessin IElementDessin.Mesurer(double? l, double? h) => MesurerExact(l, h);
@@ -941,7 +948,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return minimums[(hauteur, l)] = lu;
     }
 
-    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant };
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant, Naturelle = Photo?.Naturelle };
 
     private double? contenant;
     /// <summary>La largeur de la boîte qui la contient : son espace intérieur en pourcentage en dépend, donc ses mesures aussi.</summary>
