@@ -19,7 +19,8 @@ const PEUT = process.platform === 'darwin' && spawnSync('swiftc', ['--version'])
 
 describe('agrandir et rétrécir une application Mac', () => {
   it('les trois gestes sont au menu de toute application Mac, dessinée ou non', () => {
-    for (const d of [true, false]) expect(String(projet(d).get('Essai/EssaiApp.swift'))).toMatch(/#if os\(macOS\)\n\s+CommandesAgrandirHumalis\(\)/);
+    // Un « .commands » vide ne compile pas sur iPhone et iPad avant iOS 27 : sans menu écrit, il est réservé au Mac.
+    for (const d of [true, false]) expect(String(projet(d).get('Essai/EssaiApp.swift'))).toMatch(/#if os\(macOS\)\n\s+\.commands \{\n\s+CommandesAgrandirHumalis\(\)\n\s+\}\n\s+#endif/);
     expect(String(projet(false).get('Essai/EssaiApp.swift'))).toContain('.modifier(AgrandirVueHumalis())');
     expect(String(projet(true).get('Essai/EssaiApp.swift'))).not.toContain('AgrandirVueHumalis');
   });
