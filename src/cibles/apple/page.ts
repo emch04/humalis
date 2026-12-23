@@ -1333,6 +1333,14 @@ export class GenerateurPage implements HotePage {
       return;
     }
     const entree = this.exact?.de(noeud);
+    // « @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.
+    const largeur = this.exact?.largeurs.get(noeud);
+    if (largeur !== undefined && entree && !entree.masque) {
+      this.exact!.largeurs.delete(noeud);
+      e.bloc(`LargeurVueHumalis(${this.codeExact(entree)}) { largeur${largeur} in`, () => this.ecrireNoeud(e, noeud));
+      this.exact!.largeurs.set(noeud, largeur);
+      return;
+    }
     if (entree && !entree.masque && !this.enAnimation.has(entree)) {
       const code = this.codeExact(entree);
       const suit = this.app.cssExact!.estAnime(code) ? 'EtapesHumalis' : this.app.cssExact!.aUneTailleAuDoigt(code) ? 'TailleAuDefilementHumalis' : undefined;
@@ -1450,7 +1458,7 @@ export class GenerateurPage implements HotePage {
   /** Une condition de style : reçue de l'appel (« duParent1 »), ou calculée ici. */
   private conditionDeStyle(si: Test): string {
     const duParent = conditionDuParent(si);
-    return (duParent && this.dessinAppel?.recues.nom(duParent)) ?? this.valeurs.condition(duParent?.si ?? si);
+    return (duParent && (this.dessinAppel?.recues.nom(duParent) ?? conditionDEtat(duParent.si))) ?? this.valeurs.condition(duParent?.si ?? si);
   }
 
   /** ::before ou ::after, choisi comme le style de l'élément quand une condition de style le change. */

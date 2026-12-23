@@ -516,6 +516,31 @@ fun Modifier.suitEtat(etat: EtatDessin): Modifier {
     return hoverable(etat.source).onFocusChanged { etat.focus = it.hasFocus }
 }
 
+/** Un bloc dont la largeur change ce qu'il contient (« @container ») : celle de son contenu, en pixels du CSS. */
+class LargeurDessin {
+    internal var mesuree by mutableIntStateOf(-1)
+    internal var ailleurs = 0.0
+    internal var echelle = 1.0
+    internal var autour = 0.0
+    // Avant la première mesure, celle de la page : c'est le plus souvent la bonne réponse.
+    private val l get() = ((if (mesuree < 0) ailleurs else mesuree.toDouble()) - autour) / echelle
+    fun auPlus(v: Number) = l <= v.toDouble() + 0.01
+    fun auMoins(v: Number) = l >= v.toDouble() - 0.01
+    fun moinsDe(v: Number) = !auMoins(v)
+    fun plusDe(v: Number) = !auPlus(v)
+}
+@Composable
+fun AvecLargeur(style: StyleDessine, contenu: @Composable (LargeurDessin) -> Unit) {
+    val x = LocalContexteDessin.current
+    val largeur = remember { LargeurDessin() }
+    val p = style.interieur(x.vueL, x)
+    largeur.ailleurs = x.vueL
+    largeur.echelle = x.z
+    largeur.autour = p[1] + p[3] + (style.bords[1] + style.bords[3]) * x.z
+    contenu(largeur)
+}
+fun Modifier.suitLargeur(largeur: LargeurDessin): Modifier = onSizeChanged { largeur.mesuree = it.width }
+
 // ─── Les boîtes ───
 
 /** Les photos que le CSS nomme en fond, lues dans l'application. */

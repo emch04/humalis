@@ -110,7 +110,7 @@ const PSEUDOS: readonly Pseudo[] = ['before', 'after', 'placeholder', 'valeur', 
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
  * « a » : chaque « :has(…) », avec ses choix ; « direct » pour « :has(> x) ».
  */
-interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet identifiant, comme sur le site. */ dataHumalis?: string; racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: ChoixHas[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
+interface Compose { /** « @container » : le bloc mesuré qui entoure l'élément doit porter ces marques. */ conteneurs?: string[]; /** « [data-humalis="bouton_pause"] » : l'élément de cet identifiant, comme sur le site. */ dataHumalis?: string; racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: ChoixHas[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
 /** Chaque « :has(…) » d'une partie, ceux que « :not(…) » et « :is(…) » contiennent compris. */
 const hasDe = (c: Compose): ChoixHas[][] => {
   let lus = hasDesComposes.get(c);
@@ -131,7 +131,7 @@ export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
 /** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
 const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
-interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; /** « (orientation: portrait) » : plus haut que large, ou carré. */ portrait?: boolean; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
+interface Condition { /** « @container » : les marques du bloc qui se mesure. */ conteneurs?: string[]; /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; /** « (orientation: portrait) » : plus haut que large, ou carré. */ portrait?: boolean; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
 
 /** Une façon de voir la page : une largeur d'écran, debout ou couché si une règle le demande, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean; portrait?: boolean }
@@ -239,13 +239,28 @@ const MARQUE_PRESENCE = '§presente';
  * « enfonce », que le programme donne.
  */
 const DESCEND = '§descend', REMONTE = '§remonte';
+/** « @container equipe (max-width: 760px) » : la marque du bloc nommé quand il est aussi étroit : « §c|equipe|auPlus(760) ». */
+const CONTENEUR = '§c|';
+/** Les marques d'un « @container » ; rien si le dessin ne sait pas lire sa question. */
+function marquesDeConteneur(selecteur: string): string[] | undefined {
+  const m = /^@container\s+(?:(?!not\b)([\w-]+)\s+)?(\(.*\))$/s.exec(selecteur.replace(/\s+/g, ' ').trim());
+  if (!m) return undefined;
+  const marques: string[] = [];
+  for (const morceau of m[2]!.split(/\s+and\s+/)) {
+    const l = /^\(\s*(?:(min|max)-(?:width|inline-size)\s*:|(?:width|inline-size)\s*(<=|>=|<|>))\s*([\d.]+)\s*(px|em|rem)\s*\)$/.exec(morceau);
+    if (!l) return undefined;
+    const quoi = l[1] === 'min' || l[2] === '>=' ? 'auMoins' : l[1] === 'max' || l[2] === '<=' ? 'auPlus' : l[2] === '<' ? 'moinsDe' : 'plusDe';
+    marques.push(`${CONTENEUR}${m[1] ?? ''}|${quoi}(${Number(l[3]) * (l[4] === 'px' ? 1 : 16)})`);
+  }
+  return marques;
+}
 const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
 const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
-export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' }
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' | 'largeur'; /** « @container » : la mesure du bloc et sa limite, en pixels. */ limite?: string }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
-export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
+export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : lu.etat === 'largeur' ? `largeur${lu.numero}.${lu.limite}` : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
 /** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
 const deLaPage = (e: EtatVue): boolean => e.numero < 0;
 /** Une condition toujours vraie : son cas s'écrit seul, sans question. */
@@ -978,8 +993,8 @@ export class CssExact {
           const lus = deplies.map(lireSelecteur);
           if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
           if (lus.some((lu) => lu?.parties.length === 1 && (lu.parties[0]!.tag === 'html' || lu.parties[0]!.racine)) && declarations.some(([p, v]) => /^container(-type)?$/.test(p) && /\bscroll-state\b/.test(v))) this.pageConteneur = true;
-          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: condition.defile ? sousLaPage(lu, condition.defile) : lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
-            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition });
+          for (const ecritLu of lus) if (ecritLu) { const lu = condition.conteneurs ? { ...ecritLu, parties: ecritLu.parties.map((p, i, l) => (i === l.length - 1 ? { ...p, conteneurs: condition.conteneurs } : p)) } : ecritLu; this.ajouterRegle({ selecteur: condition.defile ? sousLaPage(lu, condition.defile) : lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
+            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition }); }
         }
       }
     }
@@ -1005,7 +1020,7 @@ export class CssExact {
           if (c.portrait !== undefined && condition.portrait !== undefined && c.portrait !== condition.portrait) continue;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), ...(condition.conteneurs ? { conteneurs: condition.conteneurs } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
@@ -1015,8 +1030,11 @@ export class CssExact {
         sortie.push(...this.blocs(corps, sens ? { ...condition, defile: /end|bottom/.test(sens) ? DESCEND : REMONTE } : { ...condition, jamais: true }));
       } else if (selecteur.startsWith('@container')) {
         // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
-        const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
-        sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
+        const marques = /^@container\s+humalis-graphique\b/.test(selecteur) ? undefined : marquesDeConteneur(selecteur);
+        const m = marques || !/^@container\s+humalis-graphique\b/.test(selecteur) ? null : /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
+        if (!marques && !m) this.noter(selecteur.replace(/\s+/g, ' '), 'le dessin lit la largeur du bloc (« (max-width: 700px) », « (width > 400px) », avec « and ») ; cette règle ne vaut jamais');
+        if (marques) sortie.push(...this.blocs(corps, { ...condition, conteneurs: [...(condition.conteneurs ?? []), ...marques] }));
+        else sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
       } else if (selecteur.startsWith('@supports')) {
         // « (backdrop-filter: blur(1px)) » : le dessin répond pour lui-même, pas pour un navigateur.
         const sait = (test: string) => { const p = /^\(\s*([\w-]+)\s*:/.exec(test.trim())?.[1]?.toLowerCase(); return p !== undefined && (LUES.test(p) || /^(animation-timeline|animation-range|container-type)$/.test(p)); };
@@ -1269,6 +1287,7 @@ export class CssExact {
       resolution.ajouterIcone(noeud, { code: choisir(entrees.map((x) => x.code)), masque: false, ...(selon ? { selon: { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) } } : {}) });
     }
     for (const l of lues) for (const [noeud, numero] of l.etats) resolution.etats.set(noeud, numero);
+    for (const l of lues) for (const [noeud, numero] of l.largeurs) resolution.largeurs.set(noeud, numero);
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of new Set([...parties.keys(), ...lues.flatMap((l) => (l.partiesDe(noeud)?.has('poignee') ? ['poignee'] : []))])) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].tousLesYeux()) resolution.ajouterOeil(noeud, choisir(lues.map((l) => l.oeil(noeud)!)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
@@ -1722,10 +1741,43 @@ export class CssExact {
     return { parBoite, duHas: conditions.filter((c) => c.classes.some((cl) => aHas.has(cl))) };
   }
 
+  /** « container: equipe / inline-size » : les noms d'un bloc qui se mesure ; rien pour les autres. */
+  private nomsDeConteneur(b: Boite): string[] | undefined {
+    const lus = this.conteneurs.get(b);
+    if (lus !== undefined) return lus ?? undefined;
+    this.reglesDeConteneur ??= this.regles.filter((r) => r.declarations.some(([p]) => /^container(-type|-name)?$/.test(p)));
+    let type = '', noms: string[] = [];
+    if (this.reglesDeConteneur.length) for (const r of [...this.reglesDeConteneur].sort((x, y) => x.specificite - y.specificite || x.rang - y.rang)) {
+      if (!this.vaut(r.condition) || !this.correspond(r.selecteur, b, DEDANS)) continue;
+      const mots = (v: string) => v.split(/\s+/).filter((x) => x && x !== 'none');
+      for (const [p, v] of r.declarations) {
+        if (p === 'container') { const [n, t] = v.split('/').map((x) => x.trim()); noms = mots(n ?? ''); type = t ?? ''; }
+        else if (p === 'container-type') type = v;
+        else if (p === 'container-name') noms = mots(v);
+      }
+    }
+    const siens = /\b(inline-size|size)\b/.test(type) ? noms : null;
+    this.conteneurs.set(b, siens);
+    return siens ?? undefined;
+  }
+  private conteneurs = new WeakMap<Boite, string[] | null>();
+  private reglesDeConteneur?: Regle[];
+  /** Le bloc mesuré le plus proche autour de l'élément porte cette marque. */
+  private dansLeConteneur(b: Boite, marque: string): boolean {
+    const nom = marque.split('|')[1]!;
+    for (let p = b.parent; p; p = p.parent) { const noms = this.nomsDeConteneur(p); if (noms && (nom === '' || noms.includes(nom))) return p.classes.has(marque); }
+    return false;
+  }
+
   /** Les états qu'une règle peut lire sur cet élément. */
   private etatsDe(b: Boite, n: NoeudVue): ClassesSi[] {
     const { toutes } = this.classesVisees();
     const etats: ClassesSi[] = [];
+    const noms = this.nomsDeConteneur(b);
+    if (noms) for (const marque of toutes) {
+      const [debut, nom, limite] = marque.split('|');
+      if (`${debut}|` === CONTENEUR && (nom === '' || noms.includes(nom!))) etats.push({ boite: b, classes: [marque], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat: 'largeur', limite } as unknown as Test });
+    }
     for (const [classe, etat] of [[SURVOL, 'survol'], [FOCUS, 'focus']] as const) {
       if (toutes.has(classe) && this.reglesNommant(classe).some((r) => this.litEtat(r, classe, b, true) || this.litEtat(r, classe, b, false))) etats.push({ boite: b, classes: [classe], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat } as unknown as Test });
     }
@@ -1756,6 +1808,7 @@ export class CssExact {
    */
   private litEtat(r: Regle, classe: string, b: Boite, vise: boolean): boolean {
     if (!this.classesDeRegle(r).has(classe)) return false;
+    if (classe.startsWith(CONTENEUR)) return !vise;
     const nomme = (c: Compose): boolean => c.classes.includes(classe) || c.non.some(nomme) || (c.ou?.some(nomme) ?? false);
     return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
@@ -1775,7 +1828,7 @@ export class CssExact {
   private noterEtats(resolution: ResolutionPage, conds: ClassesSi[], listes: string[][]): void {
     conds.forEach((c, i) => {
       const lu = enEtat(c.si);
-      if (lu && !deLaPage(lu) && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
+      if (lu && !deLaPage(lu) && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) (lu.etat === 'largeur' ? resolution.largeurs : resolution.etats).set(c.boite.noeud!, lu.numero);
     });
   }
 
@@ -2086,7 +2139,7 @@ export class CssExact {
     let lu = this.classesParRegle.get(r);
     if (!lu) {
       const t = new Set<string>();
-      const lire = (c: Compose) => { c.classes.forEach((cl) => t.add(cl)); c.non.forEach(lire); c.ou?.forEach(lire); for (const choix of c.a) for (const { c: x } of choix) lire(x); };
+      const lire = (c: Compose) => { c.classes.forEach((cl) => t.add(cl)); c.conteneurs?.forEach((cl) => t.add(cl)); c.non.forEach(lire); c.ou?.forEach(lire); for (const choix of c.a) for (const { c: x } of choix) lire(x); };
       r.selecteur.parties.forEach(lire);
       this.classesParRegle.set(r, (lu = t));
     }
@@ -2099,6 +2152,7 @@ export class CssExact {
     const toutes = new Set<string>(), aHas = new Set<string>(), idsHas = new Set<string>(), tagsHas = new Set<string>();
     const lire = (c: Compose, dansHas: boolean) => {
       for (const cl of c.classes) { toutes.add(cl); if (dansHas) aHas.add(cl); }
+      c.conteneurs?.forEach((cl) => toutes.add(cl));
       if (dansHas && c.dataHumalis !== undefined) idsHas.add(c.dataHumalis);
       // « :has(p) » : une balise seule, sans classe qui la dise.
       if (dansHas && c.tag !== undefined && c.classes.length === 0 && c.dataHumalis === undefined) tagsHas.add(c.tag);
@@ -2164,7 +2218,8 @@ export class CssExact {
     const etat = enEtat(c.si), noms = this.nomsVus(c.si), ici = this.vueDe(b), sienne = this.vueDe(c.boite);
     if (etat && deLaPage(etat)) return 'ici';
     if ((sienne === ici || this.neLitQueDesPartagees(c.si)) && noms.every((n) => this.origineDuNom(c.boite, n) === this.origineDuNom(b, n))) return 'ici';
-    if (etat || !sienne) return undefined;
+    // La largeur d'un bloc se donne à un composant, comme une classe ; un survol, non.
+    if ((etat && etat.etat !== 'largeur') || !sienne) return undefined;
     let appel = ici;
     while (appel?.dans && appel.dans !== sienne) appel = appel.dans;
     return appel?.dans && noms.every((n) => this.origineDuNom(c.boite, n) === this.origineDepuis(appel.instance, n)) ? 'appel' : undefined;
@@ -2531,6 +2586,7 @@ export class CssExact {
     if (c.tag && c.tag !== b.tag) return false;
     if (c.id) return false;
     if (c.classes.some((x) => !b.classes.has(x))) return false;
+    if (c.conteneurs?.some((x) => !this.dansLeConteneur(b, x))) return false;
     if (c.dataHumalis !== undefined && (!b.noeud || b.partieDe || (b.noeud as { id?: string }).id !== c.dataHumalis)) return false;
     if (c.premier && !this.estPremier(b, rang)) return false;
     if (c.dernier && !this.estDernier(b, rang)) return false;
@@ -2637,11 +2693,11 @@ export class CssExact {
       const reduire = (c: Compose): Compose => ({ ...c, premier: undefined, dernier: undefined, seul: undefined, places: undefined, a: [], non: [], ou: undefined });
       this.reduits.set(r, (reduit = { ...r.selecteur, parties: (freres ? parties.slice(-1) : parties).map(reduire), liens: freres ? [] : liens }));
     }
-    if (!this.changeantes.size || !reduit.parties.some((c) => c.classes.some((cl) => this.changeantes.has(cl)))) return reduit;
+    if (!this.changeantes.size || !reduit.parties.some((c) => c.classes.some((cl) => this.changeantes.has(cl)) || c.conteneurs?.some((cl) => this.changeantes.has(cl)))) return reduit;
     let sans = this.reduitsSans.get(this.changeantes);
     if (!sans) this.reduitsSans.set(this.changeantes, (sans = new Map()));
     let lu = sans.get(r);
-    if (!lu) sans.set(r, (lu = { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)) })) }));
+    if (!lu) sans.set(r, (lu = { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)), ...(c.conteneurs ? { conteneurs: c.conteneurs.filter((cl) => !this.changeantes.has(cl)) } : {}) })) }));
     return lu;
   }
   private readonly reduits = new WeakMap<Regle, Selecteur>();
@@ -3477,6 +3533,8 @@ export class ResolutionPage {
   toutes(): IterableIterator<[NoeudVue, EntreeStyle]> { return this.entrees.entries(); }
   /** Les éléments dont le survol ou le focus change un style, et le numéro de leur état. */
   readonly etats = new Map<NoeudVue, number>();
+  /** Les blocs dont la largeur change un style (« @container »), et leur numéro. */
+  readonly largeurs = new Map<NoeudVue, number>();
   private readonly icones = new Map<NoeudVue, EntreeStyle>();
   ajouterIcone(noeud: NoeudVue, entree: EntreeStyle): void { this.icones.set(noeud, entree); }
   icone(noeud: NoeudVue): EntreeStyle | undefined { return this.icones.get(noeud); }

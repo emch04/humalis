@@ -188,6 +188,27 @@ public sealed class EtatDessin
     }
 }
 
+/// <summary>Un bloc dont la largeur change ce qu'il contient (« @container ») : celle de son contenu, en pixels du CSS.</summary>
+public sealed class LargeurDessin(Func<StyleDessine> style)
+{
+    private readonly Signal mesuree = new();
+    private double L
+    {
+        get
+        {
+            var (s, x) = (style(), Dessin.ContexteSuivi);
+            var p = s.Interieur(null, x);
+            // Avant la première mesure, celle de la page : c'est le plus souvent la bonne réponse.
+            return ((mesuree.Lire() is double l ? l : x.VueL) - p[1] - p[3]) / x.Z - s.BordsEp[1] - s.BordsEp[3];
+        }
+    }
+    public bool auPlus(double v) => L <= v + 0.01;
+    public bool auMoins(double v) => L >= v - 0.01;
+    public bool moinsDe(double v) => !auMoins(v);
+    public bool plusDe(double v) => !auPlus(v);
+    internal void Suivre(FrameworkElement e) => e.SizeChanged += (_, a) => { if (a.WidthChanged) mesuree.Ecrire(a.NewSize.Width); };
+}
+
 /// <summary>Un dessin qui prend la largeur qu'on lui donne, si petite soit-elle (un graphique).</summary>
 public interface IDessinEtirable { }
 
@@ -286,6 +307,15 @@ public static class Dessin
         var etat = new EtatDessin();
         var e = construire(etat);
         etat.Suivre(e);
+        return e;
+    }
+
+    /// <summary>« @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.</summary>
+    public static T AvecLargeur<T>(Func<StyleDessine> style, Func<LargeurDessin, T> construire) where T : FrameworkElement
+    {
+        var largeur = new LargeurDessin(style);
+        var e = construire(largeur);
+        largeur.Suivre(e);
         return e;
     }
 

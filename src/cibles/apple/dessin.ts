@@ -3162,6 +3162,32 @@ struct EtatVueHumalis<Contenu: View>: View {
     }
 }
 
+/** La largeur du contenu d'un bloc, en pixels du CSS (« @container »). */
+struct LargeurDeVueHumalis {
+    let l: CGFloat
+    func auPlus(_ v: CGFloat) -> Bool { l <= v + 0.01 }
+    func auMoins(_ v: CGFloat) -> Bool { l >= v - 0.01 }
+    func moinsDe(_ v: CGFloat) -> Bool { !auMoins(v) }
+    func plusDe(_ v: CGFloat) -> Bool { !auPlus(v) }
+}
+/** Un bloc dont la largeur change ce qu'il contient : il se mesure. Avant la première mesure, celle de la page, le plus souvent la bonne réponse. */
+struct LargeurVueHumalis<Contenu: View>: View {
+    let s: StyleHumalis
+    @ViewBuilder let contenu: (LargeurDeVueHumalis) -> Contenu
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.vueHumalis) private var vue
+    @State private var mesuree: CGFloat?
+    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping (LargeurDeVueHumalis) -> Contenu) { self.s = s; self.contenu = contenu }
+    private var autour: CGFloat {
+        let x = ContexteDessin(z: z, vue: vue, zoneHaut: 0, zoneBas: 0), pa = s.pa ?? [0, 0, 0, 0]
+        return [1, 3].reduce(CGFloat(0)) { $0 + (s.pm?[$1].map { max(0, $0.en(vue.width, x) ?? 0) } ?? pa[$1] * z) + s.bordsEp[$1] * z }
+    }
+    var body: some View {
+        contenu(LargeurDeVueHumalis(l: ((mesuree ?? vue.width) - autour) / max(z, 0.01)))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { mesuree = $0 }
+    }
+}
+
 /** Un bouton qui peut être bloqué : son CSS (« :disabled ») dit son allure, le système n'y ajoute rien. */
 struct BoutonDessineHumalis: ButtonStyle {
     func makeBody(configuration: ButtonStyleConfiguration) -> some View { CorpsDeBoutonHumalis(configuration: configuration) }
