@@ -26,6 +26,7 @@ public static class Memoire { public static string Dossier = ""; }
 public static class Messages { public static int Dits; public static readonly List<string> Montres = new(); public static void Afficher(string t, string g = "info", bool persistant = false) { Dits++; Montres.Add(t); } public static bool EstMontre(string t, string g) => Montres.Contains(t); public static void Retirer(string t, string g) => Montres.Remove(t); }
 public static class Coffre { static readonly Dictionary<string, string> tout = new(); public static string? Lire(string c) { lock (tout) return tout.GetValueOrDefault(c); } public static void Ecrire(string c, string v) { lock (tout) tout[c] = v; } public static void Effacer(string c) { lock (tout) tout.Remove(c); } }
 public static class Session { public static string? IdCompte = "anna"; public static event Action? SessionFermee; public static void Fermer() { IdCompte = null; SessionFermee?.Invoke(); } }
+public static class Routeur { public static object? Page = "accueil"; }
 public static class UI { public static async void Lancer(Func<Task>? a) { if (a is not null) await a(); } }
 public static class Serveur
 {
@@ -66,6 +67,16 @@ p = new(); await p.Ouvrir("montrer"); await Task.Delay(60); Dire("hors ligne", $
 Dire("un geste hors ligne", await Geste("/l"));
 await Geste("/jamais-lue"); Dire("une lecture sans rien de gardé", $"{Messages.Montres.Count} message, daté : {Messages.Montres[0].Contains("Données du")}"); Serveur.Coupe = false;
 await Geste("/l"); Dire("le serveur revient", $"{Messages.Montres.Count} message");
+async Task Coupee(string genre, string a, string quoi, string? vers = null)
+{
+    await Task.Delay(2100); Serveur.Coupe = true; var p = new Page(a); await p.Ouvrir(genre); await Task.Delay(60);
+    Serveur.Reponses[a] = L("n1", "n2"); Serveur.Coupe = false; if (vers is not null) Routeur.Page = vers;
+    for (var i = 0; i < 80 && (Messages.Montres.Count > 0 || p.Etat.Statut == "erreur"); i++) await Task.Delay(100); await Task.Delay(300); Dire(quoi, $"{p} {p.Etat.Statut}, {p.Combien} en {p.Tours} tours, {Messages.Montres.Count} message"); Serveur.Reponses["/l"] = L("e"); await Geste("/l");
+}
+await Coupee("montrer", "/l", "le serveur revient sans geste");
+await Coupee("rejouer", "/l", "et la suite se rejoue");
+await Coupee("montrer", "/neuve", "rien de gardé, puis le serveur");
+await Coupee("montrer", "/l", "page quittée entre-temps", "ailleurs"); Routeur.Page = "accueil";
 Serveur.Prives.Add("/p"); Serveur.Reponses["/p"] = L("secret"); await Geste("/p"); Serveur.Coupe = true;
 Dire("réponse privée, hors ligne", await Geste("/p")); Serveur.Coupe = false;
 var avant = Serveur.Demandes; for (var i = 0; i < 3; i++) await LecturesGardees.Preparer("/p"); Dire("trois pages préparées lisent une réponse privée", $"{Serveur.Demandes - avant} demande");
@@ -78,13 +89,13 @@ Dire("sur le disque", $"{fichiers.Length} fichier, lisible : {fichiers.Any(f => 
 Serveur.Reponses["/tard"] = L("x"); var tard = Geste("/tard"); await Task.Delay(5); Session.Fermer(); await tard; await Task.Delay(100);
 Dire("après la déconnexion", $"{(Directory.Exists(dossier) ? Directory.GetFiles(dossier).Length : 0)} fichier, clé {(Coffre.Lire("humalis.lectures") is null ? "effacée" : "restée")}");
 
-sealed class Page
+sealed class Page(string a = "/l")
 {
     public object? Liste; public int Combien, Tours; public readonly EtatRequete Etat = new(); readonly LecturesGardees.Chargement c = new();
     public async Task Ouvrir(string genre)
     {
         c.Commencer(() => Ouvrir(genre)); Tours++;
-        await c.Lire(genre, "/l", v => { Liste = v; Etat.Vus.Add(v is Liste l ? string.Join("+", l) : "rien"); }, suivi: Etat);
+        await c.Lire(genre, a, v => { Liste = v; Etat.Vus.Add(v is Liste l ? string.Join("+", l) : "rien"); }, suivi: Etat);
         Combien = (Liste as Liste)?.Count ?? 0;
     }
     public override string ToString() => "[" + string.Join(", ", Etat.Vus) + "]";
@@ -105,7 +116,9 @@ describe('les lectures gardées, sur Windows', () => {
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
         'première fois : […, a]', 'déjà lue : [a]', 'puis le serveur : [a, a+b]', 'réponse pareille : [a+b]', "la suite s'en sert : 2", 'rejouée une fois : 3 en 2 tours',
         'la suite attend le serveur : [a+b+c, d]', 'après un envoi : [e]', 'après un envoi, serveur lent : [e]', 'hors ligne : [e] repos 1 message', 'un geste hors ligne : e', 'une lecture sans rien de gardé : 1 message, daté : True', 'le serveur revient : 0 message',
-        'réponse privée, hors ligne : rien', 'trois pages préparées lisent une réponse privée : 1 demande', 'droit retiré : [e, ] erreur', 'puis hors ligne : rien', 'un autre compte : rien', 'sur le disque : 1 fichier, lisible : False',
+        'le serveur revient sans geste : [e, n1+n2] repos, 1 en 1 tours, 0 message', 'et la suite se rejoue : [e, n1+n2] repos, 2 en 2 tours, 0 message',
+        'rien de gardé, puis le serveur : […, n1+n2] repos, 0 en 1 tours, 0 message', 'page quittée entre-temps : [e] repos, 1 en 1 tours, 0 message',
+        'réponse privée, hors ligne : rien', 'trois pages préparées lisent une réponse privée : 1 demande', 'droit retiré : [e, ] erreur', 'puis hors ligne : rien', 'un autre compte : rien', 'sur le disque : 2 fichier, lisible : False',
         'après la déconnexion : 0 fichier, clé effacée',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }

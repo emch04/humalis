@@ -151,6 +151,8 @@ public static class LecturesGardees
         epoque++;
         memoire.Clear();
         vaines.Clear();
+        coupes.Clear();
+        sonde = null;
         ordre.Clear();
         dernierEnvoi = DateTime.MinValue;
         Coffre.Effacer(CleDuCoffre);
@@ -191,6 +193,32 @@ public static class LecturesGardees
         if (ouvert is not null) Messages.Retirer(ouvert, "info");
         (avis, avisDate) = (texte, lueA is not null);
         Messages.Afficher(texte, "info", persistant: true);
+        Veiller();
+    }
+
+    private static bool guet;
+    private static bool Attendu => avis is not null || coupes.Count > 0;
+    private static void Veiller() { if (!guet) UI.Lancer(Guetter); }
+    /// <summary>La dernière lecture coupée : c'est elle qu'on refait pour savoir si le serveur répond.</summary>
+    private static Func<Task>? sonde;
+    private static readonly HashSet<Chargement> coupes = new();
+
+    /// <summary>
+    /// Tant que le serveur ne répond pas, une lecture de temps en temps, sans attendre un geste : toutes les trois secondes la première
+    /// minute, puis dix, puis trente.
+    /// </summary>
+    private static async Task Guetter()
+    {
+        guet = true;
+        try
+        {
+            for (var n = 0; Attendu; n++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(n < 20 ? 3 : n < 45 ? 10 : 30));
+                if (Attendu && sonde is { } essayer && NetworkInterface.GetIsNetworkAvailable()) await essayer();
+            }
+        }
+        finally { guet = false; }
     }
 
     /// <summary>Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième.</summary>
@@ -204,9 +232,14 @@ public static class LecturesGardees
     /// <summary>Le serveur a répondu : le message s'en va.</summary>
     public static void ServeurRevenu()
     {
-        if (avis is not { } texte) return;
-        (avis, ditA) = (null, DateTime.MinValue);
-        Messages.Retirer(texte, "info");
+        if (!Attendu) return;
+        var texte = avis;
+        (avis, ditA, sonde) = (null, DateTime.MinValue, null);
+        if (texte is not null) Messages.Retirer(texte, "info");
+        // La page ouverte se met à jour, sans geste.
+        var attendent = coupes.ToArray();
+        coupes.Clear();
+        foreach (var c in attendent) UI.Lancer(c.Reprendre);
     }
 
     /// <summary>Une lecture que le serveur fait vraiment ; sa réponse se garde, un droit retiré l'efface.</summary>
@@ -225,6 +258,7 @@ public static class LecturesGardees
         catch (ErreurHumalis e)
         {
             if (cle is not null && e.Statut is 401 or 403 or 404 or 410) Oublier(cle!);
+            if (Coupure(e)) sonde = () => Demander(cle, adresse, id, source, filtres, dans, null);
             return new Retour(null, e, null);
         }
         finally
@@ -273,6 +307,48 @@ public static class LecturesGardees
             attendues = 0;
             change = false;
             neuves.Clear();
+            perdues.Clear();
+        }
+
+        /// <summary>Les lectures que la coupure a manquées, à refaire au retour du serveur ; et la page qui les attend.</summary>
+        private readonly List<Func<Task>> perdues = new();
+        private object? page;
+
+        private void Perdre(string genre, string cle, object? montree, Func<Task<Retour>> refaire, EtatRequete? suivi, Action<object?> poser)
+        {
+            // La suite d'une lecture « peindre » envoie quelque chose : elle ne part pas toute seule.
+            if (genre == "peindre") return;
+            page = Routeur.Page;
+            coupes.Add(this);
+            Veiller();
+            perdues.Add(async () =>
+            {
+                var partie = numero;
+                var retour = await refaire();
+                if (partie != numero || retour.Erreur is not null || retour.Introuvable is not null || !ReferenceEquals(page, Routeur.Page)) return;
+                neuves.Add(cle);
+                suivi?.Changer("repos");
+                if (retour.Valeur is null || Calcul.Pareil(retour.Valeur, montree)) return;
+                if (genre == "rejouer") change = true; else poser(retour.Valeur);
+            });
+        }
+
+        /// <summary>Le serveur est revenu : la page encore ouverte relit ce qui lui a manqué.</summary>
+        internal async Task Reprendre()
+        {
+            var aRefaire = perdues.ToArray();
+            perdues.Clear();
+            if (!ReferenceEquals(page, Routeur.Page)) return;
+            await Task.WhenAll(aRefaire.Select(f => f()));
+            await Rejouer();
+        }
+
+        private async Task Rejouer()
+        {
+            if (attendues != 0 || !change || rejouer is null) return;
+            change = false;
+            rejeu = true;
+            try { await rejouer(); } finally { rejeu = false; }
         }
 
         /// <summary>
@@ -290,7 +366,11 @@ public static class LecturesGardees
                 else
                 {
                     var (ok, valeur) = await LecturesGardees.Lire(adresse, id, source, filtres, dans, suivi, horsLigne);
-                    if (!ok) return;
+                    if (!ok)
+                    {
+                        if (cle is not null && sonde is not null) Perdre(genre, cle, null, () => Demander(cle, adresse, id, source, filtres, dans, null), suivi, poser);
+                        return;
+                    }
                     recue = valeur;
                 }
                 if (cle is not null) neuves.Add(cle);
@@ -327,6 +407,7 @@ public static class LecturesGardees
                 else if (vite.Erreur is { } coupee && Coupure(coupee))
                 {
                     DireHorsLigne(gardee.LueA);
+                    Perdre(genre, cle, gardee.Valeur, () => Demander(cle, adresse, id, source, filtres, dans, null), suivi, poser);
                     suivi?.Changer("repos");
                     poser(gardee.Valeur);
                 }
@@ -340,22 +421,20 @@ public static class LecturesGardees
             suivi?.Changer("repos");
             poser(gardee.Valeur);
             attendues++;
-            UI.Lancer(() => Derriere(genre, cle, gardee, demande, suivi, poser, numero));
+            var partie = numero;
+            UI.Lancer(() => Derriere(genre, cle, gardee, demande, () => Demander(cle, adresse, id, source, filtres, dans, null), suivi, poser, partie));
         }
 
-        private async Task Derriere(string genre, string cle, Lue gardee, Task<Retour> demande, EtatRequete? suivi, Action<object?> poser, int partie)
+        private async Task Derriere(string genre, string cle, Lue gardee, Task<Retour> demande, Func<Task<Retour>> refaire, EtatRequete? suivi, Action<object?> poser, int partie)
         {
             var retour = await demande;
             if (partie != numero) return;
             neuves.Add(cle);
             attendues--;
-            if (retour.Erreur is { } e && Coupure(e)) DireHorsLigne(gardee.LueA);
+            if (retour.Erreur is { } e && Coupure(e)) { DireHorsLigne(gardee.LueA); Perdre(genre, cle, gardee.Valeur, refaire, null, poser); }
             else if (retour.Erreur is not null || retour.Introuvable is not null) Refuser(retour, gardee, suivi, poser);
             else if (retour.Valeur is not null && !Calcul.Pareil(retour.Valeur, gardee.Valeur)) { if (genre == "rejouer") change = true; else poser(retour.Valeur); }
-            if (attendues != 0 || !change || rejouer is null) return;
-            change = false;
-            rejeu = true;
-            try { await rejouer(); } finally { rejeu = false; }
+            await Rejouer();
         }
 
         /// <summary>Un droit retiré, une fiche supprimée : ce qui était montré s'en va, et la page dit pourquoi.</summary>

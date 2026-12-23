@@ -142,6 +142,8 @@ object LecturesGardees {
         epoque++
         memoire.clear()
         vaines.clear()
+        coupes.clear()
+        sonde = null
         dernierEnvoi = 0
         Coffre.effacer(CLE)
         portee.launch(fichiers) { Coffre.effacer(CLE); dossier().deleteRecursively() }
@@ -175,17 +177,48 @@ object LecturesGardees {
         avisDate = lueA != null
         Messages.afficher(texte, "info", persistant = true)
         avis = Messages.enCours.lastOrNull()
+        veiller()
     }
+
+    private var guet: kotlinx.coroutines.Job? = null
+    private val attendu get() = avis != null || coupes.isNotEmpty()
+    private fun veiller() { if (guet?.isActive != true) guet = portee.launch { guetter() } }
+    /** La dernière lecture coupée : c'est elle qu'on refait pour savoir si le serveur répond. */
+    private var sonde: (suspend () -> Unit)? = null
+    private val coupes = LinkedHashSet<Chargement>()
+
+    /**
+     * Tant que le serveur ne répond pas, une lecture de temps en temps, sans attendre un geste : toutes les trois secondes la première
+     * minute, puis dix, puis trente. Rien sans réseau, ni derrière une autre application.
+     */
+    private suspend fun guetter() {
+        var n = 0
+        while (attendu) {
+            delay(if (n < 20) 3000L else if (n < 45) 10_000L else 30_000L)
+            n++
+            if (attendu && devant() && (Appli.contexte.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null) sonde?.invoke()
+        }
+    }
+
+    private fun devant() = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 
     /** Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième. */
     fun coupureDite(e: ErreurHumalis): Boolean { if (!coupure(e)) return false; direHorsLigne(null); return true }
 
     /** Le serveur a répondu : le message s'en va. */
     fun serveurRevenu() {
-        val ouvert = avis ?: return
+        if (!attendu) return
+        val ouvert = avis
         avis = null
         ditA = 0
-        portee.launch { Messages.enCours.remove(ouvert) }
+        portee.launch {
+            if (ouvert != null) Messages.enCours.remove(ouvert)
+            sonde = null
+            // La page ouverte se met à jour, sans geste.
+            val attendent = coupes.toList()
+            coupes.clear()
+            attendent.forEach { it.reprendre() }
+        }
     }
 
     /** Une lecture que le serveur fait vraiment ; sa réponse se garde, un droit retiré l'efface. */
@@ -200,6 +233,7 @@ object LecturesGardees {
             return lue
         } catch (e: ErreurHumalis) {
             if (cle != null && e.statut in listOf(401, 403, 404, 410)) oublier(cle)
+            if (coupure(e)) sonde = { try { demander(cle, adresse, id, source, filtres, dans, null) } catch (encore: ErreurHumalis) { } }
             throw e
         } finally {
             enCours--
@@ -242,6 +276,43 @@ object LecturesGardees {
             attendues = 0
             change = false
             neuves.clear()
+            perdues.clear()
+        }
+
+        /** Les lectures que la coupure a manquées, à refaire au retour du serveur. */
+        private val perdues = ArrayList<suspend () -> Unit>()
+
+        private fun perdre(genre: String, cle: String, montree: Any?, suivi: ((EtatRequete) -> Unit)?, poser: (Any?) -> Unit, refaire: suspend () -> RetourDuServeur) {
+            // La suite d'une lecture « peindre » envoie quelque chose : elle ne part pas toute seule.
+            if (genre == "peindre") return
+            coupes.add(this)
+            veiller()
+            perdues.add {
+                val partie = numero
+                val retour = refaire()
+                if (partie == numero && retour.erreur == null && retour.introuvable == null) {
+                    neuves.add(cle)
+                    suivi?.invoke(EtatRequete())
+                    if (retour.valeur != null && retour.valeur != montree) { if (genre == "rejouer") change = true else poser(retour.valeur) }
+                }
+            }
+        }
+
+        /** Le serveur est revenu : la page encore ouverte relit ce qui lui a manqué. Quittée, sa portée est fermée et rien ne part. */
+        internal fun reprendre() {
+            val aRefaire = perdues.toList()
+            perdues.clear()
+            portee.launch {
+                aRefaire.map { launch { it() } }.forEach { it.join() }
+                refaireLeChargement()
+            }
+        }
+
+        private suspend fun refaireLeChargement() {
+            if (attendues != 0 || !change) return
+            change = false
+            rejeu = true
+            try { rejouer?.invoke() } finally { rejeu = false }
         }
 
         /**
@@ -252,7 +323,11 @@ object LecturesGardees {
             val cle = cle(adresse, id, source, filtres, dans)
             val gardee = cle?.let { lue(it) }
             if (cle == null || gardee == null) {
-                val lue = if (essai) appel(adresse, id, source, filtres, dans, suivi) else LecturesGardees.lire(adresse, id, source, filtres, dans, suivi, horsLigne) ?: return
+                val lue = if (essai) appel(adresse, id, source, filtres, dans, suivi) else LecturesGardees.lire(adresse, id, source, filtres, dans, suivi, horsLigne)
+                if (lue == null && !essai) {
+                    if (cle != null && sonde != null) perdre(genre, cle, null, suivi, poser) { redemander(cle, adresse, id, source, filtres, dans) }
+                    return
+                }
                 if (cle != null) neuves.add(cle)
                 poser(lue)
                 return
@@ -269,13 +344,7 @@ object LecturesGardees {
                 suivi?.invoke(EtatRequete())
                 poser(gardee.valeur)
             }
-            val demande = portee.async {
-                var introuvable: String? = null
-                try {
-                    val lue = demander(cle, adresse, id, source, filtres, dans) { if (it.statut == "introuvable") introuvable = it.message }
-                    RetourDuServeur(lue, null, introuvable)
-                } catch (e: ErreurHumalis) { RetourDuServeur(null, e, null) }
-            }
+            val demande = portee.async { redemander(cle, adresse, id, source, filtres, dans) }
             // Après un envoi, ou quand la suite envoie quelque chose, la réponse du serveur vaut mieux : elle a le temps d'arriver.
             val vite = if (genre == "peindre") demande.await() else if (aVerifier) withTimeoutOrNull(400) { demande.await() } else null
             if (vite != null) {
@@ -285,6 +354,7 @@ object LecturesGardees {
                     if (genre != "peindre" || vite.valeur != gardee.valeur) poser(vite.valeur)
                 } else if (vite.erreur != null && coupure(vite.erreur)) {
                     direHorsLigne(gardee.lueA)
+                    perdre(genre, cle, gardee.valeur, suivi, poser) { redemander(cle, adresse, id, source, filtres, dans) }
                     suivi?.invoke(EtatRequete())
                     poser(gardee.valeur)
                 } else {
@@ -303,18 +373,25 @@ object LecturesGardees {
                 neuves.add(cle)
                 attendues--
                 when {
-                    retour.erreur != null && coupure(retour.erreur) -> direHorsLigne(gardee.lueA)
+                    retour.erreur != null && coupure(retour.erreur) -> {
+                        direHorsLigne(gardee.lueA)
+                        perdre(genre, cle, gardee.valeur, null, poser) { redemander(cle, adresse, id, source, filtres, dans) }
+                    }
                     retour.erreur != null || retour.introuvable != null -> refuser(retour, gardee, suivi, poser)
                     retour.valeur == gardee.valeur -> Unit
                     genre == "rejouer" -> change = true
                     else -> poser(retour.valeur)
                 }
-                if (attendues == 0 && change) {
-                    change = false
-                    rejeu = true
-                    try { rejouer?.invoke() } finally { rejeu = false }
-                }
+                refaireLeChargement()
             }
+        }
+
+        private suspend fun redemander(cle: String, adresse: String, id: String?, source: SourceHumalis?, filtres: List<Pair<String, String>>, dans: String?): RetourDuServeur {
+            var introuvable: String? = null
+            return try {
+                val lue = demander(cle, adresse, id, source, filtres, dans) { if (it.statut == "introuvable") introuvable = it.message }
+                RetourDuServeur(lue, null, introuvable)
+            } catch (e: ErreurHumalis) { RetourDuServeur(null, e, null) }
         }
 
         /** Un droit retiré, une fiche supprimée : ce qui était montré s'en va, et la page dit pourquoi. */
@@ -338,12 +415,11 @@ object LecturesGardees {
 
     /** Ni en économie de données, ni batterie presque vide, ni derrière une autre application. */
     private fun moment(): Boolean {
-        val devant = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
         val liaison = Appli.contexte.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val econome = liaison.isActiveNetworkMetered && liaison.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         val batterie = Appli.contexte.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val niveau = batterie.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        return devant && liaison.activeNetwork != null && !econome && (batterie.isCharging || niveau !in 0..14)
+        return devant() && liaison.activeNetwork != null && !econome && (batterie.isCharging || niveau !in 0..14)
     }
 
     private val vaines = java.util.concurrent.ConcurrentHashMap<String, Long>()

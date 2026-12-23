@@ -45,6 +45,17 @@ describe('les lectures gardées, sur Android', () => {
   });
 });
 
+describe('le retour du serveur', () => {
+  it('sans geste : une lecture de temps en temps tant qu’il ne répond pas, puis la page ouverte relit ce qui lui a manqué', () => {
+    expect(moteur).toMatch(/while \(attendu\) \{\s+delay\(if \(n < 20\) 3000L/);
+    expect(moteur).toMatch(/if \(attendu && devant\(\) && [^\n]*activeNetwork != null\) sonde\?\.invoke\(\)/);
+    expect(moteur).toMatch(/attendent\.forEach \{ it\.reprendre\(\) \}/);
+    // Une suite qui envoie quelque chose ne repart jamais seule ; une page quittée a sa portée fermée.
+    expect(moteur).toMatch(/if \(genre == "peindre"\) return\s+coupes\.add\(this\)/);
+    expect(moteur).toMatch(/internal fun reprendre\(\) \{[\s\S]*?portee\.launch \{/);
+  });
+});
+
 describe('ce qui ne reste pas sur l’appareil', () => {
   it('une réponse « no-store » n’est jamais gardée, et retire celle d’avant', () => {
     expect(serveur).toMatch(/it\.prive = \(connexion\.getHeaderField\("Cache-Control"\) \?: ""\)\.contains\("no-store", ignoreCase = true\)/);

@@ -170,6 +170,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         epoque.suivante()
         memoire = [:]
         vaines = [:]
+        (coupes, sonde) = ([:], nil)
         ordre = []
         dernierEnvoi = .distantPast
         FichiersDesLectures.toutEffacer()
@@ -202,6 +203,36 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         if let ouvert { Messages.commun.fermer(ouvert.id) }
         (avis, avisDate) = (texte, lueA != nil)
         Messages.commun.afficher(texte, .info, persistant: true)
+        veiller()
+    }
+
+    private var guet = false
+    private var attendu: Bool { avis != nil || !coupes.isEmpty }
+    private func veiller() { if !guet { guet = true; Task { await guetter() } } }
+    /** La dernière lecture coupée : c'est elle qu'on refait pour savoir si le serveur répond. */
+    private var sonde: (@MainActor () async -> Void)?
+    private var coupes: [ObjectIdentifier: Chargement] = [:]
+
+    /**
+     * Tant que le serveur ne répond pas, une lecture de temps en temps, sans attendre un geste : toutes les trois secondes la première
+     * minute, puis dix, puis trente. Rien derrière une autre application.
+     */
+    private func guetter() async {
+        defer { guet = false }
+        var n = 0
+        while attendu {
+            try? await Task.sleep(for: .seconds(n < 20 ? 3 : n < 45 ? 10 : 30))
+            n += 1
+            if attendu, devant { await sonde?() }
+        }
+    }
+
+    private var devant: Bool {
+        #if os(iOS)
+        return UIApplication.shared.applicationState == .active
+        #else
+        return true
+        #endif
     }
 
     /** Une lecture sans rien de gardé a échoué sur une coupure : le même message, au lieu d'un deuxième. */
@@ -213,9 +244,14 @@ private final class EpoqueDesLectures: @unchecked Sendable {
 
     /** Le serveur a répondu : le message s'en va. */
     func serveurRevenu() {
-        guard let texte = avis else { return }
+        guard attendu else { return }
+        let texte = avis
         (avis, ditA) = (nil, .distantPast)
         for message in Messages.commun.liste where message.texte == texte { Messages.commun.fermer(message.id) }
+        // La page ouverte se met à jour, sans geste.
+        let attendent = coupes.values
+        (coupes, sonde) = ([:], nil)
+        for c in attendent { Task { await c.reprendre() } }
     }
 
     private typealias Suivi = @MainActor (EtatRequete) -> Void
@@ -235,6 +271,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
             return lue
         } catch {
             if let cle, retiree(error) { oublier(cle) }
+            if coupure(error) { sonde = { [self] in _ = try? await demander(cle, adresse, id, source, filtres, dans, nil) } }
             throw error
         }
     }
@@ -283,6 +320,54 @@ private final class EpoqueDesLectures: @unchecked Sendable {
             attendues = 0
             change = false
             neuves = []
+            perdues = []
+        }
+
+        /** Les lectures que la coupure a manquées, à refaire au retour du serveur ; et la page qui les attend. */
+        private var perdues: [@MainActor () async -> Void] = []
+        private var page = ""
+        private var ici: String { "\(Routeur.commun.chemin)" }
+
+        private func perdre<T: Decodable>(_ genre: String, _ cle: String, _ montree: ValeurHumalis?, _ suivi: (@MainActor (EtatRequete) -> Void)?, _ plusTard: (@MainActor (T) -> Void)?, _ refaire: @escaping @MainActor () async -> Retour) {
+            // La suite d'une lecture « peindre » envoie quelque chose : elle ne part pas toute seule.
+            if genre == "peindre" { return }
+            page = ici
+            tout.coupes[ObjectIdentifier(self)] = self
+            tout.veiller()
+            perdues.append { [self] in
+                let partie = numero, retour = await refaire()
+                guard partie == numero, retour.erreur == nil, retour.introuvable == nil, page == ici else { return }
+                neuves.insert(cle)
+                suivi?(EtatRequete())
+                guard let neuve = retour.valeur, neuve != montree else { return }
+                if genre == "rejouer" { change = true } else if let lue = Serveur.decoder(neuve, T.self) { plusTard?(lue) }
+            }
+        }
+
+        /** Le serveur est revenu : la page encore ouverte relit ce qui lui a manqué. */
+        fileprivate func reprendre() async {
+            let aRefaire = perdues
+            perdues = []
+            guard page == ici else { return }
+            let taches = aRefaire.map { une in Task { await une() } }
+            for t in taches { await t.value }
+            await refaireLeChargement()
+        }
+
+        private func refaireLeChargement() async {
+            guard attendues == 0, change else { return }
+            change = false
+            rejeu = true
+            await rejouer?()
+            rejeu = false
+        }
+
+        private func redemander(_ cle: String, _ adresse: String, _ id: String?, _ source: SourceHumalis?, _ filtres: [(String, String)], _ dans: String?) async -> Retour {
+            var introuvable: String?
+            do {
+                let lue = try await tout.demander(cle, adresse, id, source, filtres, dans) { if $0.statut == .introuvable { introuvable = $0.message } }
+                return Retour(valeur: lue, introuvable: introuvable)
+            } catch { return Retour(erreur: error) }
         }
 
         /**
@@ -292,9 +377,14 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         func lireOuEchouer<T: Decodable>(_ genre: String, _ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false, vider: (@MainActor () -> Void)? = nil, plusTard: (@MainActor (T) -> Void)? = nil) async throws -> T? {
             let cle = tout.cle(adresse, id, source, filtres, dans)
             guard let cle, let gardee = await tout.lue(cle), let valeur = Serveur.decoder(gardee.valeur, T.self) else {
-                let lue = try await tout.appel(adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi)
-                if let cle { neuves.insert(cle) }
-                return lue
+                do {
+                    let lue = try await tout.appel(adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi)
+                    if let cle { neuves.insert(cle) }
+                    return lue
+                } catch {
+                    if let cle, tout.coupure(error) { perdre(genre, cle, nil, suivi, plusTard) { [self] in await redemander(cle, adresse, id, source, filtres, dans) } }
+                    throw error
+                }
             }
             let aVerifier = gardee.lueA < tout.dernierEnvoi
             // Deux composants qui lisent la même chose ensemble ne la demandent qu'une fois.
@@ -308,19 +398,14 @@ private final class EpoqueDesLectures: @unchecked Sendable {
                 plusTard?(valeur)
             }
             let tout = tout
-            let demande = Task { @MainActor () -> Retour in
-                var introuvable: String?
-                do {
-                    let lue = try await tout.demander(cle, adresse, id, source, filtres, dans) { if $0.statut == .introuvable { introuvable = $0.message } }
-                    return Retour(valeur: lue, introuvable: introuvable)
-                } catch { return Retour(erreur: error) }
-            }
+            let demande = Task { @MainActor in await redemander(cle, adresse, id, source, filtres, dans) }
             // Après un envoi, ou quand la suite envoie quelque chose, la réponse du serveur vaut mieux : elle a le temps d'arriver.
             let vite = genre == "peindre" ? await demande.value : aVerifier ? await auPlus(.milliseconds(400), demande) : nil
             if let vite {
                 neuves.insert(cle)
                 if let erreur = vite.erreur, tout.coupure(erreur) {
                     tout.direHorsLigne(gardee.lueA)
+                    perdre(genre, cle, gardee.valeur, suivi, plusTard) { [self] in await redemander(cle, adresse, id, source, filtres, dans) }
                     suivi?(EtatRequete())
                     return valeur
                 }
@@ -340,16 +425,15 @@ private final class EpoqueDesLectures: @unchecked Sendable {
                 guard partie == numero else { return }
                 neuves.insert(cle)
                 attendues -= 1
-                if let erreur = retour.erreur, tout.coupure(erreur) { tout.direHorsLigne(gardee.lueA) }
+                if let erreur = retour.erreur, tout.coupure(erreur) {
+                    tout.direHorsLigne(gardee.lueA)
+                    perdre(genre, cle, gardee.valeur, nil, plusTard) { [self] in await redemander(cle, adresse, id, source, filtres, dans) }
+                }
                 else if retour.erreur != nil || retour.introuvable != nil { refuser(retour, gardee, suivi, vider, plusTard) }
                 else if let neuve = retour.valeur, neuve != gardee.valeur {
                     if genre == "rejouer" { change = true } else if let lue = Serveur.decoder(neuve, T.self) { plusTard?(lue) }
                 }
-                guard attendues == 0, change else { return }
-                change = false
-                rejeu = true
-                await rejouer?()
-                rejeu = false
+                await refaireLeChargement()
             }
             return valeur
         }
@@ -394,11 +478,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     /** Ni en économie de données ou d'énergie, ni derrière une autre application. */
     private var moment: Bool {
         guard chemin?.status == .satisfied, chemin?.isConstrained != true, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
-        #if os(iOS)
-        return UIApplication.shared.applicationState == .active
-        #else
-        return true
-        #endif
+        return devant
     }
 
     private var vaines: [String: Date] = [:]

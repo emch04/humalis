@@ -26,6 +26,7 @@ enum Coffre {
     static func ecrire(_ c: String, _ d: Data) { v.withLock { tout[c] = d } }
     static func effacer(_ c: String) { v.withLock { tout[c] = nil } }
 }
+@MainActor final class Routeur { static let commun = Routeur(); var chemin: [String] = [] }
 @MainActor final class Session { static let commun = Session(); var compteConnecte: String? = "anna"; var quandSessionFermee: [@MainActor () -> Void] = []; func fermer() { compteConnecte = nil; for f in quandSessionFermee { f() } } }
 @MainActor final class Serveur {
     static let commun = Serveur()
@@ -78,6 +79,16 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         dire("un geste hors ligne", await LecturesGardees.commun.lire("/l", comme: [String].self) ?? ["rien"])
         _ = await LecturesGardees.commun.lire("/jamais-lue", comme: [String].self); dire("une lecture sans rien de gardé", "\(Messages.commun.liste.count) message, daté : \(Messages.commun.liste[0].texte.contains("Données du"))"); s.coupe = false
         _ = await LecturesGardees.commun.lire("/l", comme: [String].self); dire("le serveur revient", "\(Messages.commun.liste.count) message")
+        func coupee(_ genre: String, _ a: String, _ quoi: String, _ vers: [String] = []) async {
+            await pause(2100); s.coupe = true; let p = Page(); await p.ouvrir(genre, a); await pause(60)
+            s.reponses[a] = t(["n1", "n2"]); s.coupe = false; Routeur.commun.chemin = vers
+            for _ in 0..<80 where !Messages.commun.liste.isEmpty || p.etat == .erreur { await pause(100) }; await pause(300); dire(quoi, "\(p.vues) \(p.etat), \(p.combien) en \(p.tours) tours, \(Messages.commun.liste.count) message"); Routeur.commun.chemin = []
+            s.reponses["/l"] = t(["e"]); _ = await LecturesGardees.commun.lire("/l", comme: [String].self)
+        }
+        await coupee("montrer", "/l", "le serveur revient sans geste")
+        await coupee("rejouer", "/l", "et la suite se rejoue")
+        await coupee("montrer", "/neuve", "rien de gardé, puis le serveur")
+        await coupee("montrer", "/l", "page quittée entre-temps", ["ailleurs"])
         s.prives = ["/p"]; s.reponses["/p"] = t(["secret"])
         _ = await LecturesGardees.commun.lire("/p", comme: [String].self); s.coupe = true
         dire("réponse privée, hors ligne", await LecturesGardees.commun.lire("/p", comme: [String].self) ?? ["rien"]); s.coupe = false
@@ -124,12 +135,16 @@ describe('les lectures gardées, sur Apple', () => {
         'un geste hors ligne : ["e"]',
         'une lecture sans rien de gardé : 1 message, daté : true',
         'le serveur revient : 0 message',
+        'le serveur revient sans geste : ["e", "n1+n2"] repos, 1 en 1 tours, 0 message',
+        'et la suite se rejoue : ["e", "n1+n2"] repos, 2 en 2 tours, 0 message',
+        'rien de gardé, puis le serveur : ["…", "n1+n2"] repos, 0 en 1 tours, 0 message',
+        'page quittée entre-temps : ["e"] repos, 1 en 1 tours, 0 message',
         'réponse privée, hors ligne : ["rien"]',
         'trois pages préparées lisent une réponse privée : 1 demande',
         'droit retiré : ["e", ""] erreur',
         'puis hors ligne : ["rien"]',
         'un autre compte : ["rien"]',
-        'sur le disque : 1 fichier, lisible : false',
+        'sur le disque : 2 fichier, lisible : false',
         'après la déconnexion : 0 fichier, clé effacée',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }
