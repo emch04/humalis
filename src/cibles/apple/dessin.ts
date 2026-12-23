@@ -501,7 +501,7 @@ struct LayoutBoiteHumalis: Layout {
         let libre = s.cv == true ? max(0, th - vert - interieur.contenu.height) / 2 : 0
         let ox = pa[3] + bd[3], oy = pa[0] + bd[0] + libre
         var places = interieur.places.map { ($0.0, $0.1.offsetBy(dx: ox, dy: oy)) }
-        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGPoint(x: ox, y: oy - libre))
+        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGRect(x: ox, y: oy - libre, width: max(0, tw - horiz), height: max(0, th - vert)))
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         places = places.map { (i, r) in
             guard let t = sub[i][CleItemHumalis.self], t.tx != nil || t.ty != nil else { return (i, r) }
@@ -926,8 +926,33 @@ struct LayoutBoiteHumalis: Layout {
         return Disposition(contenu: contenu, places: places)
     }
 
+    /**
+     * Sans « left » ni « right » (ou sans « top » ni « bottom »), un élément absolu garde la place qu'il aurait seul dans sa boîte :
+     * alignée par une rangée, une colonne ou une grille ; sous le bloc d'avant dans le flot.
+     */
+    private func placeSeule(_ t: StyleHumalis, _ sub: Subviews, _ flot: [(Int, CGRect)], _ i: Int, _ r: CGRect, _ m: [CGFloat], _ taille: CGSize, _ cadre: CGRect) -> CGPoint {
+        func poser(_ mot: String?, _ debut: CGFloat, _ place: CGFloat, _ long: CGFloat, _ avant: CGFloat, _ apres: CGFloat) -> CGFloat {
+            switch mot {
+            case "e": return debut + place - long - apres
+            case "c", "a", "v": return debut + avant + (place - long - avant - apres) / 2
+            default: return debut + avant
+            }
+        }
+        // Dans une grille, sa case est tout le cadre, marges intérieures comprises.
+        let r = s.d == "grid" ? cadre : r
+        let x = { (mot: String?) in poser(mot, r.minX, r.width, taille.width, m[3], m[1]) }
+        let y = { (mot: String?) in poser(mot, r.minY, r.height, taille.height, m[0], m[2]) }
+        let enTravers = t.as_ ?? s.ai
+        if s.d == "grid" { return CGPoint(x: x(t.js ?? s.ji), y: y(enTravers)) }
+        if s.d == "flex" { return s.col == true ? CGPoint(x: x(enTravers), y: y(s.jc)) : CGPoint(x: x(s.jc), y: y(enTravers)) }
+        let avant = flot.filter { $0.0 < i }.max { $0.0 < $1.0 }
+        let sous = avant.flatMap { a in sub[a.0][CleItemHumalis.self].flatMap { $0.ix == true ? nil : a.1.maxY + marges($0, r.width)[2] } } ?? r.minY
+        return CGPoint(x: r.minX + m[3], y: sous + m[0])
+    }
+
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
-    private func placerAbsolus(_ sub: Subviews, _ places: inout [(Int, CGRect)], _ taille: CGSize, _ bd: [CGFloat], _ origine: CGPoint) {
+    private func placerAbsolus(_ sub: Subviews, _ places: inout [(Int, CGRect)], _ taille: CGSize, _ bd: [CGFloat], _ dedans: CGRect) {
+        let flot = places
         for i in sub.indices {
             guard let t = sub[i][CleItemHumalis.self], t.estAbsolu, t.d != "none" else { continue }
             // « position: fixed » : mesuré dans l'écran ; ColleHumalis l'y pose.
@@ -935,13 +960,24 @@ struct LayoutBoiteHumalis: Layout {
             let g = t.le?.en(bw, x), d = t.ri?.en(bw, x), hh = t.to?.en(bh, x), b = t.bo?.en(bh, x)
             let m = marges(t, bw)
             var tw = t.la?.en(bw, x), th = t.ha?.en(bh, x)
+            // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
+            let auto = { (c: Int) in t.ma?[c].auto == true }
+            let centreL = tw != nil && g != nil && d != nil && auto(3) && auto(1)
+            let centreH = th != nil && hh != nil && b != nil && auto(0) && auto(2)
             if tw == nil, let g, let d { tw = max(0, bw - g - d - m[1] - m[3]) }
             if th == nil, let hh, let b { th = max(0, bh - hh - b - m[0] - m[2]) }
-            let mesure = sub[i].sizeThatFits(ProposedViewSize(width: tw, height: th))
-            // Rétrécie à son contenu, comme un navigateur : arrondie au point supérieur, le texte ne se coupe pas.
-            let w = tw ?? ceil(mesure.width), h = th ?? mesure.height
-            let ox = g.map { $0 + m[3] + bd[3] } ?? d.map { bw - $0 - w - m[1] + bd[3] } ?? origine.x + m[3]
-            let oy = hh.map { $0 + m[0] + bd[0] } ?? b.map { bh - $0 - h - m[2] + bd[0] } ?? origine.y + m[0]
+            if let v = tw { tw = borne(v, t.lm, t.lM, bw) }
+            if let v = th { th = borne(v, t.hm, t.hM, bh) }
+            var mesure = sub[i].sizeThatFits(ProposedViewSize(width: tw, height: th))
+            // Rétrécie à son contenu, comme un navigateur, dans la place qui reste : arrondie au point supérieur, le texte ne se coupe pas.
+            if tw == nil {
+                let reste = max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3])
+                if mesure.width > reste { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
+            }
+            let w = tw ?? ceil(mesure.width - 0.001), h = th ?? mesure.height
+            let seule = placeSeule(t, sub, flot, i, dedans, m, CGSize(width: w, height: h), CGRect(x: bd[3], y: bd[0], width: taille.width - bd[1] - bd[3], height: taille.height - bd[0] - bd[2]))
+            let ox = centreL ? g! + (bw - g! - d! - w) / 2 + bd[3] : g.map { $0 + m[3] + bd[3] } ?? d.map { bw - $0 - w - m[1] + bd[3] } ?? seule.x
+            let oy = centreH ? hh! + (bh - hh! - b! - h) / 2 + bd[0] : hh.map { $0 + m[0] + bd[0] } ?? b.map { bh - $0 - h - m[2] + bd[0] } ?? seule.y
             places.append((i, CGRect(x: ox, y: oy, width: w, height: h)))
         }
     }

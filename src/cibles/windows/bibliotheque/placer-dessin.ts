@@ -212,7 +212,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var centre = s.Cv ? Math.Max(0, th - vert - dedans.H) / 2 : 0;
         double ox = pa[3] + bd[3], oy = pa[0] + bd[0];
         var places = dedans.Places.Select(p => (p.Rang, p.Cadre with { X = p.Cadre.X + ox, Y = p.Cadre.Y + oy + centre })).ToList();
-        PlacerAbsolus(places, tw, th, bd, ox, oy);
+        PlacerAbsolus(places, tw, th, bd, new CadreDessin(pa[3] + bd[3], pa[0] + bd[0], Math.Max(0, tw - pa[1] - pa[3] - bd[1] - bd[3]), Math.Max(0, th - pa[0] - pa[2] - bd[0] - bd[2])));
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         for (var i = 0; i < places.Count; i++)
         {
@@ -764,10 +764,32 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         return new Disposition(w ?? largeurs.Sum() + ecartsC, h ?? hauteurs.Sum() + ecartsL, places);
     }
 
+    /// <summary>
+    /// Sans « left » ni « right » (ou sans « top » ni « bottom »), un élément absolu garde la place qu'il aurait seul dans sa boîte :
+    /// alignée par une rangée, une colonne ou une grille ; sous le bloc d'avant dans le flot.
+    /// </summary>
+    private (double X, double Y) PlaceSeule(StyleDessine t, List<(int, CadreDessin)> flot, int i, CadreDessin r, double[] m, double w, double h, CadreDessin cadre)
+    {
+        static double Poser(string? mot, double debut, double place, double taille, double avant, double apres) => mot switch
+        {
+            "e" => debut + place - taille - apres,
+            "c" or "a" or "v" => debut + avant + (place - taille - avant - apres) / 2,
+            _ => debut + avant,
+        };
+        var enTravers = t.As ?? s.Ai;
+        // Dans une grille, sa case est tout le cadre, marges intérieures comprises.
+        if (s.D == "grid") return (Poser(t.Js ?? s.Ji, cadre.X, cadre.L, w, m[3], m[1]), Poser(enTravers, cadre.Y, cadre.H, h, m[0], m[2]));
+        if (s.D == "flex") return s.Col ? (Poser(enTravers, r.X, r.L, w, m[3], m[1]), Poser(s.Jc, r.Y, r.H, h, m[0], m[2])) : (Poser(s.Jc, r.X, r.L, w, m[3], m[1]), Poser(enTravers, r.Y, r.H, h, m[0], m[2]));
+        var avant = flot.Where(p => p.Item1 < i).OrderBy(p => p.Item1).Select(p => ((int, CadreDessin)?)p).LastOrDefault();
+        var sous = avant is { } p1 && sub[p1.Item1].Style is { Ix: not true } b ? p1.Item2.Y + p1.Item2.H + Marges(b, r.L)[2] : r.Y;
+        return (r.X + m[3], sous + m[0]);
+    }
+
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
 
-    private void PlacerAbsolus(List<(int, CadreDessin)> places, double l, double hauteur, double[] bd, double ox, double oy)
+    private void PlacerAbsolus(List<(int, CadreDessin)> places, double l, double hauteur, double[] bd, CadreDessin dedans)
     {
+        var flot = places.ToList();
         for (var i = 0; i < sub.Count; i++)
         {
             if (sub[i].Style is not { Ab: true } t || t.D == "none") continue;
@@ -791,8 +813,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
             }
             double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? mesure.H;
-            var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : ox + m[3];
-            var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : oy + m[0];
+            var seule = PlaceSeule(t, flot, i, dedans, m, w, h, new CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]));
+            var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : seule.X;
+            var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : seule.Y;
             places.Add((i, new CadreDessin(px, py, w, h, th is null)));
         }
     }
