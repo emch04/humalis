@@ -9852,6 +9852,9 @@ Chaque page est alors écrite d'avance dans chaque langue, avec les liens qui
 relient ses versions pour les moteurs de recherche. La page arrive déjà dans sa
 langue, sans attendre un script. Cela marche sur le site web.
 
+Seules les pages du site prennent ce préfixe : un lien vers un fichier (`vers "/presse.pdf"`) garde la même adresse dans
+toutes les langues.
+
 Ces liens entre versions demandent l'adresse complète du site : donnez-la à la
 publication (`humalis compile … --adresse https://…`, ou `adresse "https://…"`
 dans le bloc `site`). Sans elle, ils ne s'écrivent pas et la commande le dit.
