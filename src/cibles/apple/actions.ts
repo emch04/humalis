@@ -940,6 +940,8 @@ export class EcrivainActions {
     const avant = this.v.portee.variables.get('raison');
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
+      // La page a été quittée pendant l'attente : ce n'est pas une panne, il n'y a rien à dire. Une fonction doit rendre sa valeur.
+      if (!c.fonction && !c.outil) e.ligne(`if Task.isCancelled { ${sortie(c)} }`);
       e.ligne('let raison = raisonDe(error)');
       // « erreur.statut » : écrit seulement si « si erreur » le lit.
       if (litLeStatut(a.siErreur)) {

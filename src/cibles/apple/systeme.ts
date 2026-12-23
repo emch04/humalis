@@ -1122,7 +1122,8 @@ ${ADRESSES_SWIFT.trim()}
             guard let lue = Serveur.decoder(valeur, T.self) else { return nil }
             return lue
         } catch {
-            suivi?(EtatRequete(statut: .erreur, message: raisonDe(error)))
+            // La page a été quittée pendant la lecture : la variable n'est pas « en erreur ».
+            if !Task.isCancelled { suivi?(EtatRequete(statut: .erreur, message: raisonDe(error))) }
             throw error
         }
     }
