@@ -310,6 +310,20 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
     }
     private var etendue = TailleDessin(0.0, 0.0)
 
+    /** Où commence le contenu de cette boîte dans l'écran : un élément fixe resté dans la page s'en sert pour ne pas avancer avec elle. */
+    private fun aLEcran(): Offset {
+        var x = 0.0
+        var y = 0.0
+        var n: NoeudBoite? = this
+        while (n != null) {
+            n.defilement?.let { if (n?.allure?.defileCote == true) x -= it.value else y -= it.value }
+            x += n.cadre?.x ?: 0.0
+            y += n.cadre?.y ?: 0.0
+            n = n.parent as? NoeudBoite
+        }
+        return Offset(x.toFloat(), y.toFloat())
+    }
+
     /** Le décalage d'un élément collé (« position: sticky ») : il s'arrête à cette distance du haut de la zone qui défile. */
     private fun colle(c: CadreDessin, haut: Double, hauteur: Double): Double {
         var y = c.y
@@ -349,9 +363,10 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
                 val k = places.places[i].cadre
                 val s = (lus[places.places[i].rang] as? NoeudDessin)?.allure
                 val haut = s?.sk?.en(null, contexte)
-                val y = k.y + if (haut != null) colle(k, haut, total.h) else 0.0
+                val ici = if (s?.fx == true && s.enPlace) aLEcran() else Offset.Zero
+                val y = k.y - ici.y + if (haut != null) colle(k, haut, total.h) else 0.0
                 // Un élément placé passe devant ses voisins, même sans « z-index ».
-                m.place(entier(k.x), entier(y), ((s?.plan ?: 0.0) * 2 + if (s?.ab == true || haut != null) 1 else 0).toFloat())
+                m.place(entier(k.x - ici.x), entier(y), ((s?.plan ?: 0.0) * 2 + if (s?.ab == true || haut != null) 1 else 0).toFloat())
             }
         }
     }
@@ -523,6 +538,31 @@ fun Modifier.suitEtat(etat: EtatDessin): Modifier {
     return hoverable(etat.source).onFocusChanged { etat.focus = it.hasFocus }
 }
 
+/** Un bloc dont la largeur change ce qu'il contient (« @container ») : celle de son contenu, en pixels du CSS. */
+class LargeurDessin {
+    internal var mesuree by mutableIntStateOf(-1)
+    internal var ailleurs = 0.0
+    internal var echelle = 1.0
+    internal var autour = 0.0
+    // Avant la première mesure, celle de la page : c'est le plus souvent la bonne réponse.
+    private val l get() = ((if (mesuree < 0) ailleurs else mesuree.toDouble()) - autour) / echelle
+    fun auPlus(v: Number) = l <= v.toDouble() + 0.01
+    fun auMoins(v: Number) = l >= v.toDouble() - 0.01
+    fun moinsDe(v: Number) = !auMoins(v)
+    fun plusDe(v: Number) = !auPlus(v)
+}
+@Composable
+fun AvecLargeur(style: StyleDessine, contenu: @Composable (LargeurDessin) -> Unit) {
+    val x = LocalContexteDessin.current
+    val largeur = remember { LargeurDessin() }
+    val p = style.interieur(x.vueL, x)
+    largeur.ailleurs = x.vueL
+    largeur.echelle = x.z
+    largeur.autour = p[1] + p[3] + (style.bords[1] + style.bords[3]) * x.z
+    contenu(largeur)
+}
+fun Modifier.suitLargeur(largeur: LargeurDessin): Modifier = onSizeChanged { largeur.mesuree = it.width }
+
 // ─── Les boîtes ───
 
 /** Les photos que le CSS nomme en fond, lues dans l'application. */
@@ -613,7 +653,7 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
     if (style.d == "contents") { contenu(); return }
     val page = LocalPageDessinee.current
-    if (style.fx && page != null) {
+    if (style.fx && !style.enPlace && page != null) {
         // « position: fixed » : posé sur l'écran, devant ce qui défile et hors de ce qui coupe.
         val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, menu, contenu) }
         DisposableEffect(page) { val posee = PoseeDessin { lue() }; page.fixes += posee; onDispose { page.fixes -= posee } }

@@ -92,7 +92,7 @@ export class EcrivainDessin {
   private condition(si: Test): string {
     const duParent = conditionDuParent(si);
     // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
-    return conditionDEtat(si) ?? (duParent && this.recues?.nom(duParent)) ?? this.h.valeurs.b(duParent?.si ?? si);
+    return conditionDEtat(si) ?? (duParent && (this.recues?.nom(duParent) ?? conditionDEtat(duParent.si))) ?? this.h.valeurs.b(duParent?.si ?? si);
   }
 
   /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
@@ -133,7 +133,10 @@ export class EcrivainDessin {
   }
 
   /** « :focus » (et « :hover » avec une souris) : le style de l'élément et de son contenu suivent son état. */
-  private avecEtat(e: EcrivainKotlin, n: NoeudVue, ecrire: (suivi: string) => void): void {
+  private avecEtat(e: EcrivainKotlin, n: NoeudVue, ecrireLa: (suivi: string) => void): void {
+    // « @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.
+    const largeur = this.h.exact.largeurs.get(n), entree = this.h.exact.de(n);
+    const ecrire = largeur === undefined || !entree ? ecrireLa : (suivi: string) => e.bloc(`AvecLargeur(${this.lire(entree, this.h.exact.etats.get(n))}) { largeur${largeur} ->`, () => ecrireLa(`${suivi}.suitLargeur(largeur${largeur})`));
     const numero = this.h.exact.etats.get(n);
     if (numero === undefined) ecrire('');
     else e.bloc(`AvecEtat { etat${numero} ->`, () => ecrire(`.suitEtat(etat${numero})`));

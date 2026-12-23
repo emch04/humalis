@@ -94,7 +94,7 @@ export class EcrivainDessin {
   private condition(si: Test): string {
     const duParent = conditionDuParent(si), recue = duParent && this.recues?.nom(duParent);
     // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
-    return conditionDEtat(si) ?? (recue ? `${recue}()` : this.x.condition(duParent?.si ?? si));
+    return conditionDEtat(si) ?? (recue ? `${recue}()` : (duParent && conditionDEtat(duParent.si)) ?? this.x.condition(duParent?.si ?? si));
   }
 
   /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
@@ -122,8 +122,10 @@ export class EcrivainDessin {
 
   /** « :hover », « :focus » : le style de l'élément et de son contenu suivent son état. */
   private avecEtat(n: NoeudVue, code: string): string {
-    const numero = this.h.exact.etats.get(n);
-    return numero === undefined ? code : `Dessin.AvecEtat(etat${numero} => ${decaler(code)})`;
+    const numero = this.h.exact.etats.get(n), largeur = this.h.exact.largeurs.get(n), entree = this.h.exact.de(n);
+    // « @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.
+    const mesure = largeur === undefined || !entree ? code : `Dessin.AvecLargeur(${this.style(entree)}, largeur${largeur} => ${decaler(code)})`;
+    return numero === undefined ? mesure : `Dessin.AvecEtat(etat${numero} => ${decaler(mesure)})`;
   }
 
   /** Les éléments d'une boîte, dans un tableau. */

@@ -72,6 +72,8 @@ public sealed partial class StyleDessine
     public bool SansAllure, AuContenu;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
     public bool SansBarre;
+    /// <summary>« fixed », sous un voisin au « z-index » plus grand : il reste dans la page.</summary>
+    public bool EnPlace;
     /// <summary>« scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin.</summary>
     public bool Accroche;
     public string? AccrochePar;
@@ -123,7 +125,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); AccrochePar = T("sa");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");
@@ -186,6 +188,27 @@ public sealed class EtatDessin
         e.MouseLeave += (_, _) => pointeur.Ecrire(false);
         e.IsKeyboardFocusWithinChanged += (_, _) => clavier.Ecrire(e.IsKeyboardFocusWithin);
     }
+}
+
+/// <summary>Un bloc dont la largeur change ce qu'il contient (« @container ») : celle de son contenu, en pixels du CSS.</summary>
+public sealed class LargeurDessin(Func<StyleDessine> style)
+{
+    private readonly Signal mesuree = new();
+    private double L
+    {
+        get
+        {
+            var (s, x) = (style(), Dessin.ContexteSuivi);
+            var p = s.Interieur(null, x);
+            // Avant la première mesure, celle de la page : c'est le plus souvent la bonne réponse.
+            return ((mesuree.Lire() is double l ? l : x.VueL) - p[1] - p[3]) / x.Z - s.BordsEp[1] - s.BordsEp[3];
+        }
+    }
+    public bool auPlus(double v) => L <= v + 0.01;
+    public bool auMoins(double v) => L >= v - 0.01;
+    public bool moinsDe(double v) => !auMoins(v);
+    public bool plusDe(double v) => !auPlus(v);
+    internal void Suivre(FrameworkElement e) => e.SizeChanged += (_, a) => { if (a.WidthChanged) mesuree.Ecrire(a.NewSize.Width); };
 }
 
 /// <summary>Un dessin qui prend la largeur qu'on lui donne, si petite soit-elle (un graphique).</summary>
@@ -286,6 +309,15 @@ public static class Dessin
         var etat = new EtatDessin();
         var e = construire(etat);
         etat.Suivre(e);
+        return e;
+    }
+
+    /// <summary>« @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.</summary>
+    public static T AvecLargeur<T>(Func<StyleDessine> style, Func<LargeurDessin, T> construire) where T : FrameworkElement
+    {
+        var largeur = new LargeurDessin(style);
+        var e = construire(largeur);
+        largeur.Suivre(e);
         return e;
     }
 
@@ -965,10 +997,11 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         Lire(contenu);
         foreach (var e in voulus) e.SetValue(Dessin.HoteProperty, this);
         // « position: fixed » : posé sur la page entière, devant ce qui défile et hors de ce qui coupe.
-        var poses = page is null ? new() : voulus.Where(e => Dessin.StyleDe(e)?.Fx == true).ToList();
+        var poses = page is null ? new() : voulus.Where(e => Dessin.StyleDe(e) is { Fx: true, EnPlace: false }).ToList();
         foreach (var e in fixes.Except(poses).ToList()) { fixes.Remove(e); page!.Fixes.Children.Remove(e); }
         foreach (var e in poses) if (!fixes.Contains(e)) { fixes.Add(e); Children.Remove(e); page!.Fixes.Children.Add(e); }
         voulus.RemoveAll(poses.Contains);
+        foreach (var e in voulus) if (Dessin.StyleDe(e) is { Fx: true, EnPlace: true } && tenus.Add(e)) TenirALEcran((FrameworkElement)e);
         for (var i = Children.Count - 1; i >= 0; i--) if (!voulus.Contains(Children[i])) Children.RemoveAt(i);
         for (var i = 0; i < voulus.Count; i++)
         {
@@ -979,6 +1012,16 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         }
         Changer(this);
     }
+
+    private readonly HashSet<UIElement> tenus = new();
+    /// <summary>Un élément fixe resté dans la page : il garde sa place dans l'écran quand sa boîte bouge.</summary>
+    private void TenirALEcran(FrameworkElement e) => e.LayoutUpdated += (_, _) =>
+    {
+        if (page is null || !Children.Contains(e) || !IsDescendantOf(page)) return;
+        var ici = TransformToAncestor(page).Transform(default);
+        if (e.RenderTransform is TranslateTransform t && Math.Abs(t.X + ici.X) < 0.1 && Math.Abs(t.Y + ici.Y) < 0.1) return;
+        e.RenderTransform = new TranslateTransform(-ici.X, -ici.Y);
+    };
 
     // ─── La mise en page ───
 
