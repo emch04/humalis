@@ -72,6 +72,18 @@ describe('Android : une page dessinée suit son CSS', () => {
     expect(lire('Theme')).toMatch(/\*\/\n    fun sombre\(\): Boolean =/);
   });
 
+  it('« display: contents » : la boîte s’efface ; « stop-color » teinte le fond d’une courbe', () => {
+    const { application } = compiler('utiliser style "./essai.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :\n    bloc avec style "suite" :\n        texte "a"\n    graphique en courbe douce et remplie [3, 5, 2] avec couleur rouge et description "Les erreurs"\n');
+    const css = '.suite { display:contents; }\n.humalis-graphique-fondu.humalis-graphique-c-rouge { stop-color:#010203; }';
+    const { fichiers } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./essai.css', css]]) } as never);
+    const lire = (nom: string) => String([...fichiers].find(([c]) => c.endsWith(`/${nom}.kt`))![1]);
+    expect(lire('StylesDessines')).toContain('\\"d\\":\\"contents\\"');
+    const fondu = /"l:fondu:rouge" to (?:Dessin\.varianteHumalis\()?StylesDessines\.s(\d+)/.exec(lire('PageAccueil'));
+    expect(fondu).not.toBeNull();
+    expect(lire('StylesDessines').split('\n').filter((l) => l.trim().startsWith('"{'))[Number(fondu![1])]).toContain('\\"fl\\":[0.004,0.008,0.012,1]');
+    expect([...fichiers.keys()].some((c) => c.endsWith('DESSIN-SUR-ANDROID.md'))).toBe(false);
+  });
+
   it.skipIf(manqueCompose() !== null)('le Kotlin produit se compile avec Compose', () => {
     const { fichiers } = projet(`    variable onglet = "un"
     variable noms = ["a", "b"]

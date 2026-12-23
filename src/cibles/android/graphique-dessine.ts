@@ -274,7 +274,7 @@ private fun DrawScope.forme(f: FormeGraphe, g: Graphe, cle: String, k: Float, st
             val c = chemin(f.d, k)
             if (f.role == "aire") {
                 // Le fond d'une courbe remplie : sa couleur, qui s'efface jusqu'à zéro ; un « fill » écrit dans le CSS passe avant.
-                val teinte = styles[cle + ":courbe:" + f.couleur]?.contourTrait ?: encre
+                val teinte = styles[cle + ":fondu:" + f.couleur]?.remplissage ?: styles[cle + ":courbe:" + f.couleur]?.contourTrait ?: encre
                 val b = c.getBounds()
                 if (plein != null) drawPath(c, plein, opacite) else drawPath(c, Brush.verticalGradient(listOf(teinte.copy(alpha = teinte.alpha * 0.28f), teinte.copy(alpha = 0f)), b.top, b.bottom), opacite)
             } else if (f.role == "courbe") {

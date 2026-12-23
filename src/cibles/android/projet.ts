@@ -1646,9 +1646,12 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   }
 
   // Les images : recopiées dans assets/, sous un nom plat.
+  const policesDuTheme = new Set((application.theme?.polices ?? []).flatMap((p) => (p.fichier ? [cheminPropre(p.fichier)] : [])));
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que la page lit tel quel (assets.open("images/…")).
     if (info.dossier) {
+      // Une police du thème est déjà une ressource de l'application ; celle qu'Android ne lit pas ne lui sert à rien.
+      if (policesDuTheme.has(cheminPropre(chemin)) || /\.woff2?$/i.test(chemin)) continue;
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
