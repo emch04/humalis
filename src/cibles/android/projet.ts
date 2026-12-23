@@ -73,6 +73,7 @@ import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
+import { NOMBRE_ICONE_KT } from '../commun/nombre-icone.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
@@ -1404,6 +1405,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (sonsSuivis) ecrireCode('Sons.kt', kotlin(paquet, SONS_KT));
   const avecAppareil = besoins.photo || besoins.position || besoins.identite || besoins.vibration || enDirect || /\bSignatureHumalis\(/.test(codePages);
   if (avecAppareil) ecrireCode('Appareil.kt', kotlin(paquet, APPAREIL_KT));
+  if (/\bnombreSurIcone\(/.test(codePages)) ecrireCode('NombreIcone.kt', kotlin(paquet, NOMBRE_ICONE_KT));
   if (besoins.scanner) ecrireCode('Scanner.kt', kotlin(paquet, SCANNER_KT));
   // Les réunions et les appels (LiveKit) : seulement si une page s'en sert.
   const avecReunion = /\b(Reunion\.|ReunionVue\()/.test(codePages);

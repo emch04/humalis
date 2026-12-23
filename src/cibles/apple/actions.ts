@@ -615,6 +615,9 @@ export class EcrivainActions {
       case 'vibration':
         e.ligne('vibrer()');
         return;
+      case 'nombreIcone':
+        e.ligne(`nombreSurIcone(${this.v.nombre(a.valeur)})`);
+        return;
       case 'changementRole': {
         const envoi = `["role": ValeurHumalis(${this.v.texte(a.role)})]`;
         const appel = `"/auth/comptes/:id/role", methode: "POST", envoi: ${envoi}, id: ${this.identifiant(a.cible)}`;

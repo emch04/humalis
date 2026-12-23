@@ -6229,6 +6229,31 @@ message de données que l'application construit elle-même. `mettre a jour activ
 application fermée : sur l'iPhone par le jeton de l'activité (que l'application envoie à
 `/auth/activites`), sur Android par un message de données de Firebase.
 
+#### Le nombre sur l'icône
+
+`afficher nonLus sur l'icone` pose un nombre sur l'icône de l'application, comme celui des
+messages à lire. Zéro l'efface. La phrase s'écrit dans un événement, une action, une
+minuterie, `quand la page se charge :` ou `en arriere plan :`.
+
+```humalis
+page "accueil" :
+    titre "Courrier"
+    variable nonLus = 3
+    bouton "Tout lire"
+    quand l'utilisateur clique sur "Tout lire" :
+        changer nonLus par 0
+        afficher nonLus sur l'icone
+```
+
+| Où | Ce qui se passe |
+|---|---|
+| iPhone, iPad | le nombre sur l'écran d'accueil, si la personne a accepté les notifications (`activer notifications`) |
+| Mac | le nombre dans le Dock ; sans cette permission, il part avec l'application |
+| Android | l'icône compte les notifications présentes : la plus récente porte le nombre, zéro les retire. Selon le téléphone, c'est un point ou un nombre |
+| Windows | une pastille sur la barre des tâches, tant que l'application est ouverte (« 99+ » au-delà de 99) |
+| Bureau (`--cible linux`) | le Dock du Mac, la barre des tâches de Windows, les bureaux Linux qui savent le montrer |
+| Web | l'icône du site installé comme une application, si le navigateur le sait ; rien dans un onglet |
+
 #### Les fonctions de l'appareil
 
 Sur les cibles Apple et Android, et sur le web, une page peut se servir de l'appareil. Ces phrases s'écrivent dans

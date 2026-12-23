@@ -1580,6 +1580,9 @@ class Construction {
         case 'Vibration':
           actions.push({ type: 'vibration' });
           break;
+        case 'NombreSurIcone':
+          actions.push({ type: 'nombreIcone', valeur: this.valeur(instruction.valeur) });
+          break;
         case 'SonJeu':
           actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
           break;

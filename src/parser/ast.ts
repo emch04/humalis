@@ -1294,6 +1294,7 @@ export type Instruction =
   | ScanCode
   | VerificationIdentite
   | Vibration
+  | NombreSurIcone
   | ConnexionCleAcces
   | OuvertureSession
   | AjoutCleAcces
@@ -1775,6 +1776,13 @@ export interface GesteReunion {
   valeur?: Expression;
   /** Ce que la page change tout de suite après ce geste. */
   puis?: Instruction[];
+  ligne: number;
+}
+
+/** « afficher nonLues sur l'icone » : le nombre posé sur l'icône de l'application ; zéro l'efface. */
+export interface NombreSurIcone {
+  type: 'NombreSurIcone';
+  valeur: Expression;
   ligne: number;
 }
 

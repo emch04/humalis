@@ -411,6 +411,9 @@ export class EcrivainActions {
       case 'theme':
         e.ligne(`Apparence.Definir(${chaineCs(a.valeur)});`);
         return;
+      case 'nombreIcone':
+        e.ligne(`IconeApplication.Nombre(${this.x.enNombre(a.valeur)});`);
+        return;
       case 'copie': {
         const message = a.message === null ? 'null' : a.texte ? this.x.enTexte(a.texte) : chaineCs(a.message);
         e.ligne(`Messages.Copier(${this.x.enTexte(a.valeur)}, ${message});`);

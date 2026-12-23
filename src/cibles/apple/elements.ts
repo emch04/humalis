@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { NOMBRE_ICONE_SWIFT } from '../commun/nombre-icone.js';
 import { GRAPHIQUE_DESSINE_SWIFT } from './graphique-dessine.js';
 import { filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteSwift } from './rendu-realiste.js';
@@ -1868,6 +1869,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
     fichiers.set('Humalis/Appareil.swift', APPAREIL);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   }
+  if (emploie(/\bnombreSurIcone\(/)) fichiers.set('Humalis/NombreIcone.swift', NOMBRE_ICONE_SWIFT);
   if (emploieCaptures(code)) {
     fichiers.set('Humalis/Captures.swift', CAPTURES);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);

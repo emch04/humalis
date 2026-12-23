@@ -9,7 +9,7 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import type { NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -4242,7 +4242,7 @@ function estAction(flux: FluxTokens): boolean {
 
 function analyserAction(
   flux: FluxTokens,
-): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier | OperationCanal {
+): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier | OperationCanal | NombreSurIcone {
   const debut = flux.avancer();
 
   // « ajouter nom à panier » : « à » et « de » sont des mots de liaison
@@ -4291,6 +4291,15 @@ function analyserAction(
     if (genre) flux.avancer();
     const action = estErreur ? 'afficherErreur' : 'afficher';
     const texte = analyserExpression(flux);
+    // « afficher nonLues sur l'icone » : le nombre posé sur l'icône de l'application, pas un message.
+    if (!estErreur && !genre && flux.verifier('MOT_CLE', 'sur') && estLeMot(flux.regarder(1), 'icone')) {
+      flux.avancer();
+      flux.avancer();
+      if (!['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.actuel().type)) {
+        throw new ErreurSyntaxique('« afficher … sur l’icone » s’écrit seul : le nombre reste sur l’icône jusqu’au prochain. Un message s’écrit sur une autre ligne (afficher "3 messages" pendant 4 secondes).', debut.ligne);
+      }
+      return { type: 'NombreSurIcone', valeur: texte, ligne: debut.ligne };
+    }
     // « pendant 10 secondes », « sans disparaitre », « avec action "Annuler" : ».
     const message = lireSuiteMessage(flux, OUTILS, genre);
     return {
