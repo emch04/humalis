@@ -684,7 +684,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             {
                 // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
                 var reste = Math.Max(0, place - ecartsC - Enumerable.Range(0, nc).Where(k => pistes[k].M is not null).Sum(k => largeurs[k]));
-                var resserrees = PistesAuto(autos.Select(k => Contenu(k, 0)).ToArray(), autos.Select(k => largeurs[k]).ToArray(), reste);
+                var resserrees = PistesAuto(autos.Select(ContenuMinimal).ToArray(), autos.Select(k => largeurs[k]).ToArray(), reste);
                 for (var k = 0; k < autos.Count; k++) largeurs[autos[k]] = resserrees[k];
             }
         }
