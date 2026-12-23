@@ -701,7 +701,8 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     // Comme dans un navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur.
     val source = remember { MutableInteractionSource() }
     BoiteDessinee(style, modifier.clickable(source, null, enabled = actif) { foyer.requestFocus() }) {
-        NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else haute * lignes, plafond) {
+        // Une ligne garde sa hauteur, au milieu d'un champ plus haut ; une zone de texte remplit la sienne.
+        NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else haute * lignes, plafond, if (lignes > 1) StyleDessine.plein else StyleDessine.ligne) {
             Box {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     BasicTextField(

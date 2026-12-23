@@ -205,7 +205,7 @@ function cssDesPagesDessinees(application: Application, options: OptionsAndroid)
   const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css' && (!f.plateforme || f.plateforme === 'android' || f.plateforme === 'application')).flatMap((f) => (options.fichiersStyle?.has(f.chemin) ? [{ css: options.fichiersStyle.get(f.chemin)! }] : []));
   // Une police qu'Android ne lit pas (« .woff2 ») laisse la place à la suivante de la liste du CSS.
   const polices = (application.theme?.polices ?? []).filter((p) => p.fichier && /\.(ttf|otf)$/i.test(p.fichier) && options.polices?.has(p.fichier));
-  const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set(polices.map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => nomDeLaCopie(chemin)));
+  const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set(polices.map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => cheminPropre(chemin)));
   for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
   css.fenetreLibre = true;
   css.partagees = new Set(application.partages.map((p) => p.nom));
