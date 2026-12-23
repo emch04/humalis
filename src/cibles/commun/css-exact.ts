@@ -107,7 +107,9 @@ const FAMILLES_WINDOWS: Record<string, string> = {
   serif: 'Times New Roman', 'sans-serif': 'Arial', 'system-ui': 'Segoe UI Variable Text, Segoe UI', monospace: 'Consolas',
   cursive: 'Comic Sans MS', fantasy: 'Impact', 'ui-serif': '', 'ui-sans-serif': '', 'ui-rounded': '', 'ui-monospace': '', '-apple-system': '', blinkmacsystemfont: '',
 };
-export type Appareil = 'ios' | 'macos' | 'windows';
+export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
+/** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
+const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
 interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
 
@@ -115,7 +117,7 @@ interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ so
 export interface Variante { largeur: number; sombre: boolean }
 interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
 
-const avecSouris = (os: Appareil): boolean => os !== 'ios';
+const avecSouris = (os: Appareil): boolean => !auDoigt(os);
 
 /** « @media (min-width: 900px) and (max-width: 1200px) » ; undefined : la règle ne vaut jamais pour un dessin. */
 export function conditionMedia(requete: string): Condition | undefined {
@@ -911,7 +913,7 @@ export class CssExact {
       if (c.max !== undefined && c.max !== Infinity) debuts.add(arrondir(c.max + 0.01));
     }
     const ranges = [...debuts].sort((a, b) => a - b);
-    if (os === 'ios') return ranges;
+    if (auDoigt(os)) return ranges;
     // La plage où commence la plus petite fenêtre devient la première.
     const premiere = ranges.filter((d) => d <= this.fenetreMinimale).at(-1) ?? 0;
     return ranges.filter((d) => d >= premiere);
@@ -920,7 +922,7 @@ export class CssExact {
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
   variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
-    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
+    const largeurs = auDoigt(os) ? this.debutsDesPlages(os) : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
     return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
   }
@@ -1178,7 +1180,7 @@ export class CssExact {
       const couleur = st.fo?.length === 1 ? st.fo[0]!.c : undefined;
       if (couvre && couleur && couleur[3] === 1 && !st.ab) resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, fo: [{ c: couleur }] });
     }
-    if (this.zoneHautLue && os === 'ios') resolution.pleinEcran = true;
+    if (this.zoneHautLue && auDoigt(os)) resolution.pleinEcran = true;
     return resolution;
   }
 
@@ -1772,7 +1774,7 @@ export class CssExact {
       switch (n.type) {
         case 'bloc': {
           // « sur ios : », « sur macos : » : seul celui de l'appareil en cours compte.
-          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows') {
+          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows' || n.plateforme === 'android') {
             if (n.plateforme === this.courant.os) this.construire(n.corps, parent, boucle, branches);
             break;
           }
@@ -1821,7 +1823,7 @@ export class CssExact {
         case 'element': case 'widget': {
           const w = this.ajouter(n, parent, boucle, branches);
           // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
-          if (this.courant.os === 'windows' && n.type === 'widget' && n.genre === 'compteur') {
+          if ((this.courant.os === 'windows' || this.courant.os === 'android') && n.type === 'widget' && n.genre === 'compteur') {
             for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
           }
           break;
@@ -1873,7 +1875,7 @@ export class CssExact {
   private ajouter(n: NoeudVue, parent: Boite, boucle: object | undefined, branches: [object, number][]): Boite {
     // « ios:carte », « macos:carte » : la classe ne vaut que sur son appareil.
     const classes = new Set<string>(((n as { classes?: string[] }).classes ?? []).flatMap((c) => {
-      const lue = /^(ios|macos|windows):(.+)$/.exec(c);
+      const lue = /^(ios|macos|windows|android):(.+)$/.exec(c);
       return !lue ? [c] : lue[1] === this.courant.os ? [lue[2]] : [];
     }));
     if (n.type === 'element') {
@@ -1925,7 +1927,7 @@ export class CssExact {
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
-      if (sorte === 'motDePasse' && this.courant.os === 'windows') label.enfants.push({ oeilDe: n, tag: 'button', classes: new Set(['humalis-mot-de-passe-oeil']), parent: label, enfants: [], branches: [] });
+      if (sorte === 'motDePasse' && (this.courant.os === 'windows' || this.courant.os === 'android')) label.enfants.push({ oeilDe: n, tag: 'button', classes: new Set(['humalis-mot-de-passe-oeil']), parent: label, enfants: [], branches: [] });
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
@@ -2367,7 +2369,7 @@ export class CssExact {
         case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
-          if (this.courant.os !== 'windows') break;
+          if (this.courant.os !== 'windows' && this.courant.os !== 'android') break;
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
           break;
         case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; break;

@@ -1,0 +1,671 @@
+/**
+ * « dessinee pour 1440 par 900 » sur Android : la mise en page du CSS (flot, flex, grille, placement absolu), au point près.
+ * Les mêmes calculs que Windows (windows/bibliotheque/placer-dessin.ts), sans Compose : l'essai les joue sur la JVM et les compare
+ * à un navigateur (tests/android-dessin-placer.test.ts). Les styles viennent de commun/css-exact.ts.
+ */
+export const PLACER_DESSIN_KT = String.raw`// Produit par Humalis : la mise en page des pages « dessinee pour », sans rien dessiner.
+package PAQUET
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+data class TailleDessin(val l: Double, val h: Double)
+/** La place d'un élément. « libre » : sa hauteur est celle de son contenu ; un pourcentage de ses enfants ne s'y mesure pas. */
+data class CadreDessin(val x: Double, val y: Double, val l: Double, val h: Double, val libre: Boolean = false)
+
+/** L'échelle du dessin, la place visible (« 100vh », « 100vw »), et ce que le système couvre en haut et en bas (« env(safe-area-inset-top) »). */
+data class ContexteDessin(val z: Double, val vueL: Double, val vueH: Double, val surHaut: Double = 0.0, val surBas: Double = 0.0)
+
+/** « overflow-wrap » : un mot plus long que sa ligne, coupé en morceaux qui y tiennent ; un signe au moins par morceau. */
+fun taillerMotDessin(mot: String, large: Double, largeur: (String) -> Double): List<String> {
+    if (largeur(mot) <= large + 0.05) return listOf(mot)
+    val coupe = java.text.BreakIterator.getCharacterInstance().apply { setText(mot) }
+    val bornes = generateSequence(coupe.first()) { coupe.next().takeIf { n -> n != java.text.BreakIterator.DONE } }.toList()
+    val morceaux = mutableListOf<String>()
+    var de = 0
+    while (de < bornes.size - 1) {
+        var fin = de + 1
+        while (fin < bornes.size - 1 && largeur(mot.substring(bornes[de], bornes[fin + 1])) <= large + 0.05) fin++
+        morceaux += mot.substring(bornes[de], bornes[fin])
+        de = fin
+    }
+    return morceaux
+}
+
+/** Une mesure du CSS : des points, un pourcentage, une part de l'écran, ou la plus grande et la plus petite de plusieurs. */
+class MesureDessin(val p: Double = 0.0, val c: Double? = null, val v: Double = 0.0, val w: Double = 0.0, val mx: List<MesureDessin>? = null, val mn: List<MesureDessin>? = null, val zt: Double = 0.0, val zb: Double = 0.0) {
+    /** Rien : un pourcentage sans base connue vaut « auto ». */
+    fun en(place: Double?, x: ContexteDessin): Double? {
+        if (mx != null) return mx.mapNotNull { it.en(place, x) }.maxOrNull()
+        if (mn != null) return mn.mapNotNull { it.en(place, x) }.minOrNull()
+        val t = p * x.z + v * x.vueH / 100 + w * x.vueL / 100 + zt * x.surHaut + zb * x.surBas
+        if (c == null) return t
+        return if (place == null) null else t + place * c / 100
+    }
+
+    companion object {
+        fun lire(lu: Any?): MesureDessin? {
+            val j = lu as? JSONObject ?: return null
+            fun liste(nom: String) = j.optJSONArray(nom)?.let { l -> (0 until l.length()).mapNotNull { lire(l.opt(it)) } }
+            return MesureDessin(j.nombre("p") ?: 0.0, j.nombre("c"), j.nombre("v") ?: 0.0, j.nombre("w") ?: 0.0, liste("mx"), liste("mn"), j.nombre("zt") ?: 0.0, j.nombre("zb") ?: 0.0)
+        }
+    }
+}
+
+internal fun JSONObject.nombre(nom: String): Double? = (opt(nom) as? Number)?.toDouble()
+internal fun JSONObject.mot(nom: String): String? = opt(nom) as? String
+internal fun JSONObject.vrai(nom: String): Boolean = opt(nom) == true
+internal fun JSONArray.nombres(): DoubleArray = DoubleArray(length()) { (opt(it) as? Number)?.toDouble() ?: 0.0 }
+
+/** « af » : « repeat(auto-fill, minmax(af, 1fr)) » ; « ft » : « auto-fit », sans colonne vide ; « mi » : le minimum d'un « minmax(mi, …) ». */
+class PisteDessin(val m: MesureDessin? = null, val fr: Double? = null, val af: Double? = null, val ft: Boolean = false, val mi: MesureDessin? = null)
+
+/** La boîte et sa mise en page, telles que le CSS résolu les donne (une écriture courte, en JSON). */
+open class BoiteDuStyle(j: JSONObject) {
+    val d = j.mot("d"); val jc = j.mot("jc"); val ai = j.mot("ai"); val ji = j.mot("ji"); val ac = j.mot("ac")
+    val alignSelf = j.mot("as"); val js = j.mot("js"); val ta = j.mot("ta")
+    val ix = j.vrai("ix"); val col = j.vrai("col"); val wr = j.vrai("wr"); val ab = j.vrai("ab"); val fx = j.vrai("fx")
+    val cv = j.vrai("cv"); val ins = j.vrai("ins"); val dn = j.vrai("dn")
+    /** « overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite. */
+    val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx")
+    val gl = j.nombre("gl") ?: 0.0; val gc = j.nombre("gc") ?: 0.0
+    val co = pistes(j, "co"); val ro = pistes(j, "ro"); val ra = pistes(j, "ra")
+    val gcs = j.nombre("gcs")?.toInt(); val gce = j.nombre("gce")?.toInt(); val grs = j.nombre("grs")?.toInt(); val gre = j.nombre("gre")?.toInt()
+    val ordre = j.nombre("or")?.toInt() ?: 0
+    private val pa = j.optJSONArray("pa")?.nombres()
+    /** Le haut du remplissage ajoute autant de fois la zone que le système couvre en haut. */
+    private val pz = j.nombre("pz") ?: 0.0
+    /** L'espace intérieur d'un côté qui suit l'écran ou la largeur de la boîte ; rien : celui de « pa ». */
+    val pm = quatre(j, "pm")
+    /** Les quatre marges ; rien : « auto ». */
+    val ma = quatre(j, "ma")
+    val la = MesureDessin.lire(j.opt("la")); val ha = MesureDessin.lire(j.opt("ha"))
+    val lm = MesureDessin.lire(j.opt("lm")); val hm = MesureDessin.lire(j.opt("hm"))
+    val lM = MesureDessin.lire(j.opt("lM")); val hM = MesureDessin.lire(j.opt("hM"))
+    val to = MesureDessin.lire(j.opt("to")); val ri = MesureDessin.lire(j.opt("ri")); val bo = MesureDessin.lire(j.opt("bo")); val le = MesureDessin.lire(j.opt("le"))
+    val fb = MesureDessin.lire(j.opt("fb")); val tx = MesureDessin.lire(j.opt("tx")); val ty = MesureDessin.lire(j.opt("ty")); val sk = MesureDessin.lire(j.opt("sk"))
+    val fg = j.nombre("fg"); val fs = j.nombre("fs"); val rt = j.nombre("rt")
+    /** L'épaisseur des quatre bords. */
+    val bords: DoubleArray = j.optJSONArray("bd")?.let { l -> DoubleArray(4) { (l.opt(it) as? JSONArray)?.optDouble(0, 0.0) ?: 0.0 } } ?: DoubleArray(4)
+
+    /** Son contenu ne la pousse pas : il défile, ou il est coupé. */
+    val retient: Boolean get() = coupe || defile || defileCote
+    /** L'espace intérieur des quatre côtés, à l'échelle. */
+    fun interieur(largeur: Double?, x: ContexteDessin): DoubleArray = DoubleArray(4) { pm?.get(it)?.en(largeur, x)?.let { m -> max(0.0, m) } ?: ((pa?.getOrNull(it) ?: 0.0) * x.z + if (it == 0) pz * x.surHaut else 0.0) }
+
+    private companion object {
+        fun pistes(j: JSONObject, nom: String): List<PisteDessin>? = j.optJSONArray(nom)?.let { l ->
+            (0 until l.length()).map { i -> val p = l.optJSONObject(i) ?: JSONObject(); PisteDessin(MesureDessin.lire(p.opt("m")), p.nombre("fr"), p.nombre("af"), p.vrai("ft"), MesureDessin.lire(p.opt("mi"))) }
+        }
+        fun quatre(j: JSONObject, nom: String): List<MesureDessin?>? = j.optJSONArray(nom)?.let { l -> List(4) { MesureDessin.lire(l.opt(it)) } }
+    }
+}
+
+/** Un enfant d'une boîte, tel que la mise en page le voit. Une mesure absente : l'élément choisit la sienne. */
+interface ElementDessin {
+    /** Rien : un élément qui ne vient pas du CSS ; il se place comme un mot dans une ligne. */
+    val style: BoiteDuStyle?
+    fun mesurer(l: Double?, h: Double?): TailleDessin
+    /** La ligne de base de son premier texte, depuis son haut. */
+    fun ligneDeBase(l: Double?, h: Double?): Double
+    /** La place que son contenu demande au moins : la hauteur qu'il prend dans cette largeur, ou la largeur de son plus long mot. */
+    fun minimum(hauteur: Boolean, l: Double?): Double
+    /** La largeur de la boîte qui le contient : son espace intérieur en pourcentage s'y mesure. */
+    fun contenir(largeur: Double?)
+}
+
+class PlaceDessin(val rang: Int, val cadre: CadreDessin)
+class PlacesDessin(val taille: TailleDessin, val places: List<PlaceDessin>)
+
+/** La place de chaque enfant d'une boîte, comme un navigateur la calcule. */
+class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, private val sub: List<ElementDessin>, private val contenant: Double? = null) {
+    /** La hauteur vient du contenu, ou de « min-height » : elle place les enfants, mais leurs pourcentages ne s'y mesurent pas. */
+    private var hauteurMinimale = false
+    private fun hauteurDe(t: BoiteDuStyle?, h: Double?): Double? = t?.ha?.en(if (hauteurMinimale) null else h, x)
+
+    private class Disposition(val l: Double, val h: Double, val places: List<PlaceDessin>)
+
+    private fun borner(voulue: Double, mini: MesureDessin?, maxi: MesureDessin?, place: Double?): Double {
+        var v = voulue
+        maxi?.en(place, x)?.let { v = min(v, it) }
+        mini?.en(place, x)?.let { v = max(v, it) }
+        return v
+    }
+
+    private fun moins(v: Double?, n: Double): Double? = v?.let { max(0.0, it - n) }
+
+    fun calculer(voulueL: Double?, voulueH: Double?, libre: Boolean = false): PlacesDessin {
+        hauteurMinimale = libre
+        val pa = s.interieur(contenant ?: voulueL, x)
+        val bd = DoubleArray(4) { s.bords[it] * x.z }
+        val horiz = pa[1] + pa[3] + bd[1] + bd[3]
+        val vert = pa[0] + pa[2] + bd[0] + bd[2]
+        // La boîte parente a déjà résolu largeur et hauteur : une taille proposée est la taille voulue.
+        var w = voulueL ?: s.la?.en(null, x)
+        var h = voulueH ?: s.ha?.en(null, x)
+        // Une boîte ne descend jamais sous son espace intérieur et ses bords, même dans une place trop petite, ou nulle.
+        w?.let { w = max(horiz, borner(it, s.lm, s.lM, null)) }
+        // « aspect-ratio » : sans hauteur donnée, elle suit la largeur.
+        if (h == null && s.rt != null && s.rt > 0) w?.let { h = it / s.rt }
+        h?.let { h = max(vert, borner(it, s.hm, s.hM, null)) }
+        var dedans = disposer(moins(w, horiz), moins(h, vert))
+        // Une hauteur minimale compte comme une hauteur : on dispose à nouveau, ses enfants s'en servent.
+        if (h == null) {
+            val voulue = borner(dedans.h + vert, s.hm, s.hM, null)
+            if (voulue != dedans.h + vert) { h = voulue; hauteurMinimale = true; dedans = disposer(moins(w, horiz), max(0.0, voulue - vert)) }
+        }
+        if (w == null) {
+            val voulue = borner(dedans.l + horiz, s.lm, s.lM, null)
+            if (voulue != dedans.l + horiz) { w = voulue; dedans = disposer(max(0.0, voulue - horiz), moins(h, vert)) }
+        }
+        val tw = w ?: (dedans.l + horiz)
+        val th = h ?: (dedans.h + vert)
+        // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans un navigateur.
+        val centre = if (s.cv) max(0.0, th - vert - dedans.h) / 2 else 0.0
+        val ox = pa[3] + bd[3]
+        val oy = pa[0] + bd[0]
+        val places = dedans.places.mapTo(mutableListOf()) { PlaceDessin(it.rang, it.cadre.copy(x = it.cadre.x + ox, y = it.cadre.y + oy + centre)) }
+        placerAbsolus(places, tw, th, bd, ox, oy)
+        // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
+        for (i in places.indices) {
+            val c = places[i].cadre
+            val t = sub[places[i].rang].style ?: continue
+            if (t.tx != null || t.ty != null) places[i] = PlaceDessin(places[i].rang, c.copy(x = c.x + (t.tx?.en(c.l, x) ?: 0.0), y = c.y + (t.ty?.en(c.h, x) ?: 0.0)))
+        }
+        return PlacesDessin(TailleDessin(tw, th), places)
+    }
+
+    private fun flot(): List<Int> = sub.indices.filter { sub[it].style?.ab != true && sub[it].style?.d != "none" }
+
+    /** La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible). */
+    fun minimum(hauteur: Boolean, l: Double?): Double {
+        val pa = s.interieur(contenant ?: l, x)
+        val horiz = pa[1] + pa[3] + (s.bords[1] + s.bords[3]) * x.z
+        val vert = pa[0] + pa[2] + (s.bords[0] + s.bords[2]) * x.z
+        if (hauteur) return disposer(moins(l, horiz), null).h + vert
+        val lus = flot().map { i ->
+            val t = sub[i].style
+            val m = marges(t, null)
+            val voulue = t?.la?.en(null, x) ?: if (t?.retient == true) 0.0 else sub[i].minimum(false, null)
+            borner(voulue, t?.lm, t?.lM, null) + m[1] + m[3]
+        }
+        if (lus.isEmpty()) return horiz
+        // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
+        return horiz + if (s.d == "flex" && !s.col && !s.wr) lus.sum() + (lus.size - 1) * s.gc * x.z else lus.max()
+    }
+
+    private fun disposer(w: Double?, h: Double?): Disposition {
+        for (e in sub) if (e.style?.pm != null) e.contenir(w)
+        var flot = flot()
+        // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
+        if ((s.d == "flex" || s.d == "grid") && flot.any { (sub[it].style?.ordre ?: 0) != 0 }) flot = flot.sortedBy { sub[it].style?.ordre ?: 0 }
+        return when (s.d) { "flex" -> flex(w, h, flot); "grid" -> grille(w, h, flot); else -> bloc(w, h, flot) }
+    }
+
+    private fun marges(t: BoiteDuStyle?, place: Double?): DoubleArray = t?.ma?.let { m -> DoubleArray(4) { m[it]?.en(place, x) ?: 0.0 } } ?: DoubleArray(4)
+    private fun auto(t: BoiteDuStyle?, cote: Int): Boolean = t?.ma?.let { it[cote] == null } ?: false
+
+    // ─── Le flot normal ───
+
+    private class EnLigne(val rang: Int, val t: TailleDessin, val g: Double, val d: Double) { val large get() = t.l + g + d }
+
+    private fun bloc(w: Double?, h: Double?, flot: List<Int>): Disposition {
+        val places = mutableListOf<PlaceDessin>()
+        var y = 0.0
+        var largeur = 0.0
+        var margeBas = 0.0
+        // Un élément en ligne et ses marges de gauche et de droite (l'icône d'un bouton et son écart).
+        val ligne = mutableListOf<EnLigne>()
+        fun viderLigne() {
+            if (ligne.isEmpty()) return
+            val lignes = mutableListOf(mutableListOf<EnLigne>())
+            var cumul = 0.0
+            for (it in ligne) {
+                if (w != null && cumul + it.large > w + 0.5 && lignes.last().isNotEmpty()) { lignes += mutableListOf<EnLigne>(); cumul = 0.0 }
+                lignes.last() += it
+                cumul += it.large
+            }
+            for (l in lignes) {
+                val total = l.sumOf { it.large }
+                val haut = l.maxOf { it.t.h }
+                var cx = if (w == null) 0.0 else when (s.ta) { "c" -> (w - total) / 2; "e" -> w - total; else -> 0.0 }
+                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
+                for (e in l) {
+                    cx += e.g
+                    places += PlaceDessin(e.rang, CadreDessin(cx, y + (haut - e.t.h) / 2, e.t.l, e.t.h, hauteurDe(sub[e.rang].style, h) == null))
+                    cx += e.t.l + e.d
+                }
+                y += haut
+                largeur = max(largeur, total)
+            }
+            ligne.clear()
+            margeBas = 0.0
+        }
+        for (i in flot) {
+            val t = sub[i].style
+            val m = marges(t, w)
+            val fh = hauteurDe(t, h)
+            if (t == null || t.ix) {
+                val voulue = t?.la?.en(w, x)
+                var taille = sub[i].mesurer(voulue, fh)
+                if (voulue == null && w != null && taille.l > w) taille = sub[i].mesurer(w, fh)
+                ligne += EnLigne(i, taille, m[3], m[1])
+                continue
+            }
+            viderLigne()
+            val pris = sub[i].mesurer(t.la?.en(w, x) ?: moins(w, m[1] + m[3]), fh)
+            var ox = m[3]
+            if (w != null && auto(t, 3)) {
+                val reste = w - pris.l - m[1]
+                ox = if (auto(t, 1)) reste / 2 else reste
+            }
+            // La fusion des marges, comme le CSS : la plus grande de deux positives, la plus négative de deux négatives, sinon
+            // leur somme. La marge du bas d'avant est déjà comptée.
+            val fusion = if (margeBas >= 0 && m[0] >= 0) max(margeBas, m[0]) else if (margeBas < 0 && m[0] < 0) min(margeBas, m[0]) else margeBas + m[0]
+            y += fusion - margeBas
+            places += PlaceDessin(i, CadreDessin(ox, y, pris.l, pris.h, fh == null))
+            y += pris.h + m[2]
+            margeBas = m[2]
+            largeur = max(largeur, pris.l + m[1] + m[3])
+        }
+        viderLigne()
+        return Disposition(largeur, y, places)
+    }
+
+    // ─── Flex ───
+
+    private class ItemFlex(val rang: Int, val t: BoiteDuStyle?, val m: DoubleArray, val mp: Double, val mc: Double, val depart: Double, val base: Double, var plancher: Double?, val fixeP: Double?, val fixeC: Double?, val etire: Boolean, val fg: Double, val fs: Double) {
+        var taille = base
+        var ct = 0.0
+    }
+
+    private fun flex(w: Double?, h: Double?, flot: List<Int>): Disposition {
+        val colonne = s.col
+        val principal = if (colonne) h else w
+        val croise = if (colonne) w else h
+        val ecartP = (if (colonne) s.gl else s.gc) * x.z
+        val ecartC = (if (colonne) s.gc else s.gl) * x.z
+        fun mesurer(i: Int, p: Double?, c: Double?) = if (colonne) sub[i].mesurer(c, p) else sub[i].mesurer(p, c)
+        fun axeP(t: TailleDessin) = if (colonne) t.h else t.l
+        fun axeC(t: TailleDessin) = if (colonne) t.l else t.h
+        val aligne = s.ai ?: "x"
+        val items = flot.map { i ->
+            val t = sub[i].style
+            val m = marges(t, w)
+            val mp = if (colonne) m[0] + m[2] else m[1] + m[3]
+            val mc = if (colonne) m[1] + m[3] else m[0] + m[2]
+            val fixeP = if (colonne) hauteurDe(t, h) else t?.la?.en(w, x)
+            var fixeC = if (colonne) t?.la?.en(w, x) else hauteurDe(t, h)
+            fixeC?.let { fixeC = borner(it, if (colonne) t?.lm else t?.hm, if (colonne) t?.lM else t?.hM, croise) }
+            val etire = (t?.alignSelf ?: aligne) == "x" && (if (colonne) t?.la else t?.ha) == null && !auto(t, if (colonne) 3 else 0) && !auto(t, if (colonne) 1 else 2)
+            val fb = t?.fb
+            val b = fb?.en(principal, x)
+            val depart = if (fb != null && b != null && !(fb.c == 0.0 && principal == null)) b else fixeP ?: run {
+                val cx = fixeC ?: if (colonne && etire) moins(croise, mc) else null
+                var mesure = mesurer(i, null, cx)
+                if (colonne && cx == null && croise != null && axeC(mesure) > croise - mc) mesure = mesurer(i, null, auContenu(i, t, croise - mc))
+                axeP(mesure)
+            }
+            // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
+            val plancher = if (fb != null && principal != null) plancher(i, t, colonne, fixeP, fixeC ?: moins(croise, mc)) else null
+            val base = borner(max(depart, plancher ?: 0.0), if (colonne) t?.hm else t?.lm, if (colonne) t?.hM else t?.lM, principal)
+            ItemFlex(i, t, m, mp, mc, depart, base, plancher, fixeP, fixeC, etire, t?.fg ?: 0.0, t?.fs ?: 1.0)
+        }
+
+        // Les lignes : une seule, sauf « flex-wrap: wrap ».
+        val lignes = mutableListOf(mutableListOf<ItemFlex>())
+        if (s.wr && principal != null) {
+            var cumul = 0.0
+            for (it in items) {
+                val t = it.base + it.mp
+                if (lignes.last().isNotEmpty() && cumul + ecartP + t > principal + 0.5) { lignes += mutableListOf<ItemFlex>(); cumul = 0.0 }
+                cumul += (if (lignes.last().isEmpty()) 0.0 else ecartP) + t
+                lignes.last() += it
+            }
+        } else lignes[0] = items.toMutableList()
+
+        val places = mutableListOf<PlaceDessin>()
+        var cy = 0.0
+        var largeurP = 0.0
+        val hauteurs = mutableListOf<Double>()
+        for ((nl, l) in lignes.withIndex()) {
+            if (l.isEmpty()) continue
+            val ecarts = (l.size - 1) * ecartP
+            if (principal != null) etirer(l, principal - ecarts, colonne, principal, croise)
+            for (k in l) {
+                val cx = k.fixeC ?: if (colonne && k.etire) moins(croise, k.mc) else null
+                var mesure = mesurer(k.rang, k.taille, cx)
+                if (colonne && cx == null && croise != null && axeC(mesure) > croise - k.mc) mesure = mesurer(k.rang, k.taille, auContenu(k.rang, k.t, croise - k.mc))
+                k.ct = k.fixeC ?: axeC(mesure)
+            }
+            var hl = l.maxOf { it.ct + it.mc }
+            if (lignes.size == 1 && croise != null) hl = croise
+            for (k in l) if (k.etire) k.ct = max(autour(k.t, !colonne, w), borner(max(0.0, hl - k.mc), if (colonne) k.t?.lm else k.t?.hm, if (colonne) k.t?.lM else k.t?.hM, croise))
+            val utilise = ecarts + l.sumOf { it.taille + it.mp }
+            var reste = (principal ?: utilise) - utilise
+            // Les marges « auto » prennent la place libre.
+            val avantAuto = if (colonne) 0 else 3
+            val apresAuto = if (colonne) 2 else 1
+            val autos = l.sumOf { (if (auto(it.t, avantAuto)) 1 else 0) + (if (auto(it.t, apresAuto)) 1 else 0) }
+            val parAuto = if (autos == 0) 0.0 else max(0.0, reste) / autos
+            if (autos > 0) reste = 0.0
+            var debut = 0.0
+            var entre = ecartP
+            val place = max(0.0, reste)
+            when (s.jc) {
+                "e" -> debut = reste
+                "c" -> debut = reste / 2
+                "b" -> if (l.size > 1) entre += place / (l.size - 1)
+                "a" -> { debut = place / l.size / 2; entre += place / l.size }
+                "v" -> { debut = place / (l.size + 1); entre += place / (l.size + 1) }
+            }
+            // Les lignes de base, si des éléments s'alignent sur elles.
+            val bases = if (colonne) emptyMap() else l.filter { (it.t?.alignSelf ?: aligne) == "l" }.associateWith { sub[it.rang].ligneDeBase(it.taille, null) }
+            val baseMax = bases.maxOfOrNull { it.value + it.key.m[0] } ?: 0.0
+            var pos = debut
+            for (k in l) {
+                if (auto(k.t, avantAuto)) pos += parAuto
+                pos += k.m[avantAuto]
+                val debutC = if (colonne) k.m[3] else k.m[0]
+                val autoAvant = auto(k.t, if (colonne) 3 else 0)
+                val autoApres = auto(k.t, if (colonne) 1 else 2)
+                val cpos = if (autoAvant || autoApres) debutC + (if (autoAvant) max(0.0, hl - k.ct - k.mc) / (if (autoApres) 2 else 1) else 0.0)
+                else when (k.t?.alignSelf ?: aligne) {
+                    "e" -> hl - k.ct - (if (colonne) k.m[1] else k.m[2])
+                    "c" -> (hl - k.ct - k.mc) / 2 + debutC
+                    "l" -> bases[k]?.let { baseMax - it } ?: debutC
+                    else -> debutC
+                }
+                places += PlaceDessin(k.rang, if (colonne) CadreDessin(cy + cpos, pos, k.ct, k.taille, principal == null && hauteurDe(k.t, h) == null) else CadreDessin(pos, cy + cpos, k.taille, k.ct, !k.etire && k.fixeC == null))
+                pos += k.taille + k.m[apresAuto] + entre
+                if (auto(k.t, apresAuto)) pos += parAuto
+            }
+            largeurP = max(largeurP, utilise)
+            hauteurs += hl
+            cy += hl + (if (nl < lignes.size - 1) ecartC else 0.0)
+        }
+        val croiseTotal = hauteurs.sum() + max(0, hauteurs.size - 1) * ecartC
+        return if (colonne) Disposition(croise ?: croiseTotal, principal ?: largeurP, places) else Disposition(principal ?: largeurP, croise ?: croiseTotal, places)
+    }
+
+    /** L'espace intérieur et les bords d'un élément, en hauteur ou en largeur : sa taille ne descend jamais dessous. */
+    private fun autour(t: BoiteDuStyle?, vertical: Boolean, largeur: Double?): Double {
+        val p = t?.interieur(largeur, x) ?: return 0.0
+        val a = if (vertical) 0 else 1
+        val b = if (vertical) 2 else 3
+        return p[a] + p[b] + (t.bords[a] + t.bords[b]) * x.z
+    }
+
+    /** Un élément à la largeur de son contenu, dans une place trop étroite : toute la place, mais jamais moins que son plus long mot. */
+    private fun auContenu(i: Int, t: BoiteDuStyle?, place: Double): Double = max(max(0.0, place), if (t?.retient == true) 0.0 else sub[i].minimum(false, null))
+
+    /** « min-width: auto », « min-height: auto » : un élément flexible ne rétrécit pas sous son contenu, sauf s'il défile ou se coupe. */
+    private fun plancher(i: Int, t: BoiteDuStyle?, colonne: Boolean, fixe: Double?, travers: Double?): Double {
+        if (t?.retient == true || (if (colonne) t?.hm else t?.lm) != null) return 0.0
+        val contenu = sub[i].minimum(colonne, if (colonne) travers else null)
+        return if (fixe != null) min(fixe, contenu) else contenu
+    }
+
+    /**
+     * Comme en CSS : la place qui reste (ou qui manque) se partage selon flex-grow (ou flex-shrink et la base). Un élément qui
+     * atteint sa largeur maximale ou minimale s'y arrête, et le reste va aux autres. Un bouton ne descend pas sous sa largeur
+     * naturelle (« min-width: auto »).
+     */
+    private fun etirer(l: List<ItemFlex>, place: Double, colonne: Boolean, principal: Double?, croise: Double?) {
+        fun autourDe(k: ItemFlex) = autour(k.t, colonne, if (colonne) croise else principal)
+        fun bas(k: ItemFlex): Double = max(autourDe(k), (if (colonne) k.t?.hm else k.t?.lm)?.en(principal, x)
+            ?: if (!colonne && k.t?.ins == true) k.base else k.plancher ?: plancher(k.rang, k.t, colonne, k.fixeP, k.fixeC ?: moins(croise, k.mc)).also { k.plancher = it })
+        fun haut(k: ItemFlex): Double = (if (colonne) k.t?.hM else k.t?.lM)?.en(principal, x) ?: Double.POSITIVE_INFINITY
+        val grandit = l.sumOf { it.base + it.mp } < place
+        // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
+        fun part(k: ItemFlex) = if (grandit) k.fg else k.fs * max(0.0, k.depart - autourDe(k))
+        var libres = l.filter { part(it) > 0 }
+        while (libres.isNotEmpty()) {
+            var reste = place - l.sumOf { it.mp } - l.sumOf { if (it in libres) it.depart else it.taille }
+            val parts = libres.sumOf { part(it) }
+            // Des parts dont la somme est sous 1 (« flex-grow: .5 ») ne prennent que cette fraction de la place.
+            if (grandit && parts < 1) reste *= parts
+            if (if (grandit) reste <= 0 else reste >= 0) { for (k in libres) k.taille = k.depart } else for (k in libres) k.taille = k.depart + reste * part(k) / parts
+            var depasse = 0.0
+            val bornes = libres.associateWith { bas(it) to haut(it) }
+            for (k in libres) {
+                val voulue = k.taille
+                val (mini, maxi) = bornes.getValue(k)
+                k.taille = max(mini, min(maxi, max(0.0, voulue)))
+                depasse += k.taille - voulue
+            }
+            // Trop donné : ceux qui sont à leur minimum s'arrêtent là ; trop peu : ceux qui sont à leur maximum.
+            if (abs(depasse) < 0.001) return
+            libres = libres.filter { val (mini, maxi) = bornes.getValue(it); if (depasse > 0) it.taille > mini else it.taille < maxi }
+        }
+    }
+
+    // ─── Grille ───
+
+    private class Case(val rang: Int, val t: BoiteDuStyle?, val c: Int, val nc: Int, val l: Int, val nl: Int)
+
+    /**
+     * Les colonnes « auto » d'une grille trop étroite, comme en CSS : chacune part de son contenu minimal, puis la place restante
+     * se partage à parts égales, sans dépasser son contenu écrit sur une seule ligne.
+     */
+    private fun pistesAuto(minis: List<Double>, maxis: List<Double>, place: Double): List<Double> {
+        val tailles = minis.zip(maxis) { a, b -> min(a, b) }.toMutableList()
+        var reste = place - tailles.sum()
+        var ouvertes = tailles.indices.filter { tailles[it] < max(minis[it], maxis[it]) }
+        while (reste > 0.5 && ouvertes.isNotEmpty()) {
+            val part = reste / ouvertes.size
+            for (k in ouvertes) {
+                val ajout = min(part, max(minis[k], maxis[k]) - tailles[k])
+                tailles[k] += ajout
+                reste -= ajout
+            }
+            ouvertes = ouvertes.filter { tailles[it] < max(minis[it], maxis[it]) - 0.5 }
+        }
+        return tailles
+    }
+
+    /** Les parts (« fr ») d'une grille. Une part trop petite pour son plancher s'y arrête, et les autres se partagent le reste. */
+    private fun partager(tailles: DoubleArray, donnees: List<Int>, fr: (Int) -> Double, planchers: Map<Int, Double>, place: Double) {
+        var libre = place
+        val parts = donnees.toMutableList()
+        while (parts.isNotEmpty()) {
+            val unite = max(0.0, libre) / max(1.0, parts.sumOf(fr))
+            val arretees = parts.filter { unite * fr(it) < planchers.getValue(it) }
+            if (arretees.isEmpty()) { for (k in parts) tailles[k] = unite * fr(k); return }
+            for (k in arretees) { tailles[k] = planchers.getValue(k); libre -= planchers.getValue(k); parts.remove(k) }
+        }
+    }
+
+    private fun grille(w: Double?, h: Double?, flot: List<Int>): Disposition {
+        val ecartC = s.gc * x.z
+        val ecartL = s.gl * x.z
+        val rien = PisteDessin()
+        var pistes = s.co?.takeIf { it.isNotEmpty() } ?: listOf(rien)
+        pistes[0].af?.let { af ->
+            val mini = af * x.z
+            var n = max(1, (((w ?: mini) + ecartC) / (mini + ecartC)).toInt())
+            // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
+            if (pistes[0].ft) n = min(n, max(1, flot.size))
+            pistes = List(n) { PisteDessin(fr = 1.0) }
+        }
+        val nc = pistes.size
+        val cases = mutableListOf<Case>()
+        val occupe = HashSet<Pair<Int, Int>>()
+        var cl = 0
+        var cc = 0
+        // Comme un navigateur : d'abord les places entières, puis les rangées choisies, puis les autres, dans l'ordre.
+        for (i in flot.sortedBy { val t = sub[it].style; if (t?.grs == null) 2 else if (t.gcs == null) 1 else 0 }) {
+            val t = sub[i].style
+            val debutC = t?.gcs?.minus(1)
+            val debutL = t?.grs?.minus(1)
+            var nC = 1
+            t?.gce?.let { fin -> nC = if (fin >= 1000) fin / 1000 else if (fin == -1) nc - (debutC ?: 0) else if (fin < 0) max(1, nc + fin + 1 - (debutC ?: 0)) else max(1, fin - 1 - (debutC ?: 0)) }
+            nC = nC.coerceIn(1, nc)
+            val nL = t?.gre?.let { bas -> if (bas >= 1000) bas / 1000 else max(1, bas - 1 - (debutL ?: 0)) } ?: 1
+            // « dense » : chaque case cherche la première place libre depuis le début.
+            var l = debutL ?: if (s.dn) 0 else cl
+            var c = debutC ?: if (s.dn || debutL != null) 0 else cc
+            // Une colonne déjà passée : la rangée suivante.
+            if (debutL == null && debutC != null && debutC < cc && !s.dn) l++
+            if (debutC == null) {
+                while (c + nC > nc || (0 until nC).any { (l to c + it) in occupe }) if (c + nC > nc) { c = 0; l++ } else c++
+            } else if (debutL == null) while ((l to c) in occupe) l++
+            for (a in 0 until nL) for (b in 0 until nC) occupe += (l + a) to (c + b)
+            cases += Case(i, t, c, nC, l, nL)
+            if (debutL == null) { cl = l; cc = c + nC }
+        }
+        // Les colonnes.
+        val largeurs = DoubleArray(nc)
+        var totalFr = 0.0
+        for (k in 0 until nc) {
+            // « minmax(320px, 600px) » part de son minimum.
+            val fixe = pistes[k].m?.en(w, x)
+            if (fixe != null) largeurs[k] = max(0.0, if (w == null) fixe else pistes[k].mi?.en(w, x) ?: fixe) else pistes[k].fr?.let { totalFr += it }
+        }
+        fun seules(k: Int) = cases.filter { it.c == k && it.nc == 1 }
+        fun contenu(k: Int, dans: Double?): Double = seules(k).maxOfOrNull { c -> val m = marges(c.t, w); (c.t?.la?.en(null, x) ?: sub[c.rang].mesurer(dans, null).l) + m[1] + m[3] } ?: 0.0
+        // Ce que le contenu d'une colonne demande au moins : rien s'il défile ou se coupe, sinon son plus long mot.
+        fun contenuMinimal(k: Int): Double = seules(k).maxOfOrNull { c ->
+            val m = marges(c.t, w)
+            (c.t?.lm?.en(null, x) ?: if (c.t?.retient == true) 0.0 else c.t?.la?.en(null, x) ?: sub[c.rang].minimum(false, null)) + m[1] + m[3]
+        } ?: 0.0
+        for (k in 0 until nc) if (pistes[k].m == null && pistes[k].fr == null) largeurs[k] = max(contenu(k, null), pistes[k].mi?.en(w, x) ?: 0.0)
+        val ecartsC = (nc - 1) * ecartC
+        if (w != null) {
+            // Une part (« 1fr ») garde la place de son contenu, ou le minimum que « minmax(…) » lui donne.
+            val parts = (0 until nc).filter { pistes[it].m == null && pistes[it].fr != null }
+            val planchers = parts.associateWith { k -> pistes[k].mi?.let { max(0.0, it.en(w, x) ?: 0.0) } ?: contenuMinimal(k) }
+            // Les pistes bornées grandissent d'abord, à parts égales, jusqu'à leur maximum.
+            val bornees = (0 until nc).filter { pistes[it].mi != null && pistes[it].m != null }.associateWith { pistes[it].m!!.en(w, x) ?: 0.0 }
+            var aPrendre = w - ecartsC - largeurs.sum() - planchers.values.sum()
+            var ouvertes = bornees.keys.filter { largeurs[it] < bornees.getValue(it) }
+            while (aPrendre > 0.01 && ouvertes.isNotEmpty()) {
+                val part = aPrendre / ouvertes.size
+                for (k in ouvertes) { val ajout = min(part, bornees.getValue(k) - largeurs[k]); largeurs[k] += ajout; aPrendre -= ajout }
+                ouvertes = ouvertes.filter { largeurs[it] < bornees.getValue(it) - 0.001 }
+            }
+            val libre = w - ecartsC - largeurs.sum()
+            val autos = (0 until nc).filter { pistes[it].m == null && pistes[it].fr == null }
+            if (totalFr > 0) partager(largeurs, parts, { pistes[it].fr!! }, planchers, libre)
+            else if (libre > 0 && (s.jc == null || s.jc == "x")) for (k in autos) largeurs[k] += libre / autos.size
+            else if (libre < 0) {
+                // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
+                val reste = max(0.0, w - ecartsC - (0 until nc).filter { pistes[it].m != null }.sumOf { largeurs[it] })
+                pistesAuto(autos.map { contenu(it, 0.0) }, autos.map { largeurs[it] }, reste).forEachIndexed { i, v -> largeurs[autos[i]] = v }
+            }
+        } else if (totalFr > 0) for (k in 0 until nc) if (pistes[k].fr != null) largeurs[k] = contenu(k, null)
+        // Les rangées.
+        val definies = s.ro ?: emptyList()
+        val hauteurs = DoubleArray(max(cases.maxOfOrNull { it.l + it.nl } ?: 0, definies.size))
+        // Une rangée au-delà de grid-template-rows : grid-auto-rows, en boucle.
+        fun piste(k: Int): PisteDessin = definies.getOrNull(k) ?: s.ra?.takeIf { it.isNotEmpty() }?.let { it[(k - definies.size) % it.size] } ?: rien
+        fun largeurCase(c: Case) = (c.c until c.c + c.nc).sumOf { largeurs[it] } + (c.nc - 1) * ecartC
+        fun tailleItem(c: Case, lc: Double): TailleDessin {
+            val fw = c.t?.la?.en(lc, x)
+            val fh = c.t?.ha?.en(null, x)
+            if ((c.t?.js ?: s.ji ?: "x") == "x" || fw != null) return sub[c.rang].mesurer(fw ?: max(0.0, lc), fh)
+            val t = sub[c.rang].mesurer(null, fh)
+            return if (t.l > lc) sub[c.rang].mesurer(lc, fh) else t
+        }
+        // La hauteur du contenu d'une rangée ; « au moins » : rien pour ce qui défile ou se coupe.
+        fun hauteurContenu(k: Int, auMoins: Boolean): Double = cases.filter { it.l == k && it.nl == 1 }.maxOfOrNull { c ->
+            val m = marges(c.t, w)
+            val mini = if (auMoins) c.t?.hm?.en(null, x) else null
+            (mini ?: if (auMoins && c.t?.retient == true) 0.0 else tailleItem(c, max(0.0, largeurCase(c) - m[1] - m[3])).h) + m[0] + m[2]
+        } ?: 0.0
+        for (k in hauteurs.indices) {
+            val p = piste(k)
+            val fixe = p.m?.en(h, x)
+            if (fixe != null) { hauteurs[k] = fixe; continue }
+            if (p.fr != null && h != null) continue
+            hauteurs[k] = max(hauteurContenu(k, false), p.mi?.en(h, x) ?: 0.0)
+        }
+        val ecartsL = max(0, hauteurs.size - 1) * ecartL
+        if (h != null) {
+            val frs = hauteurs.indices.filter { piste(it).fr != null }
+            val libre = h - ecartsL - hauteurs.sum()
+            if (frs.isNotEmpty()) partager(hauteurs, frs, { piste(it).fr!! }, frs.associateWith { k -> piste(k).mi?.let { max(0.0, it.en(h, x) ?: 0.0) } ?: hauteurContenu(k, true) }, libre)
+            else if (libre > 0 && (s.ac ?: "x") == "x") {
+                val autos = hauteurs.indices.filter { piste(it).m == null }
+                for (k in autos) hauteurs[k] += libre / autos.size
+            }
+        }
+        // « justify-content », « align-content » : la grille entière dans la place qui reste.
+        fun decalage(sens: String?, reste: Double) = when (sens) { "c" -> reste / 2; "e" -> reste; else -> 0.0 }
+        val dx = if (w != null) decalage(s.jc, w - ecartsC - largeurs.sum()) else 0.0
+        val dy = if (h != null) decalage(s.ac, h - ecartsL - hauteurs.sum()) else 0.0
+        val places = mutableListOf<PlaceDessin>()
+        for (c in cases) {
+            val lc = largeurCase(c)
+            val hc = (c.l until c.l + c.nl).sumOf { hauteurs[it] } + (c.nl - 1) * ecartL
+            val m = marges(c.t, lc)
+            val px = dx + (0 until c.c).sumOf { largeurs[it] } + c.c * ecartC
+            val py = dy + (0 until c.l).sumOf { hauteurs[it] } + c.l * ecartL
+            val enL = c.t?.js ?: s.ji ?: "x"
+            val enH = c.t?.alignSelf ?: s.ai ?: "x"
+            val dispoL = max(0.0, lc - m[1] - m[3])
+            val dispoH = max(0.0, hc - m[0] - m[2])
+            val fw = c.t?.la?.en(lc, x)
+            val fh = c.t?.ha?.en(hc, x)
+            var tw = fw ?: dispoL
+            var th = fh ?: dispoH
+            val sansStyle = c.t == null
+            if ((enL != "x" && fw == null) || sansStyle) {
+                var t = sub[c.rang].mesurer(null, fh)
+                if (t.l > dispoL) t = sub[c.rang].mesurer(dispoL, fh)
+                tw = t.l
+                if (sansStyle && enH == "x") th = t.h
+            }
+            // Une largeur maximale s'applique aussi à un élément étiré : il reste alors au début de sa case.
+            if (fw == null && c.t != null) tw = borner(tw, c.t.lm, c.t.lM, lc)
+            if (enH != "x" && fh == null) th = sub[c.rang].mesurer(tw, null).h
+            val ou = if (sansStyle && enL == "x") s.ta else enL
+            val ox = if (auto(c.t, 3)) (if (auto(c.t, 1)) (dispoL - tw) / 2 else dispoL - tw) else decalage(ou, dispoL - tw)
+            val oy = if (auto(c.t, 0)) (if (auto(c.t, 2)) (dispoH - th) / 2 else dispoH - th) else decalage(enH, dispoH - th)
+            places += PlaceDessin(c.rang, CadreDessin(px + m[3] + ox, py + m[0] + oy, tw, th, enH != "x" && fh == null))
+        }
+        return Disposition(w ?: (largeurs.sum() + ecartsC), h ?: (hauteurs.sum() + ecartsL), places)
+    }
+
+    // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
+
+    private fun placerAbsolus(places: MutableList<PlaceDessin>, l: Double, hauteur: Double, bd: DoubleArray, ox: Double, oy: Double) {
+        for (i in sub.indices) {
+            val t = sub[i].style ?: continue
+            if (!t.ab || t.d == "none") continue
+            // « position: fixed » : mesuré dans l'écran ; la page l'y pose.
+            val bw = if (t.fx) x.vueL else l - bd[1] - bd[3]
+            val bh = if (t.fx) x.vueH else hauteur - bd[0] - bd[2]
+            val g = t.le?.en(bw, x)
+            val d = t.ri?.en(bw, x)
+            val haut = t.to?.en(bh, x)
+            val bas = t.bo?.en(bh, x)
+            val m = marges(t, bw)
+            var tw = t.la?.en(bw, x)
+            var th = t.ha?.en(bh, x)
+            // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
+            val centreL = tw != null && g != null && d != null && auto(t, 3) && auto(t, 1)
+            val centreH = th != null && haut != null && bas != null && auto(t, 0) && auto(t, 2)
+            if (tw == null && g != null && d != null) tw = max(0.0, bw - g - d - m[1] - m[3])
+            if (th == null && haut != null && bas != null) th = max(0.0, bh - haut - bas - m[0] - m[2])
+            tw?.let { tw = borner(it, t.lm, t.lM, bw) }
+            th?.let { th = borner(it, t.hm, t.hM, bh) }
+            var mesure = sub[i].mesurer(tw, th)
+            // Rétrécie à son contenu, comme un navigateur, dans la place qui reste ; arrondie au point supérieur, le texte ne se coupe pas.
+            if (tw == null) {
+                val reste = max(0.0, bw - (g ?: 0.0) - (d ?: 0.0) - m[1] - m[3])
+                if (mesure.l > reste) mesure = sub[i].mesurer(reste, th)
+            }
+            val w = tw ?: ceil(mesure.l - 0.001)
+            val h = th ?: mesure.h
+            val px = if (centreL) g!! + (bw - g - d!! - w) / 2 + bd[3] else if (g != null) g + m[3] + bd[3] else if (d != null) bw - d - w - m[1] + bd[3] else ox + m[3]
+            val py = if (centreH) haut!! + (bh - haut - bas!! - h) / 2 + bd[0] else if (haut != null) haut + m[0] + bd[0] else if (bas != null) bh - bas - h - m[2] + bd[0] else oy + m[0]
+            places += PlaceDessin(i, CadreDessin(px, py, w, h, th == null))
+        }
+    }
+}
+`;
