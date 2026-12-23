@@ -1684,7 +1684,11 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       return corps.texte();
     }));
     const activitePrincipale = `${dossierCode}/MainActivity.kt`;
-    fichiers.set(activitePrincipale, fichiers.get(activitePrincipale)!.replace('        setContent { ApplicationHumalis() }', '        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)\n        setContent { ApplicationHumalis() }'));
+    // Quoi que l'application pose autour de sa première page (« ouverture », « vibration legere au toucher »).
+    const lancement = '\n        setContent { ';
+    const activite = fichiers.get(activitePrincipale)!;
+    if (!activite.includes(lancement)) throw new Error("MainActivity.kt a changé : les pages préparées ne savent plus où démarrer.");
+    fichiers.set(activitePrincipale, activite.replace(lancement, () => `\n        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)${lancement}`));
   }
   const avecGardes = avecEnvois || [...fichiers.values()].some((f) => /\bappel(Reussi)?OuGarder\(/.test(f));
   if (avecGardes) ecrireCode('Envois.kt', kotlin(paquet, ENVOIS_KT));
