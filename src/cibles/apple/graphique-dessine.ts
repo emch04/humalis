@@ -176,7 +176,7 @@ struct GraphiqueDessineHumalis: View {
             var chemin = Path(); chemin.move(to: p(f.x1, f.y1)); chemin.addLine(to: p(f.x2, f.y2))
             c.stroke(chemin, with: .color(trait), lineWidth: epaisseur)
         case "texte":
-            let taille = CGFloat(g.taille) * k
+            let taille = CGFloat(s.map { $0.t ?? 16 } ?? g.taille) * k
             let police: Font = s?.f.map { .custom(PolicesHumalis.vrai($0, s?.g ?? 400), fixedSize: taille) } ?? .system(size: taille)
             let ecrit = c.resolve(Text(verbatim: f.texte ?? "").font(police).foregroundStyle((s?.fl ?? encre).couleurHumalis))
             let ax: CGFloat = f.ancre == "end" ? 1 : f.ancre == "middle" ? 0.5 : 0
