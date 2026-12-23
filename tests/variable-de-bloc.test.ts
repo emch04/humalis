@@ -30,7 +30,7 @@ describe('une variable de bloc changée par un événement', () => {
       expect(web).toContain("const saisie = signal('')");
       expect(web).not.toContain('const saisie = lecture');
       expect(tout(genererProjetApple(a(), options).fichiers)).toMatch(/@State private var saisie: String = ""/);
-      expect(tout(genererProjetAndroid(a(), options as never).fichiers)).toMatch(/var saisie(: [^=]+)? by (remember|rememberSaveable)/);
+      expect(tout(genererProjetAndroid(a(), options as never).fichiers)).toMatch(/var saisie(: [^=]+)? by (remember|garder|rememberSaveable)/);
       expect(tout(genererProjetWindows(a(), options as never).fichiers)).toMatch(/Signal saisie|saisie = new Signal/);
     });
   }

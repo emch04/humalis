@@ -129,7 +129,7 @@ await Page().jouer()
   it.skipIf('raison' in jvm)('Kotlin', () => executer((d) => {
     if ('raison' in jvm) return ['true', []];
     const code = fichier(genererProjetAndroid, /PageAccueil\.kt$/);
-    const champs = [...code.matchAll(/var (champVille\w+) by remember/g)].map((m) => m[1]!);
+    const champs = [...code.matchAll(/var (champVille\w+) by (?:remember|garder)/g)].map((m) => m[1]!);
     const fonctions = [...code.matchAll(/    suspend fun (quand\w+)\(\) \{[\s\S]*?\n    \}\n/g)].map((m) => ({ nom: m[1]!, code: m[0].replace('suspend ', '') }));
     expect(fonctions).toHaveLength(noms.length * 2);
     writeFileSync(join(d, 'Essai.kt'), `class ErreurHumalis(message: String) : Exception(message)

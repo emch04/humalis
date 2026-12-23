@@ -275,7 +275,7 @@ export function compilerAndroid(source: string): string[] {
   const projet = genererProjetAndroid(application(source), { nom: 'essai', source: 'essai.humalis' }).fichiers;
   const code = [...projet].find(([c]) => c.endsWith('/PageEssai.kt'))![1] as string;
   const paquet = /^package (\S+)/m.exec(code)![1]!;
-  const etats = [...code.matchAll(/^    var (\w+) by remember \{ mutableStateOf<Any\?>\(.*\) \}$/gm)].map((m) => `    var ${m[1]}: Any? = null`);
+  const etats = [...code.matchAll(/^    var (\w+) by (?:remember|garder) \{ mutableStateOf<Any\?>\(.*\) \}$/gm)].map((m) => `    var ${m[1]}: Any? = null`);
   const methodes = [...code.matchAll(/^    suspend fun quandClique\w+\(\) \{\n[\s\S]*?\n    \}\n/gm)].map((m) => m[0]);
   if (methodes.length === 0) throw new Error('aucun évènement produit');
   return dansUnDossier('android-entier', (dossier) => {
