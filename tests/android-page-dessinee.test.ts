@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
 
 const CSS = `.cadre { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:16px; }
 .chiffre { padding:14px; border:1px solid #ccc; border-radius:16px; background:#fff; }
@@ -16,7 +17,7 @@ function projet(vue: string, avant = '') {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   const { fichiers, diagnostics: dits } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./essai.css', CSS]]) } as never);
   const lire = (nom: string) => String([...fichiers].find(([c]) => c.endsWith(`/${nom}.kt`))?.[1] ?? '');
-  return { lire, dits: dits.map((d) => d.message), noms: [...fichiers.keys()] };
+  return { fichiers, lire, dits: dits.map((d) => d.message), noms: [...fichiers.keys()] };
 }
 
 describe('Android : une page dessinée suit son CSS', () => {
@@ -70,6 +71,48 @@ describe('Android : une page dessinée suit son CSS', () => {
     expect(lire('PageAccueil')).toContain('if (Apparence.sombre()) {');
     expect(lire('Theme')).toMatch(/\*\/\n    fun sombre\(\): Boolean =/);
   });
+
+  it.skipIf(manqueCompose() !== null)('le Kotlin produit se compile avec Compose', () => {
+    const { fichiers } = projet(`    variable onglet = "un"
+    variable noms = ["a", "b"]
+    variable places = 1
+    titre "Serveurs"
+    texte "Avant" avec style "chiffre" et style "fort" si theme est sombre
+    pour chaque nom dans noms :
+        bloc avec style "chiffre" :
+            texte "{nom}"
+            badge "ok"
+    Compte
+    icone "plus"
+    image "https://exemple.fr/a.png" avec description "Une photo"
+    progression 40
+    compteur places
+    bloc avec defilement interne :
+        texte "Long"
+    formulaire "Entrer" :
+        champ email "Adresse"
+        champ mot de passe "Secret"
+        champ texte long "Note"
+        liste deroulante "Choix" parmi ["Haute", "Basse"]
+        choix "Taille" parmi ["S", "M"]
+        case a cocher "Rester connecté"
+        bouton "Envoyer"
+    bouton icone "plus" avec nom "Ajouter"
+    menu d'options :
+        option "Copier" :
+            confirmer "Copier ?" avec oui "Oui" et non "Non" :
+                afficher reussite "Copié"
+    lien "Ici" vers "accueil"
+    fenetre "Détails" :
+        texte "Plus"
+        bouton "Fermer la fenêtre"
+    quand l'utilisateur clique sur "Fermer la fenêtre" :
+        cacher "Détails"
+    quand l'utilisateur clique sur "Ajouter" :
+        montrer "Détails"
+`, 'composant "Compte" :\n    variable nombre = 0\n    texte "{nombre}"\n    bouton "Plus"\n    quand l\'utilisateur clique sur "Plus" :\n        changer nombre par nombre + 1\n\n');
+    expect(compilerCompose(fichiers)).toEqual([]);
+  }, 300_000);
 
   it('une application sans page dessinée ne change pas', () => {
     const { application } = compiler('page "accueil" :\n    texte "Bonjour"\n');
