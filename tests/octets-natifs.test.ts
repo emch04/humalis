@@ -78,6 +78,9 @@ it.skipIf(!SWIFT)('Swift : le code produit appelle « entier de » sur les octet
   try {
     writeFileSync(join(dossier, 'main.swift'), `import Foundation
 func formaterNombre(_ n: Double) -> String { String(Int(n)) }
+enum ErreurHumalis: Error { case refus(String) }
+func videDeHumalis() -> Double { 0 }
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T { (try? lire()) ?? vide() }
 ${formes.join('\n')}
 precondition(entierDeOctetsHumalis(octets: Data([0x61, 0x62, 0x63, 0x64]), 1, 4, false, false) == 1684234849, "poids faible")
 precondition(entierDeOctetsHumalis(octets: Data([0x61, 0x62, 0x63, 0x64]).dropFirst(), 1, 2, true, false) == 25187, "tranche de Data")

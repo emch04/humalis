@@ -42,6 +42,37 @@ extension Array: VideHumalis { static var videHumalis: [Element] { [] } }
 extension Dictionary: VideHumalis { static var videHumalis: [Key: Value] { [:] } }
 extension Optional: VideHumalis { static var videHumalis: Wrapped? { nil } }
 
+/**
+ * Une valeur lue hors d'une action (un texte de la page, un calcul) ne ferme jamais l'application. Une fiche vidée pendant que
+ * l'écran la montre encore, une date vide, une position hors de la liste : la valeur est vide, et le journal dit pourquoi. Dans
+ * une action, la même erreur arrive à « essayer », ou s'affiche.
+ */
+func valeurOuVideHumalis<T>(_ lire: () throws -> T) -> T {
+    sansArretHumalis(viensDuVideHumalis(T.self), lire)
+}
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T {
+    do { return try lire() } catch {
+        noterAuJournalHumalis((error as? any LocalizedError)?.errorDescription ?? error.localizedDescription)
+        return vide()
+    }
+}
+private func viensDuVideHumalis<T>(_ type: T.Type) -> T {
+    if let vide = (type as? any VideHumalis.Type)?.videHumalis as? T { return vide }
+    fatalError("Humalis : aucune valeur vide pour \(type).")
+}
+func videDeHumalis<T>() -> T { viensDuVideHumalis(T.self) }
+
+/** Une ligne dans la console de Xcode et le journal de l'appareil ; la même ne s'écrit qu'une fois. */
+func noterAuJournalHumalis(_ raison: String) {
+    guard JournalHumalis.nouvelle(raison) else { return }
+    NSLog("Humalis : %@", raison)
+}
+private enum JournalHumalis {
+    private static let verrou = NSLock()
+    nonisolated(unsafe) private static var dites: Set<String> = []
+    static func nouvelle(_ raison: String) -> Bool { verrou.withLock { dites.count < 200 && dites.insert(raison).inserted } }
+}
+
 extension String: AffichableHumalis { var enTexteHumalis: String { self } }
 extension Double: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
 extension Int: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
@@ -1298,37 +1329,6 @@ func raisonDe(_ erreur: Error) -> String {
     case ErreurHumalis.refus(let raison), ErreurHumalis.refusDuServeur(let raison, _): return raison
     default: return pasDeReponse
     }
-}
-
-/**
- * Une valeur lue hors d'une action (un texte de la page, un calcul) ne ferme jamais l'application. Une fiche vidée pendant que
- * l'écran la montre encore, une date vide, une position hors de la liste : la valeur est vide, et le journal dit pourquoi. Dans
- * une action, la même erreur arrive à « essayer », ou s'affiche.
- */
-func valeurOuVideHumalis<T>(_ lire: () throws -> T) -> T {
-    sansArretHumalis(viensDuVideHumalis(T.self), lire)
-}
-func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T {
-    do { return try lire() } catch {
-        noterAuJournalHumalis(raisonDe(error))
-        return vide()
-    }
-}
-private func viensDuVideHumalis<T>(_ type: T.Type) -> T {
-    if let vide = (type as? any VideHumalis.Type)?.videHumalis as? T { return vide }
-    fatalError("Humalis : aucune valeur vide pour \(type).")
-}
-func videDeHumalis<T>() -> T { viensDuVideHumalis(T.self) }
-
-/** Une ligne dans la console de Xcode et le journal de l'appareil ; la même ne s'écrit qu'une fois. */
-func noterAuJournalHumalis(_ raison: String) {
-    guard JournalHumalis.nouvelle(raison) else { return }
-    NSLog("Humalis : %@", raison)
-}
-private enum JournalHumalis {
-    private static let verrou = NSLock()
-    nonisolated(unsafe) private static var dites: Set<String> = []
-    static func nouvelle(_ raison: String) -> Bool { verrou.withLock { dites.count < 200 && dites.insert(raison).inserted } }
 }
 
 /** « erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur. */
