@@ -69,6 +69,8 @@ open class BoiteDuStyle(j: JSONObject) {
     val d = j.mot("d"); val jc = j.mot("jc"); val ai = j.mot("ai"); val ji = j.mot("ji"); val ac = j.mot("ac")
     val alignSelf = j.mot("as"); val js = j.mot("js"); val ta = j.mot("ta")
     val ix = j.vrai("ix"); val col = j.vrai("col"); val wr = j.vrai("wr"); val ab = j.vrai("ab"); val fx = j.vrai("fx")
+    /** « position » autre que « static » : ce qu'il contient en « absolute » se mesure sur lui. */
+    val positionne = ab || fx || j.vrai("re") || j.opt("sk") != null
     /** « fixed », sous un voisin au « z-index » plus grand : il reste dans la page. */
     val enPlace = j.vrai("ep")
     val cv = j.vrai("cv"); val ins = j.vrai("ins"); val dn = j.vrai("dn")

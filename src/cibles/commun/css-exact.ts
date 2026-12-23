@@ -35,6 +35,8 @@ export interface StyleJ {
   gl?: number; gc?: number; co?: Piste[]; ro?: Piste[]; gcs?: number; gce?: number; grs?: number; gre?: number;
   pa?: [number, number, number, number]; /** Les côtés de `pa` qui suivent l'écran (« clamp(16px, 2vw, 28px) ») : leur mesure ; `pa` garde une valeur proche. */ pm?: (Mesure | null)[]; ma?: [Marge, Marge, Marge, Marge];
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
+  /** « position: relative » : les éléments « absolute » qu'il contient, même loin, se mesurent sur lui. */
+  re?: boolean;
   ab?: boolean; to?: Mesure; ri?: Mesure; bo?: Mesure; le?: Mesure; z?: number;
   fg?: number; fs?: number; fb?: Mesure;
   /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
@@ -3197,6 +3199,7 @@ export class CssExact {
         case 'position':
           if (v === 'absolute' || v === 'fixed') s.ab = true; else delete s.ab;
           if (v === 'fixed') s.fx = true; else delete s.fx;
+          if (v === 'relative') s.re = true; else delete s.re;
           if (v === 'sticky' || v === '-webkit-sticky') s.sk = {}; else delete s.sk;
           break;
         case 'top': if (v === 'auto') delete s.to; else { const m = lg(v); if (m) s.to = m; } break;

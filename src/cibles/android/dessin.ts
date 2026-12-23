@@ -89,6 +89,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
@@ -927,8 +932,10 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x, photo?.l, photo?.h)
-    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(contenu, m, noeud) }
-    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
+    val zones = if (style.positionne) remember { ZonesDessin(noeud) } else null
+    val dedans: @Composable () -> Unit = if (zones == null) contenu else { { CompositionLocalProvider(LocalZonesDessin provides zones, content = contenu); ZonesTouchees(zones) } }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(dedans, m, noeud) }
+    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(dedans, m, noeud) }
 }
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
@@ -936,6 +943,14 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
 fun OrnementDessine(style: StyleDessine) {
     val toucher = LocalToucherDessin.current
     val m = Modifier.clearAndSetSemantics { }
+    val carte = LocalZonesDessin.current
+    // « .carte button::after { position:absolute; inset:0 } » : rien à voir, mais toute la carte se touche, pas seulement le mot.
+    if (style.ab && !style.fx && toucher?.faire != null && carte != null && carte.noeud !== LocalNoeudDessin.current && !style.seVoit && !style.traverse && style.d != "none") {
+        val zone = remember { ZoneDessin() }
+        SideEffect { zone.style = style; zone.toucher = toucher }
+        DisposableEffect(carte) { carte.zones.add(zone); onDispose { carte.zones.remove(zone) } }
+        return
+    }
     BoiteDessinee(style, if (toucher?.faire == null) m else m.combinedClickable(toucher.source, null, enabled = toucher.actif, onLongClick = toucher.long) { toucher.faire.invoke() })
 }
 
@@ -1016,6 +1031,23 @@ fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = nul
  */
 private class ToucherDessin(val source: MutableInteractionSource, val actif: Boolean, val long: (() -> Unit)?, val faire: (() -> Unit)?)
 private val LocalToucherDessin = compositionLocalOf<ToucherDessin?> { null }
+
+/** Une zone qui étend le toucher d'un bouton ou d'un lien à toute la boîte positionnée qui l'entoure. */
+private class ZoneDessin { var style by mutableStateOf<StyleDessine?>(null); var toucher by mutableStateOf<ToucherDessin?>(null) }
+/** Les zones posées sur cette boîte. Elles sont sous son contenu : un autre bouton de la carte garde son propre toucher. */
+private class ZonesDessin(val noeud: NoeudDessin) { val zones = mutableStateListOf<ZoneDessin>() }
+private val LocalZonesDessin = compositionLocalOf<ZonesDessin?> { null }
+
+@Composable
+private fun ZonesTouchees(sur: ZonesDessin) {
+    for (z in sur.zones) androidx.compose.runtime.key(z) {
+        val style = z.style
+        val t = z.toucher
+        if (style != null && t?.faire != null) CompositionLocalProvider(LocalToucherDessin provides null) {
+            BoiteDessinee(remember(style) { style.avec("z" to -1) }, Modifier.clearAndSetSemantics { }.combinedClickable(t.source, null, enabled = t.actif, onLongClick = t.long) { t.faire.invoke() }) {}
+        }
+    }
+}
 
 /** Une image, à la taille et dans le cadrage que le CSS lui donne. */
 @Composable
@@ -1179,28 +1211,43 @@ fun EtiquetteDessinee(style: StyleDessine, cochee: Boolean, changer: (Boolean) -
 @Composable
 fun ListeDessinee(style: StyleDessine, valeur: String, choix: List<Pair<String, String>>, changer: (String) -> Unit, nom: String, indice: String, actif: Boolean = true, modifier: Modifier = Modifier) {
     var ouverte by remember { mutableStateOf(false) }
+    var ici by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val montre = choix.firstOrNull { it.first == valeur }?.second ?: valeur.ifEmpty { indice }
     val nu = remember(style) { style.avec("nw" to true, "el" to true) }
     val x = LocalContexteDessin.current
-    BoiteDessinee(style, modifier.clickable(remember { MutableInteractionSource() }, null, enabled = actif, role = Role.DropdownList) { ouverte = true }.semantics(mergeDescendants = true) { contentDescription = nom }) {
+    BoiteDessinee(style, modifier.onGloballyPositioned { ici = it.boundsInWindow() }.clickable(remember { MutableInteractionSource() }, null, enabled = actif, role = Role.DropdownList) { ouverte = true }.semantics(mergeDescendants = true) { contentDescription = nom }) {
         TexteDessine(nu, montre)
         if (!style.sansAllure) BoiteDessinee(remember { StyleDessine.lire("{\"d\":\"block\",\"ab\":true,\"ri\":{\"p\":10},\"to\":{\"p\":0},\"bo\":{\"p\":0},\"la\":{\"p\":10}}") }, Modifier.drawBehind {
             val (l, m) = size.width to size.height / 2
             drawLine(style.encre, Offset(0f, m - l / 4), Offset(l / 2, m + l / 4), (1.5 * x.z).toFloat(), StrokeCap.Round)
             drawLine(style.encre, Offset(l / 2, m + l / 4), Offset(l, m - l / 4), (1.5 * x.z).toFloat(), StrokeCap.Round)
         })
-        MenuDessine(ouverte, { ouverte = false }) { for ((v, t) in choix) DropdownMenuItem({ Text(t) }, { ouverte = false; changer(v) }) }
+        MenuDessine(ouverte, { ouverte = false }, ici) { ecrire -> for ((v, t) in choix) DropdownMenuItem({ ecrire(style, t) }, { ouverte = false; changer(v) }, if (v == valeur) Modifier.background(style.fonds.firstNotNullOfOrNull { it.c } ?: Color.Transparent) else Modifier) }
     }
 }
 
 /** « menu d'options » après un élément : ses choix, sous lui. */
 @Composable
-fun OptionsDessinees(ouvert: Boolean, fermer: () -> Unit, options: List<ActionHumalis>) = MenuDessine(ouvert, fermer) { for (o in options) DropdownMenuItem({ Text(o.titre) }, { fermer(); o.faire() }) }
+fun OptionsDessinees(ouvert: Boolean, fermer: () -> Unit, options: List<ActionHumalis>) = MenuDessine(ouvert, fermer) { ecrire -> for (o in options) DropdownMenuItem({ ecrire(null, o.titre) }, { fermer(); o.faire() }) }
 
-/** Un menu d'Android, accroché au bas de l'élément qui le contient ; fermé, il ne prend aucune place. */
+/**
+ * Un menu d'Android, accroché au bas de l'élément qui le contient ; fermé, il ne prend aucune place. Il a le fond et le trait des
+ * questions du projet, au moins la largeur de son élément (« ici »), et ne dépasse jamais l'écran : une longue liste défile dedans.
+ */
 @Composable
-private fun MenuDessine(ouvert: Boolean, fermer: () -> Unit, choix: @Composable () -> Unit) = NatifDessine(NoeudNatif.Nature.LARGE, 0.0, 0.0, sousElement) {
-    CompositionLocalProvider(LocalNoeudDessin provides null) { DropdownMenu(ouvert, fermer) { choix() } }
+private fun MenuDessine(ouvert: Boolean, fermer: () -> Unit, ici: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero, choix: @Composable (ecrire: @Composable (StyleDessine?, String) -> Unit) -> Unit) = NatifDessine(NoeudNatif.Nature.LARGE, 0.0, 0.0, sousElement) {
+    val x = LocalContexteDessin.current
+    val boite = StylesDessines.systeme("question")
+    val fond = boite.fonds.firstNotNullOfOrNull { it.c } ?: MaterialTheme.colorScheme.surface
+    val trait = boite.bordsC.firstOrNull { it.alpha > 0f }
+    val d = LocalDensity.current
+    // La plus grande des deux places, sous l'élément ou au-dessus, sans les barres du système ni la marge que garde Android.
+    val libre = with(d) { max(x.vueH - x.surBas - ici.bottom, ici.top - x.surHaut).toFloat().toDp() } - 56.dp
+    CompositionLocalProvider(LocalNoeudDessin provides null) {
+        DropdownMenu(ouvert, fermer, Modifier.heightIn(max = libre.coerceIn(150.dp, 400.dp)).widthIn(min = with(d) { ici.width.toDp() }), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), containerColor = fond, tonalElevation = 0.dp, shadowElevation = 8.dp, border = trait?.let { androidx.compose.foundation.BorderStroke(1.dp, it) }) {
+            choix { style, mot -> if (style == null) Text(mot, color = boite.encre) else RicheDessine(style) { Text(mot) } }
+        }
+    }
 }
 private val sousElement = StyleDessine.lire("{\"d\":\"block\",\"ab\":true,\"le\":{\"p\":0},\"bo\":{\"p\":0},\"la\":{\"p\":0},\"ha\":{\"p\":0}}")
 
@@ -1369,7 +1416,10 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
     val dehors = remember { MutableInteractionSource() }
     val voile = partie("voile")
     RacineDessinee(remember(voile) { voile.avec("d" to "block", "ma" to null, "pa" to null, "fo" to (voile.j.opt("fo") ?: org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]"))) }, Modifier.fillMaxSize().clickable(dehors, null) { if (!obligatoire) fermer() }.clearAndSetSemantics { }) {}
-    RacineDessinee(remember(boite, x) { coinDeFenetre(boite, x) }, Modifier.fillMaxSize()) {
+    // Plus haute que l'écran (une tablette couchée, un grand texte, le clavier ouvert), elle défile, comme sur le site.
+    val defilement = rememberScrollState()
+    val partir by rememberUpdatedState(fermer)
+    RacineDessinee(remember(boite, x) { coinDeFenetre(boite, x) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
         BoiteDessinee(remember(boite) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null) }, modifier.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
             BoiteDessinee(partie("contenu")) {
                 BoiteDessinee(remember(partie("titre")) { partie("titre") }, Modifier.titreDessin()) { TexteDessine(partie("titre"), titre) }
@@ -1391,7 +1441,8 @@ private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin): StyleDessine {
     fun ou(debut: Double?, fin: Double?) = if (debut != null && fin == null) "s" else if (fin != null && debut == null) "e" else "c"
     val h = ou(gauche, droite)
     val v = ou(haut, bas)
-    val pa = listOf(if (v == "s") haut!! else 0.0, if (h == "e") droite!! else 0.0, if (v == "e") bas!! else 0.0, if (h == "s") gauche!! else 0.0).joinToString(",") { (it / x.z).toString() }
+    // Au milieu, elle laisse les barres du système et une marge : ses bords restent visibles quand elle défile.
+    val pa = listOf(if (v == "s") haut!! else if (v == "c") x.surHaut + 12 * x.z else 0.0, if (h == "e") droite!! else 0.0, if (v == "e") bas!! else if (v == "c") x.surBas + 12 * x.z else 0.0, if (h == "s") gauche!! else 0.0).joinToString(",") { (it / x.z).toString() }
     return StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"" + h + "\",\"ai\":\"" + v + "\",\"pa\":[" + pa + "]}")
 }
 

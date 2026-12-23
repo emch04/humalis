@@ -169,6 +169,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
     val transition: TransitionDessin? = j.optJSONObject("tn")?.let { t -> TransitionDessin(t.optDouble("d"), t.optDouble("r", 0.0), t.optJSONArray("c")?.let { c -> FloatArray(4) { i -> c.optDouble(i).toFloat() } } ?: floatArrayOf(0.25f, 0.1f, 0.25f, 1f)) }
     val cache = j.vrai("cach"); val traverse = j.vrai("pe")
+    /** Il peint quelque chose : un fond, un trait, une ombre, une icône. */
+    val seVoit get() = fonds.isNotEmpty() || ombres.isNotEmpty() || masque != null || iconeFond != null || bords.any { it > 0 }
     val ajustement = j.mot("of"); val trait = j.mot("td")
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
     /** La couleur de la valeur d'une barre de progression. */
