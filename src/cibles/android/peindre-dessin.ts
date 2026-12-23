@@ -95,6 +95,11 @@ class TuileDessin(val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessi
 class FondDessin(val c: Color?, val angle: Double = 0.0, val lineaire: List<ArretDessin>? = null, val radial: DoubleArray? = null, val arretsRadial: List<ArretDessin>? = null, val image: ImageFondDessin? = null, val cercle: Boolean = false, val tuile: TuileDessin? = null)
 class OmbreDessin(val x: Double, val y: Double, val flou: Double, val etendue: Double, val c: Color, val dedans: Boolean)
 
+class ArriveeDessin(val de: Double, val a: Double, val echelle: Double?, val la: Double?, val ha: Double?, val opacite: Double?, val ox: Double, val oy: Double) {
+    /** La part du chemin faite, de 0 à 1. */
+    fun part(defile: Int, z: Double): Double = ((defile / z - de) / (a - de)).coerceIn(0.0, 1.0)
+}
+
 private fun JSONArray.objets(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 internal fun couleurDessin(lu: Any?): Color? {
     val c = lu as? JSONArray ?: return null
@@ -130,6 +135,9 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val interligne = j.nombre("li"); val hauteurLigne = j.nombre("lp")
     val famille = j.mot("f"); val casse = j.mot("cas"); val encre = couleurDessin(j.opt("c")) ?: Color.Black
     val uneLigne = j.vrai("nw"); val points = j.vrai("el"); val italique = j.vrai("it"); val tabulaire = j.vrai("nb")
+
+    /** « animation-timeline: scroll() » : ce que l'élément devient quand la page a défilé de « de » à « a » points. */
+    val auDefilement: ArriveeDessin? = j.optJSONObject("dz")?.let { ArriveeDessin(it.optDouble("de"), it.optDouble("a"), it.nombre("sc"), it.nombre("la"), it.nombre("ha"), it.nombre("op"), it.optDouble("ox", 50.0), it.optDouble("oy", 50.0)) }
 
     /** L'élément n'est pas dans la page (« display: none »). */
     val absent: Boolean get() = d == "none"

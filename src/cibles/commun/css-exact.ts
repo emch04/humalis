@@ -63,6 +63,11 @@ export interface StyleJ {
   pv?: CouleurJ; an?: true;
   /** « field-sizing: content » d'une zone de texte ; « scrollbar-width: none ». */
   au?: true; sn?: true;
+  /**
+   * « animation-timeline: scroll() » : ce que l'élément devient quand la page a défilé de `de` à `a` points (échelle, largeur, hauteur,
+   * opacité) ; ox, oy : le point qui ne bouge pas, en pourcentages. Android seulement.
+   */
+  dz?: { de: number; a: number; sc?: number; la?: number; ha?: number; op?: number; ox: number; oy: number };
   /** « mask-image » fait d'un dégradé : il efface le fond. */
   mk?: Fond;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
@@ -858,6 +863,7 @@ export class CssExact {
 
   private noter(quoi: string, raison: string): void { if (!this.nonRepris.has(quoi)) this.nonRepris.set(quoi, raison); }
 
+  private readonly arrivees = new Map<string, string>();
   private blocs(css: string, condition: Condition = {}): { selecteur: string; corps: string; condition: Condition }[] {
     const sortie: { selecteur: string; corps: string; condition: Condition }[] = [];
     let i = 0;
@@ -882,6 +888,9 @@ export class CssExact {
         // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
         const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
         sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
+      } else if (/^@(-webkit-)?keyframes\s/.test(selecteur)) {
+        // L'état d'arrivée d'une animation (« to », « 100% ») : ce que devient un élément quand la page défile.
+        for (const { selecteur: quand, corps: vers } of this.blocs(corps)) if (parVirgules(quand).some((q) => /^(to|100%)$/.test(q.trim()))) this.arrivees.set(selecteur.replace(/^\S+\s+/, ''), vers);
       } else if (!selecteur.startsWith('@') && selecteur) sortie.push({ selecteur, corps, condition });
       i = j;
     }
@@ -2470,6 +2479,7 @@ export class CssExact {
     // « stroke-opacity » vaut pour la couleur du trait, que « stroke » vienne avant ou après elle.
     let trait: CouleurJ | undefined, opaciteDuTrait = 1;
     const teinterLeTrait = () => { if (trait) s.st = [trait[0], trait[1], trait[2], arrondir(trait[3] * opaciteDuTrait)]; };
+    if (this.courant.os === 'android') { const dz = this.auDefilement(decl); if (dz) s.dz = dz; }
     for (const [p, v] of decl) {
       propriete = p;
       switch (p) {
@@ -2753,6 +2763,24 @@ export class CssExact {
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;
     return { style: s, herite: h };
+  }
+
+  /** « animation: retrecir linear both; animation-timeline: scroll(); animation-range: 0 60px » : l'arrivée de l'animation, et où elle se joue. */
+  private auDefilement(decl: [string, string][]): StyleJ['dz'] {
+    const lire = (nom: string) => decl.filter(([p]) => p === nom).at(-1)?.[1];
+    if (!/^scroll\(/.test(lire('animation-timeline') ?? '')) return undefined;
+    const nom = parEspaces(lire('animation-name') ?? lire('animation') ?? '').find((m) => this.arrivees.has(m));
+    const bornes = parEspaces(lire('animation-range') ?? `${lire('animation-range-start') ?? '0'} ${lire('animation-range-end') ?? ''}`).map((m) => (/^-?[\d.]+(px)?$/.test(m) ? parseFloat(m) : NaN));
+    if (!nom || bornes.length !== 2 || bornes.some(Number.isNaN) || bornes[1]! <= bornes[0]!) {
+      this.noter('animation-timeline: scroll()', "suivre le défilement demande une animation connue et une plage en pixels (« animation-range: 0 60px »)");
+      return undefined;
+    }
+    const vers = new Map(separer(this.arrivees.get(nom)!, (c) => c === ';').flatMap((d): [string, string][] => { const i = d.indexOf(':'); return i > 0 ? [[d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()]] : []; }));
+    const pixels = (p: string) => { const m = /^([\d.]+)px$/.exec(vers.get(p) ?? ''); return m ? Number(m[1]) : undefined; };
+    const echelle = /scale\(\s*([\d.]+)\s*\)/.exec(vers.get('transform') ?? '')?.[1] ?? (/^[\d.]+$/.test(vers.get('scale') ?? '') ? vers.get('scale') : undefined);
+    const [ox, oy] = [...parEspaces(lire('transform-origin') ?? '50% 50%'), '50%'].map((m) => ({ left: 0, top: 0, center: 50, right: 100, bottom: 100 })[m] ?? (/^-?[\d.]+%$|^0$/.test(m) ? parseFloat(m) : 50));
+    const op = vers.get('opacity');
+    return { de: bornes[0]!, a: bornes[1]!, ...(echelle !== undefined ? { sc: Number(echelle) } : {}), ...(pixels('width') !== undefined ? { la: pixels('width') } : {}), ...(pixels('height') !== undefined ? { ha: pixels('height') } : {}), ...(op !== undefined && !Number.isNaN(Number(op)) ? { op: Number(op) } : {}), ox: ox!, oy: oy! };
   }
 
   /** Les styles rencontrés : le nom de chacun dans StylesDessines, et son écriture en JSON. */

@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -475,6 +476,15 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     val visible = (if (s.cache) 0f else (s.opacite ?: 1.0).toFloat()) * opacite
     var m: Modifier = Modifier
     if (visible < 1f || s.rotation != 0.0) m = m.graphicsLayer { alpha = visible; rotationZ = s.rotation.toFloat() }
+    val vers = s.auDefilement
+    val etat = LocalDefilementDessin.current
+    // L'échelle et l'opacité suivent le doigt sans refaire la mise en page.
+    if (vers != null && etat != null && (vers.echelle != null || vers.opacite != null)) m = m.graphicsLayer {
+        val part = vers.part(etat.value, x.z).toFloat()
+        vers.echelle?.let { val k = 1f + (it.toFloat() - 1f) * part; scaleX = k; scaleY = k }
+        vers.opacite?.let { alpha = 1f + (it.toFloat() - 1f) * part }
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin((vers.ox / 100).toFloat(), (vers.oy / 100).toFloat())
+    }
     if (s.cache) m = m.semantics { hideFromAccessibility() }
     val forme = if (s.contour != null || s.retient || coupeAussi && s.coins.any { it > 0 }) FormeDessin(s, x) else null
     if (forme != null && s.contour != null) m = m.graphicsLayer { shape = forme; clip = true }
@@ -499,9 +509,30 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
     BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, contenu)
 }
 
+/** Le défilement le plus proche : la page, ou la zone autour. */
+private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
+
+/** « animation-timeline: scroll() » : la taille de l'élément à cet endroit de la page ; refaite seulement quand elle change d'un point. */
 @Composable
-private fun BoiteNue(style: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
+private fun auDefilement(style: StyleDessine): StyleDessine {
+    val vers = style.auDefilement ?: return style
+    val etat = LocalDefilementDessin.current ?: return style
+    if (vers.la == null && vers.ha == null) return style
+    val z = LocalContexteDessin.current.z
+    val centieme by remember(style, etat, z) { derivedStateOf { (vers.part(etat.value, z) * 100).roundToInt() } }
+    if (centieme == 0) return style
+    return remember(style, centieme) {
+        fun cote(depart: MesureDessin?, fin: Double?): Any? = if (fin == null || depart?.c != null || depart == null) null else org.json.JSONObject().put("p", depart.p + (fin - depart.p) * centieme / 100)
+        val la = cote(style.la, vers.la)
+        val ha = cote(style.ha, vers.ha)
+        style.avec(*listOfNotNull(la?.let { "la" to it }, ha?.let { "ha" to it }).toTypedArray())
+    }
+}
+
+@Composable
+private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
+    val style = auDefilement(ecrit)
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
@@ -514,7 +545,8 @@ private fun BoiteNue(style: StyleDessine, modifier: Modifier, opacite: Float, co
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x)
-    CompositionLocalProvider(LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
+    else CompositionLocalProvider(LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
 }
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
@@ -839,7 +871,7 @@ private fun RacineDessinee(style: StyleDessine, modifier: Modifier, defilement: 
     noeud.contexte = x
     noeud.defilement = defilement
     suivre(noeud, noeud.allure, x)
-    CompositionLocalProvider(LocalNoeudDessin provides noeud) { Layout(contenu, modifier.then(decor(style)), noeud) }
+    CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides defilement) { Layout(contenu, modifier.then(decor(style)), noeud) }
 }
 
 private fun Modifier.placeDessin(x: Int, y: Int, l: Int, h: Int): Modifier = then(object : androidx.compose.ui.layout.LayoutModifier {
