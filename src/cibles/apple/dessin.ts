@@ -1787,23 +1787,27 @@ struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
 struct ActionGlisseeHumalis { let titre: String; let icone: String?; let faire: () -> Void }
 
 /**
- * « action en glissant » dans une page dessinée : la ligne suit le doigt vers la gauche, son action apparaît dessous. Passé le tiers de la
- * largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs actions restent ouvertes, au choix.
- * VoiceOver les propose. La page défile toujours : seul un trajet plus long en travers qu'en hauteur déplace la ligne.
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt, son action apparaît dessous (vers la gauche, et « vers la
+ * droite »). Passé le tiers de la largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs
+ * actions du même côté restent ouvertes, au choix. VoiceOver les propose. La page défile toujours : seul un trajet plus long en travers
+ * qu'en hauteur déplace la ligne.
  */
 struct ActionsEnGlissantHumalis: ViewModifier {
     let ligne: StyleHumalis
-    let actions: [ActionGlisseeHumalis]
+    let gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis]
     @Environment(\.echelleHumalis) private var z
     @State private var decalage: CGFloat = 0
     @State private var depart: CGFloat?
     @State private var enTravers: Bool?
     @State private var franchi = false
-    @State private var largeur: CGFloat = 0
+    /** La largeur des actions de chaque côté, quand il y en a plusieurs. */
+    @State private var largeurs: [Bool: CGFloat] = [:]
     @State private var toute: CGFloat = 0
-    init(_ ligne: StyleHumalis, _ actions: [ActionGlisseeHumalis]) { self.ligne = ligne; self.actions = actions }
+    init(_ ligne: StyleHumalis, _ gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis] = []) { self.ligne = ligne; self.gauche = gauche; self.droite = droite }
 
-    private var seule: Bool { actions.count == 1 }
+    private func actions(_ aDroite: Bool) -> [ActionGlisseeHumalis] { aDroite ? droite : gauche }
+    /** Jusqu'où la ligne va de ce côté : au bout pour une action, à la largeur de plusieurs. */
+    private func bout(_ aDroite: Bool) -> CGFloat { actions(aDroite).count == 1 ? toute : largeurs[aDroite] ?? 0 }
     private func fermer() { withAnimation(.snappy(duration: 0.25)) { decalage = 0 } }
 
     private func passer(_ n: Bool) {
@@ -1815,34 +1819,40 @@ struct ActionsEnGlissantHumalis: ViewModifier {
     }
 
     private func relacher() {
-        guard seule else { withAnimation(.snappy(duration: 0.25)) { decalage = -decalage > largeur / 2 ? -largeur : 0 }; return }
+        let aDroite = decalage > 0, siennes = actions(aDroite)
+        guard siennes.count == 1 else {
+            let b = bout(aDroite)
+            withAnimation(.snappy(duration: 0.25)) { decalage = abs(decalage) > b / 2 ? (aDroite ? b : -b) : 0 }
+            return
+        }
         guard franchi else { fermer(); return }
-        withAnimation(.snappy(duration: 0.2)) { decalage = -toute }
-        actions[0].faire()
-        // La ligne que l'action n'a pas retirée revient.
-        Task { try? await Task.sleep(for: .milliseconds(450)); franchi = false; fermer() }
+        // Vers la gauche, la ligne s'en va ; vers la droite, elle reste et se referme. Celle que l'action n'a pas retirée revient.
+        if aDroite { fermer() } else { withAnimation(.snappy(duration: 0.2)) { decalage = -toute } }
+        siennes[0].faire()
+        Task { try? await Task.sleep(for: .milliseconds(450)); franchi = false; if !aDroite { fermer() } }
     }
 
-    private func bouton(_ i: Int) -> some View {
+    private func bouton(_ a: ActionGlisseeHumalis, seule: Bool) -> some View {
         HStack(spacing: 6) {
-            if let icone = actions[i].icone { Image(systemName: icone).scaleEffect(franchi ? 1.2 : 1) }
-            if actions[i].icone == nil || !seule { Text(verbatim: actions[i].titre).lineLimit(1) }
+            if let icone = a.icone { Image(systemName: icone).scaleEffect(franchi ? 1.2 : 1) }
+            if a.icone == nil || !seule { Text(verbatim: a.titre).lineLimit(1) }
         }
         .font(.body.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(maxHeight: .infinity)
     }
 
-    @ViewBuilder private var dessous: some View {
-        if seule {
-            Color.red.overlay(alignment: .trailing) { bouton(0) }
-        } else {
+    @ViewBuilder private func dessous(_ aDroite: Bool) -> some View {
+        let siennes = actions(aDroite), bord: Alignment = aDroite ? .leading : .trailing
+        if siennes.count == 1 {
+            (aDroite ? Color.blue : Color.red).overlay(alignment: bord) { bouton(siennes[0], seule: true) }
+        } else if !siennes.isEmpty {
             HStack(spacing: 0) {
-                ForEach(actions.indices, id: \.self) { i in
-                    Button { fermer(); actions[i].faire() } label: { bouton(i).background(i == actions.count - 1 ? Color.red : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
+                ForEach(siennes.indices, id: \.self) { i in
+                    Button { fermer(); siennes[i].faire() } label: { bouton(siennes[i], seule: false).background(i == (aDroite ? 0 : siennes.count - 1) ? (aDroite ? Color.blue : Color.red) : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
                 }
             }
             .fixedSize(horizontal: true, vertical: false)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeurs[aDroite] = $0 }
+            .frame(maxWidth: .infinity, alignment: bord)
         }
     }
 
@@ -1850,25 +1860,26 @@ struct ActionsEnGlissantHumalis: ViewModifier {
         let a = (ligne.ar ?? [0, 0, 0, 0]).map { $0 * z }
         content
             // Ouverte, la ligne se referme au toucher, sans jouer ce qu'elle contient.
-            .overlay { if decalage < 0, depart == nil { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fermer) } }
+            .overlay { if decalage != 0, depart == nil { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fermer) } }
             .offset(x: decalage)
             .background {
-                dessous
+                // Au repos, rien ne se voit et rien ne se touche.
+                ZStack { ForEach([false, true], id: \.self) { d in dessous(d).opacity((d ? decalage > 0 : decalage < 0) ? 1 : 0).allowsHitTesting(d ? decalage > 0 : decalage < 0) } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toute = $0 }
-                    // Au repos, rien ne se voit et rien ne se touche.
-                    .opacity(decalage < 0 ? 1 : 0).allowsHitTesting(decalage < 0).accessibilityHidden(true)
+                    .accessibilityHidden(true)
             }
             .simultaneousGesture(DragGesture(minimumDistance: 15).onChanged { v in
                 if enTravers == nil { enTravers = abs(v.translation.width) > abs(v.translation.height); depart = decalage }
                 guard enTravers == true, let depart else { return }
-                decalage = min(0, max(seule ? -toute : -largeur, depart + v.translation.width))
-                if seule { passer(-decalage > toute / 3) }
+                decalage = min(droite.isEmpty ? 0 : bout(true), max(gauche.isEmpty ? 0 : -bout(false), depart + v.translation.width))
+                passer(actions(decalage > 0).count == 1 && abs(decalage) > toute / 3)
             }.onEnded { _ in
                 if enTravers == true { relacher() }
                 (enTravers, depart) = (nil, nil)
             })
-            .accessibilityActions { ForEach(actions.indices, id: \.self) { i in Button(actions[i].titre) { actions[i].faire() } } }
+            .accessibilityActions { ForEach((gauche + droite).indices, id: \.self) { i in Button((gauche + droite)[i].titre) { (gauche + droite)[i].faire() } } }
     }
 }
 

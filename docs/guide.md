@@ -1539,7 +1539,8 @@ Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbe
 suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les
 coins de la ligne. Passé le tiers de la largeur, l'appareil vibre, et relâcher joue l'action ;
 relâcher avant remet la ligne en place. Avec plusieurs actions, elles restent ouvertes, au
-choix. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
+choix. `action en glissant vers la droite "Marquer comme lue" avec icone "coche" :` fait la même
+chose de l'autre côté, dans toutes les pages. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
 deux joueraient.
 
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée

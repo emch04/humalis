@@ -1226,13 +1226,14 @@ export class GenerateurPage implements HotePage {
 
   /** Le corps d'une ligne de boucle, avec ses actions en glissant. */
   private ecrireLigneDeBoucle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
-    const actions = actionsDeLaLigne(noeud.corps, this.exact !== undefined).flatMap((n) => n.corps);
+    const blocs = actionsDeLaLigne(noeud.corps, this.exact !== undefined), du = (sens?: 'droite') => blocs.filter((b) => b.natif?.sens === sens).flatMap((n) => n.corps);
+    const actions = [...du(), ...du('droite')];
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
     if (this.exact) {
-      const codes = actions.flatMap((n) => (n.type === 'element' && n.genre === 'bouton' ? [`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`] : []));
+      const codes = (noeuds: NoeudVue[]) => noeuds.flatMap((n) => (n.type === 'element' && n.genre === 'bouton' ? [`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`] : []));
       e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
       const ligne = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = ligne && this.exact.de(ligne);
-      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, [${codes.join(', ')}]))`));
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, [${codes(du()).join(', ')}]${du('droite').length ? `, droite: [${codes(du('droite')).join(', ')}]` : ''}))`));
       return;
     }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");
@@ -1240,7 +1241,8 @@ export class GenerateurPage implements HotePage {
     e.indenter(() => {
       e.bloc('.contextMenu {', () => this.boutonsSysteme(e, actions));
       e.ligne('#if os(iOS)');
-      e.bloc('.swipeActions(edge: .trailing) {', () => this.boutonsSysteme(e, actions));
+      if (du().length) e.bloc('.swipeActions(edge: .trailing) {', () => this.boutonsSysteme(e, du()));
+      if (du('droite').length) e.bloc('.swipeActions(edge: .leading) {', () => this.boutonsSysteme(e, du('droite')));
       e.ligne('#endif');
     });
   }

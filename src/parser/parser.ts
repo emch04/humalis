@@ -2701,10 +2701,17 @@ function analyserComposantNatif(flux: FluxTokens): Instruction | undefined {
     const ligne = flux.avancer().ligne;
     flux.avancer();
     flux.avancer();
+    // « vers la droite » ; « vers la gauche », le sens habituel, peut s'écrire aussi.
+    let sens: 'droite' | undefined;
+    if (estLeMot(flux.actuel(), 'vers')) {
+      const exemple = 'action en glissant vers la droite "Marquer comme lue" :';
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'droite')) { flux.avancer(); sens = 'droite'; } else motAttendu(flux, 'gauche', exemple);
+    }
     const titre = flux.attendre('CHAINE', undefined, 'le titre de l’action entre guillemets').valeur;
     const icone = lireIcone(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
-    return blocNatif({ genre: 'glisser' }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
+    return blocNatif({ genre: 'glisser', ...(sens ? { sens } : {}) }, boutonEtClic(titre, icone, analyserBloc(flux), ligne), ligne);
   }
   if (estLeMot(a, 'actualiser') && estLeMot(b, 'en') && estLeMot(c, 'tirant')) {
     const ligne = flux.avancer().ligne;

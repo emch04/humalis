@@ -2175,6 +2175,8 @@ export interface NatifBloc {
   variable?: string;
   indice?: string;
   colonnes?: string[];
+  /** « action en glissant vers la droite » ; sans lui, vers la gauche. */
+  sens?: 'droite';
 }
 
 export interface Bloc {

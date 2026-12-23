@@ -1086,7 +1086,7 @@ export type NoeudVue =
       type: 'bloc';
       genre: GenreBloc;
       /** Un composant natif ; sans lui, le bloc et ses enfants font l'équivalent. */
-      natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[] };
+      natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[]; /** « action en glissant vers la droite » ; sans lui, vers la gauche. */ sens?: 'droite' };
       /** « sur application : », « sur site : ». */
       plateforme?: string;
       /** Un « deroulant » posé dans un « menu » : un sous-menu ; « colonne » dans un « menu vertical », « ligne » sinon. */

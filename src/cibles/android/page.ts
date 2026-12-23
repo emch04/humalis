@@ -771,7 +771,7 @@ export class GenerateurPage implements HoteActions {
       if (icone) this.app.icones.add(icone);
       return [`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
     });
-    return `listOf(${actions.join(', ')})`;
+    return actions.length ? `listOf(${actions.join(', ')})` : 'emptyList()';
   }
 
   /** « actualiser en tirant : » écrit directement dans la page : ce que fait le geste, ou rien. */
@@ -864,7 +864,8 @@ export class GenerateurPage implements HoteActions {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
           if (glisser.length) {
             const avant = this.dansGlisser;
-            const siennes = this.actionsSysteme(glisser.flatMap((g) => g.corps), this.dessine);
+            const du = (sens?: 'droite') => glisser.filter((g) => g.natif?.sens === sens).flatMap((g) => g.corps);
+            const siennes = this.actionsSysteme(du(), this.dessine) + (du('droite').length ? `, ${this.actionsSysteme(du('droite'), this.dessine)}` : '');
             const bloc = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = this.dessine && bloc ? this.dessin!.styleDe(bloc) : undefined;
             e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;
