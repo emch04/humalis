@@ -250,13 +250,15 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     /** Change après chaque nouvelle variante : réveille les vues déjà écrites pendant le changement. */
     private(set) var tour = 0
     @ObservationIgnored private var posee = 0
+    /** Ce qui est écrit avant la page (son fond) a encore l'ancienne variante. */
+    @ObservationIgnored private var aDire = false
     /** Posée pendant l'écriture de la page : la première image a déjà la bonne variante. */
     func regler(_ largeur: CGFloat, _ sombre: Bool) {
         let i = Self.indexPour(largeur, sombre)
-        if i != posee { posee = i; index = i }
+        if i != posee { posee = i; index = i; aDire = true }
     }
     /** Après la mise à jour : un changement fait pendant l'écriture peut ne réveiller personne. */
-    func confirmer() { tour &+= 1 }
+    func confirmer() { if aDire { aDire = false; tour &+= 1 } }
     nonisolated static func indexPour(_ largeur: CGFloat, _ sombre: Bool) -> Int {
         let plage = PlagesDessinees.debuts.lastIndex { $0 <= largeur } ?? 0
         return PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
@@ -351,11 +353,11 @@ func pistesBorneesHumalis(bases: [CGFloat], maxis: [CGFloat?], parts: [CGFloat],
     return tailles
 }
 
-/** Confirme la variante quand la largeur ou le mode sombre change. */
+/** Confirme la variante au lancement, et quand la largeur ou le mode sombre change. */
 private struct SuiviVarianteHumalis: ViewModifier {
     let index: Int
     func body(content: Content) -> some View {
-        content.onChange(of: index) { VarianteDessinHumalis.commune.confirmer() }
+        content.onChange(of: index, initial: true) { VarianteDessinHumalis.commune.confirmer() }
     }
 }
 
