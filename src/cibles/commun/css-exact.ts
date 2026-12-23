@@ -100,6 +100,7 @@ interface ChoixHas { c: Compose; direct: boolean; suivant?: true }
 interface Selecteur { parties: Compose[]; liens: string[]; pseudo?: Pseudo }
 /** « valeur » et « piste » : les deux parties d'une barre de progression (« ::-webkit-progress-value », « ::-webkit-progress-bar »). */
 type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste' | 'voile';
+const PSEUDOS: readonly Pseudo[] = ['before', 'after', 'placeholder', 'valeur', 'piste', 'voile'];
 /**
  * Une partie d'un sélecteur. « impossible » : le traducteur ne sait pas la lire (la règle est écartée) ;
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
@@ -107,7 +108,12 @@ type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste' | 'voile';
  */
 interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet identifiant, comme sur le site. */ dataHumalis?: string; racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: ChoixHas[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
 /** Chaque « :has(…) » d'une partie, ceux que « :not(…) » et « :is(…) » contiennent compris. */
-const hasDe = (c: Compose): ChoixHas[][] => [...c.a, ...c.non.flatMap(hasDe), ...(c.ou ?? []).flatMap(hasDe)];
+const hasDe = (c: Compose): ChoixHas[][] => {
+  let lus = hasDesComposes.get(c);
+  if (!lus) hasDesComposes.set(c, (lus = [...c.a, ...c.non.flatMap(hasDe), ...(c.ou ?? []).flatMap(hasDe)]));
+  return lus;
+};
+const hasDesComposes = new WeakMap<Compose, ChoixHas[][]>();
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
@@ -224,10 +230,23 @@ interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T
 /** Ce dont hérite le contenu, en un texte : deux héritages égaux ont le même. */
 const cleHerite = (h: Herite): string => {
   let cle = clesDesHeritages.get(h);
-  if (cle === undefined) clesDesHeritages.set(h, (cle = JSON.stringify({ ...h, vars: [...h.vars] })));
+  if (cle === undefined) clesDesHeritages.set(h, (cle = JSON.stringify({ ...h, vars: cleDesVariables(h.vars) })));
   return cle;
 };
 const clesDesHeritages = new WeakMap<Herite, string>();
+/** Les variables CSS dont hérite un élément, en un numéro : souvent des centaines, presque toujours les mêmes. */
+const cleDesVariables = (vars: Map<string, string>): number => {
+  let numero = numerosDesVariables.get(vars);
+  if (numero === undefined) {
+    const texte = JSON.stringify([...vars]);
+    numero = variablesConnues.get(texte);
+    if (numero === undefined) variablesConnues.set(texte, (numero = variablesConnues.size));
+    numerosDesVariables.set(vars, numero);
+  }
+  return numero;
+};
+const numerosDesVariables = new WeakMap<Map<string, string>, number>();
+const variablesConnues = new Map<string, number>();
 
 /** Dans une boucle, une ligne peut être la première, la dernière, ou entre les deux. */
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
@@ -831,6 +850,19 @@ const AUCUNE_CLASSE: ReadonlySet<string> = new Set();
 const AUCUNE_BOITE: Set<Boite> = new Set();
 /** Les conditions qui touchent un élément, les classes qu'elles ajoutent, et les branches dont il suit la présence. */
 interface ConditionsDUneBoite { conds: ClassesSi[]; changeantes: ReadonlySet<string>; suivies: Set<Boite> }
+/** Un élément que le CSS n'affiche pas. */
+const CACHE: StyleJ = { d: 'none' };
+/** Les balises dont le style reçoit quelque chose de plus que ses déclarations (voir « calculer »). */
+const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
+/** Une condition que la largeur de la fenêtre, ou celle d'un conteneur, peut changer. */
+const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.conteneurMax !== undefined;
+/** Les règles qui peuvent viser un élément : toujours, ou selon le cas et la place. `fixesLues` : leurs déclarations, s'il n'y a que des premières. */
+interface Tri { fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
+/** Les tris communs à tous les éléments d'un même chemin : par règles, par taille d'écran, et ceux qui valent pour toutes les tailles. */
+interface Lot { par: Map<string, Tri>; parTaille: Map<number, Tri>; partout: Tri[] }
+interface TrisDUneBoite { changeantes: ReadonlySet<string>; lot: Lot; visees: Map<Regle, Map<number, boolean>>; declarations: Map<Tri, Map<number, [string, string][]>> }
+/** Les noms d'éléments (« [data-humalis="…"] ») que lit un morceau de sélecteur. */
+const idsDuCompose = (c: Compose): string[] => [...(c.dataHumalis !== undefined ? [c.dataHumalis] : []), ...c.non.flatMap(idsDuCompose), ...(c.ou ?? []).flatMap(idsDuCompose), ...c.a.flatMap((choix) => choix.flatMap((n) => idsDuCompose(n.c)))];
 const SANS_CONDITION: ConditionsDUneBoite = { conds: [], changeantes: AUCUNE_CLASSE, suivies: AUCUNE_BOITE };
 /** Ce que le contenu d'un élément reprend de lui : ses conditions, son héritage dans chaque cas. */
 interface CasDUneBoite { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }
@@ -1133,6 +1165,8 @@ export class CssExact {
 
   /** Les conditions qui touchent un élément, gardées d'une taille d'écran à l'autre. */
   private conditionsDe(b: Boite, rangees: ConditionsRangees, duParent: Set<ClassesSi>): ConditionsDUneBoite {
+    const mode = this.courant.sombre ? 1 : 0, derniere = this.dernieresConditions.get(b)?.[mode];
+    if (derniere?.duParent === duParent) return derniere.lues;
     let gardees = this.conditionsParBoite.get(b);
     if (!gardees) this.conditionsParBoite.set(b, (gardees = new Map()));
     const cle = `${this.courant.sombre} ${[...duParent].map((c) => this.numeroDe(c)).join(' ')}`;
@@ -1143,12 +1177,16 @@ export class CssExact {
       const pareilles = [...gardees.values()].find((g) => g.conds.length === conds.length && g.conds.every((c, i) => c === conds[i]));
       gardees.set(cle, (lues = pareilles ?? (conds.length ? { conds, changeantes: new Set(conds.flatMap((c) => c.classes)), suivies: new Set(conds.filter((c) => c.classes.includes(MARQUE_PRESENCE)).map((c) => c.boite)) } : SANS_CONDITION)));
     }
+    const dernieres = this.dernieresConditions.get(b) ?? [];
+    dernieres[mode] = { duParent, lues };
+    this.dernieresConditions.set(b, dernieres);
     return lues;
   }
+  private readonly dernieresConditions = new WeakMap<Boite, { duParent: Set<ClassesSi>; lues: ConditionsDUneBoite }[]>();
   private readonly conditionsParBoite = new WeakMap<Boite, Map<string, ConditionsDUneBoite>>();
 
   /** Le style d'un élément dans chacun de ses cas, et ce dont hérite son contenu. */
-  private calculerLesCas(enfant: Boite, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
+  private calculerLesCas(enfant: Boite, cle: string, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
     const avant = { zone: this.zoneHautLue, taille: this.tailleLue };
     this.zoneHautLue = false;
     this.tailleLue = false;
@@ -1162,7 +1200,9 @@ export class CssExact {
       avec: (k, faire) => {
         const ajoutees: [Boite, string][] = [];
         conds.forEach((c, i) => { if ((k >> i) & 1) for (const cl of c.classes) if (!c.boite.classes.has(cl)) { c.boite.classes.add(cl); ajoutees.push([c.boite, cl]); } });
-        try { return faire(); } finally { for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
+        const casAvant = this.casEnCours;
+        this.casEnCours = k;
+        try { return faire(); } finally { this.casEnCours = casAvant; for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
       },
     };
     for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.possible(k) !== k ? cas.milieux[cas.possible(k)]! : cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
@@ -1181,7 +1221,7 @@ export class CssExact {
     this.tailleLue ||= avant.taille;
     const gardes = this.calculs.get(enfant) ?? new Map<string, CalculDUneBoite>();
     this.calculs.set(enfant, gardes);
-    gardes.set(this.cleDuCalcul(enfant, h, duParent, calcul.taille), calcul);
+    gardes.set(calcul.taille ? `${cle} ${calcul.taille}` : cle, calcul);
     return calcul;
   }
 
@@ -1189,19 +1229,39 @@ export class CssExact {
    * Le même élément, à une autre taille d'écran : mêmes règles, même héritage, donc même style. Un style qui lit la taille de
    * l'écran (« vw », « vh ») ne se reprend que pour cette taille.
    */
-  private dejaCalcule(b: Boite, h: Herite, duParent: CasDUneBoite, dessin: { largeur: number; hauteur: number }): CalculDUneBoite | undefined {
+  private calculDe(b: Boite, h: Herite, duParent: CasDUneBoite, conds: ClassesSi[], dessin: { largeur: number; hauteur: number }): CalculDUneBoite {
+    const cle = this.cleDuCalcul(b, h, duParent);
+    const calcul = this.dejaCalcule(b, cle, dessin) ?? this.calculerLesCas(b, cle, h, duParent, conds, dessin);
+    // Aucune règle de cet élément ne regarde la largeur : la taille suivante le reprendra sans rien relire.
+    const sombre = this.courant.sombre ? 1 : 0, tri = this.tris.get(b);
+    if (!calcul.taille && b.tag !== 'progress' && !(b.noeud?.type === 'element' && b.noeud.genre === 'lien') && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
+      const inchanges = this.inchanges.get(b) ?? [];
+      inchanges[sombre] = { h, duParent, changeantes: this.changeantes, calcul };
+      this.inchanges.set(b, inchanges);
+    }
+    return calcul;
+  }
+  /** Le calcul de la taille d'écran précédente, si rien de ce qu'il a lu n'a changé. */
+  private calculInchange(b: Boite, h: Herite, duParent: CasDUneBoite): CalculDUneBoite | undefined {
+    const lu = this.inchanges.get(b)?.[this.courant.sombre ? 1 : 0];
+    if (!lu || lu.h !== h || lu.duParent !== duParent || lu.changeantes !== this.changeantes) return undefined;
+    if (lu.calcul.zone) this.zoneHautLue = true;
+    return lu.calcul;
+  }
+  private readonly inchanges = new WeakMap<Boite, { h: Herite; duParent: CasDUneBoite; changeantes: ReadonlySet<string>; calcul: CalculDUneBoite }[]>();
+  private dejaCalcule(b: Boite, cle: string, dessin: { largeur: number; hauteur: number }): CalculDUneBoite | undefined {
     const gardes = this.calculs.get(b);
     if (!gardes) return undefined;
-    const calcul = gardes.get(this.cleDuCalcul(b, h, duParent)) ?? gardes.get(this.cleDuCalcul(b, h, duParent, `${dessin.largeur} ${dessin.hauteur}`));
+    const calcul = gardes.get(cle) ?? gardes.get(`${cle} ${dessin.largeur} ${dessin.hauteur}`);
     if (calcul?.zone) this.zoneHautLue = true;
     if (calcul?.taille) this.tailleLue = true;
     return calcul;
   }
-  private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite, taille = ''): string {
+  private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
     // Un lien a aussi son style de page ouverte (« .humalis-actif »), que ses propres règles ne disent pas : relu à chaque taille.
     const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.sombre}` : '';
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
-    return [taille, lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(' ');
+    return [lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
   }
   private readonly calculs = new WeakMap<Boite, Map<string, CalculDUneBoite>>();
   /** Un style calculé depuis la dernière remise à zéro a lu la taille de l'écran. */
@@ -1230,6 +1290,7 @@ export class CssExact {
     const page: Boite = cadre === 'page' ? { tag: 'main', classes: new Set(['humalis-page']), parent: racine, enfants: [], branches: [] } : racine;
     if (cadre === 'page') racine.enfants.push(page);
     this.construire(vue, page, undefined, []);
+    this.noterLesChemins(html, 0);
     const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
     return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
   }
@@ -1266,7 +1327,7 @@ export class CssExact {
         // Les branches suivies pour cet élément : leur présence se lit dans chaque cas (« :last-child », « :has »).
         this.suivies = suivies;
         this.changeantes = changeantes;
-        const calcul = this.dejaCalcule(enfant, h, duParent, dessin) ?? this.calculerLesCas(enfant, h, duParent, conds, dessin);
+        const calcul = this.calculInchange(enfant, h, duParent) ?? this.calculDe(enfant, h, duParent, conds, dessin);
         const { milieu, cas } = calcul;
         casDe.set(enfant, calcul.pourLesEnfants);
         styleDe.set(enfant, milieu.style);
@@ -1394,6 +1455,8 @@ export class CssExact {
   private readonly choix = new Map<string, string>();
 
   private ref(style: StyleJ): string {
+    const deja = this.nomsDesStyles.get(style);
+    if (deja) return deja;
     const cle = JSON.stringify(style);
     let nom = this.styles.get(cle);
     if (!nom) {
@@ -1405,8 +1468,10 @@ export class CssExact {
       if (/"dz":\{[^}]*"(la|ha)":/.test(cle)) this.taillesAuDoigt.add(nom);
       if (cle.includes('"d":"contents"')) this.effaces.add(nom);
     }
+    this.nomsDesStyles.set(style, nom);
     return nom;
   }
+  private readonly nomsDesStyles = new WeakMap<StyleJ, string>();
 
   /** « largeur reglable » : de quel côté est le voisin, quand la boîte parente range ses enfants côte à côte. */
   private bordDe(b: Boite, parent: StyleJ | undefined): 'droite' | 'gauche' | undefined {
@@ -1454,12 +1519,12 @@ export class CssExact {
       const code = this.ref(actif);
       if (code !== entree.code) entree.actif = code;
     }
-    const aucun = this.ref({ d: 'none' });
+    const aucun = this.ref(CACHE);
     for (const quoi of ['before', 'after'] as const) {
       const cle = quoi === 'before' ? 'avant' : 'apres';
       const lus = parCas((k) => dans(k, () => {
         const sien = k === 0 || !cas ? herite : cas.milieux[k]!.herite;
-        return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? { d: 'none' });
+        return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? CACHE);
       }));
       if (lus[0] !== aucun) entree[cle] = lus[0];
       if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: cas!.conds.map((c) => c.si), cas: codes }), [cle]: lus };
@@ -1609,7 +1674,7 @@ export class CssExact {
     const ancetres: Boite[] = [];
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.push(p);
     for (const cle of cles) {
-      for (const r of this.parFin.get(cle) ?? []) {
+      for (const { r, has, places } of this.reglesDePresence(cle)) {
         // Le dernier composé vise l'élément lui-même, si le reste du sélecteur lui convient (« .mesures p:last-child » : un p
         // dans .mesures) ; les autres composés visent ses ancêtres.
         const dernierIndice = r.selecteur.parties.length - 1;
@@ -1618,18 +1683,14 @@ export class CssExact {
           const reste: Selecteur = { ...r.selecteur, parties: [...r.selecteur.parties.slice(0, -1), sans] };
           return this.correspond(reste, b, DEDANS) ? [b] : [];
         };
-        for (const [i, compose] of r.selecteur.parties.entries()) {
-          if (!hasDe(compose).length) continue;
-          const sansHas: Compose = { ...compose, a: [], non: compose.non.filter((c) => !hasDe(c).length), ...(compose.ou?.some((c) => hasDe(c).length) ? { ou: undefined } : {}) };
+        for (const [i, compose, sansHas] of has) {
           for (const sujet of candidats(i, sansHas)) {
             if (!this.convient(sansHas, sujet, DEDANS)) continue;
             for (const p of this.marquesSous(sujet, compose)) utiles.add(p);
           }
         }
         // « :first-child », « :last-child », « :only-child » : les frères sous une condition, avant ou après l'élément visé.
-        for (const [i, compose] of r.selecteur.parties.entries()) {
-          if (!compose.premier && !compose.dernier && !compose.seul) continue;
-          const sansPlace: Compose = { ...compose, premier: false, dernier: false, seul: false, a: [] };
+        for (const [i, compose, sansPlace] of places) {
           for (const vise of candidats(i, sansPlace)) {
             const freres = vise.parent?.enfants;
             if (!freres || !this.convient(sansPlace, vise, DEDANS)) continue;
@@ -1670,6 +1731,22 @@ export class CssExact {
     }
     return utiles;
   }
+
+  /** Les règles de cette fin de sélecteur à « :has(…) », « :first-child », « :last-child » ou « :only-child », et chaque composé sans cette partie. */
+  private reglesDePresence(cle: string): { r: Regle; has: [number, Compose, Compose][]; places: [number, Compose, Compose][] }[] {
+    let lues = this.dePresence.get(cle);
+    if (!lues || lues.sur !== this.regles.length) {
+      const regles = (this.parFin.get(cle) ?? []).flatMap((r) => {
+        const composes = [...r.selecteur.parties.entries()];
+        const has = composes.filter(([, c]) => hasDe(c).length).map(([i, c]): [number, Compose, Compose] => [i, c, { ...c, a: [], non: c.non.filter((x) => !hasDe(x).length), ...(c.ou?.some((x) => hasDe(x).length) ? { ou: undefined } : {}) }]);
+        const places = composes.filter(([, c]) => c.premier || c.dernier || c.seul).map(([i, c]): [number, Compose, Compose] => [i, c, { ...c, premier: false, dernier: false, seul: false, a: [] }]);
+        return has.length || places.length ? [{ r, has, places }] : [];
+      });
+      this.dePresence.set(cle, (lues = { sur: this.regles.length, regles }));
+    }
+    return lues.regles;
+  }
+  private readonly dePresence = new Map<string, { sur: number; regles: { r: Regle; has: [number, Compose, Compose][]; places: [number, Compose, Compose][] }[] }>();
 
   /**
    * Un frère est-il montré avant (ou après) cette boîte ? Vrai ou faux quand rien n'en décide, sinon la condition exacte, tirée des
@@ -1780,12 +1857,14 @@ export class CssExact {
   private lueSous(cle: string, classe: string, porteur: Boite, vise: boolean): boolean {
     let lues = this.etatsLus.get(porteur);
     if (!lues) this.etatsLus.set(porteur, (lues = new Map()));
-    const quoi = `${this.courant.sombre} ${vise} ${classe} ${cle}`;
-    let lu = lues.get(quoi);
-    if (lu === undefined) lues.set(quoi, (lu = (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, classe, porteur, vise))));
+    let parCle = lues.get(classe);
+    if (!parCle) lues.set(classe, (parCle = [new Map(), new Map(), new Map(), new Map()]));
+    const reponses = parCle[(this.courant.sombre ? 2 : 0) + (vise ? 1 : 0)]!;
+    let lu = reponses.get(cle);
+    if (lu === undefined) reponses.set(cle, (lu = (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, classe, porteur, vise))));
     return lu;
   }
-  private readonly etatsLus = new WeakMap<Boite, Map<string, boolean>>();
+  private readonly etatsLus = new WeakMap<Boite, Map<string, Map<string, boolean>[]>>();
 
   /**
    * Celles qui touchent cet élément : les siennes, celles de ses ancêtres, et celles qu'un « :has(…) » regarde ailleurs dans la même
@@ -1823,13 +1902,18 @@ export class CssExact {
     // Une marque dont la condition lit un « calcul » local déclaré plus loin ne se lit pas ici (Swift le refuserait).
     let localesIci: ReadonlySet<string> = new Set();
     for (let p: Boite | undefined = b; p; p = p.parent) if (p.locales) { localesIci = p.locales; break; }
-    const nomsVus = (t: unknown, noms: string[] = []): string[] => {
-      if (Array.isArray(t)) t.forEach((x) => nomsVus(x, noms));
+    const nomsVus = (t: Test): string[] => {
+      let lus = this.nomsDesTests.get(t as object);
+      if (!lus) this.nomsDesTests.set(t as object, (lus = nomsDe(t)));
+      return lus;
+    };
+    const nomsDe = (t: unknown, noms: string[] = []): string[] => {
+      if (Array.isArray(t)) t.forEach((x) => nomsDe(x, noms));
       else if (t && typeof t === 'object') {
         const o = t as { type?: unknown; nom?: unknown; variable?: unknown };
         if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
         if (typeof o.variable === 'string') noms.push(o.variable);
-        Object.values(t).forEach((x) => nomsVus(x, noms));
+        Object.values(t).forEach((x) => nomsDe(x, noms));
       }
       return noms;
     };
@@ -1878,6 +1962,7 @@ export class CssExact {
     return gardees;
   }
 
+  private readonly nomsDesTests = new WeakMap<object, string[]>();
   private readonly videsDAilleurs = new WeakMap<ClassesSi, ClassesSi>();
   private readonly classesParRegle = new WeakMap<Regle, Set<string>>();
   /** Les classes qu'une condition pose quelque part dans la page. */
@@ -2302,6 +2387,12 @@ export class CssExact {
 
   /** Le rang d'un SVG donné en data: dans la table des masques, ajouté s'il est nouveau. */
   private imageDeFond(valeur: string, masque = false): number | undefined {
+    const cle = `${masque} ${valeur}`;
+    if (!this.imagesLues.has(cle)) this.imagesLues.set(cle, this.lireImageDeFond(valeur, masque));
+    return this.imagesLues.get(cle);
+  }
+  private readonly imagesLues = new Map<string, number | undefined>();
+  private lireImageDeFond(valeur: string, masque: boolean): number | undefined {
     const icone = iconeDUnMasque(valeur, this.fichiers, masque);
     const nom = /url\(\s*(["']?)(?!data:)([^)]*?)\1\s*\)/i.exec(valeur)?.[2];
     if (!icone && nom && !this.fichiers?.photo(nom)) this.noter(`url("${nom}")`, "cette image n'est pas dans l'application : « utiliser dossier \"./images\" » l'y met");
@@ -2364,23 +2455,29 @@ export class CssExact {
       this.reduits.set(r, (reduit = { ...r.selecteur, parties: (freres ? parties.slice(-1) : parties).map(reduire), liens: freres ? [] : liens }));
     }
     if (!this.changeantes.size || !reduit.parties.some((c) => c.classes.some((cl) => this.changeantes.has(cl)))) return reduit;
-    return { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)) })) };
+    let sans = this.reduitsSans.get(this.changeantes);
+    if (!sans) this.reduitsSans.set(this.changeantes, (sans = new Map()));
+    let lu = sans.get(r);
+    if (!lu) sans.set(r, (lu = { ...reduit, parties: reduit.parties.map((c) => ({ ...c, classes: c.classes.filter((cl) => !this.changeantes.has(cl)) })) }));
+    return lu;
   }
   private readonly reduits = new WeakMap<Regle, Selecteur>();
+  private readonly reduitsSans = new WeakMap<ReadonlySet<string>, Map<Regle, Selecteur>>();
 
   /** Les règles qui peuvent viser l'élément : celles qui le visent dans tous ses cas, et celles à relire à chaque cas. */
-  private triees(b: Boite, rang: Rang, pseudo?: Pseudo): { fixes: Regle[]; mouvantes: Regle[] } {
-    let gardees = this.tris.get(b);
-    if (!gardees || gardees.changeantes !== this.changeantes) this.tris.set(b, (gardees = { changeantes: this.changeantes, par: new Map() }));
-    const { largeur, sombre, conteneurEtroit } = this.courant;
-    const cle = `${pseudo ?? ''} ${largeur} ${sombre} ${conteneurEtroit ?? false}`;
-    let tri = gardees.par.get(cle);
+  private triees(b: Boite, rang: Rang, pseudo?: Pseudo): Tri {
+    const lot = this.lotDe(b).lot;
+    const { sombre } = this.courant;
+    const quoi = pseudo ? PSEUDOS.indexOf(pseudo) + 1 : 0, partout = lot.partout[quoi * 2 + (sombre ? 1 : 0)];
+    if (partout) return partout;
+    const cle = this.numeroDeTaille() * 8 + quoi;
+    let tri = lot.parTaille.get(cle);
     if (!tri) {
       // Celles de toutes les tailles d'écran, puis celles de la taille en cours ; deux tailles aux mêmes règles partagent leur tri.
       const cleDeTous = `${pseudo ?? ''} ${sombre}`;
-      let tous = gardees.par.get(cleDeTous);
+      let tous = lot.par.get(cleDeTous);
       if (!tous) {
-        gardees.par.set(cleDeTous, (tous = { fixes: [], mouvantes: [] }));
+        lot.par.set(cleDeTous, (tous = { fixes: [], mouvantes: [] }));
         for (const fin of new Set(['*', b.tag, ...[...b.classes, ...this.changeantes].map((c) => `.${c}`)])) {
           for (const r of this.parFin.get(fin) ?? []) {
             if (r.selecteur.pseudo !== pseudo) continue;
@@ -2389,19 +2486,95 @@ export class CssExact {
           }
         }
       }
-      const ici = { fixes: tous.fixes.filter((r) => this.vaut(r.condition)), mouvantes: tous.mouvantes.filter((r) => this.vaut(r.condition)) };
+      const ici: Tri = { fixes: tous.fixes.filter((r) => this.vaut(r.condition)), mouvantes: tous.mouvantes.filter((r) => this.vaut(r.condition)) };
       const cleDesRegles = `= ${[...ici.fixes, ...ici.mouvantes].map((r) => this.numeroDe(r)).join(' ')} ${pseudo ?? ''} ${sombre}`;
-      tri = gardees.par.get(cleDesRegles) ?? ici;
-      gardees.par.set(cleDesRegles, tri);
-      gardees.par.set(cle, tri);
+      tri = lot.par.get(cleDesRegles) ?? ici;
+      lot.par.set(cleDesRegles, tri);
+      lot.parTaille.set(cle, tri);
+      // Aucune de ces règles ne regarde la largeur : la réponse vaut pour toutes les tailles d'écran.
+      if (![...tous.fixes, ...tous.mouvantes].some((r) => regardeLaTaille(r.condition))) lot.partout[quoi * 2 + (sombre ? 1 : 0)] = tri;
     }
     return tri;
   }
-  private readonly tris = new WeakMap<Boite, { changeantes: ReadonlySet<string>; par: Map<string, { fixes: Regle[]; mouvantes: Regle[] }> }>();
+  private readonly tris = new WeakMap<Boite, TrisDUneBoite>();
+  /**
+   * Les règles déjà rangées pour cet élément. Celles qui ne regardent que lui et ses ancêtres (balises et classes) sont les mêmes pour
+   * tous les éléments au même chemin, d'une page à l'autre : un menu écrit sur quarante pages n'est lu qu'une fois.
+   */
+  private lotDe(b: Boite): TrisDUneBoite {
+    let siens = this.tris.get(b);
+    if (siens?.changeantes === this.changeantes) return siens;
+    const chemin = this.chemins.get(b);
+    let lot: Lot | undefined;
+    if (chemin !== undefined) {
+      const cle = `${this.courant.os} ${this.regles.length} ${chemin} ${this.numeroDesClasses(this.changeantes)}`;
+      lot = this.lots.get(cle);
+      if (!lot) this.lots.set(cle, (lot = { par: new Map(), parTaille: new Map(), partout: [] }));
+    }
+    this.tris.set(b, (siens = { changeantes: this.changeantes, lot: lot ?? { par: new Map(), parTaille: new Map(), partout: [] }, visees: new Map(), declarations: new Map() }));
+    return siens;
+  }
+  private readonly lots = new Map<string, Lot>();
+  /** Le chemin de chaque élément d'une page : sa balise, ses classes et son nom, puis ceux de ses ancêtres, en un numéro. */
+  private readonly chemins = new WeakMap<Boite, number>();
+  private readonly numerosDeChemin = new Map<string, number>();
+  private noterLesChemins(b: Boite, parent: number): void {
+    this.idsNommes ??= new Set(this.regles.flatMap((r) => r.selecteur.parties.flatMap(idsDuCompose)));
+    const id = b.partieDe ? undefined : (b.noeud as { id?: string } | undefined)?.id;
+    const cle = `${parent} ${b.tag} ${[...b.classes].sort().join('.')} ${id !== undefined && this.idsNommes.has(id) ? id : ''}`;
+    let numero = this.numerosDeChemin.get(cle);
+    if (numero === undefined) this.numerosDeChemin.set(cle, (numero = this.numerosDeChemin.size + 1));
+    this.chemins.set(b, numero);
+    for (const e of b.enfants) this.noterLesChemins(e, numero);
+  }
+  private idsNommes?: Set<string>;
+  private readonly numerosDeClasses = new WeakMap<ReadonlySet<string>, string>();
+  private numeroDesClasses(classes: ReadonlySet<string>): string {
+    let lu = this.numerosDeClasses.get(classes);
+    if (lu === undefined) this.numerosDeClasses.set(classes, (lu = [...classes].sort().join('.')));
+    return lu;
+  }
+  /** Un numéro pour la façon de voir la page en cours (largeur, mode sombre, conteneur étroit). */
+  private numeroDeTaille(): number {
+    const { largeur, sombre, conteneurEtroit } = this.courant, d = this.derniereTaille;
+    if (d.largeur === largeur && d.sombre === sombre && d.etroit === (conteneurEtroit ?? false)) return d.numero;
+    const cle = `${largeur} ${sombre} ${conteneurEtroit ?? false}`;
+    let numero = this.tailles.get(cle);
+    if (numero === undefined) this.tailles.set(cle, (numero = this.tailles.size));
+    this.derniereTaille = { largeur, sombre, etroit: conteneurEtroit ?? false, numero };
+    return numero;
+  }
+  private readonly tailles = new Map<string, number>();
+  private derniereTaille: { largeur: number; sombre: boolean; etroit: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, numero: -1 };
 
   private declarationsDe(b: Boite, rang: Rang, pseudo?: Pseudo): [string, string][] {
-    const { fixes, mouvantes } = this.triees(b, rang, pseudo);
-    const choisies = mouvantes.length ? [...fixes, ...mouvantes.filter((r) => this.correspond(r.selecteur, b, rang))] : fixes;
+    const tri = this.triees(b, rang, pseudo);
+    const { fixes, mouvantes } = tri;
+    // La même place, dans le même cas : la même réponse.
+    const ou = (this.casEnCours * 5 + (rang === DEDANS ? 0 : 1 + (rang.premier ? 1 : 0) + (rang.dernier ? 2 : 0))) * 2 + (this.courant.sombre ? 1 : 0);
+    // Sans règle mouvante, elle vaut aussi pour tous ceux qui partagent ces règles.
+    if (!mouvantes.length) return (tri.fixesLues ??= this.declarationsDesRegles(fixes));
+    const siennes = this.tris.get(b)!.declarations;
+    let parPlace = siennes.get(tri);
+    if (!parPlace) siennes.set(tri, (parPlace = new Map()));
+    const lue = parPlace.get(ou);
+    if (lue) return lue;
+    const declarations = this.declarationsDesRegles([...fixes, ...mouvantes.filter((r) => this.viseIci(r, b, rang, ou))]);
+    parPlace.set(ou, declarations);
+    return declarations;
+  }
+  /** Le cas des conditions de style en cours de calcul : ses classes sont posées. */
+  private casEnCours = 0;
+  /** Une règle mouvante vise-t-elle l'élément, à cette place et dans ce cas ? La largeur de l'écran n'y change rien. */
+  private viseIci(r: Regle, b: Boite, rang: Rang, ou: number): boolean {
+    const { visees } = this.tris.get(b)!;
+    let lues = visees.get(r);
+    if (!lues) visees.set(r, (lues = new Map()));
+    let vise = lues.get(ou);
+    if (vise === undefined) lues.set(ou, (vise = this.correspond(r.selecteur, b, rang)));
+    return vise;
+  }
+  private declarationsDesRegles(choisies: Regle[]): [string, string][] {
     // Les mêmes règles donnent toujours les mêmes déclarations, dans le même ordre : une seule liste pour tous les éléments.
     const cle = choisies.map((r) => this.numeroDe(r)).join(' ');
     const connues = this.declarationsPar.get(cle);
@@ -2424,11 +2597,20 @@ export class CssExact {
   }
 
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
-    const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const lu = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
+    const accent = lu.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
+    if (!barre && !accent && !BALISES_COMPLETEES.has(b.tag)) return lu;
+    // Un bouton n'ajoute que ce que dit sa balise : le même style donne toujours le même bouton.
+    const simple = b.tag === 'button' && !accent;
+    const connu = simple ? this.boutons.get(lu.style) : undefined;
+    if (connu) return connu;
+    const r = { style: { ...lu.style }, herite: lu.herite };
+    if (simple) this.boutons.set(lu.style, r);
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
-    if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
+    if (barre) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
     // Une ligne qui glisse aussi : c'est la couleur de son action vers la droite.
-    if (r.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')))) r.style.aa = r.herite.aa;
+    if (accent) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;
@@ -2454,14 +2636,15 @@ export class CssExact {
     return r;
   }
 
-  /** Le style que donnent ces déclarations sous ce parent : gardé, chacun reçoit sa copie du style. */
+  /** Le style que donnent ces déclarations sous ce parent : gardé et partagé. Personne ne change ce style : « calculer » en fait une copie quand la balise y ajoute quelque chose. */
   private appliquer(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, defaut: string): { style: StyleJ; herite: Herite } {
     let sous = this.appliquees.get(parent);
     if (!sous) this.appliquees.set(parent, (sous = new Map()));
     let parTaille = sous.get(declarations);
     if (!parTaille) sous.set(declarations, (parTaille = new Map()));
-    const taille = `${dessin.largeur} ${dessin.hauteur}`;
-    let lu = parTaille.get('') ?? parTaille.get(taille);
+    let lu = parTaille.get('');
+    const taille = lu ? '' : `${dessin.largeur} ${dessin.hauteur}`;
+    lu ??= parTaille.get(taille);
     if (!lu) {
       const zone = this.zoneHautLue;
       this.zoneHautLue = false;
@@ -2477,14 +2660,16 @@ export class CssExact {
     }
     if (lu.zone) this.zoneHautLue = true;
     if (lu.mesuree) this.tailleLue = true;
-    return { style: { ...lu.style }, herite: lu.herite };
+    return lu;
   }
+  private readonly boutons = new WeakMap<StyleJ, { style: StyleJ; herite: Herite }>();
   private readonly heritages = new Map<string, Herite>();
   private appliquees = new WeakMap<Herite, Map<[string, string][], Map<string, { style: StyleJ; herite: Herite; zone: boolean; mesuree: boolean }>>>();
 
   private appliquerEntier(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, _defaut: string): { style: StyleJ; herite: Herite } {
-    const vars = new Map(parent.vars);
-    for (const [p, v] of declarations) if (p.startsWith('--')) vars.set(p, v);
+    // Sans variable de plus, celles du parent servent telles quelles.
+    const posees = declarations.filter(([p]) => p.startsWith('--'));
+    const vars = posees.length ? new Map([...parent.vars, ...posees]) : parent.vars;
     const resoudre = (v: string, p = '') => {
       let x = v;
       for (let i = 0; i < 8 && x.includes('var('); i++) x = x.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (tout, nom: string, repli?: string) => vars.get(nom) ?? repli?.trim() ?? '');

@@ -39,9 +39,15 @@ export const cleJson = (nom: string): string => camelJs(nom).replace(/_$/, '');
 
 /** « email_valide » → « emailValide » : une variable, un champ de fiche, une fonction. */
 export function nomSwift(nom: string): string {
-  const base = cleJson(nom);
-  return RESERVES.has(base) ? `${base}_` : base;
+  let lu = nomsLus.get(nom);
+  if (lu === undefined) {
+    const base = cleJson(nom);
+    nomsLus.set(nom, (lu = RESERVES.has(base) ? `${base}_` : base));
+  }
+  return lu;
 }
+/** Les mêmes noms reviennent à chaque ligne d'une boucle : chacun n'est lu qu'une fois. */
+const nomsLus = new Map<string, string>();
 
 /** « liste_produits » → « ListeProduits » : le nom d'un type de données ; un nom pris reçoit « Donnee ». */
 export function nomType(nom: string): string {
