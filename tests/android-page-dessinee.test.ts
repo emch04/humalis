@@ -84,6 +84,13 @@ describe('Android : une page dessinée suit son CSS', () => {
     expect([...fichiers.keys()].some((c) => c.endsWith('DESSIN-SUR-ANDROID.md'))).toBe(false);
   });
 
+  it('« animation-timeline: scroll() » : l’arrivée de l’animation et sa plage ; une plage sans pixels est dite', () => {
+    const { application } = compiler('utiliser style "./essai.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :\n    titre "Accueil"\n');
+    const produire = (plage: string) => genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./essai.css', `h1 { animation:retrecir linear both; animation-timeline:scroll(); animation-range:${plage}; }\n@keyframes retrecir { from { opacity:1; } to { transform:scale(.62); opacity:.5; } }`]]) } as never).fichiers;
+    expect(String([...produire('0 60px')].find(([c]) => c.endsWith('/StylesDessines.kt'))![1])).toContain('\\"dz\\":{\\"de\\":0,\\"a\\":60,\\"sc\\":0.62,\\"op\\":0.5,\\"ox\\":50,\\"oy\\":50}');
+    expect(String(produire('entry 0% exit 50%').get('DESSIN-SUR-ANDROID.md'))).toContain('animation-range');
+  });
+
   it.skipIf(manqueCompose() !== null)('le Kotlin produit se compile avec Compose', () => {
     const { fichiers } = projet(`    variable onglet = "un"
     variable noms = ["a", "b"]
