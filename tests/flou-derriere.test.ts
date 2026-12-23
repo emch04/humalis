@@ -1,0 +1,33 @@
+/** « backdrop-filter: blur(…) » : le verre du système sur Apple, un vrai flou sur Android pour un élément posé dans l'écran, sinon un fond presque opaque. */
+import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { compiler } from '../src/compilateur.js';
+
+const { application } = compiler('utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :\n    titre "Bonjour"\n    bloc avec style "barre" :\n        texte "Accueil"\n');
+const tout = (generer: unknown, css: string) => [...((generer as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) })).fichiers.values()].map(String).join('\n').replaceAll('\\"', '"');
+const BARRE = '.barre { position:fixed; bottom:0; background:rgba(255,255,255,.7); -webkit-backdrop-filter:blur(20px); backdrop-filter:saturate(180%) blur(20px); }';
+
+describe('« backdrop-filter »', () => {
+  it('iPhone, Mac et Android lisent le rayon', () => {
+    for (const g of [genererProjetApple, genererProjetAndroid]) expect(tout(g, BARRE)).toContain('"bl":20');
+  });
+  it('« none » et un filtre sans flou l’enlèvent', () => {
+    expect(tout(genererProjetApple, `${BARRE}\n.barre { backdrop-filter:none; }`)).not.toContain('"bl":');
+    expect(tout(genererProjetApple, `${BARRE}\n.barre { backdrop-filter:saturate(2); }`)).not.toContain('"bl":');
+  });
+  it('Android n’enregistre la page que si un élément la floute', () => {
+    expect(tout(genererProjetAndroid, BARRE)).toContain('const val floute = true');
+    expect(tout(genererProjetAndroid, '.barre { color:red; }')).toContain('const val floute = false');
+  });
+  it('Windows garde la couleur, et le dit', () => {
+    const w = tout(genererProjetWindows, BARRE);
+    expect(w).not.toContain('"bl":');
+    expect(w).toMatch(/Windows ne floute pas/);
+  });
+  it('« @supports » : une propriété que le dessin lit compte, son contraire non', () => {
+    expect(tout(genererProjetApple, `@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) { ${BARRE} }`)).toContain('"bl":20');
+    expect(tout(genererProjetApple, `@supports not (backdrop-filter: blur(1px)) { .barre { opacity:.3; } }`)).not.toContain('"op":0.3');
+  });
+});

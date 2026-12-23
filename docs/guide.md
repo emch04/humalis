@@ -928,8 +928,13 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 
 L'application lit le départ et l'arrivée (`from`, `to`) de `opacity`, `transform`
 (`translateY`, `scale`) et `background-color`, avec une plage en pixels. `backdrop-filter`
-devient le verre du système sur iPhone, iPad et Mac ; Android ne sait pas flouter ce qui est
-derrière un élément, et garde la couleur seule.
+devient le verre du système sur iPhone, iPad et Mac ; sur Android, la couleur suit seule.
+
+Écrit sur l'élément lui-même, hors d'une animation, `backdrop-filter: blur(20px)` floute ce
+qui passe derrière lui : avec le verre du système sur iPhone, iPad et Mac (le rayon n'y
+change rien), avec un vrai flou sur Android 12 et plus pour un élément en `position: fixed`.
+Ailleurs, l'application rend le fond presque opaque, pour que le texte reste lisible ;
+Windows garde la couleur écrite.
 
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :

@@ -37,5 +37,5 @@ describe('un titre au défilement', () => {
     expect(apple.match(/\.modifier\(AuDefilementHumalis\(/g)!.length).toBeGreaterThanOrEqual(3);
     expect(apple).toMatch(/\.modifier\(AuDefilementHumalis\([^\n]*\n\s*\.modifier\(ColleHumalis\(/);
   });
-  it('Android dit qu’il ne floute pas', () => expect(android).toMatch(/Android ne sait pas flouter[\s\S]*- `backdrop-filter`/));
+  it('Android dit que son flou ne suit pas le défilement', () => expect(android).toMatch(/le flou ne suit pas le défilement[\s\S]*- `backdrop-filter`/));
 });

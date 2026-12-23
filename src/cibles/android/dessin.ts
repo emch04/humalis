@@ -25,6 +25,14 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.draw.drawWithContent
+import android.os.Build
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
@@ -472,7 +480,33 @@ private fun photosDe(s: StyleDessine): Map<String, Bitmap?> {
 }
 
 @Composable
-private fun decor(s: StyleDessine): Modifier {
+private fun decor(ecrit: StyleDessine): Modifier {
+    val derriere = LocalDerriere.current
+    if (ecrit.flou != null && derriere != null) return flouDerriere(ecrit, ecrit.flou, derriere).then(peinture(ecrit))
+    return peinture(if (ecrit.flou != null) ecrit.sansFlou else ecrit)
+}
+
+/** Ce qui défile sous les éléments posés dans l'écran, gardé pour être flouté, et sa place dans la fenêtre. */
+private class DerriereDessin(val image: androidx.compose.ui.graphics.layer.GraphicsLayer) { var place by mutableStateOf(Offset.Zero) }
+private val LocalDerriere = compositionLocalOf<DerriereDessin?> { null }
+
+/** Le flou de ce qui est derrière un élément, dans ses coins arrondis (Android 12 et plus). */
+@Composable
+private fun flouDerriere(s: StyleDessine, rayon: Double, derriere: DerriereDessin): Modifier {
+    val x = LocalContexteDessin.current
+    val copie = rememberGraphicsLayer()
+    var ici by remember { mutableStateOf(Offset.Zero) }
+    val force = (rayon * x.z).toFloat()
+    return Modifier.onGloballyPositioned { ici = it.positionInRoot() }.drawBehind {
+        copie.renderEffect = BlurEffect(force, force, TileMode.Clamp)
+        copie.record { translate(derriere.place.x - ici.x, derriere.place.y - ici.y) { drawLayer(derriere.image) } }
+        val forme = Path().apply { addRoundRect(PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)) }
+        clipPath(forme) { drawLayer(copie) }
+    }
+}
+
+@Composable
+private fun peinture(s: StyleDessine): Modifier {
     val peint = s.fonds.isNotEmpty() || s.ombres.isNotEmpty() || s.masque != null || s.iconeFond != null || s.bords.any { it > 0 }
     if (!peint) return Modifier
     val x = LocalContexteDessin.current
@@ -922,15 +956,17 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
+        val image = rememberGraphicsLayer()
+        val derriere = remember(image) { if (StylesDessines.floute && Build.VERSION.SDK_INT >= 31) DerriereDessin(image) else null }
         if (StylesDessines.suitLeDefilement) SuivreLeSens(defilement)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h)) {
+                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h).garderLImage(derriere)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
-            Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
+            CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
         }
     }
 }
@@ -956,6 +992,12 @@ private fun Modifier.quitterLaSaisie(bas: Int): Modifier {
                 }
             }
         }
+}
+
+/** Garde l'image de la page qui défile, pour les éléments qui la floutent. */
+private fun Modifier.garderLImage(derriere: DerriereDessin?): Modifier = if (derriere == null) this else onGloballyPositioned { derriere.place = it.positionInRoot() }.drawWithContent {
+    derriere.image.record { this@drawWithContent.drawContent() }
+    drawLayer(derriere.image)
 }
 
 @Composable
@@ -994,7 +1036,7 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
             val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, true)
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
-            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
+            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
                 Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
             }
         }
@@ -1068,7 +1110,7 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
         val ecran = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, LocalPleinEcran.current)
         val haut = entier(ecran.surHaut)
         val x = ecran.copy(vueH = ecran.vueH - haut, surHaut = 0.0)
-        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
+        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
             RacineDessinee(StyleDessine.racine, Modifier.placeDessin(0, haut, constraints.maxWidth, constraints.maxHeight - haut)) {
                 BoiteDessinee(s("messages")) {
                     for (m in Messages.enCours.toList()) key(m) {

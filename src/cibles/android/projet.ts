@@ -244,6 +244,7 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
+    e.ligne(`const val floute = ${css.floute}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
     e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
     e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');

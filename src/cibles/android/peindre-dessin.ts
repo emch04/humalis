@@ -125,6 +125,13 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val voile: FondDessin? = j.optJSONObject("mk")?.let(::fond)
     val masque = j.nombre("ic")?.toInt(); val iconeFond = j.nombre("fi")?.toInt(); val lignes = j.nombre("lc")?.toInt()
     val opacite = j.nombre("op"); val plan = j.nombre("z"); val rotation = j.nombre("ro2") ?: 0.0
+    /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière. */
+    val flou = j.nombre("bl")
+    /** Le même style quand rien ne peut être flouté : un fond presque opaque garde le texte lisible. */
+    val sansFlou: StyleDessine by lazy {
+        val f = j.optJSONArray("fo") ?: return@lazy this
+        avec("bl" to null, "fo" to JSONArray(f.toString()).also { l -> for (c in l.objets()) c.optJSONArray("c")?.let { k -> if (k.optDouble(3, 1.0) > 0.3) k.put(3, max(0.95, k.optDouble(3, 1.0))) } })
+    }
     /** « scale(…) », et son point fixe en pour cent. */
     val echelle: DoubleArray? = j.optJSONArray("ec")?.let { doubleArrayOf(it.optDouble(0, 1.0), it.optDouble(1, 1.0)) }
     val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }

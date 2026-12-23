@@ -37,7 +37,7 @@ export interface StyleJ {
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
   ab?: boolean; to?: Mesure; ri?: Mesure; bo?: Mesure; le?: Mesure; z?: number;
   fg?: number; fs?: number; fb?: Mesure;
-  tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
+  /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
   /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
   fo?: Fond[]; ar?: [number, number, number, number];
   bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
@@ -807,7 +807,7 @@ export interface FichiersCss { svg(url: string): string | undefined; photo(url: 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
 const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -928,6 +928,12 @@ export class CssExact {
         // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
         const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
         sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
+      } else if (selecteur.startsWith('@supports')) {
+        // « (backdrop-filter: blur(1px)) » : le dessin répond pour lui-même, pas pour un navigateur.
+        const sait = (test: string) => { const p = /^\(\s*([\w-]+)\s*:/.exec(test.trim())?.[1]?.toLowerCase(); return p !== undefined && (LUES.test(p) || /^(animation-timeline|animation-range|container-type)$/.test(p)); };
+        const demande = selecteur.slice('@supports'.length).trim(), contraire = /^not\s+/.test(demande);
+        const vrai = demande.replace(/^not\s+/, '').split(/\s+or\s+/).some((ou) => ou.split(/\s+and\s+/).every(sait));
+        if (vrai !== contraire) sortie.push(...this.blocs(corps, condition));
       } else if (/^@(-webkit-)?keyframes\s/.test(selecteur)) {
         // Le départ et l'arrivée d'une animation (« from », « to ») : ce que devient un élément quand la page défile.
         for (const { selecteur: quand, corps: vers } of this.blocs(corps)) {
@@ -970,6 +976,8 @@ export class CssExact {
 
   /** « html { container-type: scroll-state } » : la page dit à ses éléments dans quel sens elle vient de défiler. */
   pageConteneur = false;
+  /** Vrai si un style rencontré floute ce qui est derrière lui. */
+  get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":')); }
   /** Vrai si une règle suit le sens du défilement de la page. */
   get suitLeDefilement(): boolean { return this.pageConteneur && this.regles.some((r) => r.condition.defile); }
 
@@ -2798,6 +2806,13 @@ export class CssExact {
           }
           break;
         }
+        case 'backdrop-filter': case '-webkit-backdrop-filter': {
+          const rayon = parseFloat(/blur\(\s*([\d.]+)/i.exec(v)?.[1] ?? '0');
+          if (!rayon) delete s.bl;
+          else if (this.courant.os === 'windows') this.noter('backdrop-filter', 'Windows ne floute pas ce qui est derrière un élément : sa couleur reste seule');
+          else s.bl = rayon;
+          break;
+        }
         case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); if (x === undefined || y === undefined) delete s.ec; else s.ec = [x, y]; break; }
         case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
         case 'transform-origin': { const o = placeFond(v, ctx); if (o.x.p || o.y.p) this.noter('transform-origin', 'le point fixe se donne en part de l’élément (« 50% 100% », « bottom ») : des pixels sont laissés de côté'); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; break; }
@@ -2886,8 +2901,8 @@ export class CssExact {
     const ty = /translate/i.test(`${debut.get('transform')}${fin.get('transform')}`) ? paire<Mesure>('transform', vertical, s.ty ?? { p: 0 }) : undefined;
     const fo = paire<CouleurJ>(dit('background-color') ? 'background-color' : 'background', (v) => couleur(v, courante), s.fo?.at(-1)?.c ?? [0, 0, 0, 0]);
     const rayon = (v: string) => { const f = fonction('blur')(v); return f === undefined ? undefined : parseFloat(f) || 0; };
-    const fl = paire('backdrop-filter', rayon, 0) ?? paire('-webkit-backdrop-filter', rayon, 0);
-    if (fl && this.courant.os === 'android') this.noter('backdrop-filter', 'Android ne sait pas flouter ce qui est derrière un élément : la couleur du fond suit seule');
+    const fl = paire('backdrop-filter', rayon, s.bl ?? 0) ?? paire('-webkit-backdrop-filter', rayon, s.bl ?? 0);
+    if (fl && this.courant.os === 'android') this.noter('backdrop-filter', 'sur Android, le flou ne suit pas le défilement : la couleur du fond suit seule');
     const pixels = (p: string) => { const m = /^([\d.]+)px$/.exec(fin.get(p) ?? ''); return m ? Number(m[1]) : undefined; };
     const taille = this.courant.os === 'android' ? { ...(pixels('width') !== undefined ? { la: pixels('width') } : {}), ...(pixels('height') !== undefined ? { ha: pixels('height') } : {}) } : {};
     if (this.courant.os !== 'android' && (fin.has('width') || fin.has('height'))) this.noter('animation-timeline: scroll()', 'sur Apple, une largeur et une hauteur ne suivent pas le défilement : « transform: scale(…) » le fait');
@@ -2896,6 +2911,7 @@ export class CssExact {
     if (sc) delete s.ec;
     if (ty) delete s.ty;
     if (fo) delete s.fo;
+    if (fl) delete s.bl;
     const origine = placeFond(lire('transform-origin') ?? 'center', { taille: 16, courante } as Contexte);
     return { de: bornes[0]!, a: bornes[1]!, ...(op ? { op } : {}), ...(sc ? { sc } : {}), ...(ty ? { ty } : {}), ...(fo ? { fo } : {}), ...(fl ? { fl } : {}), ...taille, ox: origine.x.c ?? 0, oy: origine.y.c ?? 0 };
   }

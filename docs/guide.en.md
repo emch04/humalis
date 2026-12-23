@@ -941,8 +941,13 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 
 The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
 `scale`) and `background-color`, with a range in pixels. `backdrop-filter` becomes the
-system glass on iPhone, iPad and Mac; Android cannot blur what is behind an element, and
-keeps the colour alone.
+system glass on iPhone, iPad and Mac; on Android, the colour follows alone.
+
+Written on the element itself, outside an animation, `backdrop-filter: blur(20px)` blurs what
+passes behind it: with the system glass on iPhone, iPad and Mac (the radius changes nothing
+there), with a real blur on Android 12 and later for a `position: fixed` element. Elsewhere,
+the app makes the background almost opaque so that the text stays readable; Windows keeps the
+colour as written.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
