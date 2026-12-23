@@ -1784,6 +1784,55 @@ struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
     }
 }
 
+struct ActionGlisseeHumalis { let titre: String; let icone: String?; let faire: () -> Void }
+
+/**
+ * « action en glissant » dans une page dessinée : la ligne glisse vers la gauche et montre ses actions ; VoiceOver les propose. La page
+ * défile toujours : seul un trajet plus long en travers qu'en hauteur déplace la ligne.
+ */
+struct ActionsEnGlissantHumalis: ViewModifier {
+    let actions: [ActionGlisseeHumalis]
+    @State private var decalage: CGFloat = 0
+    @State private var depart: CGFloat?
+    @State private var enTravers: Bool?
+    @State private var largeur: CGFloat = 0
+    init(_ actions: [ActionGlisseeHumalis]) { self.actions = actions }
+
+    private func fermer() { withAnimation(.snappy(duration: 0.25)) { decalage = 0 } }
+
+    func body(content: Content) -> some View {
+        content
+            // Ouverte, la ligne se referme au toucher, sans jouer ce qu'elle contient.
+            .overlay { if decalage < 0, depart == nil { Color.clear.contentShape(Rectangle()).onTapGesture(perform: fermer) } }
+            .offset(x: decalage)
+            .background(alignment: .trailing) {
+                HStack(spacing: 0) {
+                    ForEach(actions.indices, id: \.self) { i in
+                        Button { fermer(); actions[i].faire() } label: {
+                            HStack(spacing: 6) { if let icone = actions[i].icone { Image(systemName: icone) }; Text(verbatim: actions[i].titre).lineLimit(1) }
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(maxHeight: .infinity)
+                                .background(i == 0 ? Color.red : Color.gray).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
+                .opacity(decalage < 0 ? 1 : 0).allowsHitTesting(decalage < 0).accessibilityHidden(true)
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 15).onChanged { v in
+                if enTravers == nil { enTravers = abs(v.translation.width) > abs(v.translation.height); depart = decalage }
+                guard enTravers == true, let depart else { return }
+                decalage = min(0, max(-largeur, depart + v.translation.width))
+            }.onEnded { _ in
+                // Passé la moitié, les actions restent ouvertes ; sinon la ligne revient.
+                if enTravers == true { withAnimation(.snappy(duration: 0.25)) { decalage = -decalage > largeur / 2 ? -largeur : 0 } }
+                (enTravers, depart) = (nil, nil)
+            })
+            .accessibilityActions { ForEach(actions.indices, id: \.self) { i in Button(actions[i].titre) { actions[i].faire() } } }
+    }
+}
+
 /** Une largeur ou une hauteur qui suit le défilement : l'élément se remet en page, lui seul, à chaque cinquantième du trajet. */
 struct TailleAuDefilementHumalis<Contenu: View>: View {
     let s: StyleHumalis

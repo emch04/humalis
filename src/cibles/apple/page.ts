@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
@@ -1225,8 +1226,14 @@ export class GenerateurPage implements HotePage {
 
   /** Le corps d'une ligne de boucle, avec ses actions en glissant. */
   private ecrireLigneDeBoucle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
-    const actions = noeud.corps.flatMap((n) => (n.type === 'bloc' && n.natif?.genre === 'glisser' ? n.corps : []));
+    const actions = actionsDeLaLigne(noeud.corps, this.exact !== undefined).flatMap((n) => n.corps);
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
+    if (this.exact) {
+      const codes = actions.flatMap((n) => (n.type === 'element' && n.genre === 'bouton' ? [`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`] : []));
+      e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis([${codes.join(', ')}]))`));
+      return;
+    }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");
     e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
     e.indenter(() => {
@@ -1451,7 +1458,7 @@ export class GenerateurPage implements HotePage {
   private direAlluresOrdinaire(noeud: NoeudVue): void {
     if (['condition', 'repetition', 'locale', 'composant', 'marqueur', 'sousPage'].includes(noeud.type)) return;
     if (noeud.type === 'element' && noeud.genre === 'champ') return;
-    if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options')) return;
+    if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options' || noeud.natif?.genre === 'glisser')) return;
     const sorte = 'genre' in noeud && typeof noeud.genre === 'string' ? `${noeud.type} ${noeud.genre}` : noeud.type;
     const nom = noeud.type === 'bloc' ? `le bloc « ${noeud.genre} »` : noeud.type === 'element' || noeud.type === 'widget' ? `« ${noeud.genre} »` : `« ${noeud.type} »`;
     this.app.avertir(noeud.ligne, `page dessinée : ${nom} n'est pas encore dessiné par le CSS sur iPhone, iPad et Mac ; il garde l'allure de l'application (${sorte}).`);

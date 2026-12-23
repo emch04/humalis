@@ -57,6 +57,8 @@ export interface HoteDessin {
   ancre(nom: string): string;
   gestes(id: string | undefined): string;
   /** « arrive en bas de » ce bloc : son bouton « Voir plus ». */
+  /** Les « action en glissant » d'une ligne sont derrière elle : rien ne s'écrit à leur place. */
+  dansUneLigneQuiGlisse(): boolean;
   aUnBas(id: string | undefined): boolean;
   basDuBloc(e: EcrivainKotlin, id: string | undefined): void;
   fil(id: string | undefined): string | undefined;
@@ -235,6 +237,7 @@ export class EcrivainDessin {
     const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     // Le CSS est rangé sous le bloc tel que la page l'écrit.
     const entree = this.h.exact.de(recu) ?? this.h.exact.de(n);
+    if (n.natif?.genre === 'glisser' && this.h.dansUneLigneQuiGlisse()) return;
     if (n.natif || !BOITES.includes(n.genre) || !entree) { this.ordinaire(e, recu); return; }
     if (entree.masque) return;
     this.avecEtat(e, recu, (suivi) => {

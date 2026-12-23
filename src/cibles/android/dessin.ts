@@ -25,6 +25,16 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.State
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import kotlin.coroutines.coroutineContext
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.runtime.withFrameNanos
@@ -657,6 +667,35 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
     }
 }
 
+/** Le trajet d'une ligne qui glisse : sa boîte entière le suit, fond compris, sans se remettre en page. */
+private val LocalTrajetDessin = compositionLocalOf<State<Float>?> { null }
+private val ligneGlissee = StyleDessine.lire("{\"d\":\"block\",\"as\":\"x\"}")
+private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"ab\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0}}")
+private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"fo\":[{\"c\":[0.82,0.16,0.18,1]}],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
+
+/** « action en glissant » dans une page dessinée : la ligne glisse vers la gauche et montre ses actions ; TalkBack les propose. */
+@Composable
+fun GlisserDessine(actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
+    var largeur by remember { mutableFloatStateOf(0f) }
+    var decalage by remember { mutableFloatStateOf(0f) }
+    var tenue by remember { mutableStateOf(false) }
+    val trajet = animateFloatAsState(decalage, if (tenue) snap() else spring(), label = "glisser")
+    val geste = Modifier.semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(Unit) {
+        detectHorizontalDragGestures(
+            onDragStart = { tenue = true },
+            // Passé la moitié, les actions restent ouvertes ; sinon la ligne revient.
+            onDragEnd = { tenue = false; decalage = if (-decalage > largeur / 2) -largeur else 0f },
+            onDragCancel = { tenue = false; decalage = 0f },
+        ) { c, de -> c.consume(); decalage = (decalage + de).coerceIn(-largeur, 0f) }
+    }
+    BoiteDessinee(ligneGlissee, geste) {
+        BoiteDessinee(actionsGlissees, Modifier.onSizeChanged { largeur = it.width.toFloat() }.alpha(if (decalage == 0f && trajet.value == 0f) 0f else 1f).clearAndSetSemantics { }) {
+            for (a in actions) BoutonDessine(actionGlissee, { decalage = 0f; a.faire() }) { TexteDessine(actionGlissee, a.titre) }
+        }
+        CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
+    }
+}
+
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
@@ -664,7 +703,8 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
-    var m = Modifier.then(LienDessin(noeud)).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    val trajet = LocalTrajetDessin.current
+    var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.defile || style.defileCote) {
         val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
         noeud.defilement = etat
@@ -673,8 +713,8 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x)
-    if (noeud.defilement != null) CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
-    else CompositionLocalProvider(LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
+    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
 }
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
