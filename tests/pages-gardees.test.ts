@@ -118,6 +118,25 @@ describe('les pages préparées d’avance', () => {
     expect(r.preparations.accueil).toEqual(['/a', '/b']);
     expect(JSON.stringify(r.app.preparations![0].actions)).toMatch(/"operateur":"faux"\},"alors":\[\{"type":"requete"/);
   });
+  it('une page à filtre se prépare aussi sous chaque vue qu’un lien ouvre ; une valeur calculée ne compte pas', () => {
+    const r = relever('variable rubrique = "" avec partagee', `${GARDEES} :`, '>preparer "parametres"', ...composant,
+      ...PAGE('accueil', '>lien "Équipe" vers "parametres" avec vue "equipe"', '>lien "Encore" vers "parametres" avec vue "equipe"', '>variable choix = "x"', '>lien "Choix" vers "parametres" avec vue choix', '>quand la page se charge :', '>>rediriger vers "parametres" avec vue "aide"'),
+      'page "parametres" avec filtre vue :', '>titre "P"', '>quand la page se charge :', '>>changer rubrique par vue', '>si vue est "equipe" :', '>>LignesDe avec quoi "membres"');
+    const [boucle, ...reste] = r.app.preparations![0]!.actions.filter((a) => a.type === 'repetition') as any[];
+    expect(reste).toEqual([]);
+    expect(boucle.liste.elements.map((e: any) => e.parties[0]?.texte ?? '')).toEqual(['', 'equipe', 'aide']);
+    expect(r.preparations.parametres).toHaveLength(1);
+    expect(JSON.stringify(boucle.corps)).toContain(`"nom":"${boucle.variable}"`);
+  });
+  it('sous chaque vue, une variable partagée repart de sa vraie valeur ; elle reste un repère de la préparation', () => {
+    const r = relever('variable organisation = "" avec partagee', `${GARDEES} :`, '>preparer "parametres"',
+      ...PAGE('accueil', '>lien "Équipe" vers "parametres" avec vue "equipe"'),
+      'page "parametres" avec filtre vue :', '>titre "P"', '>variable l = []', '>quand la page se charge :', '>>envoyer requete vers "{organisation}/membres" de la source "api" dans l', '>>changer organisation par "autre"', '>>envoyer requete vers "{organisation}/roles" de la source "api" dans l');
+    const actions = r.app.preparations![0]!.actions as any[];
+    const depart = actions.find((a) => a.type === 'locale' && a.valeur.nom === 'organisation');
+    expect(depart).toBeDefined();
+    expect(actions.find((a) => a.type === 'repetition').corps[0]).toMatchObject({ type: 'affectation', nom: depart.nom, valeur: { type: 'variable', nom: 'organisation' } });
+  });
   it('un composant qui s’appelle lui-même ne tourne pas sans fin', () => {
     const r = relever(`${GARDEES} :`, '>preparer "accueil"', 'composant "Arbre" :', '>variable l = []', '>quand la page se charge :', lire('a', 'l'), '>si l n\'est pas vide :', '>>Arbre', '', ...PAGE('accueil', '>Arbre'));
     expect(r.preparations.accueil).toEqual(['/a']);

@@ -143,6 +143,8 @@ describe('les trois cibles', () => {
   it.skipIf(manqueCompose())('Android : le Kotlin produit se compile', () => { expect(compilerCompose(new Map(produire(genererProjetAndroid)))).toEqual([]); }, 300_000);
   it('chacune place la rangée d’après l’élément, et laisse la personne défiler ensuite', () => {
     expect(lire(produire(genererProjetAndroid), '/Dessin.kt')).toMatch(/if \(rangee != null\) \{[^\n]*SuivreLAccroche\(rangee, etat\)/);
+    // Elle s'ouvre à sa place dès le premier dessin : après la mesure, avant que son contenu soit posé.
+    expect(lire(produire(genererProjetAndroid), '/Dessin.kt')).toMatch(/val mesure = rang\.measure\(c\)\s+layout\([^\n]*rangee\.ouvrir\(etat, noeud\.accroches\)[^\n]*mesure\.place\(0, 0\)/);
     // Seuls les éléments que le CSS accroche le disent.
     expect(lire(produire(genererProjetApple), 'Pages/PageAccueil.swift').match(/ParOuAccrocherHumalis\(par: /g)!.length).toBeGreaterThanOrEqual(2);
     expect(lire(produire(genererProjetApple), 'Humalis/Dessin.swift')).toMatch(/if s\.sp == true \{ DefilementAccrocheHumalis\(/);

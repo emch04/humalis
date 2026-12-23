@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.draw.drawWithContent
 import android.os.Build
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalFocusManager
@@ -142,6 +143,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -248,6 +250,8 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
     var contexte = ContexteDessin(1.0, 360.0, 640.0)
     /** Le défilement de cette boîte, si le CSS le demande. */
     var defilement: ScrollState? = null
+    /** Les éléments accrochés d'une rangée qui défile, à leur place dans son contenu (« scroll-snap-align »). */
+    var accroches: List<PlaceAccrochee> = emptyList()
     private var enfants: List<ElementDessin>? = null
     private val tailles = HashMap<Pair<Double?, Double?>, TailleDessin>()
     private val minimums = HashMap<Pair<Boolean, Double?>, Double>()
@@ -345,6 +349,9 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
             // Un trait plus fin qu'un pixel en garde un, comme dans un navigateur.
             fun cote(de: Double, long: Double) = if (long <= 0) 0 else max(1, entier(de + long) - entier(de))
             measurables[p.rang].measure(Constraints.fixed(cote(k.x, k.l), cote(k.y, k.h)))
+        }
+        if (allure.accroche) accroches = places.places.mapNotNull { p ->
+            (lus[p.rang] as? NoeudDessin)?.allure?.accrochePar?.let { PlaceAccrochee(entier(p.cadre.x).toDouble(), (entier(p.cadre.x + p.cadre.l) - entier(p.cadre.x)).toDouble(), it) }
         }
         val placees = places.places.mapTo(HashSet()) { it.rang }
         for (i in measurables.indices) if (i !in placees) { (lus[i] as? NoeudDessin)?.cadre = CadreDessin(0.0, 0.0, 0.0, 0.0); measurables[i].measure(Constraints.fixed(0, 0)) }
@@ -673,6 +680,14 @@ internal fun placeAccrochee(elements: Collection<PlaceAccrochee>, vue: Double, t
 private class RangeeAccrochee {
     var contenu: LayoutCoordinates? = null
     val places = mutableStateMapOf<Any, PlaceAccrochee>()
+    private var ouverte = false
+    /** Avant le premier dessin, avec les places que la rangée vient de calculer : elle ne se montre jamais au début pour sauter ensuite. */
+    fun ouvrir(etat: ScrollState, elements: List<PlaceAccrochee>) {
+        if (ouverte || elements.isEmpty() || etat.viewportSize <= 0 || etat.maxValue == Int.MAX_VALUE) return
+        ouverte = true
+        val ou = placeAccrochee(elements, etat.viewportSize.toDouble(), (etat.maxValue + etat.viewportSize).toDouble(), etat.value.toDouble())?.toInt() ?: return
+        etat.dispatchRawDelta((ou - etat.value).toFloat())
+    }
     fun poser(cle: Any, element: LayoutCoordinates, par: String) {
         val dans = contenu?.takeIf { it.isAttached && element.isAttached } ?: return
         val lue = PlaceAccrochee(dans.localPositionOf(element, Offset.Zero).x.toDouble(), element.size.width.toDouble(), par)
@@ -901,6 +916,10 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
             }
         }
         noeud.defilement = etat
+        if (rangee != null) m = m.layout { rang, c ->
+            val mesure = rang.measure(c)
+            layout(mesure.width, mesure.height) { Snapshot.withoutReadObservation { rangee.ouvrir(etat, noeud.accroches) }; mesure.place(0, 0) }
+        }
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
         if (rangee != null) { m = m.onPlaced { rangee.contenu = it }; SuivreLAccroche(rangee, etat) }
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }

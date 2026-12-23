@@ -29,11 +29,11 @@ public static class Session { public static string? IdCompte = "anna"; public st
 public static class UI { public static async void Lancer(Func<Task>? a) { if (a is not null) await a(); } }
 public static class Serveur
 {
-    public static readonly Dictionary<string, Liste> Reponses = new(); public static readonly Dictionary<string, int> Refus = new(); public static readonly HashSet<string> Prives = new(); public static bool Coupe; public static int Delai = 20;
+    public static readonly Dictionary<string, Liste> Reponses = new(); public static readonly Dictionary<string, int> Refus = new(); public static readonly HashSet<string> Prives = new(); public static bool Coupe; public static int Delai = 20; public static int Demandes;
     public static string AdresseDeLecture(string a, string? id, Source? s, IEnumerable<(string, object?)>? f) => a;
     public static async Task<object?> Appel(string a, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, Action<bool>? prive = null, Action<string>? introuvable = null)
     {
-        suivi?.Changer("chargement");
+        suivi?.Changer("chargement"); Demandes++;
         if (!Coupe) await Task.Delay(Delai);
         if (Coupe) { suivi?.Changer("erreur"); throw new ErreurHumalis("coupé", true); }
         if (Refus.TryGetValue(a, out var s)) { suivi?.Changer("erreur"); throw new ErreurHumalis("refusé", statut: s); }
@@ -68,6 +68,7 @@ await Geste("/jamais-lue"); Dire("une lecture sans rien de gardé", $"{Messages.
 await Geste("/l"); Dire("le serveur revient", $"{Messages.Montres.Count} message");
 Serveur.Prives.Add("/p"); Serveur.Reponses["/p"] = L("secret"); await Geste("/p"); Serveur.Coupe = true;
 Dire("réponse privée, hors ligne", await Geste("/p")); Serveur.Coupe = false;
+var avant = Serveur.Demandes; for (var i = 0; i < 3; i++) await LecturesGardees.Preparer("/p"); Dire("trois pages préparées lisent une réponse privée", $"{Serveur.Demandes - avant} demande");
 await Task.Delay(2100); Serveur.Refus["/l"] = 403;
 p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("droit retiré", $"{p} {p.Etat.Statut}"); Serveur.Coupe = true;
 Dire("puis hors ligne", await Geste("/l")); Serveur.Coupe = false; Serveur.Refus.Clear();
@@ -104,7 +105,7 @@ describe('les lectures gardées, sur Windows', () => {
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
         'première fois : […, a]', 'déjà lue : [a]', 'puis le serveur : [a, a+b]', 'réponse pareille : [a+b]', "la suite s'en sert : 2", 'rejouée une fois : 3 en 2 tours',
         'la suite attend le serveur : [a+b+c, d]', 'après un envoi : [e]', 'après un envoi, serveur lent : [e]', 'hors ligne : [e] repos 1 message', 'un geste hors ligne : e', 'une lecture sans rien de gardé : 1 message, daté : True', 'le serveur revient : 0 message',
-        'réponse privée, hors ligne : rien', 'droit retiré : [e, ] erreur', 'puis hors ligne : rien', 'un autre compte : rien', 'sur le disque : 1 fichier, lisible : False',
+        'réponse privée, hors ligne : rien', 'trois pages préparées lisent une réponse privée : 1 demande', 'droit retiré : [e, ] erreur', 'puis hors ligne : rien', 'un autre compte : rien', 'sur le disque : 1 fichier, lisible : False',
         'après la déconnexion : 0 fichier, clé effacée',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }

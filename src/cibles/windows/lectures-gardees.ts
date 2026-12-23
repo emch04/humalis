@@ -150,6 +150,7 @@ public static class LecturesGardees
     {
         epoque++;
         memoire.Clear();
+        vaines.Clear();
         ordre.Clear();
         dernierEnvoi = DateTime.MinValue;
         Coffre.Effacer(CleDuCoffre);
@@ -390,12 +391,16 @@ public static class LecturesGardees
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return true; }
     }
 
+    private static readonly Dictionary<string, DateTime> vaines = new();
+
     /// <summary>Une lecture d'une page préparée : ce qui est encore frais ne se redemande pas.</summary>
     public static async Task<object?> Preparer(string adresse, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null)
     {
         if (Cle(adresse, id, source, filtres, dans) is not { } cle) return null;
         var gardee = await Relire(cle);
         if (gardee is not null && gardee.LueA >= dernierEnvoi && DateTime.UtcNow - gardee.LueA < TimeSpan.FromMinutes(15)) return gardee.Valeur;
+        // Une réponse que le serveur réserve (« no-store ») ou refuse ne se garde pas : la redemander à chaque page ne servirait à rien.
+        if (vaines.TryGetValue(cle, out var vaine) && vaine >= dernierEnvoi && DateTime.UtcNow - vaine < TimeSpan.FromMinutes(15)) return gardee?.Valeur;
         if (interrompu) return gardee?.Valeur;
         await Calme();
         if (!Moment()) { interrompu = true; return gardee?.Valeur; }
@@ -404,12 +409,12 @@ public static class LecturesGardees
         try
         {
             var lue = await Serveur.Appel(adresse, id: id, source: source, filtres: filtres, dans: dans, prive: p => prive = p);
-            if (!prive) Garder(cle, lue, partie);
+            if (prive) vaines[cle] = DateTime.UtcNow; else Garder(cle, lue, partie);
             return lue;
         }
         catch (ErreurHumalis e)
         {
-            if (Coupure(e)) interrompu = true; else if (e.Statut is 401 or 403 or 404 or 410) Oublier(cle);
+            if (Coupure(e)) interrompu = true; else if (e.Statut is 401 or 403 or 404 or 410) { Oublier(cle); vaines[cle] = DateTime.UtcNow; }
             return gardee?.Valeur;
         }
     }

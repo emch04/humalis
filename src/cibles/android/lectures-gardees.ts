@@ -141,6 +141,7 @@ object LecturesGardees {
     private fun toutOublier() {
         epoque++
         memoire.clear()
+        vaines.clear()
         dernierEnvoi = 0
         Coffre.effacer(CLE)
         portee.launch(fichiers) { Coffre.effacer(CLE); dossier().deleteRecursively() }
@@ -345,20 +346,25 @@ object LecturesGardees {
         return devant && liaison.activeNetwork != null && !econome && (batterie.isCharging || niveau !in 0..14)
     }
 
+    private val vaines = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Une lecture d'une page préparée : ce qui est encore frais ne se redemande pas. */
     suspend fun preparer(adresse: String, id: String? = null, source: SourceHumalis? = null, filtres: List<Pair<String, String>> = emptyList(), dans: String? = null): Any? {
         val cle = cle(adresse, id, source, filtres, dans) ?: return null
         val gardee = lue(cle)
         if (gardee != null && gardee.lueA >= dernierEnvoi && System.currentTimeMillis() - gardee.lueA < FRAICHE) return gardee.valeur
+        // Une réponse que le serveur réserve (« no-store ») ou refuse ne se garde pas : la redemander à chaque page ne servirait à rien.
+        val vaine = vaines[cle]
+        if (vaine != null && vaine >= dernierEnvoi && System.currentTimeMillis() - vaine < FRAICHE) return gardee?.valeur
         if (interrompu) return gardee?.valeur
         calme()
         if (!moment()) { interrompu = true; return gardee?.valeur }
         val partie = epoque
         var prive = false
         return try {
-            Serveur.appel(adresse, id = id, source = source, filtres = filtres, dans = dans, prive = { prive = it }).also { if (!prive) garder(cle, it, partie) }
+            Serveur.appel(adresse, id = id, source = source, filtres = filtres, dans = dans, prive = { prive = it }).also { if (prive) vaines[cle] = System.currentTimeMillis() else garder(cle, it, partie) }
         } catch (e: ErreurHumalis) {
-            if (coupure(e)) interrompu = true else oublier(cle)
+            if (coupure(e)) interrompu = true else { oublier(cle); vaines[cle] = System.currentTimeMillis() }
             gardee?.valeur
         }
     }
