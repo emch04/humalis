@@ -434,7 +434,10 @@ export class Valeurs {
       case 'choix': {
         const alors = this.expr(valeur.alors, attendu);
         const sinon = this.expr(valeur.sinon, attendu ?? alors.type);
-        return { code: `(${this.condition(valeur.test)} ? ${alors.code} : ${sinon.code})`, type: alors.type, opt: alors.opt || sinon.opt };
+        // Swift veut deux valeurs de la même sorte : une liste sans sorte connue et les fiches d'une API ne se mêlent pas toutes seules.
+        const accorder = !this.types.egaux(sinon.type, alors.type) && ![alors.code, sinon.code].some((c) => ['nil', '[]'].includes(c.trim()));
+        const autre = !accorder ? sinon.code : sinon.opt ? this.versOpt(sinon, alors.type) : this.vers(sinon, alors.type);
+        return { code: `(${this.condition(valeur.test)} ? ${alors.code} : ${autre})`, type: alors.type, opt: alors.opt || sinon.opt };
       }
       case 'texte':
         return { code: this.texteLitteral(valeur), type: TEXTE, opt: false };
