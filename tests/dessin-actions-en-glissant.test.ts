@@ -66,6 +66,28 @@ describe('les actions d’une ligne dessinée', () => {
     expect(page(genererProjetAndroid, false, 'PageAccueil.kt')).toMatch(/GlisserHumalis\(listOf\(ActionHumalis\("Supprimer"\)[^\n]*, listOf\(ActionHumalis\("Marquer comme lue"/);
     expect(compiler(lignes(true).replace('vers la droite "', 'vers le haut "')).diagnostics.map((d) => d.message).join()).toMatch(/vers la droite "Marquer comme lue"/);
   });
+  it('iPhone : un bouton de la ligne se tait pendant qu’elle glisse ; sans rien qui glisse, il répond tel quel', () => {
+    const lignes = (geste: string) => `page "accueil" :
+    variable dit = "rien"
+    texte dit
+    bloc "ligne" :
+        bouton "Ouvrir" avec nom "ouvrir"
+        quand l'utilisateur clique sur "ouvrir" :
+            changer dit par "ouverte"
+${geste}`;
+    const app = (geste: string) => {
+      const { application, diagnostics } = compiler(lignes(geste));
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      return genererProjetApple(application!, { nom: 'Essai', source: 'a.humalis' }).fichiers;
+    };
+    const avec = app(`    quand l'utilisateur glisse vers la gauche sur "ligne" :\n        changer dit par "gauche"\n`);
+    const page = (f: Map<string, unknown>) => String([...f].find(([c]) => c.endsWith('PageAccueil.swift'))![1]);
+    expect(page(avec)).toMatch(/Button \{ if GlissementHumalis\.libre \{ quandClique\w*\(\) \} \} label: \{/);
+    expect([...avec.keys()].some((c) => c.endsWith('Humalis/Glissement.swift'))).toBe(true);
+    const sans = app('');
+    expect(page(sans)).toMatch(/Button \{ quandClique\w*\(\) \} label: \{/);
+    expect([...sans.keys()].some((c) => c.endsWith('Humalis/Glissement.swift'))).toBe(false);
+  });
   it('Android : un geste ne prend que le sens qu’il attend', () => {
     const { tout } = produire(genererProjetAndroid, false, 'PageAccueil.kt');
     expect(tout).toMatch(/awaitTouchSlopOrCancellation\([\s\S]{0,300}if \(attendu\(/);

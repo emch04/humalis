@@ -1803,6 +1803,8 @@ struct ActionsEnGlissantHumalis: ViewModifier {
     /** La largeur des actions de chaque côté, quand il y en a plusieurs. */
     @State private var largeurs: [Bool: CGFloat] = [:]
     @State private var toute: CGFloat = 0
+    /** Vrai tant que le doigt tient la ligne ; retombe aussi quand le système interrompt le geste. */
+    @GestureState private var tenue = false
     init(_ ligne: StyleHumalis, _ gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis] = []) { self.ligne = ligne; self.gauche = gauche; self.droite = droite }
 
     private func actions(_ aDroite: Bool) -> [ActionGlisseeHumalis] { aDroite ? droite : gauche }
@@ -1870,15 +1872,18 @@ struct ActionsEnGlissantHumalis: ViewModifier {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toute = $0 }
                     .accessibilityHidden(true)
             }
-            .simultaneousGesture(DragGesture(minimumDistance: 15).onChanged { v in
+            .simultaneousGesture(DragGesture(minimumDistance: 15).updating($tenue) { _, t, _ in t = true }.onChanged { v in
                 if enTravers == nil { enTravers = abs(v.translation.width) > abs(v.translation.height); depart = decalage }
                 guard enTravers == true, let depart else { return }
+                GlissementHumalis.commencer()
                 decalage = min(droite.isEmpty ? 0 : bout(true), max(gauche.isEmpty ? 0 : -bout(false), depart + v.translation.width))
                 passer(actions(decalage > 0).count == 1 && abs(decalage) > toute / 3)
             }.onEnded { _ in
                 if enTravers == true { relacher() }
                 (enTravers, depart) = (nil, nil)
             })
+            .onChange(of: tenue) { if !tenue { GlissementHumalis.finir() } }
+            .onDisappear { GlissementHumalis.finir() }
             .accessibilityActions { ForEach((gauche + droite).indices, id: \.self) { i in Button((gauche + droite)[i].titre) { (gauche + droite)[i].faire() } } }
     }
 }

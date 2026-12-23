@@ -1343,6 +1343,12 @@ function composantsAvecListe(application: Application): Set<string> {
   return avec;
 }
 
+/** « glisse vers … sur "x" », et l'« action en glissant » d'une page dessinée ; celle d'une liste ordinaire est tenue par le système. */
+function blocsQuiGlissent(application: Application, dessinee: boolean): boolean {
+  const texte = JSON.stringify([application.ecrans, application.composants, application.disposition]) ?? '';
+  return /"declencheur":"glisse"/.test(texte) || (dessinee && /"genre":"glisser"/.test(texte));
+}
+
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   return avecTon(complete.site?.ton, complete, options, produireProjetApple);
@@ -1417,6 +1423,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ...(options.cadres ?? process.env.HUMALIS_ESSAI_CADRES === '1' ? { cadres: true } : {}),
     ...(cssExact ? { cssExact } : {}),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
+    ...(blocsQuiGlissent(application, cssExact !== undefined) ? { glissements: true } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
     types,
     partages: application.partages,

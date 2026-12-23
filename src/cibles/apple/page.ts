@@ -60,6 +60,8 @@ export interface ContexteApple {
   cadres?: boolean;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
+  /** Un bloc ou une ligne glisse sous le doigt : les boutons se taisent pendant ce geste. */
+  glissements?: boolean;
   /** Les noms des icônes apportées par le projet. */
   iconesDessinees?: Set<string>;
   types: Types;
@@ -1197,11 +1199,16 @@ export class GenerateurPage implements HotePage {
       && noeud.cible === undefined && noeud.adresseValeur === undefined && noeud.externe === undefined && noeud.externeValeur === undefined;
   }
 
+  /** Dans une application où une ligne glisse, un bouton touché pendant ce geste ne répond pas : SwiftUI jouerait les deux. */
+  private auToucher(faire: string): string {
+    return faire && this.app.glissements ? `if GlissementHumalis.libre { ${faire} }` : faire;
+  }
+
   /** Le début d'un bouton : « Button { … } label: { », ou « Menu { options } label: { » pour un bouton à menu. */
   private debutBouton(e: Ecrivain, faire: string[]): boolean {
     const menu = this.menuDuBouton;
     if (!menu || faire.length > 0) {
-      e.ligne(`Button { ${faire.join('; ')} } label: {`);
+      e.ligne(`Button { ${this.auToucher(faire.join('; '))} } label: {`);
       return false;
     }
     this.menuDuBouton = undefined;
@@ -2114,7 +2121,7 @@ export class GenerateurPage implements HotePage {
 
   private toucher(clics: Fonction[]): string[] {
     if (clics.length === 0) return [];
-    return [`.onTapGesture { ${clics.map((f) => this.appel(f)).join('; ')} }`, '.accessibilityAddTraits(.isButton)'];
+    return [`.onTapGesture { ${this.auToucher(clics.map((f) => this.appel(f)).join('; '))} }`, '.accessibilityAddTraits(.isButton)'];
   }
 
   /**
@@ -2203,7 +2210,7 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireLien(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
-    e.ligne(`Button { ${this.actionDuLien(noeud)} } label: {`);
+    e.ligne(`Button { ${this.auToucher(this.actionDuLien(noeud))} } label: {`);
     e.indenter(() => this.ecrireLibelle(e, noeud));
     e.ligne('}');
     const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
@@ -2237,7 +2244,7 @@ export class GenerateurPage implements HotePage {
         if (lien.type !== 'element' || lien.genre !== 'lien') continue;
         const texte = this.valeurs.enTexte(lien.contenu);
         const route = lien.cible !== undefined && !lien.arguments && lien.versAncre === undefined && lien.adresseValeur === undefined && lien.externeValeur === undefined && lien.externe === undefined ? this.actions.route(lien.cible, lien.arguments) : undefined;
-        e.ligne(`Button { ${this.actionDuLien(lien)} } label: {`);
+        e.ligne(`Button { ${this.auToucher(this.actionDuLien(lien))} } label: {`);
         e.indenter(() => e.ligne(route ? `if (Routeur.commun.chemin.last ?? .accueilHumalis) == ${route} { Label { Text(verbatim: ${texte}) } icon: { Image(systemName: "checkmark") } } else { Text(verbatim: ${texte}) }` : `Text(verbatim: ${texte})`));
         e.ligne('}');
       }
@@ -2403,7 +2410,7 @@ export class GenerateurPage implements HotePage {
         // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que VoiceOver lit sous ce nom.
         const clics = noeud.nom !== undefined ? this.clics.get(noeud.id) ?? [] : [];
         if (clics.length > 0) {
-          e.ligne(`Button { ${clics.map((f) => this.appel(f)).join('; ')} } label: {`);
+          e.ligne(`Button { ${this.auToucher(clics.map((f) => this.appel(f)).join('; '))} } label: {`);
           e.indenter(() => e.ligne(avatar));
           e.ligne('}');
           this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${this.valeurs.enTexte(noeud.nomLu!)}))`, id]);
