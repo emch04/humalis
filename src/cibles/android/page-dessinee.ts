@@ -52,6 +52,8 @@ export interface HoteDessin {
   estOuverte(n: Element): string | undefined;
   image(n: Element): { source: string; description: string };
   champ(e: EcrivainKotlin, n: Element): PartiesDuChamp | undefined;
+  /** Ce que fait la touche d'envoi du clavier dans ce champ : envoyer son formulaire. */
+  envoiDuChamp(n: Element): string | undefined;
   /** Un graphique : ses libellés et ses séries, puis ses réglages. */
   graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string };
   options(noeuds: NoeudVue[]): string;
@@ -371,6 +373,7 @@ export class EcrivainDessin {
           ...(lu.indice ? [`indice = ${lu.indice}`] : []),
           ...(sorte === 'texteLong' ? ['lignes = 4'] : sorte === 'code' ? ['lignes = 12'] : []),
           ...(lu.clavier ? [`clavier = ${lu.clavier}`] : []),
+          ...(this.h.envoiDuChamp(n) ? [`envoyer = { ${this.h.envoiDuChamp(n)} }`] : []),
           ...(lu.oeil ? [`oeil = ${lu.oeil}`, ...(oeil === undefined ? [] : [`styleOeil = ${this.code(oeil)}`])] : []),
         ].join(', ')}${actif})`);
         pseudo(label.apres);
