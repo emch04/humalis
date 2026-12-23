@@ -359,7 +359,8 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
 
     override fun oublier() { coupes.clear(); plusLongMot = -1.0 }
     private fun couper(l: Double?): TextLayoutResult {
-        val large = if (l == null) Constraints.Infinity else ceil(l - 0.01).toInt().coerceIn(0, 200000)
+        // Comme dans un navigateur : un mot plus long que sa place reste entier et dépasse, sauf si le CSS le coupe (« overflow-wrap »).
+        val large = if (l == null) Constraints.Infinity else ceil(max(l, if (allure.uneLigne || allure.j.has("cm")) 0.0 else motLePlusLong()) - 0.01).toInt().coerceIn(0, 200000)
         return coupes.getOrPut(large) {
             val limite = if (allure.uneLigne && allure.points) 1 else allure.lignes ?: Int.MAX_VALUE
             mesureur!!.measure(texte, allure.ecriture(echelle), if (allure.points || allure.lignes != null) TextOverflow.Ellipsis else TextOverflow.Visible, softWrap = !allure.uneLigne, maxLines = max(1, limite),
@@ -377,7 +378,9 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
     override fun minimum(hauteur: Boolean, l: Double?): Double {
         if (hauteur) return mesurer(l, null).h
         if (allure.uneLigne) return mesurer(null, null).l
-        if (allure.j.opt("cm") == "a") return 1.0
+        return if (allure.j.opt("cm") == "a") 1.0 else motLePlusLong()
+    }
+    private fun motLePlusLong(): Double {
         if (plusLongMot < 0) plusLongMot = ceil(couper(null).multiParagraph.minIntrinsicWidth.toDouble())
         return plusLongMot
     }
