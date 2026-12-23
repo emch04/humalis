@@ -1814,35 +1814,53 @@ private struct DefilementAccrocheHumalis<Contenu: View>: View {
     /** Où la rangée a été mise, et pour quels éléments ; ailleurs, c'est la personne qui l'a déplacée. */
     @State private var posee: CGFloat?
     @State private var choisis: Set<UUID>?
+    /** Où est le repère, et si la rangée doit encore le rejoindre (« anime » : en glissant). */
+    @State private var repere: CGFloat = 0
+    @State private var aRejoindre: (anime: Bool, vers: CGFloat)?
+    /** La rangée se montre une fois en place : jamais au début, pour sauter ensuite. */
+    @State private var prete = false
 
     var body: some View {
         ScrollViewReader { lecteur in
             ScrollView(.horizontal) {
                 contenu()
                     .environment(\.rangeeAccrocheeHumalis, rangee)
-                    .coordinateSpace(.named("rangeeAccrocheeHumalis"))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tout = $0 }
                     .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named("vueAccrocheeHumalis")).minX } action: { ici = $0 }
                     // Le repère que le système sait atteindre : il est posé à la place voulue, sans rien prendre.
                     .overlay(alignment: .topLeading) {
-                        HStack(spacing: 0) { Color.clear.frame(width: posee ?? 0, height: 1); Color.clear.frame(width: 1, height: 1).id("accroche") }
+                        HStack(spacing: 0) { Color.clear.frame(width: posee ?? 0, height: 1); Color.clear.frame(width: 1, height: 1).id("accroche").onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("rangeeAccrocheeHumalis")).minX } action: { repere = $0; rejoindre(lecteur) } }
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
+                    .coordinateSpace(.named("rangeeAccrocheeHumalis"))
             }
             .coordinateSpace(.named("vueAccrocheeHumalis"))
+            .opacity(prete ? 1 : 0)
+            // Quoi qu'il arrive, elle se montre.
+            .task { try? await Task.sleep(for: .milliseconds(400)); prete = true }
+            .onChange(of: ici) { if let posee, abs(ici - posee) < 1 { prete = true } }
             .onChange(of: rangee.places, initial: true) { placer(lecteur) }
             .onChange(of: tout) { placer(lecteur) }
             .onChange(of: vue) { placer(lecteur) }
         }
     }
     private func placer(_ lecteur: ScrollViewProxy) {
-        guard let vue, vue > 0, tout > 0, !rangee.places.isEmpty else { return }
+        guard let vue, vue > 0, tout > 0 else { return }
+        // Aucun élément accroché : rien à attendre.
+        if rangee.places.isEmpty { if !prete { Task { @MainActor in if rangee.places.isEmpty { prete = true } } }; return }
         let cles = Set(rangee.places.keys), autre = choisis != nil && choisis != cles
         if !autre, let posee, abs(ici - posee) > 2 { return }
         guard let ou = placeAccrocheeHumalis(rangee.places.values.map { ($0.x, $0.l, $0.par) }, vue: vue, tout: tout, ici: ici) else { return }
         (posee, choisis) = (ou, cles)
-        // Le repère prend sa place, puis la rangée le rejoint.
-        Task { @MainActor in if autre { withAnimation { lecteur.scrollTo("accroche", anchor: .leading) } } else { lecteur.scrollTo("accroche", anchor: .leading) } }
+        aRejoindre = (autre, ou)
+        if abs(ici - ou) < 1 { prete = true }
+        rejoindre(lecteur)
+    }
+    /** La rangée rejoint le repère une fois qu'il est à sa place. */
+    private func rejoindre(_ lecteur: ScrollViewProxy) {
+        guard let (anime, vers) = aRejoindre, abs(repere - vers) < 1 else { return }
+        aRejoindre = nil
+        if anime { withAnimation { lecteur.scrollTo("accroche", anchor: .leading) } } else { lecteur.scrollTo("accroche", anchor: .leading) }
     }
 }
 
