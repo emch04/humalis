@@ -838,6 +838,7 @@ export class CssExact {
           const important = /!important\s*$/.test(v);
           const nom = d.slice(0, deux).trim().toLowerCase();
           if (projet) {
+            if (/safe-area-inset-bottom/i.test(v)) this.basLu = true;
             this.declareesParLeProjet.add(`${nom}: ${v}`);
             if (!SANS_OBJET.test(nom) && !LUES.test(nom)) this.noter(`${selecteur.replace(/\s+/g, ' ')} { ${nom}: ${v} }`, `la propriété « ${nom} » n'a pas d'équivalent dans le dessin`);
           }
@@ -897,6 +898,9 @@ export class CssExact {
   estColle(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.colles.has(nom));
   }
+
+  /** Le CSS du projet lit « env(safe-area-inset-bottom) » : ses pages descendent jusqu'au bord de l'écran. */
+  basLu = false;
 
   /** Une page dessinée est « en pleine fenetre » : sur un ordinateur aussi, la largeur de la fenêtre choisit la plage. */
   fenetreLibre = false;
@@ -2342,7 +2346,8 @@ export class CssExact {
       // dessous : sans plein écran, elle vaut 0 et l'élément reste sous la barre, comme dans Safari ; les titres aussi.
       x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { if (p !== 'top' && p !== 'inset') this.zoneHautLue = true; return '1szt'; });
       // Le bas ne compte que pour un élément posé sur le bas de l'écran (« position: fixed ») ; la page, elle, s'arrête avant.
-      if (p === 'bottom' || p === 'inset') x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
+      // Sur Android, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
+      if (p === 'bottom' || p === 'inset' || this.courant.os === 'android') x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v, p)] as [string, string]);
@@ -2477,6 +2482,8 @@ export class CssExact {
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
+          // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Ailleurs qu'Android, elle reste une boîte simple.
+          if (v === 'contents' && this.courant.os === 'android') { s.d = 'contents'; delete s.ix; break; }
           if (v === 'inline-flex') { s.d = 'flex'; s.ix = true; }
           else if (v === 'inline-grid') { s.d = 'grid'; s.ix = true; }
           else if (v === 'inline' || v === 'inline-block') { s.d = 'block'; s.ix = true; }

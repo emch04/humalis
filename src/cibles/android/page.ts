@@ -648,7 +648,7 @@ export class GenerateurPage implements HoteActions {
         const corps = () => { for (const l of vue.texte().trimEnd().split('\n')) e.ligne(l.slice(12)); };
         if (this.place) { corps(); return; }
         const [fond, page] = [this.dessin.code(resolue!.fond), this.dessin.code(resolue!.page)];
-        const entiere = (suite: () => void) => e.bloc(`PageDessinee({ ${fond} }, { ${page} }, ${resolue!.pleinEcran}${touches ? `, Modifier${touches}` : ''}) {`, suite);
+        const entiere = (suite: () => void) => e.bloc(`PageDessinee({ ${fond} }, { ${page} }, ${resolue!.pleinEcran}, ${this.app.dessin!.css.basLu}${touches ? `, Modifier${touches}` : ''}) {`, suite);
         if (this.ecran.parent === undefined) { entiere(corps); return; }
         // Une sous-page prend la place que sa page parente lui laisse ; ouverte seule, elle est la page.
         e.bloc('val contenuDessine: @Composable () -> Unit = {', corps);

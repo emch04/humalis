@@ -487,6 +487,8 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
 @Composable
 fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, contenu: @Composable () -> Unit = {}) {
     if (style.absent) return
+    // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
+    if (style.d == "contents") { contenu(); return }
     val page = LocalPageDessinee.current
     if (style.fx && page != null) {
         // « position: fixed » : posé sur l'écran, devant ce qui défile et hors de ce qui coupe.
@@ -791,22 +793,25 @@ private fun contexteDeLEcran(largeur: Int, hauteur: Int, plein: Boolean): Contex
 /**
  * La page entière : son fond, sa boîte, qui défile quand elle dépasse l'écran, et ce qui est posé dessus. « sousLaBarre » : le CSS lit
  * « env(safe-area-inset-top) », la page commence au bord de l'écran ; sinon elle commence sous la barre d'état, sur son propre fond.
+ * « jusquEnBas » : la même chose en bas, pour la barre de gestes ou les trois boutons.
  */
 @Composable
-fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre: Boolean, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre: Boolean, jusquEnBas: Boolean, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
     val plein = LocalPleinEcran.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val d = LocalDensity.current
-        val (l, h) = constraints.maxWidth to constraints.maxHeight
-        val ecran = contexteDeLEcran(l, h, plein)
+        val l = constraints.maxWidth
+        val ecran = contexteDeLEcran(l, constraints.maxHeight, plein)
         val haut = if (sousLaBarre) 0.0 else ecran.surHaut
-        val x = if (sousLaBarre) ecran else ecran.copy(vueH = h - haut, surHaut = 0.0)
+        val bas = if (jusquEnBas) 0.0 else ecran.surBas
+        val h = constraints.maxHeight - entier(bas)
+        val x = ecran.copy(vueH = h - haut, surHaut = ecran.surHaut - haut, surBas = ecran.surBas - bas)
         Dessin.Regler(l / d.density.toDouble())
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
         // Le clavier couvre le bas de la page : elle défile jusqu'au champ, sans se remettre en page.
-        val clavier = max(0, WindowInsets.ime.getBottom(d) - if (plein) 0 else WindowInsets.navigationBars.getBottom(d))
+        val clavier = max(0, WindowInsets.ime.getBottom(d) - if (plein) entier(bas) else WindowInsets.navigationBars.getBottom(d))
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {

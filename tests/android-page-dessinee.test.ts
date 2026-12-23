@@ -24,7 +24,7 @@ describe('Android : une page dessinée suit son CSS', () => {
   it('chaque élément est une boîte du CSS, et la page n’avertit plus', () => {
     const { lire, dits } = projet('    bloc avec style "cadre" :\n        bloc avec style "chiffre" :\n            texte "30 erreurs"\n    bloc avec style "barre" :\n        texte "Accueil"\n');
     const page = lire('PageAccueil');
-    expect(page).toMatch(/PageDessinee\(\{ .+ \}, \{ .+ \}, false\) \{/);
+    expect(page).toMatch(/PageDessinee\(\{ .+ \}, \{ .+ \}, false, false\) \{/);
     expect(page).toContain('OrnementDessine(');
     expect(page).toMatch(/TexteDessine\(\w+(\.\w+)?, "30 erreurs"\)/);
     expect(page).not.toContain('ColonneHumalis(');
