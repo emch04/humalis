@@ -1694,10 +1694,14 @@ function compileWindows(application: Application, chemin: string, sortie: string
   if (!medias) return 1;
   let icone: string | undefined;
   const site = application.site;
-  if (site?.logo && estFichierLocal(site.logo) && (site.version !== undefined || site.numero !== undefined)) {
+  if (site?.logo && estFichierLocal(site.logo)) {
     const resLogo = resoudreFichierProjet(dirname(chemin), site.logo);
     if (resLogo.ok) {
       icone = iconeWindows(site.logo, readFileSync(resLogo.chemin))?.toString('base64');
+      if (!icone) {
+        const message = `le logo « ${site.logo} » ne peut pas devenir l'icône Windows : il faut un PNG carré d'au moins 256 pixels, ou un .ico qui contient une image de 256 pixels. L'application garde l'icône ordinaire de Windows.`;
+        direCommande(`Avertissement, ${position(site.ligne)} : ${message}`, 'avertissement', message, site.ligne);
+      }
     } else {
       const message = resLogo.motif === 'absent'
         ? 'le fichier du logo Windows est illisible. Dans « site : », indiquez un fichier local avec « logo "./logo.ico" ».'

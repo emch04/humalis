@@ -243,6 +243,23 @@ describe('verifier-magasin', () => {
     expect(resultat.stdout).toContain('icone.ico (');
     expect(verifier(avecLogo, 'windows', { taille: [128, 128] }).status).toBe(1);
   });
+  it('pose l’icône Windows même sans version ni numéro, et dit quand le logo ne convient pas', () => {
+    const compiler = (taille: [number, number]) => {
+      const dossier = mkdtempSync(join(tmpdir(), 'essai-icone-'));
+      temporaires.push(dossier);
+      writeFileSync(join(dossier, 'course.humalis'), 'site :\n    nom "Course"\n    logo "./logo.png"\n\npage "accueil" :\n    titre "Course"\n');
+      writeFileSync(join(dossier, 'logo.png'), pngRgba(...taille));
+      const r = spawnSync(process.execPath, [cli, 'compile', 'course.humalis', '--cible', 'windows', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+      return { r, fichiers: readdirSync(join(dossier, 'sortie')) };
+    };
+    const bon = compiler([256, 256]);
+    expect(bon.r.status, bon.r.stderr).toBe(0);
+    expect(bon.fichiers).toContain('icone.ico');
+    const petit = compiler([128, 128]);
+    expect(petit.r.status, petit.r.stderr).toBe(0);
+    expect(petit.fichiers).not.toContain('icone.ico');
+    expect(petit.r.stderr + petit.r.stdout).toContain('ne peut pas devenir l\'icône Windows');
+  });
   it('contrôle le numéro Android et la version de l’installateur Windows', () => {
     const android = verifier(avecLogo.replace('numero 27', 'numero 2100000001'), 'android', { taille: [512, 512] });
     expect(android.status).toBe(1);
