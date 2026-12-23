@@ -3995,7 +3995,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable, ...(nomLu !== undefined ? { nomDuBord: nomLu } : {}) } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {

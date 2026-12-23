@@ -3449,6 +3449,7 @@ class AnalysePage {
       }
     }
     if (bloc.largeurReglable !== undefined) this.largeurReglable(bloc, bloc.largeurReglable);
+    if (bloc.nomDuBord) this.typeDe(bloc.nomDuBord);
     verifierBlocEcran(bloc, this.pileBlocs[this.pileBlocs.length - 1], this.signaler());
     if (bloc.genre === 'carte') verifierCarte(bloc, this.signaler());
     if (verifierMouvement(bloc.styles, bloc.genre, this.formulaireOuvert !== undefined, bloc.ligne, this.signaler())) this.defilements.push(bloc.ligne);

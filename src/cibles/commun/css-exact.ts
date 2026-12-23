@@ -1155,7 +1155,7 @@ export class CssExact {
       resolution.ajouterIcone(noeud, { code: choisir(entrees.map((x) => x.code)), masque: false, ...(selon ? { selon: { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) } } : {}) });
     }
     for (const l of lues) for (const [noeud, numero] of l.etats) resolution.etats.set(noeud, numero);
-    for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
+    for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of new Set([...parties.keys(), ...lues.flatMap((l) => (l.partiesDe(noeud)?.has('poignee') ? ['poignee'] : []))])) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].tousLesYeux()) resolution.ajouterOeil(noeud, choisir(lues.map((l) => l.oeil(noeud)!)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
@@ -1337,6 +1337,7 @@ export class CssExact {
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
           const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
+          if (bord && this.dessineLaPoignee()) resolution.ajouterPartie(enfant.noeud, 'poignee', this.ref(this.styleDeLaPoignee(enfant, milieu.herite, dessin)));
           if (voile.length) resolution.ajouterPartie(enfant.noeud, 'voile', this.ref(this.appliquer(voile, milieu.herite, dessin, 'block').style));
         }
         if (enfant.iconeDe) {
@@ -1472,6 +1473,21 @@ export class CssExact {
     return nom;
   }
   private readonly nomsDesStyles = new WeakMap<StyleJ, string>();
+
+  /** Une règle du projet vise le trait du bord réglable : « .liste > .humalis-largeur::after { opacity: .35 } ». */
+  private dessineLaPoignee(): boolean {
+    return (this.poigneeVisee ??= this.regles.some((r) => r.selecteur.pseudo === 'after' && r.selecteur.parties.at(-1)!.classes.includes('humalis-largeur')));
+  }
+  private poigneeVisee?: boolean;
+  /**
+   * Le trait du bord réglable. Sur le site, la page l'ajoute au bloc en dernier (<div class="humalis-largeur">, son « ::after ») ; il
+   * n'est pas dans l'arbre, où il changerait les « :last-child ».
+   */
+  private styleDeLaPoignee(b: Boite, h: Herite, dessin: { largeur: number; hauteur: number }): StyleJ {
+    const poignee: Boite = { tag: 'div', classes: new Set(['humalis-largeur']), parent: b, enfants: [], branches: [] };
+    const sien = this.calculer(poignee, DEDANS, h, dessin).herite;
+    return this.appliquer(this.declarationsDe(poignee, DEDANS, 'after'), sien, dessin, 'block').style;
+  }
 
   /** « largeur reglable » : de quel côté est le voisin, quand la boîte parente range ses enfants côte à côte. */
   private bordDe(b: Boite, parent: StyleJ | undefined): 'droite' | 'gauche' | undefined {

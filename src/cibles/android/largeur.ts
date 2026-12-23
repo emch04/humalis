@@ -66,7 +66,7 @@ fun Modifier.minimumHumalis(minimum: Dp): Modifier = this.then(MesuresReglables(
 
 /** Le bloc à la largeur choisie, et son bord. La ligne qui le contient (LigneRegleeHumalis) le place. */
 @Composable
-fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Double?, naturelle: Dp? = null, minimum: Dp = 120.dp, maximum: Dp = Dp.Infinity, nom: String, contenu: @Composable BoxScope.() -> Unit) {
+fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Double?, naturelle: Dp? = null, minimum: Dp = 120.dp, maximum: Dp = Dp.Infinity, nom: String, /** Le trait au repos, si le style le dit. */ repos: Float = 0.25f, contenu: @Composable BoxScope.() -> Unit) {
     val reglage = remember { ReglageHumalis() }
     // Pendant le geste, le bloc suit le doigt ; la variable reçoit la largeur quand on le lâche.
     var enCours by remember { mutableStateOf<Float?>(null) }
@@ -76,14 +76,14 @@ fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Doubl
     Box(MesuresReglables(reglage, choisie, naturelle, minimum, maximum), propagateMinConstraints = true) {
         contenu()
         if (reglage.cote != 0) Box(Modifier.matchParentSize()) {
-            BordHumalis(reglage, nom, Modifier.align(if (reglage.cote > 0) Alignment.CenterEnd else Alignment.CenterStart), { enCours = it }, changer, depart)
+            BordHumalis(reglage, nom, Modifier.align(if (reglage.cote > 0) Alignment.CenterEnd else Alignment.CenterStart), { enCours = it }, changer, depart, repos)
         }
     }
 }
 
 /** Le bord se glisse au doigt ou à la souris ; les flèches font pareil (20 points, 80 avec Majuscule) ; un double toucher ou Début rend la largeur de départ. */
 @Composable
-private fun BordHumalis(reglage: ReglageHumalis, nom: String, modifier: Modifier, suivre: (Float?) -> Unit, changer: (Double?) -> Unit, depart: Double?) {
+private fun BordHumalis(reglage: ReglageHumalis, nom: String, modifier: Modifier, suivre: (Float?) -> Unit, changer: (Double?) -> Unit, depart: Double?, repos: Float) {
     val densite = LocalDensity.current
     val garder by rememberUpdatedState(changer)
     val retour by rememberUpdatedState(depart)
@@ -123,7 +123,7 @@ private fun BordHumalis(reglage: ReglageHumalis, nom: String, modifier: Modifier
         contentAlignment = if (reglage.cote > 0) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         // Au doigt, rien ne survole : un repère discret reste visible.
-        Box(Modifier.size(4.dp, 36.dp).alpha(if (focus) 0.8f else if (glisse) 0.6f else 0.25f).background(LocalContentColor.current, CircleShape))
+        Box(Modifier.size(4.dp, 36.dp).alpha(max(repos, if (focus) 0.8f else if (glisse) 0.6f else 0f)).background(LocalContentColor.current, CircleShape))
     }
 }
 

@@ -1105,6 +1105,8 @@ export type NoeudVue =
       ancre?: string;
       /** « avec largeur reglable dans largeur_menu » : la variable (un nombre de points, ou rien). */
       largeurReglable?: string;
+      /** « avec nom "Largeur de la liste" » : ce que le lecteur d'écran lit sur le bord ; sans lui, « Régler la largeur ». */
+      nomDuBord?: Valeur;
       /** La largeur que cette variable déclare : un double-clic y revient. Sans elle, celle du CSS. */
       largeurDeDepart?: number;
       corps: NoeudVue[];

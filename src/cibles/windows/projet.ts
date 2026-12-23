@@ -1,3 +1,4 @@
+import { reposDuBord } from '../commun/largeur-native.js';
 import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
@@ -760,6 +761,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     diagnostics,
     nonDessinees: new Set(),
     libellesCaches: libellesCaches(cssDeWindows(application, options).join('\n')),
+    reposDuBord: (classes) => reposDuBord(cssDeWindows(application, options).join('\n'), classes),
     ...(application.langues?.length ? { langues: application.langues.map((l) => l.code) } : {}),
   };
 
