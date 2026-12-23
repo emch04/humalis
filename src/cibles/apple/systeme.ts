@@ -2564,18 +2564,27 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
 
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. « nonisolated » : la classe est
      *  aussi le délégué de l'application (fil principal), et Swift 6 refuse la réponse isolée à une demande qui ne l'est pas. */
-    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .badge]
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+        repondre([.banner, .sound, .badge])
     }
 
     #if !HUMALIS_SANS_FENETRE
     /** Une notification touchée : la page de son lien, l'application déjà ouverte ou non. */
-    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse) async {
-        guard let (lien, compte) = lienDeLaReponseHumalis(reponse) else { return }
-        await LienDeNotification.commun.recevoir(lien, compte: compte)
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse, withCompletionHandler finir: @escaping () -> Void) {
+        let fin = FinDeReponseHumalis(dire: finir), lu = lienDeLaReponseHumalis(reponse)
+        Task { @MainActor in
+            if let lu { LienDeNotification.commun.recevoir(lu.lien, compte: lu.compte) }
+            fin.dire()
+        }
     }
     #endif
 }
+
+#if !HUMALIS_SANS_FENETRE
+/** Ce que le système attend une fois la réponse traitée. UIKit n'accepte cet appel que sur le fil principal : une méthode « async » le
+ *  ferait d'un autre fil, et l'application touchée en arrière-plan se fermerait. */
+private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
+#endif
 `;
 
 /** « parler a agent » : méthodes ajoutées dans Serveur.swift seulement si l'application parle à un agent. */

@@ -706,14 +706,16 @@ struct CommandesVocalesHumalis: AppShortcutsProvider {
       ? `
 
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. */
-    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .badge]
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+        repondre([.banner, .sound, .badge])
     }
 
     /** Un bouton touché dans une notification : son « quand l'utilisateur touche … », sans ouvrir l'application. */
-    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse) async {
-${c.notifications ? '        if let (lien, compte) = lienDeLaReponseHumalis(reponse) { await LienDeNotification.commun.recevoir(lien, compte: compte); return }\n' : ''}        let bouton = reponse.actionIdentifier
-        await FormesHumalis.boutonNotification(bouton)
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse, withCompletionHandler finir: @escaping () -> Void) {
+        let fin = FinDeReponseHumalis(dire: finir), bouton = reponse.actionIdentifier${c.notifications ? ', lu = lienDeLaReponseHumalis(reponse)' : ''}
+        Task { @MainActor in
+${c.notifications ? '            if let lu { LienDeNotification.commun.recevoir(lu.lien, compte: lu.compte) } else { await FormesHumalis.boutonNotification(bouton) }\n' : '            await FormesHumalis.boutonNotification(bouton)\n'}            fin.dire()
+        }
     }`
       : '';
     ligne(`#if os(macOS)
@@ -721,7 +723,11 @@ typealias DelegueSystemeHumalis = NSApplicationDelegate
 #else
 typealias DelegueSystemeHumalis = UIApplicationDelegate
 #endif
-
+${notif ? `
+/** Ce que le système attend une fois la réponse traitée. UIKit n'accepte cet appel que sur le fil principal : une méthode « async » le
+ *  ferait d'un autre fil, et l'application touchée en arrière-plan se fermerait. */
+private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
+` : ''}
 /** Ce que le système demande à l'application : ${[raccourcis.length && 'les raccourcis de l\'icône', voitures.length && 'CarPlay', boutons.length && 'les boutons des notifications', f?.demarrage && 'le démarrage', menus.length && 'le clic droit'].filter(Boolean).join(', ')}. */
 final class DelegueFormesHumalis: NSObject, DelegueSystemeHumalis${notif ? ', UNUserNotificationCenterDelegate' : ''} {${transmettre}
     #if os(macOS)
