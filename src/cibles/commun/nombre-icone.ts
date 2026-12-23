@@ -5,7 +5,7 @@
 import type { Application } from '../../ri/types.js';
 
 const MOTIF = /"type":"nombreIcone"/;
-export const utiliseNombreIcone = (a: Application) => MOTIF.test(JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages, a.formes]));
+export const utiliseNombreIcone = (a: Application) => MOTIF.test(JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages, a.fonctions, a.formes]));
 
 export const NOMBRE_ICONE_SWIFT = String.raw`// Produit par Humalis : le nombre posé sur l'icône de l'application.
 import SwiftUI

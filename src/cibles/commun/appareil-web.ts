@@ -7,7 +7,7 @@ import type { Application } from '../../ri/types.js';
 import { NOMBRE_ICONE_JS } from './nombre-icone.js';
 
 const MOTIF = /"type":"(prisePhoto|enregistrerAudio|enregistrerVideo|recadrerPhoto|scanCode|verificationIdentite|vibration|nombreIcone|localisation)"|"genre":"signature"|"enAttente":true|"horsLigne":true/;
-const texte = (a: Application) => JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages]);
+const texte = (a: Application) => JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages, a.fonctions]);
 
 export const utiliseAppareil = (application: Application) => MOTIF.test(texte(application));
 

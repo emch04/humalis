@@ -80,6 +80,21 @@ describe('« afficher … sur l\'icone » : les cibles', () => {
     expect(js).toContain('navigator.setAppBadge');
   });
 
+  it('web : une fonction ou un composant partagé charge l\'outil de l\'appareil', () => {
+    const partagee = compiler(programme(
+      'fonction oublier :', ">afficher 0 sur l'icone", '',
+      'composant "Sonnette" :', '>bouton "Vibrer"', '>quand l\'utilisateur clique sur "Vibrer" :', '>>vibrer', '',
+      'page "accueil" :', '>titre "A"', '>Sonnette', '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>oublier()', '',
+      'page "deux" :', '>titre "B"', '>Sonnette', '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>oublier()',
+    )).application!;
+    const fichiers = fichiersDe(genererProjetMoteur(partagee, o as never));
+    expect(fichiers.has('src/humalis/appareil.js')).toBe(true);
+    for (const [chemin, code] of fichiers) {
+      if (!chemin.startsWith('src/') || chemin.endsWith('/appareil.js') || !/(?<![.\w])appareil\.\w+\(/.test(String(code))) continue;
+      expect(String(code).match(/import \{ appareil \} from/g), chemin).toHaveLength(1);
+    }
+  });
+
   it('bureau : le processus principal, par le pont', () => {
     const ts = tout(fichiersDe(genererProjetDesktop(app(), o as never)));
     expect(ts).toContain('app.setBadgeCount(');

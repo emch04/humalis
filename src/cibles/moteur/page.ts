@@ -1214,7 +1214,7 @@ export class GenerateurMoteur extends GenerateurPage {
     const code = this.avecPlanificateur(corps.texte());
     const session = /\butilisateur\.\w+/.test(code);
     return {
-      script: `${/\breunion\.\w+\(/.test(code) ? "import { reunion } from '../humalis/reunion.js';\n" : ''}${/\bappareil\.\w+\(/.test(code) ? "import { appareil } from '../humalis/appareil.js';\n" : ''}${this.entete(code)}
+      script: `${this.entete(code)}
 
 export default function couche(r, adresse) {
 ${code}}
@@ -2070,6 +2070,9 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
   return (
     ligne(['gabarit', ...prendre(NOMS_MOTEUR.filter((n) => n !== 'gabarit'))], `${dossier}/moteur.js`) +
     ligne(prendre(NOMS_OUTILS), `${dossier}/outils.js`) +
+    // Partout où l'action est écrite : une page, un composant ou une fonction partagée.
+    ligne(/(?<![.\p{L}\p{N}_$])reunion\.\w+\(/u.test(code) ? ['reunion'] : [], `${dossier}/reunion.js`) +
+    ligne(/(?<![.\p{L}\p{N}_$])appareil\.\w+\(/u.test(code) ? ['appareil'] : [], `${dossier}/appareil.js`) +
     ligne(prendre(NOMS_NAV), `${dossier}/navigation.js`) +
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
