@@ -559,6 +559,18 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'page "p" :\n    titre "P"\n    variable lieu = rien\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        position dans lieu',
   }),
   mot({
+    mot: 'mises a jour par le magasin',
+    accentue: 'mises à jour par le magasin',
+    categorie: 'action',
+    concept: 'mobile.misesAJourMagasin',
+    contextes: ['option'],
+    cibles: { ...ecran('(Android : In-App Updates de Google Play)', null) },
+    couvre: [],
+    description: 'En haut du fichier : sur Android, Google Play télécharge la nouvelle version pendant que la personne se sert de l’application, avec son accord ; elle s’installe à la fermeture ou à l’ouverture suivante. Une version publiée avec la priorité 4 ou 5 prend tout l’écran.',
+    exemple: 'mises a jour par le magasin\npage "p" :\n    titre "P"',
+    note: 'Sur iPhone et iPad, l’App Store met à jour lui-même : la phrase n’y change rien.',
+  }),
+  mot({
     mot: 'mises a jour depuis',
     accentue: 'mises à jour depuis',
     categorie: 'action',

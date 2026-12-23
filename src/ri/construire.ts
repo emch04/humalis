@@ -261,6 +261,7 @@ export function construireRepresentation(
     ...(programme.formes ? { formes: formesRI(programme.formes, analyse) } : {}),
     ...(programme.liensProfonds ? { liensProfonds: programme.liensProfonds } : {}),
     ...(programme.misesAJour ? { misesAJour: programme.misesAJour } : {}),
+    ...(programme.misesAJourMagasin ? { misesAJourMagasin: programme.misesAJourMagasin } : {}),
     ...(programme.ongletsApplication?.length ? { ongletsApplication: programme.ongletsApplication } : {}),
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
