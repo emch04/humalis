@@ -1221,6 +1221,11 @@ export class GenerateurPage implements HotePage {
   /** Glisser et menus n'acceptent que des boutons simples : un titre et une icône, sans mise en forme. */
   private boutonsSysteme(e: Ecrivain, noeuds: NoeudVue[]): void {
     for (const n of noeuds) {
+      if (n.type === 'bloc' && n.plateforme !== undefined && SYSTEMES_APPLE[n.plateforme]) {
+        e.ligne(`#if os(${SYSTEMES_APPLE[n.plateforme]})`);
+        this.boutonsSysteme(e, n.corps);
+        e.ligne('#endif');
+      }
       if (n.type === 'condition') {
         const { test, sinon } = this.conditionLue(n);
         e.bloc(`if ${test} {`, () => this.boutonsSysteme(e, n.alors));
@@ -1259,7 +1264,7 @@ export class GenerateurPage implements HotePage {
 
   /** Le corps d'une ligne de boucle, avec ses actions en glissant. */
   private ecrireLigneDeBoucle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
-    const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.exact !== undefined, sens);
+    const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.exact !== undefined, sens, this.exact ? this.osExact : undefined);
     const actions = [...du(), ...du('droite')];
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
     if (this.exact) {

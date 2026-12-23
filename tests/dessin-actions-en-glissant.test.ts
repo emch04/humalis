@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { compiler } from '../src/compilateur.js';
+import { pourLaCible } from '../src/ri/plateforme.js';
 
 const source = (dedans: boolean) => `utiliser style "./p.css"
 
@@ -124,6 +125,27 @@ ${['si alerte.lue :', '    action en glissant vers la droite "Marquer comme non 
         expect(sans.tout).not.toMatch(/aa\\?":\[/);
       }
     });
+  });
+  it('dans un bloc « sur … » de la ligne : seuls ces appareils ont l’action', () => {
+    const page = (g: unknown, dessinee: boolean, sur: string, fichier: string) => {
+      const { application, diagnostics } = compiler(`${dessinee ? 'utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :' : 'page "accueil" :'}
+    variable noms = ["un", "deux"]
+    variable dit = "rien"
+    titre "Notifications {dit}"
+    pour chaque nom dans noms :
+        bloc "ligne" avec style "ligne" :
+            texte nom${dessinee ? `\n            sur ${sur} :\n                action en glissant "Supprimer" :\n                    changer dit par nom` : `\n        sur ${sur} :\n            action en glissant "Supprimer" :\n                changer dit par nom`}
+`);
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      return String([...(g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(pourLaCible(application!, g === genererProjetApple ? 'apple' : 'android'), { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', '.ligne { color:red; }']]) }).fichiers].find(([c]) => c.endsWith(fichier))![1]);
+    };
+    const glisse = (code: string) => (code.match(/ActionsEnGlissantHumalis\(/g) ?? []).length;
+    expect(glisse(page(genererProjetApple, true, 'ios et android', 'PageAccueil.swift'))).toBe(1);
+    expect(glisse(page(genererProjetApple, true, 'ios et macos', 'PageAccueil.swift'))).toBe(2);
+    expect(glisse(page(genererProjetApple, true, 'android', 'PageAccueil.swift'))).toBe(0);
+    expect(page(genererProjetAndroid, true, 'ios et android', 'PageAccueil.kt')).toContain('GlisserDessine(');
+    expect(page(genererProjetAndroid, true, 'ios', 'PageAccueil.kt')).not.toContain('GlisserDessine(');
+    expect(page(genererProjetApple, false, 'ios et android', 'PageAccueil.swift')).toMatch(/\.swipeActions\(edge: \.trailing\) \{\s+#if os\(iOS\)\s+Button\("Supprimer"\)/);
   });
   it('Android : un geste ne prend que le sens qu’il attend', () => {
     const { tout } = produire(genererProjetAndroid, false, 'PageAccueil.kt');
