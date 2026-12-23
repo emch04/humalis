@@ -52,6 +52,8 @@ export interface HoteDessin {
   estOuverte(n: Element): string | undefined;
   image(n: Element): { source: string; description: string };
   champ(e: EcrivainKotlin, n: Element): PartiesDuChamp | undefined;
+  /** Ce que fait la touche d'envoi du clavier dans ce champ : envoyer son formulaire. */
+  envoiDuChamp(n: Element): string | undefined;
   /** Un graphique : ses libellés et ses séries, puis ses réglages. */
   graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string };
   options(noeuds: NoeudVue[]): string;
@@ -92,12 +94,15 @@ export class EcrivainDessin {
   }
 
   /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
-  private lire(entree: Pick<EntreeStyle, 'code' | 'selon'>): string {
+  private lire(entree: Pick<EntreeStyle, 'code' | 'selon'>, horsDe?: number): string {
     const choix = (i: number, k: number): string => {
       const { si, cas } = entree.selon!;
       if (i === si.length) return this.code(cas[k]!);
       const alors = choix(i + 1, k | (1 << i)), sinon = choix(i + 1, k);
-      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
+      const etat = conditionDEtat(si[i]!);
+      if (etat === TOUJOURS) return alors;
+      // Un état (survol, focus) qui n'existe pas là où ce style s'écrit : il y est au repos.
+      if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
       return alors === sinon ? sinon : `(if (${this.condition(si[i]!)}) ${alors} else ${sinon})`;
     };
     return entree.selon ? choix(0, 0) : this.code(entree.code);
@@ -242,7 +247,7 @@ export class EcrivainDessin {
   /** Le style d'un bloc, pour ce qui l'entoure. */
   styleDe(n: NoeudVue): string | undefined {
     const entree = this.h.exact.de(n);
-    return entree && !entree.masque ? this.lire(entree) : undefined;
+    return entree && !entree.masque ? this.lire(entree, this.h.exact.etats.get(n)) : undefined;
   }
 
   private bloc(e: EcrivainKotlin, recu: Bloc): void {
@@ -371,6 +376,7 @@ export class EcrivainDessin {
           ...(lu.indice ? [`indice = ${lu.indice}`] : []),
           ...(sorte === 'texteLong' ? ['lignes = 4'] : sorte === 'code' ? ['lignes = 12'] : []),
           ...(lu.clavier ? [`clavier = ${lu.clavier}`] : []),
+          ...(this.h.envoiDuChamp(n) ? [`envoyer = { ${this.h.envoiDuChamp(n)} }`] : []),
           ...(lu.oeil ? [`oeil = ${lu.oeil}`, ...(oeil === undefined ? [] : [`styleOeil = ${this.code(oeil)}`])] : []),
         ].join(', ')}${actif})`);
         pseudo(label.apres);

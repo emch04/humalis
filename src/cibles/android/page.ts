@@ -45,6 +45,9 @@ import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertirKt, parametreKt, type VueNatifKt } from './natifs.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 
+/** Les saisies d'une ligne : la touche d'envoi du clavier y envoie le formulaire. */
+const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heure', 'motDePasse', 'adresseWeb']);
+
 /** Ce que toutes les pages partagent. */
 export interface ContexteAndroid {
   /** Les pages où mène la navigation commune (entrees.ts) : un lien sans argument vers l'une d'elles remplace la page ouverte. */
@@ -271,6 +274,7 @@ export class GenerateurPage implements HoteActions {
       },
       image: (n) => this.sourceDImage(n),
       champ: (e, n) => this.champDessine(e, n),
+      envoiDuChamp: (n) => this.envoiDuChamp(n),
       graphique: (n) => this.graphiqueDessine(n),
       options: (noeuds) => this.actionsSysteme(noeuds),
       ancre: (nom) => this.ancre(nom),
@@ -1426,8 +1430,18 @@ export class GenerateurPage implements HoteActions {
   /** Ce que fait un bouton : ses événements, sinon l'envoi de son formulaire. */
   private actionDuBouton(noeud: Extract<NoeudVue, { type: 'element' }>): string | undefined {
     const action = this.auClic(noeud.id), formulaire = this.formulaireDe.get(noeud.id);
-    const f = !action && formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;
-    return f ? `portee.launch { ${f.nom}(${f.parametres.map((p) => this.portee.variables.get(p) ?? nomKotlin(p)).join(', ')}) }` : action;
+    return action ?? (formulaire !== undefined ? this.envoiDuFormulaire(formulaire) : undefined);
+  }
+
+  private envoiDuFormulaire(formulaire: string): string | undefined {
+    const f = this.soumissions.get(formulaire);
+    return f && `portee.launch { ${f.nom}(${f.parametres.map((p) => this.portee.variables.get(p) ?? nomKotlin(p)).join(', ')}) }`;
+  }
+
+  /** Dans un champ d'une ligne, la touche ✓ du clavier envoie le formulaire, comme « Entrée » sur le web et sur iPhone. */
+  private envoiDuChamp(noeud: Extract<NoeudVue, { type: 'element' }>): string | undefined {
+    const formulaire = this.formulaireDe.get(noeud.id);
+    return formulaire !== undefined && UNE_LIGNE.has(noeud.saisie?.sorte ?? 'texte') ? this.envoiDuFormulaire(formulaire) : undefined;
   }
 
   private ecrireBouton(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
@@ -1605,11 +1619,12 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
-        const oeil = sorte === 'motDePasse' ? this.oeil(e, base) : '';
+        const oeil = sorte === 'motDePasse' ? this.oeil(e, base) : '', envoi = this.envoiDuChamp(noeud);
         const reglages = [
           `label = { Text(${libelle}) }`,
           ...(indice ? [`placeholder = { Text(${indice}) }`] : sorte === 'date' ? ['placeholder = { Text("AAAA-MM-JJ") }'] : sorte === 'heure' ? ['placeholder = { Text("HH:MM") }'] : []),
-          ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
+          ...(clavier || envoi ? [`keyboardOptions = KeyboardOptions(${[...(clavier ? [`keyboardType = ${clavier}`] : []), ...(envoi ? ['imeAction = androidx.compose.ui.text.input.ImeAction.Done'] : [])].join(', ')})`] : []),
+          ...(envoi ? [`keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { defaultKeyboardAction(androidx.compose.ui.text.input.ImeAction.Done); ${envoi} })`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
           ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
           ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),

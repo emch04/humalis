@@ -74,6 +74,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -149,6 +150,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -784,7 +786,11 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
 @Composable
-fun OrnementDessine(style: StyleDessine) = BoiteDessinee(style, Modifier.clearAndSetSemantics { })
+fun OrnementDessine(style: StyleDessine) {
+    val toucher = LocalToucherDessin.current
+    val m = Modifier.clearAndSetSemantics { }
+    BoiteDessinee(style, if (toucher?.faire == null) m else m.combinedClickable(toucher.source, null, enabled = toucher.actif, onLongClick = toucher.long) { toucher.faire.invoke() })
+}
 
 // ─── Les éléments ───
 
@@ -854,8 +860,15 @@ fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = nul
     var m = modifier.combinedClickable(source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
     if (enfonce != null) m = m.semantics { selected = enfonce }
     if (nom != null) m = m.clearAndSetSemantics { contentDescription = nom }
-    BoiteDessinee(style, m, opacite = if (appuye) 0.75f else 1f, contenu = contenu)
+    CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye) 0.75f else 1f, contenu = contenu) }
 }
+
+/**
+ * Le toucher du bouton qui entoure : un « ::before » qui dépasse de sa boîte y répond aussi, comme dans un navigateur. Compose, lui,
+ * abandonne un toucher parti hors de la boîte du bouton.
+ */
+private class ToucherDessin(val source: MutableInteractionSource, val actif: Boolean, val long: (() -> Unit)?, val faire: (() -> Unit)?)
+private val LocalToucherDessin = compositionLocalOf<ToucherDessin?> { null }
 
 /** Une image, à la taille et dans le cadrage que le CSS lui donne. */
 @Composable
@@ -921,7 +934,7 @@ fun ChargementDessine(style: StyleDessine, nom: String, ecrit: Boolean = false, 
 
 /** La saisie d'un champ, nue dans la boîte que le CSS lui donne : son texte, ou l'indice en gris. */
 @Composable
-fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, modifier: Modifier = Modifier) {
+fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, envoyer: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val x = LocalContexteDessin.current
     val d = LocalDensity.current
     val e = x.z * d.fontScale
@@ -946,7 +959,9 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                     BasicTextField(
                         valeur, changer, Modifier.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.semantics { contentDescription = nom },
                         enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
-                        keyboardOptions = clavier,
+                        keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
+                        // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
+                        keyboardActions = if (envoyer == null) KeyboardActions.Default else KeyboardActions(onDone = { defaultKeyboardAction(ImeAction.Done); envoyer() }),
                         decorationBox = { champ ->
                             Box(contentAlignment = if (style.ta == "c") Alignment.TopCenter else Alignment.TopStart) {
                                 if (valeur.isEmpty() && indice != null) androidx.compose.foundation.text.BasicText(indice, Modifier.clearAndSetSemantics { }, ecriture.copy(color = style.indice ?: Color(0xFF757575)), overflow = TextOverflow.Ellipsis, softWrap = lignes > 1, maxLines = if (lignes == 1) 1 else Int.MAX_VALUE)
