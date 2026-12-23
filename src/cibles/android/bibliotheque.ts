@@ -1993,7 +1993,11 @@ object Serveur {
         }
     }
 
-    private suspend fun envoyerRequete(adresse: String, methode: String, corps: String?, source: SourceHumalis?, cleEnvoi: String? = null): Reponse {
+    /** Un envoi commencé va au bout, même si la page qui l'a fait est quittée pendant que le serveur répond ; une lecture s'arrête avec elle. */
+    private suspend fun envoyerRequete(adresse: String, methode: String, corps: String?, source: SourceHumalis?, cleEnvoi: String? = null): Reponse =
+        if (methode == "GET") envoyerMaintenant(adresse, methode, corps, source, cleEnvoi) else withContext(NonCancellable) { envoyerMaintenant(adresse, methode, corps, source, cleEnvoi) }
+
+    private suspend fun envoyerMaintenant(adresse: String, methode: String, corps: String?, source: SourceHumalis?, cleEnvoi: String?): Reponse {
         val entetes = entetesDe(adresse, methode, source)
         // Le même numéro à chaque essai : le serveur ne fait le travail qu'une fois.
         if (cleEnvoi != null) entetes["X-Humalis-Envoi"] = cleEnvoi

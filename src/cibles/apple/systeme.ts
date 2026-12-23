@@ -984,8 +984,14 @@ ${ADRESSES_SWIFT.trim()}
         return url
     }
 
-    /** Un appel brut, avec le jeton de session ; sur un 401, la session se renouvelle et l'appel repart une fois. */
+    /** Un envoi commencé va au bout, même si la page qui l'a fait est quittée pendant que le serveur répond ; une lecture s'arrête avec elle. */
     private func envoyerRequete(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {
+        if requete.httpMethod == "GET" { return try await envoyerMaintenant(requete, source: source) }
+        return try await Task { try await envoyerMaintenant(requete, source: source) }.value
+    }
+
+    /** Un appel brut, avec le jeton de session ; sur un 401, la session se renouvelle et l'appel repart une fois. */
+    private func envoyerMaintenant(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {
         var essai = requete
         let avecSession = source == nil || source?.session == true
         if avecSession, let jeton = Session.commun.jeton {

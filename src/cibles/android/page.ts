@@ -632,7 +632,7 @@ export class GenerateurPage implements HoteActions {
       for (const [i, { id, fonction }] of this.fermetures.entries()) {
         e.ligne(`val ouverteFenetre${i + 1} = ${this.visibilite(id)}`);
         e.ligne(`var etaitOuverte${i + 1} by remember { mutableStateOf(false) }`);
-        e.ligne(`LaunchedEffect(ouverteFenetre${i + 1}) { if (etaitOuverte${i + 1} && !ouverteFenetre${i + 1}) ${this.appelFonction(fonction)}; etaitOuverte${i + 1} = ouverteFenetre${i + 1} }`);
+        e.ligne(`LaunchedEffect(ouverteFenetre${i + 1}) { if (etaitOuverte${i + 1} && !ouverteFenetre${i + 1}) portee.launch { ${this.appelFonction(fonction)} }; etaitOuverte${i + 1} = ouverteFenetre${i + 1} }`);
       }
       if (this.ecoutesSalon.length > 0) {
         e.ligne(`LaunchedEffect(Unit) { SalonHumalis.evenements.collect { evenement -> SalonHumalis.recevant(evenement); when (evenement.nom) { ${this.ecoutesSalon.map(({ evenement, fonction }) => `${chaineKotlin(evenement)} -> ${this.appelFonction(fonction)}`).join('; ')} } } }`);
