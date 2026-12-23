@@ -29,11 +29,14 @@ const objets = (v: unknown, voir: (o: Objet) => boolean | void): void => {
   }
 };
 
+/** « {projet.id} » dans un texte : la variable est « projet ». */
+const tete = (nom: string): string => nom.split('.', 1)[0]!;
+
 /** La variable est lue quelque part dans ces actions (sa valeur, l'état de sa requête, ou dans un texte). */
 function lue(v: unknown, nom: string): boolean {
   let oui = false;
   objets(v, (o) => {
-    if ((o.type === 'variable' && o.nom === nom) || (o.type !== 'repetition' && o.variable === nom)) oui = true;
+    if ((o.type === 'variable' && o.nom === nom) || (o.type !== 'repetition' && typeof o.variable === 'string' && tete(o.variable) === nom)) oui = true;
     return !oui;
   });
   return oui;
@@ -213,9 +216,9 @@ class Preparation {
       for (const [cle, w] of Object.entries(o)) neuf[cle] = refaire(w);
       // « {organisation} » dans un texte.
       if (typeof o.variable === 'string' && o.type === undefined && o.expression === undefined) {
-        const calcul = portee.calculs.get(o.variable);
-        if (calcul) neuf.expression = refaire(calcul.valeur);
-        else neuf.variable = this.nom(o.variable, portee);
+        const [nom, ...champs] = o.variable.split('.') as [string, ...string[]], calcul = portee.calculs.get(nom);
+        if (calcul) neuf.expression = champs.reduce<unknown>((objet, champ) => ({ type: 'champDonnee', objet, champ }), refaire(calcul.valeur));
+        else neuf.variable = [this.nom(nom, portee), ...champs].join('.');
       }
       return neuf;
     };
@@ -344,7 +347,7 @@ function sansInutiles(actions: Action[]): Action[] {
     const utiles = new Set<string>();
     objets(actions, (o) => {
       if (o.type === 'variable') utiles.add(o.nom as string);
-      else if (typeof o.variable === 'string' && o.type !== 'repetition') utiles.add(o.variable);
+      else if (typeof o.variable === 'string' && o.type !== 'repetition') utiles.add(tete(o.variable));
       if (o.type === 'requete' && typeof o.resultat === 'string') utiles.add(o.resultat);
     });
     const inutile = (nom: string): boolean => ecrites.has(nom) && !utiles.has(nom);

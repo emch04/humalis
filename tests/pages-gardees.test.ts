@@ -103,6 +103,12 @@ describe('les pages préparées d’avance', () => {
     const actions = JSON.stringify(r.app.preparations![0].actions);
     expect(actions.match(/"nom":"vue"/g)).toHaveLength(1);
   });
+  it('un champ lu dans un texte (« {projet.id} ») suit la copie de sa variable', () => {
+    const r = relever(`${GARDEES} :`, '>preparer "accueil"', 'composant "Fiche" :', '>parametre projet', '>variable lignes = []', '>quand la page se charge :', '>>envoyer requete vers "cles" de la source "api" filtrant par origine = "projet {projet.id}" dans lignes', '',
+      ...PAGE('accueil', '>variable tous = []', '>quand la page se charge :', lire('projets', 'tous'), '>pour chaque t dans tous :', '>>Fiche avec projet t'));
+    expect(r.preparations.accueil).toEqual(['/projets', '/cles']);
+    expect(JSON.stringify(r.app.preparations![0].actions)).toMatch(/"variable":"prepare_\d+_projet\.id"/);
+  });
   it('un envoi arrête la préparation : ce qui le suit ne se lit pas, et il ne part pas', () => {
     const r = relever(`${GARDEES} :`, '>preparer "accueil"', ...PAGE('accueil', '>variable premiers_lus = []', '>variable deux = []', '>quand la page se charge :', lire('a', 'premiers_lus'), '>>envoyer requete vers "vues" de la source "api" avec 1', lire('b', 'deux')));
     expect(r.preparations.accueil).toEqual(['/a']);
