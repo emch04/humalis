@@ -10244,6 +10244,24 @@ running goes to the window already open; its actions run, then the app goes back
 were on (unless they change page). Opening files and the right-click menu need the Humalis engine
 (the default).
 
+### A light vibration on touch
+
+```humalis
+vibration legere au toucher
+
+page "accueil" :
+    titre "Hello"
+    bouton "Order"
+    quand l'utilisateur clique sur "Order" :
+        afficher "On its way"
+```
+
+`vibration legere au toucher` is written once, at the top of the application. Every button, link or
+card that answers is then felt under the finger, on iPhone and on Android; a disabled button, a
+swipe or an empty spot does not vibrate. The device's own vibration setting decides: people who
+turned it off feel nothing. No effect on iPad, Mac, Windows and the website. For a single vibration
+at a precise moment, use `vibrer`.
+
 ### Pages kept on the device
 
 An application feels instant when its pages appear without waiting for the server. One

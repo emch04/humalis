@@ -10357,6 +10357,24 @@ fichier ouvert pendant que l'application tourne va à la fenêtre déjà ouverte
 s'exécutent, puis l'application revient à la page où l'on était (sauf si elles changent de page).
 Le fichier et le menu clic droit demandent le moteur Humalis (le défaut).
 
+### Une petite vibration au toucher
+
+```humalis
+vibration legere au toucher
+
+page "accueil" :
+    titre "Bonjour"
+    bouton "Commander"
+    quand l'utilisateur clique sur "Commander" :
+        afficher "C'est parti"
+```
+
+`vibration legere au toucher` s'écrit une fois, en haut de l'application. Chaque bouton, lien ou
+carte qui répond se sent alors sous le doigt, sur iPhone et sur Android ; un bouton désactivé, un
+glissement ou un endroit vide ne vibrent pas. Le réglage de vibration de l'appareil décide : qui
+l'a éteint ne sent rien. Sans effet sur iPad, Mac, Windows et le site. Pour une seule vibration à
+un moment précis, c'est `vibrer`.
+
 ### Les pages gardées sur l'appareil
 
 Une application paraît instantanée quand ses pages s'affichent sans attendre le serveur. Une

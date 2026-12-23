@@ -1244,7 +1244,7 @@ private fun MenuDessine(ouvert: Boolean, fermer: () -> Unit, ici: androidx.compo
     // La plus grande des deux places, sous l'élément ou au-dessus, sans les barres du système ni la marge que garde Android.
     val libre = with(d) { max(x.vueH - x.surBas - ici.bottom, ici.top - x.surHaut).toFloat().toDp() } - 56.dp
     CompositionLocalProvider(LocalNoeudDessin provides null) {
-        DropdownMenu(ouvert, fermer, Modifier.heightIn(max = libre.coerceIn(150.dp, 400.dp)).widthIn(min = with(d) { ici.width.toDp() }), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), containerColor = fond, tonalElevation = 0.dp, shadowElevation = 8.dp, border = trait?.let { androidx.compose.foundation.BorderStroke(1.dp, it) }) {
+        DropdownMenu(ouvert, fermer, auToucherDesCouches().heightIn(max = libre.coerceIn(150.dp, 400.dp)).widthIn(min = with(d) { ici.width.toDp() }), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), containerColor = fond, tonalElevation = 0.dp, shadowElevation = 8.dp, border = trait?.let { androidx.compose.foundation.BorderStroke(1.dp, it) }) {
             choix { style, mot -> if (style == null) Text(mot, color = boite.encre) else RicheDessine(style) { Text(mot) } }
         }
     }
@@ -1390,12 +1390,15 @@ private fun Modifier.placeDessin(x: Int, y: Int, l: Int, h: Int): Modifier = the
 
 // ─── Par-dessus la page : les fenêtres, la question oui ou non, les messages ───
 
+/** Ce que l'application écoute sur chaque couche posée devant la page (« vibration legere au toucher ») ; rien d'ordinaire. */
+internal var auToucherDesCouches: @Composable () -> Modifier = { Modifier }
+
 /** Une couche sur tout l'écran, devant la page : ce qui est dessous ne reçoit plus le doigt. */
 @Composable
 private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) {
     val plein = remember { object : PopupPositionProvider { override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero } }
     Popup(plein, fermer, PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = false, clippingEnabled = false, usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(auToucherDesCouches())) {
             val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, true)
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)

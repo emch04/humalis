@@ -60,6 +60,8 @@ export interface Programme {
   misesAJourMagasin?: { ligne: number };
   /** « pages gardees sur l'appareil » : ce que les pages ont lu s'affiche dès l'ouverture, même hors ligne. */
   pagesGardees?: PagesGardees;
+  /** « vibration legere au toucher » : chaque toucher d'un bouton, d'un lien ou d'une carte se sent sous le doigt. */
+  vibrationAuToucher?: { ligne: number };
   /** Les « composant "Fiche" : » écrits en Humalis. */
   composants: DefinitionComposant[];
   /** Les « serveur "…" : » : données, routes et règles d'accès. */

@@ -62,6 +62,8 @@ export interface ContexteApple {
   filsSuivis?: boolean;
   /** Un bloc ou une ligne glisse sous le doigt : les boutons se taisent pendant ce geste. */
   glissements?: boolean;
+  /** « vibration legere au toucher » : chaque toucher commence par un petit retour sous le doigt. */
+  vibration?: boolean;
   /** Les couleurs du thème que prennent les actions en glissant. */
   couleursActions?: ('rouge' | 'marque')[];
   /** Les noms des icônes apportées par le projet. */
@@ -1212,7 +1214,8 @@ export class GenerateurPage implements HotePage {
 
   /** Dans une application où une ligne glisse, un bouton touché pendant ce geste ne répond pas : SwiftUI jouerait les deux. */
   private auToucher(faire: string): string {
-    return faire && this.app.glissements ? `if GlissementHumalis.libre { ${faire} }` : faire;
+    const suite = faire && this.app.vibration ? `VibrationHumalis.toucher(); ${faire}` : faire;
+    return suite && this.app.glissements ? `if GlissementHumalis.libre { ${suite} }` : suite;
   }
 
   /** Le début d'un bouton : « Button { … } label: { », ou « Menu { options } label: { » pour un bouton à menu. */

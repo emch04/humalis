@@ -488,6 +488,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     ...(premier.misesAJour ? { misesAJour: premier.misesAJour } : {}),
     ...(premier.misesAJourMagasin ? { misesAJourMagasin: premier.misesAJourMagasin } : {}),
     ...(premier.pagesGardees ? { pagesGardees: premier.pagesGardees } : {}),
+    ...(premier.vibrationAuToucher ? { vibrationAuToucher: premier.vibrationAuToucher } : {}),
     ...(premier.ongletsApplication ? { ongletsApplication: premier.ongletsApplication } : {}),
     ...(premier.barreLaterale ? { barreLaterale: premier.barreLaterale } : {}),
     ...(premier.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
@@ -661,6 +662,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.liensProfonds ??= p.liensProfonds;
     tout.misesAJour ??= p.misesAJour;
     tout.misesAJourMagasin ??= p.misesAJourMagasin;
+    tout.vibrationAuToucher ??= p.vibrationAuToucher;
     if (p.pagesGardees) {
       if (tout.pagesGardees) diagnostics.push({ gravite: 'erreur', message: `« pages gardees sur l’appareil » est déjà écrit (ligne ${tout.pagesGardees.ligne}) : gardez-le dans un seul fichier du projet.`, ligne: p.pagesGardees.ligne });
       else tout.pagesGardees = p.pagesGardees;

@@ -121,6 +121,8 @@ export interface Application {
   misesAJour?: { adresse: string; ligne: number };
   /** « mises a jour par le magasin » : Google Play, sur Android. */
   misesAJourMagasin?: { ligne: number };
+  /** « vibration legere au toucher » : sur iPhone et Android, chaque toucher se sent sous le doigt. */
+  vibrationAuToucher?: { ligne: number };
   /** « pages gardees sur l'appareil » : les pages chargées d'avance (dans l'ordre) et celles dont rien ne reste. */
   pagesGardees?: { preparer: string[]; jamais: string[]; ligne: number };
   /** Les pages de « preparer », sans écran : leurs seules lectures, sur des copies des variables (src/ri/lectures-gardees.ts). */

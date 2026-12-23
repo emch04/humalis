@@ -1,5 +1,6 @@
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
+import { vibrationKt } from './vibration.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
@@ -585,7 +586,9 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('enableEdgeToEdge()');
       if (ecransDessines) e.ligne('BarreDEtat.suivre(this)');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
-      e.ligne('setContent { ApplicationHumalis() }');
+      // Les fenêtres dessinées sont posées à part de la page : elles écoutent aussi.
+      if (application.vibrationAuToucher && ecransDessines) e.ligne('auToucherDesCouches = { Modifier.vibrationAuToucher(androidx.compose.ui.platform.LocalView.current) }');
+      e.ligne(application.vibrationAuToucher ? 'setContent { VibrationHumalis { ApplicationHumalis() } }' : 'setContent { ApplicationHumalis() }');
     });
     e.ligne();
     e.bloc('override fun onDestroy() {', () => {
@@ -1323,6 +1326,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
 
   const avecApple = application.liensProfonds !== undefined && /\bseConnecterAvecApple\(/.test([...fichiers.values()].join('\n'));
   if (application.misesAJourMagasin) ecrireCode('MisesAJour.kt', misesAJourKt(paquet));
+  if (application.vibrationAuToucher) ecrireCode('Vibration.kt', vibrationKt(paquet));
   ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined));
   // Les lignes Humalis : la table est remplie quand le projet est écrit (cibles/lignes-humalis.ts).
   ecrireCode('HumalisLignes.kt', tableKotlin(paquet, [], []));

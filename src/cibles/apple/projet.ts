@@ -85,6 +85,7 @@ import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
 import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
+import { VIBRATION_SWIFT } from './vibration.js';
 import { LECTURES_GARDEES_SWIFT, reperesDesPreparations, serveurSwiftAvecLectures } from './lectures-gardees.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
@@ -1464,6 +1465,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ...(cssExact ? { cssExact } : {}),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(blocsQuiGlissent(application, cssExact !== undefined) ? { glissements: true } : {}),
+    ...(application.vibrationAuToucher ? { vibration: true } : {}),
     ...(couleursDesActions(application.theme).length ? { couleursActions: couleursDesActions(application.theme) } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
     types,
@@ -1707,6 +1709,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   ecrire('Humalis/Couleurs.swift', couleursSwift(application.theme));
   ecrire('Humalis/Messages.swift', MESSAGES_SWIFT);
   ecrire('Humalis/Systeme.swift', SYSTEME_SWIFT);
+  if (application.vibrationAuToucher) ecrire('Humalis/Vibration.swift', VIBRATION_SWIFT);
   if (avecReunion(application)) ecrire('Humalis/Reunion.swift', REUNION_SWIFT);
   ecrire('Humalis/Minuteries.swift', MINUTERIES_SWIFT);
   ecrire('Humalis/Memoire.swift', MEMOIRE_SWIFT);
