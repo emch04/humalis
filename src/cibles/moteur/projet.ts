@@ -65,7 +65,7 @@ import { contenuBinaire } from '../binaire.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
-import { outilsJs, navigationJs } from './outils.js';
+import { outilsJs, motifDeRoute, navigationJs } from './outils.js';
 import { adaptateursJs } from './adaptateurs.js';
 import { dependancesDesModules, versionsDesModules, type ModuleLu } from '../web/modules.js';
 import { serveurJs } from './serveur.js';
@@ -194,6 +194,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     ...(application.site?.descriptionLangues ? { descriptionSite: messageEnCode(application.site.descriptionLangues, chaine) } : {}),
     ...(application.site?.nom ? { nomSite: application.site.nom } : {}),
     filtresDesPages: new Map(application.ecrans.filter((e) => e.filtres?.length).map((e) => [e.nom, e.filtres!.map((f) => f.nom)])),
+    ...(application.adresseParLangue ? { adresseParLangue: true as const } : {}),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     externes,
     sonsSuivis: suitLesSons([application.ecrans, application.composants, application.disposition]),
@@ -359,7 +360,7 @@ ${avecVision ? `initialiserVisionHumalis(${argInitVision}).then(() => { ${appelE
   }
   // « avec adresse par langue » : chaque page écrite une fois de plus par langue, sous /en/…, dans sa langue.
   const languesAdresse = application.adresseParLangue && application.langues ? application.langues.slice(1).map((l) => l.code) : [];
-  const routesDeBase = [...routes];
+  const routesDeBase = [...routes], motifsDesPages = routesDeBase.map((r) => new RegExp(motifDeRoute(r.chemin)));
   for (const code of languesAdresse) {
     avecLangueDeRendu(code, () => {
       for (const [chemin, ecran] of parAdresse) {
@@ -380,8 +381,8 @@ ${avecVision ? `initialiserVisionHumalis(${argInitVision}).then(() => { ${appelE
         const apercu = enTetePublication(application, ecran, { titre, description, html: [] }, `${code}${chemin}`.replace(/^\//, ''), adresse, { racine: '/', langue: code });
         const cleEntree = simplifier(ecran.nom) || 'page';
         const html = pageHtml(apercu.titre, apercu.description, feuilles, `/src/routes/${cleEntree}.js`, contenu ?? '', { mode: modeTheme, bascule, site: avecEntete, langue: code, cache: garde !== undefined, donnees: donneesDeLaRoute(pages, options.donnees) }, apercu.balises)
-          // Les liens vers les pages du site gardent la langue : « /menu » devient « /en/menu ».
-          .replace(/(<a\b[^>]*\bhref=")\/(?!\/|src\/|assets\/|humalis\/)([^"]*)"/g, (_t, debut: string, reste: string) => `${debut}/${code}/${reste}"`);
+          // Les liens vers les pages du site gardent la langue : « /menu » devient « /en/menu ». Un fichier (« /presse.pdf ») garde son adresse.
+          .replace(/(<a\b[^>]*\bhref=")(\/(?!\/)[^"]*)"/g, (tout, debut: string, vers: string) => (motifsDesPages.some((m) => m.test(vers.split(/[?#]/)[0]!)) ? `${debut}/${code}${vers}"` : tout));
         const fichierHtml = `${code}/${htmlDe(chemin)}`;
         fichiers.set(fichierHtml, html);
         entrees.push([`${cleEntree}_${code}`, fichierHtml]);

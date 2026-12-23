@@ -246,6 +246,9 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
     private val tailles = HashMap<Pair<Double?, Double?>, TailleDessin>()
     private val minimums = HashMap<Pair<Boolean, Double?>, Double>()
     private var contenant: Double? = null
+    /** L'image que la boîte montre, en pixels ; zéro tant qu'elle n'est pas arrivée. */
+    var photo: TailleDessin? = null
+    override val remplace get() = photo != null
     private var deroule: Pair<StyleDessine, StyleDessine>? = null
     private val defile get() = allure.defile || allure.defileCote
 
@@ -266,7 +269,7 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
         if (enfants == null) relais?.maxIntrinsicWidth(0)
         return enfants ?: emptyList()
     }
-    private fun placer() = PlacerDessin(interieur(), contexte, lus(), contenant)
+    private fun placer() = PlacerDessin(interieur(), contexte, lus(), contenant, photo)
 
     override fun contenir(largeur: Double?) { if (contenant != largeur) { contenant = largeur; tailles.clear(); minimums.clear() } }
 
@@ -589,18 +592,18 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
 
 /** Une boîte du CSS et ce qu'elle contient. */
 @Composable
-fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, contenu: @Composable () -> Unit = {}) {
+fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, photo: TailleDessin? = null, contenu: @Composable () -> Unit = {}) {
     if (style.absent) return
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
     if (style.d == "contents") { contenu(); return }
     val page = LocalPageDessinee.current
     if (style.fx && page != null) {
         // « position: fixed » : posé sur l'écran, devant ce qui défile et hors de ce qui coupe.
-        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, contenu) }
+        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, contenu) }
         DisposableEffect(page) { val posee = PoseeDessin { lue() }; page.fixes += posee; onDispose { page.fixes -= posee } }
         return
     }
-    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, contenu)
+    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, contenu)
 }
 
 /** Le défilement le plus proche : la page, ou la zone autour. */
@@ -782,12 +785,13 @@ private object GesteRetenu : NestedScrollConnection {
 }
 
 @Composable
-private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
+private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, photo: TailleDessin?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
     val style = auDefilement(auSensDuDefilement(enAnimation(ecrit)))
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
+    noeud.photo = photo
     val trajet = LocalTrajetDessin.current
     var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
@@ -798,7 +802,7 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
-    suivre(noeud, style, x)
+    suivre(noeud, style, x, photo?.l, photo?.h)
     if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
     else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
 }
@@ -896,7 +900,7 @@ fun ImageDessinee(style: StyleDessine, source: String, description: String?, mod
     val photo = if (sienne != null) null else produceState<Bitmap?>(imagesLues[source], source) { value = chargerImage(source) }.value
     val taille = sienne?.let { Size(it.largeur, it.hauteur) } ?: photo?.let { Size(it.width.toFloat(), it.height.toFloat()) }
     val z = LocalContexteDessin.current.z
-    BoiteDessinee(style, modifier.then(if (description != null) Modifier.semantics { contentDescription = description; role = Role.Image } else Modifier), coupeSonContenu = true) {
+    BoiteDessinee(style, modifier.then(if (description != null) Modifier.semantics { contentDescription = description; role = Role.Image } else Modifier), coupeSonContenu = true, photo = TailleDessin(taille?.width?.toDouble() ?: 0.0, taille?.height?.toDouble() ?: 0.0)) {
         val noeud = remember { NoeudImage() }
         noeud.allure = StyleDessine.plein
         noeud.image = taille

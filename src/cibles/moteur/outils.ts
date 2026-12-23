@@ -482,11 +482,13 @@ export interface RouteMoteur {
 }
 
 /** navigation.js : démarrer les couches, changer de page sans recharger. */
+/** L'adresse d'une page, avec ou sans « / » à la fin ; un paramètre prend tout un morceau. */
+export const motifDeRoute = (chemin: string): string => `^${chemin.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:([A-Za-z0-9_]+)/g, '([^/]+)')}/?$`;
+
 export function navigationJs(routes: RouteMoteur[], options: { partages: boolean; session: boolean; langues: boolean; pages: Map<string, string>; minuteries: boolean; raccourcis: boolean; planifie: boolean; adressesRecues: boolean; languesAdresse?: string[] }): string {
   const table = routes.map((r) => {
     const noms = [...r.chemin.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => m[1]);
-    const motif = r.chemin.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:([A-Za-z0-9_]+)/g, '([^/]+)');
-    return `  { m: /^${motif.replace(/\//g, '\\/')}\\/?$/, n: ${JSON.stringify(noms)}, f: ${chaine(r.fichier)} },`;
+    return `  { m: /${motifDeRoute(r.chemin).replace(/\//g, '\\/')}/, n: ${JSON.stringify(noms)}, f: ${chaine(r.fichier)} },`;
   });
   // Seulement ce que le site emploie : le reste ne part pas dans le navigateur.
   const outilsNav = [
@@ -508,7 +510,10 @@ ${options.languesAdresse?.length ? `
 const LANGUES_ADRESSE = ${JSON.stringify(options.languesAdresse)};
 const BASE = (() => { const p = location.pathname.split('/')[1]; return LANGUES_ADRESSE.includes(p) ? '/' + p : ''; })();
 const sansBase = (chemin) => (BASE && (chemin === BASE || chemin.startsWith(BASE + '/')) ? chemin.slice(BASE.length) || '/' : chemin);
-const avecBase = (chemin) => (BASE && chemin.startsWith('/') && !chemin.startsWith('//') && sansBase(chemin) === chemin ? BASE + chemin : chemin);
+/** Seules les pages du site ont une adresse par langue : un fichier (« /presse.pdf ») garde la sienne. */
+const estUnePage = (chemin) => ROUTES.some((route) => route.m.test(chemin.split(/[?#]/)[0] || '/'));
+const avecBase = (chemin) => (BASE && chemin.startsWith('/') && !chemin.startsWith('//') && sansBase(chemin) === chemin && estUnePage(chemin) ? BASE + chemin : chemin);
+export const adresseDansLaLangue = avecBase;
 ` : `
 const BASE = '';
 const sansBase = (chemin) => chemin;
