@@ -112,7 +112,7 @@ export interface ContexteApple {
 }
 
 /** Une page dessinée écrite pour chaque appareil : son code et le style de son fond. */
-interface CorpsExact { mac: { corps: string; fond: string; page: string; pleinEcran?: boolean }; ios: { corps: string; fond: string; page: string; pleinEcran?: boolean } }
+interface CorpsExact { mac: { corps: string; fond: string; page: string; pleinEcran?: true | number[] }; ios: { corps: string; fond: string; page: string; pleinEcran?: true | number[] } }
 
 /** L'appel d'un composant à état dans une page dessinée, et ses styles résolus à cet endroit, pour chaque appareil. */
 export interface DemandeDessin {
@@ -496,7 +496,7 @@ export class GenerateurPage implements HotePage {
         this.restaurer(variablesDeLaPage);
         dessinee.indenter(() => dessinee.indenter(() => dessinee.indenter(() => this.ecrireVue(dessinee, this.ecran.vue))));
         const texte = this.avecCadres(dessinee.texte());
-        const lu = { corps: texte, fond: this.exact.fond, page: this.exact.page, ...(this.exact.pleinEcran ? { pleinEcran: true } : {}) };
+        const lu = { corps: texte, fond: this.exact.fond, page: this.exact.page, ...(this.exact.pleinEcran ? { pleinEcran: this.exact.pleinEcran } : {}) };
         this.exact = undefined;
         this.osExact = 'macos';
         return lu;
@@ -1031,9 +1031,9 @@ export class GenerateurPage implements HotePage {
       } else if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
         const jusquEnBas = this.app.cssExact!.basLu;
-        const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: boolean }, ios: boolean) => {
+        const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: true | number[] }, ios: boolean) => {
           const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
-          const plein = ios ? `${lu.pleinEcran ? ', pleinEcran: true' : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
+          const plein = ios ? `${lu.pleinEcran === true ? ', pleinEcran: true' : lu.pleinEcran ? `, pleinEcranParmi: [${lu.pleinEcran.join(', ')}]` : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
           e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}${!ios && d.pleine ? `, titre: ${titreCode}` : ''}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.
           const boite = this.nomForce !== 'BarreSite';

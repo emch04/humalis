@@ -455,13 +455,16 @@ internal fun ProportionDessinee(hauteurPour: (Double) -> Double, cles: List<Any?
 
 object Dessin {
     private val variante = mutableIntStateOf(0)
-    /** La place de la page, en points : sa largeur choisit les règles de « @media ». */
+    /** La place de la page, en points : sa largeur et son sens choisissent les règles de « @media ». */
     @Composable
-    internal fun Regler(largeur: Double) {
-        val plage = max(0, StylesDessines.plages.indexOfLast { it <= largeur })
+    internal fun Regler(largeur: Double, debout: Boolean) {
+        val debut = max(0, StylesDessines.plages.indexOfLast { it <= largeur })
+        val plage = if (StylesDessines.orientation) debut * 2 + (if (debout) 1 else 0) else debut
         val v = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
         if (variante.intValue != v) variante.intValue = v
     }
+    /** Vrai dans ces façons de voir la page (une règle de téléphone ne vaut pas sur une tablette). */
+    fun parmi(vararg variantes: Int): Boolean = variante.intValue in variantes
     fun varianteHumalis(vararg styles: StyleDessine): StyleDessine = styles[min(styles.size - 1, variante.intValue)]
     /** Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre. */
     fun choixHumalis(debuts: IntArray, styles: Array<StyleDessine>, debutsSombres: IntArray? = null, sombres: Array<StyleDessine>? = null): StyleDessine {
@@ -1094,7 +1097,8 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val haut = entier(bords.depart)
         val h = entier(bords.hauteur)
         val x = ecran.copy(vueH = bords.hauteur, surHaut = bords.haut, surBas = bords.bas)
-        Dessin.Regler(l / d.density.toDouble())
+        // « (orientation: portrait) » : au moins aussi haut que large.
+        Dessin.Regler(l / d.density.toDouble(), constraints.maxHeight >= l)
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()

@@ -202,9 +202,12 @@ public static class Dessin
     public static double[] Plages = { 0 };
     public static bool Sombre;
     private static readonly Signal variante = new(0.0);
-    internal static void Regler(double largeur)
+    /// <summary>« (orientation: portrait) » : une règle change quand la fenêtre est au moins aussi haute que large.</summary>
+    public static bool Orientation;
+    internal static void Regler(Size fenetre)
     {
-        var plage = Math.Max(0, Array.FindLastIndex(Plages, d => d <= largeur));
+        var debut = Math.Max(0, Array.FindLastIndex(Plages, d => d <= fenetre.Width));
+        var plage = Orientation ? debut * 2 + (fenetre.Height >= fenetre.Width ? 1 : 0) : debut;
         variante.Ecrire((double)(Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage));
     }
     public static StyleDessine varianteHumalis(params StyleDessine[] styles) => styles[Math.Min(styles.Length - 1, (int)V.N(variante.Lire()))];
@@ -1147,7 +1150,7 @@ public sealed class PageDessinee : Grid
             vue = ici;
             // « en pleine fenetre » : un pixel du CSS vaut un point. Sinon, le dessin suit la taille de la fenêtre.
             Dessin.Contexte = new ContexteDessin(pleine ? 1 : Math.Max(0.5, Math.Min(ici.Width / largeur, ici.Height / hauteur)), ici.Width, ici.Height);
-            Dessin.Regler(ici.Width);
+            Dessin.Regler(ici);
             Rafraichir(this);
             // Les fenêtres et les messages sont posés par-dessus la page, pas dedans.
             if (Window.GetWindow(this)?.Content is DependencyObject tout) Rafraichir(tout, this);

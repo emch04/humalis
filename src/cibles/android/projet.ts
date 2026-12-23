@@ -245,6 +245,7 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
+    e.ligne(`const val orientation = ${css.aDuPortrait}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne(`const val floute = ${css.floute}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
