@@ -272,7 +272,7 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('// Produit par Humalis : les couleurs, en clair et en sombre, et le thème de l\'application.');
   e.ligne(`package ${paquet}`);
   e.ligne();
-  for (const i of ['androidx.compose.foundation.isSystemInDarkTheme', 'androidx.compose.material3.MaterialTheme', 'androidx.compose.material3.Typography', 'androidx.compose.ui.text.font.Font', 'androidx.compose.ui.text.font.FontFamily', 'androidx.compose.material3.darkColorScheme', 'androidx.compose.material3.lightColorScheme', 'androidx.compose.runtime.Composable', 'androidx.compose.runtime.getValue', 'androidx.compose.runtime.setValue', 'androidx.compose.ui.graphics.Color']) e.ligne(`import ${i}`);
+  for (const i of ['androidx.compose.foundation.isSystemInDarkTheme', 'androidx.compose.material3.MaterialTheme', 'androidx.compose.material3.Typography', 'androidx.compose.ui.text.font.Font', 'androidx.compose.ui.text.font.FontFamily', 'androidx.compose.material3.darkColorScheme', 'androidx.compose.material3.lightColorScheme', 'androidx.compose.runtime.Composable', 'androidx.compose.runtime.getValue', 'androidx.compose.runtime.mutableStateOf', 'androidx.compose.runtime.setValue', 'androidx.compose.ui.graphics.Color']) e.ligne(`import ${i}`);
   e.ligne();
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
@@ -290,17 +290,19 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('/** Le mode clair ou sombre : celui du système, sauf si la personne en a choisi un (« changer theme par … »). */');
   e.bloc('object Apparence {', () => {
     e.ligne(`private var mode by EtatMemorise("humalis.theme", ${chaineKotlin(theme?.mode ?? 'automatique')})`);
-    e.ligne('private var dernierSombre = false');
+    e.ligne('private var systeme by mutableStateOf(false)');
     e.ligne();
+    e.ligne('/** Le mode du système, relu quand il change. */');
     e.ligne('@Composable');
-    e.bloc('fun sombre(): Boolean {', () => {
-      e.ligne('val systeme = isSystemInDarkTheme()');
-      e.ligne('dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }');
-      e.ligne('return dernierSombre');
+    e.bloc('fun suivre() {', () => {
+      e.ligne('val lu = isSystemInDarkTheme()');
+      e.ligne('if (systeme != lu) systeme = lu');
     });
+    e.ligne('/** « theme est sombre » : aussi dans un événement ou un calcul, pas seulement dans ce qui s\'affiche. */');
+    e.ligne('fun sombre(): Boolean = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }');
     e.ligne();
     e.bloc('fun changer(valeur: String) {', () => {
-      e.ligne('mode = if (valeur == "bascule") (if (dernierSombre) "clair" else "sombre") else valeur');
+      e.ligne('mode = if (valeur == "bascule") (if (sombre()) "clair" else "sombre") else valeur');
     });
     e.ligne();
     e.ligne('/** « theme est automatique » : le mode suit celui du système. */');
@@ -331,6 +333,7 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne();
   e.ligne('@Composable');
   e.bloc('fun ThemeHumalis(contenu: @Composable () -> Unit) {', () => {
+    e.ligne('Apparence.suivre()');
     e.ligne('val sombre = Apparence.sombre()');
     const pages = [
       ...(theme?.page ? ['background = Couleurs.page.lue()'] : []),
@@ -886,9 +889,9 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
     // L'écran d'une montre est toujours noir (le cadre Wear OS), même quand le système n'est pas « en mode sombre » :
     // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5).
     ecrire(`${code}/Theme.kt`, (t) => {
-      const avant = '        val systeme = isSystemInDarkTheme()\n        dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }';
-      if (!t.includes(avant)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
-      return t.replace(avant, "        // L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n        dernierSombre = true");
+      const avant = 'fun sombre(): Boolean = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }', lu = 'val lu = isSystemInDarkTheme()';
+      if (!t.includes(avant) || !t.includes(lu)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
+      return t.replace(avant, "// L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n    fun sombre(): Boolean = true").replace(lu, 'val lu = true');
     });
     ecrire(`${code}/MainActivity.kt`, (t) =>
       t
