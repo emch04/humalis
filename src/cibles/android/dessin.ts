@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
@@ -698,6 +700,11 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     val haute = remember(style, e) { (mesureur?.measure("Ag", ecriture, density = Density(1f, 1f))?.size?.height ?: (style.taille * e * 1.2).toInt()).toDouble() }
     val dedans = style.interieur(null, x)
     val plafond = style.hM?.en(null, x)?.let { max(haute, it - dedans[0] - dedans[2] - (style.bords[0] + style.bords[2]) * x.z) } ?: Double.POSITIVE_INFINITY
+    // Le clavier s'ouvre : la page monte un peu plus que la ligne, pour montrer aussi le bord de ce qui l'entoure.
+    val demande = remember { BringIntoViewRequester() }
+    var ici by remember { mutableStateOf(false) }
+    val clavierHaut = WindowInsets.ime.getBottom(d)
+    LaunchedEffect(ici, clavierHaut) { if (ici && clavierHaut > 0) demande.bringIntoView(Rect(0f, -(16 * x.z).toFloat(), 1f, (haute + 32 * x.z).toFloat())) }
     // Comme dans un navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur.
     val source = remember { MutableInteractionSource() }
     BoiteDessinee(style, modifier.clickable(source, null, enabled = actif) { foyer.requestFocus() }) {
@@ -706,7 +713,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
             Box {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                     BasicTextField(
-                        valeur, changer, Modifier.fillMaxSize().focusRequester(foyer).semantics { contentDescription = nom },
+                        valeur, changer, Modifier.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.semantics { contentDescription = nom },
                         enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
                         keyboardOptions = clavier,
                         decorationBox = { champ ->

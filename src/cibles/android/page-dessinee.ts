@@ -277,7 +277,7 @@ export class EcrivainDessin {
       switch (n.genre) {
         case 'titre': case 'soustitre': case 'texte': {
           const style = this.style(e, entree), clic = this.h.auClic(n.id);
-          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.titreDessin()') + (clic ? `.auClicDessin { ${clic} }` : '');
+          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.titreDessin()') + (entree.texteCache ? `.semantics { contentDescription = ${this.h.texteDe(n)} }` : '') + (clic ? `.auClicDessin { ${clic} }` : '');
           e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style)));
           return;
         }
@@ -296,7 +296,8 @@ export class EcrivainDessin {
           const style = ouverte ? this.h.nomUnique('style') : this.style(e, entree);
           if (ouverte) e.ligne(`val ${style} = if (${ouverte}) ${this.code(entree.actif!)} else ${this.lire(entree)}`);
           const seule = n.reglages?.icone !== undefined && n.reglages.seule === true;
-          const nom = this.h.description(n) ?? (seule ? this.h.texteDe(n) : undefined);
+          // « font-size: 0 » : le texte ne se voit pas, seule son icône reste ; TalkBack le lit.
+          const nom = this.h.description(n) ?? (seule || entree.texteCache ? this.h.texteDe(n) : undefined);
           const ouvrir = this.menu ? `{ ${this.menu.ouvert} = true }` : undefined;
           const args = [
             style, action ? `{ ${action} }` : ouvrir ?? 'null',

@@ -1639,8 +1639,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
-    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', ...donneesComptes.aTraduire]) {
+    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', ...donneesComptes.aTraduire]) {
       const chemin = `${dossierCode}/${fichier}`;
+      if (!fichiers.has(chemin)) continue;
       fichiers.set(chemin, traduireMessagesKotlin(fichiers.get(chemin)!, codes, messages));
     }
   }
