@@ -21,6 +21,9 @@ Console.WriteLine($"§après : {premier} {dernier}");
 var repris = -1d; echoue = true; new Effet(() => repris = (double)s.Lire()!);
 try { s.Ecrire(3d); } catch (InvalidOperationException) { }
 Console.WriteLine($"§encore : {premier} {dernier} {repris}");
+var dites = 0; Effet.Signaler = _ => dites++; var auBout = false;
+s.Ecrire(4d); auBout = true;
+Console.WriteLine($"§signalée : {dites}, action au bout : {auBout}, {dernier}");
 `;
 
 describe('une réaction qui échoue, sur Windows', () => {
@@ -33,7 +36,7 @@ describe('une réaction qui échoue, sur Windows', () => {
       const r = spawnSync(dotnet, ['run', '--project', join(d, 'Essai.csproj'), '-v', 'q', '-p:UseSharedCompilation=false'], { encoding: 'utf8', timeout: 230_000 });
       expect(r.status, (r.stdout + r.stderr).split('\n').filter((l) => /error|xception/.test(l)).slice(0, 8).join('\n')).toBe(0);
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
-        'raté 1', 'pendant : 1 1', 'après : 2 2', 'encore : 3 3 3',
+        'raté 1', 'pendant : 1 1', 'après : 2 2', 'encore : 3 3 3', 'signalée : 1, action au bout : True, 4',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 240_000);

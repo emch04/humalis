@@ -217,6 +217,9 @@ public sealed class Effet : IDisposable, ISuspendre
         }
     }
 
+    /// <summary>Ce que devient l'erreur d'une réaction relancée : un affichage raté ne coupe pas ce qui l'a changé.</summary>
+    public static Action<Exception>? Signaler;
+
     private static void Vider()
     {
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? echec = null;
@@ -231,9 +234,14 @@ public sealed class Effet : IDisposable, ISuspendre
                 foreach (var e in tries)
                 {
                     if (!e.planifie) continue;
-                    // Une réaction qui échoue n'arrête pas les autres : l'erreur est rendue une fois que toutes sont reparties.
+                    // Une réaction qui échoue n'arrête ni les autres, ni l'action qui a changé la variable (une déconnexion va au bout) : elle est
+                    // signalée. Sans personne pour l'entendre, l'erreur est rendue une fois que toutes sont reparties.
                     try { e.Executer(); }
-                    catch (Exception erreur) { echec ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreur); }
+                    catch (Exception erreur)
+                    {
+                        if (Signaler is { } dire) dire(erreur);
+                        else echec ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(erreur);
+                    }
                 }
             }
         }

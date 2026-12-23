@@ -189,6 +189,8 @@ public static class Dessin
     private static readonly DependencyProperty StyleProperty = DependencyProperty.RegisterAttached("StyleDessine", typeof(StyleDessine), typeof(Dessin), new PropertyMetadata(null));
     /// <summary>Ce que la boîte parente doit savoir de cet élément ; null : il se place comme un mot dans une ligne.</summary>
     public static StyleDessine? StyleDe(UIElement e) => (StyleDessine?)e.GetValue(StyleProperty);
+    /// <summary>La boîte où l'élément est écrit, même quand il est posé sur la page.</summary>
+    internal static readonly DependencyProperty HoteProperty = DependencyProperty.RegisterAttached("HoteDessine", typeof(BoiteDessinee), typeof(Dessin), new PropertyMetadata(null));
 
     /// <summary>L'échelle du dessin et la place visible, et le numéro de la dernière taille connue.</summary>
     public static ContexteDessin Contexte { get => (ContexteDessin)echelle.Valeur!; internal set => echelle.Ecrire(value); }
@@ -285,7 +287,8 @@ public static class Dessin
         new Effet(() =>
         {
             var s = style();
-            if (ReferenceEquals(s, StyleDe(element))) return;
+            var avant = StyleDe(element);
+            if (ReferenceEquals(s, avant)) return;
             element.SetValue(StyleProperty, s);
             element.Visibility = s.D == "none" ? Visibility.Collapsed : Visibility.Visible;
             element.Opacity = s.Cache ? 0 : s.Opacite ?? 1;
@@ -298,6 +301,8 @@ public static class Dessin
                 element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
             }
             else element.ClearValue(UIElement.RenderTransformProperty);
+            // « position: fixed » d'un seul côté d'un « @media » : l'élément quitte sa boîte pour la page, ou y revient à sa place.
+            if (avant is not null && avant.Fx != s.Fx) (element.GetValue(HoteProperty) as BoiteDessinee)?.Composer();
             BoiteDessinee.Changer(element);
         });
         return element;
@@ -854,7 +859,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return t;
     }
 
-    private void Composer()
+    internal void Composer()
     {
         if (style.Defile || style.DefileCote)
         {
@@ -890,6 +895,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             }
         }
         Lire(contenu);
+        foreach (var e in voulus) e.SetValue(Dessin.HoteProperty, this);
         // « position: fixed » : posé sur la page entière, devant ce qui défile et hors de ce qui coupe.
         var poses = page is null ? new() : voulus.Where(e => Dessin.StyleDe(e)?.Fx == true).ToList();
         foreach (var e in fixes.Except(poses).ToList()) { fixes.Remove(e); page!.Fixes.Children.Remove(e); }

@@ -900,6 +900,7 @@ ${formes.actives ? `        // Les formes de l'application : un seul lancement �
         System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(application.Dispatcher));
         // Une exception venue d'une ligne Humalis est écrite avec cette ligne (fenêtre Sortie, sortie d'erreur).
         HumalisLignes.Installer(application);
+        Effet.Signaler = HumalisLignes.Rattrapee;
 ${application.formes?.erreurArrive ? '        CaptureErreurs.Installer(application);\n' : ''}
         Apparence.Appliquer();
 ${dictionnaires.map((d) => `        // « utiliser style "${commentaireCs(d.nom)}" sur windows » : chargé après le thème, il passe devant.
