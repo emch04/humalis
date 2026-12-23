@@ -79,7 +79,7 @@ sealed class Fin(Action a) : IDisposable { public void Dispose() => a(); }
     const systeme = lire('Humalis/Systeme.cs');
     expect(systeme).toMatch(/vue\.Vie = Effet\.Racine\(\(\) =>\s*\{[^}]*vue\.Entete = [^}]*vue\.Pied = [^}]*vue\.Contenu = Construire\(\);\s*\}\);/);
     expect(systeme).toMatch(/internal void Jeter\(\)\s*\{\s*Quitter\(\);\s*LacherVue\(\);/);
-    expect(systeme).toMatch(/if \(garder && Page is not null && actuelle is \{ \} ici\) Couvrir\(Page, ici\);\s*else Page\?\.Jeter\(\);/);
+    expect(systeme).toMatch(/if \(garder && Page is not null && actuelle is \{ \} ici\) \{ if \(!Remplacer\(page, nom, arguments, ici\)\) Couvrir\(Page, ici\); \}\s*else Page\?\.Jeter\(\);/);
   });
   it('une action n’appartient à aucune zone de la page', () => {
     expect(/async void Lancer\(Func<Task>\? action\)[\s\S]*?\n {4}\}/.exec(lire('Humalis/Interface.cs'))![0]).toContain('Effet.APart(');
@@ -109,7 +109,7 @@ describe('une session refusée, sur Windows', () => {
 namespace Humalis;
 ${routeur}
 public class FrameworkElement { public event Action<object, object>? Loaded; public void BringIntoView() => Loaded?.Invoke(this, this); }
-public class Arguments { }
+public class Arguments : Dictionary<string, object?> { public object? Lire(string nom) => TryGetValue(nom, out var v) ? v : null; }
 public enum DispatcherPriority { Background }
 public class File { public readonly Queue<Action> Attente = new(); public void InvokeAsync(Action a, DispatcherPriority p) => Attente.Enqueue(a); public void Vider() { while (Attente.TryDequeue(out var a)) a(); } }
 public class Application { public static Application? Current = new(); public File Dispatcher = new(); }
@@ -120,7 +120,7 @@ public static class Session
     public static readonly Signal Qui = new(); public static event Action? SessionFermee; public static void Fermer() => SessionFermee?.Invoke(); public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
     public static bool Autorise(string q) => Qui.Lire() is string r && (q == "connecte" || q == "role:" + r);
 }
-public class PageHumalis(string nom, string? reservee, string? sinon) { public string Nom => nom; public string? Reservee => reservee; public string? Sinon => sinon; public readonly Dictionary<string, FrameworkElement> Ancres = new(); public void Couvrir() { } public void Decouvrir() { } public void Jeter() { } public void LacherVue() { } public Task Charger() => Task.CompletedTask; }
+public class PageHumalis(string nom, string? reservee, string? sinon) { public string Nom => nom; public string? Reservee => reservee; public string? Sinon => sinon; public string[] ParametresDAdresse => []; public readonly Dictionary<string, FrameworkElement> Ancres = new(); public void Couvrir() { } public void Decouvrir() { } public void Jeter() { } public void LacherVue() { } public Task Charger() => Task.CompletedTask; }
 `);
       writeFileSync(join(d, 'Programme.cs'), `using Humalis; using System; using System.Collections.Generic;
 Routeur.Fabrique = (nom, _) => nom switch { "app" => new PageHumalis("app", "connecte", "connexion"), "gestion" => new PageHumalis("gestion", "role:gerant", "app"), _ => new PageHumalis(nom, null, null) };
