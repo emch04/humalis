@@ -1251,6 +1251,7 @@ export class GenerateurPage implements HotePage {
     else ecrire();
   }
 
+  private animations = 0;
   private ecrireNoeud(e: Ecrivain, noeud: NoeudVue): void {
     this.ligne = noeud.ligne;
     const etat = this.exact?.etats.get(noeud);
@@ -1260,6 +1261,18 @@ export class GenerateurPage implements HotePage {
       e.bloc(`EtatVueHumalis { etat${etat} in`, () => this.ecrireNoeud(e, noeud));
       this.exact!.etats.set(noeud, etat);
       return;
+    }
+    const entree = this.exact?.de(noeud);
+    if (entree && !entree.masque && !this.enAnimation.has(entree)) {
+      const code = this.codeExact(entree);
+      const suit = this.app.cssExact!.estAnime(code) ? 'EtapesHumalis' : this.app.cssExact!.aUneTailleAuDoigt(code) ? 'TailleAuDefilementHumalis' : undefined;
+      if (suit) {
+        const nom = `anime${++this.animations}`;
+        this.enAnimation.set(entree, { nom, code });
+        e.bloc(`${suit}(${code}) { ${nom} in`, () => this.ecrireNoeud(e, noeud));
+        this.enAnimation.delete(entree);
+        return;
+      }
     }
     if (this.exact && this.ecrireExact(e, noeud)) return;
     if (this.exact) this.direAlluresOrdinaire(noeud);
@@ -1344,6 +1357,8 @@ export class GenerateurPage implements HotePage {
   }
 
   private codeExact(entree: EntreeStyle): string {
+    const anime = this.enAnimation.get(entree);
+    if (anime) return anime.nom;
     const rang = (code: string) => code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
     if (!entree.selon) return rang(entree.code);
     // « avec style "choisi" si … » : le style du cas où sont les conditions vraies.
@@ -1366,7 +1381,8 @@ export class GenerateurPage implements HotePage {
 
   private pseudoExact(code: string): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-    return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})${this.colle(lu).join('')}`;
+    const boite = (s: string) => `BoiteHumalis(${s}) { EmptyView() }.itemHumalis(${s})${this.colle(s, lu).join('')}`;
+    return this.app.cssExact!.estAnime(lu) ? `EtapesHumalis(${lu}) { s in ${boite('s')} }` : boite(lu);
   }
 
   /** « defilement interne depuis le bas » : les réglages de la zone ; un fil nommé dit si la personne est remontée. */
@@ -1374,9 +1390,14 @@ export class GenerateurPage implements HotePage {
     return `depuisLeBas: true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar: FilsHumalis.communs.fil(${chaineSwift(noeud.id)})` : ''}`;
   }
 
+  /** Les éléments écrits dans leur animation : leur style est celui de l'étape en cours. */
+  private readonly enAnimation = new Map<EntreeStyle, { nom: string; code: string }>();
+  /** Le style d'un élément animé, tel que StylesDessines le nomme. */
+  private styleEcrit(style: string): string { return [...this.enAnimation.values()].find((a) => a.nom === style)?.code ?? style; }
+
   /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile ; « transition » : il change avec elle. */
-  private colle(style: string): string[] {
-    return [...(this.app.cssExact!.suitLeDoigt(style) ? [`.modifier(AuDefilementHumalis(${style}))`] : []), ...(this.app.cssExact!.estColle(style) ? [`.modifier(ColleHumalis(${style}))`] : []), ...(this.app.cssExact!.aUneTransition(style) ? [`.modifier(TransitionAuDefilementHumalis(${style}))`] : [])];
+  private colle(style: string, ecrit = this.styleEcrit(style)): string[] {
+    return [...(this.app.cssExact!.suitLeDoigt(ecrit) ? [`.modifier(AuDefilementHumalis(${style}))`] : []), ...(this.app.cssExact!.estColle(ecrit) ? [`.modifier(ColleHumalis(${style}))`] : []), ...(this.app.cssExact!.aUneTransition(ecrit) ? [`.modifier(TransitionAuDefilementHumalis(${style}))`] : [])];
   }
 
   /** La boîte d'un élément, ses éléments ::before et ::after autour de ce qu'elle contient. */
@@ -1396,7 +1417,7 @@ export class GenerateurPage implements HotePage {
     }
     const autour = [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))];
     // « display: contents » : sans boîte, son identifiant et ses gestes n'ont rien où se poser ; ils ne valent que dans les autres cas.
-    const efface = this.app.cssExact!.sEfface(style);
+    const efface = this.app.cssExact!.sEfface(this.styleEcrit(style));
     e.bloc(`${efface ? 'BoiteEffaceeHumalis' : 'BoiteHumalis'}(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();

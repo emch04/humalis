@@ -39,6 +39,8 @@ export interface StyleJ {
   fg?: number; fs?: number; fb?: Mesure;
   /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
   /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
+  /** « animation » : ses étapes (la part du trajet et le style entier), sa durée, son attente, sa courbe, son nombre de fois (0 : sans fin), son sens, ce qui reste avant et après. */
+  ka?: { d: number; r?: number; c?: [number, number, number, number]; n?: number; v?: string; f?: string; e: { p: number; s: StyleJ }[] };
   fo?: Fond[]; ar?: [number, number, number, number];
   bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
   ic?: number;
@@ -139,6 +141,8 @@ export function conditionMedia(requete: string): Condition | undefined {
     if (theme) { c.sombre = theme[1] === 'dark'; continue; }
     // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
     const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
+    // « Réduire les animations » est un réglage de l'appareil : l'application le suit elle-même.
+    if (/^\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)$/.test(m)) continue;
     if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
@@ -672,6 +676,16 @@ function tuile(couche: string, ctx: Contexte): Pick<Fond, 't'> {
 const facteur = (v: string): number | undefined => { const n = parseFloat(v); return Number.isNaN(n) ? undefined : v.trim().endsWith('%') ? n / 100 : n; };
 
 const COURBES: Record<string, [number, number, number, number]> = { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+/** « .4s cubic-bezier(…) .5s 2 alternate both » : la durée, l'attente, la courbe, le nombre de fois (0 : sans fin), le sens, ce qui reste. */
+function reglagesDAnimation(mots: string[]): Omit<NonNullable<StyleJ['ka']>, 'e'> {
+  const temps = mots.filter((m) => /^-?[\d.]+m?s$/.test(m)).map((m) => parseFloat(m) / (m.endsWith('ms') ? 1000 : 1));
+  const cubique = /cubic-bezier\(([^)]*)\)/.exec(mots.join(' '))?.[1]?.split(',').map(Number);
+  const c = cubique?.length === 4 && !cubique.some(Number.isNaN) ? (cubique as [number, number, number, number]) : COURBES[mots.find((m) => COURBES[m]) ?? ''];
+  const fois = mots.includes('infinite') ? 0 : mots.filter((m) => /^[\d.]+$/.test(m)).map(Number)[0];
+  const v = mots.find((m) => /^(alternate|reverse|alternate-reverse)$/.test(m)), f = mots.find((m) => /^(forwards|backwards|both)$/.test(m));
+  return { d: temps[0] ?? 0, ...(temps[1] ? { r: temps[1] } : {}), ...(c ? { c } : {}), ...(fois !== undefined && fois !== 1 ? { n: fois } : {}), ...(v ? { v } : {}), ...(f ? { f } : {}) };
+}
+
 /** « transform .25s cubic-bezier(…) .1s, opacity .2s » : la plus longue vaut pour l'élément entier. */
 function transitionDe(p: string, v: string, avant: StyleJ['tn']): StyleJ['tn'] {
   const lire = (texte: string) => {
@@ -898,7 +912,7 @@ export class CssExact {
 
   private noter(quoi: string, raison: string): void { if (!this.nonRepris.has(quoi)) this.nonRepris.set(quoi, raison); }
 
-  private readonly trajets = new Map<string, { debut: string; fin: string; milieu: boolean }>();
+  private readonly trajets = new Map<string, { debut: string; fin: string; milieu: boolean; etapes: Map<number, string> }>();
   private blocs(css: string, condition: Condition = {}): { selecteur: string; corps: string; condition: Condition }[] {
     const sortie: { selecteur: string; corps: string; condition: Condition }[] = [];
     let i = 0;
@@ -937,7 +951,8 @@ export class CssExact {
       } else if (/^@(-webkit-)?keyframes\s/.test(selecteur)) {
         // Le départ et l'arrivée d'une animation (« from », « to ») : ce que devient un élément quand la page défile.
         for (const { selecteur: quand, corps: vers } of this.blocs(corps)) {
-          const nom = selecteur.replace(/^\S+\s+/, ''), lu = this.trajets.get(nom) ?? { debut: '', fin: '', milieu: false };
+          const nom = selecteur.replace(/^\S+\s+/, ''), lu = this.trajets.get(nom) ?? { debut: '', fin: '', milieu: false, etapes: new Map<number, string>() };
+          for (const q of parVirgules(quand).map((x) => x.trim())) { const part = q === 'from' ? 0 : q === 'to' ? 1 : /^[\d.]+%$/.test(q) ? parseFloat(q) / 100 : NaN; if (part >= 0 && part <= 1) lu.etapes.set(part, `${lu.etapes.get(part) ?? ''};${vers}`); }
           for (const q of parVirgules(quand).map((x) => x.trim())) if (/^(to|100%)$/.test(q)) lu.fin += `;${vers}`; else if (/^(from|0%)$/.test(q)) lu.debut += `;${vers}`; else lu.milieu = true;
           this.trajets.set(nom, lu);
         }
@@ -960,6 +975,16 @@ export class CssExact {
 
   private readonly enTransition = new Set<string>();
   private readonly auDoigt = new Set<string>();
+  private readonly animes = new Set<string>();
+  private readonly taillesAuDoigt = new Set<string>();
+  /** Vrai si la largeur ou la hauteur de l'un de ces styles suit le défilement. */
+  aUneTailleAuDoigt(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.taillesAuDoigt.has(nom));
+  }
+  /** Vrai si l'un de ces styles joue une animation (« @keyframes »). */
+  estAnime(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.animes.has(nom));
+  }
   /** Vrai si l'un de ces styles suit le défilement, point par point (« animation-timeline: scroll() »). */
   suitLeDoigt(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.auDoigt.has(nom));
@@ -1358,6 +1383,8 @@ export class CssExact {
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
+      if (codes.some((c) => this.animes.has(c))) this.animes.add(nom);
+      if (codes.some((c) => this.taillesAuDoigt.has(c))) this.taillesAuDoigt.add(nom);
       if (codes.some((c) => this.effaces.has(c))) this.effaces.add(nom);
     }
     return nom;
@@ -1372,6 +1399,8 @@ export class CssExact {
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"dz":')) this.auDoigt.add(nom);
+      if (cle.includes('"ka":')) this.animes.add(nom);
+      if (/"dz":\{[^}]*"(la|ha)":/.test(cle)) this.taillesAuDoigt.add(nom);
       if (cle.includes('"d":"contents"')) this.effaces.add(nom);
     }
     return nom;
@@ -2872,7 +2901,47 @@ export class CssExact {
     if (h.nb) s.nb = true;
     const dz = this.auDefilement(decl, s, lg, h.c);
     if (dz) s.dz = dz;
+    else { const an = this.arriveeDe(declarations, decl, s, parent, dessin, _defaut); if (an) s.ka = an; }
     return { style: s, herite: h };
+  }
+
+  /**
+   * « animation: etirer .4s ease .5s backwards » : chaque étape de « @keyframes » est le style entier de l'élément avec ce qu'elle
+   * change. Un départ ou une arrivée qu'elle n'écrit pas est le style de l'élément.
+   */
+  private arriveeDe(declarations: [string, string][], decl: [string, string][], s: StyleJ, parent: Herite, dessin: { largeur: number; hauteur: number }, defaut: string): StyleJ['ka'] {
+    if (!decl.some(([p]) => p === 'animation' || p === 'animation-name')) return undefined;
+    let nom = '', reglages: Omit<NonNullable<StyleJ['ka']>, 'e'> = { d: 0 };
+    for (const [p, v] of decl) {
+      if (p === 'animation') {
+        // Plusieurs animations à la fois : la première que le dessin connaît.
+        const connues = parVirgules(v).map((x) => parEspaces(x)).filter((m) => m.some((x) => this.trajets.has(x))), mots = connues[0];
+        nom = mots?.find((x) => this.trajets.has(x)) ?? '';
+        if (connues.length > 1) this.noter('animation', 'plusieurs animations sur le même élément : la première est jouée');
+        reglages = mots ? reglagesDAnimation(mots) : { d: 0 };
+      } else if (p === 'animation-name') nom = parVirgules(v).find((x) => this.trajets.has(x.trim()))?.trim() ?? '';
+      else if (p.startsWith('animation-') && nom) {
+        const lu = reglagesDAnimation(p === 'animation-delay' ? ['0s', v] : [v]), quoi = p.slice('animation-'.length);
+        if (quoi === 'duration') reglages.d = lu.d;
+        else if (quoi === 'delay') { if (lu.r) reglages.r = lu.r; else delete reglages.r; }
+        else if (quoi === 'timing-function' && lu.c) reglages.c = lu.c;
+        else if (quoi === 'iteration-count' && lu.n !== undefined) reglages.n = lu.n;
+        else if (quoi === 'direction' && lu.v) reglages.v = lu.v;
+        else if (quoi === 'fill-mode' && lu.f) reglages.f = lu.f;
+      }
+    }
+    if (!nom || reglages.d <= 0) return undefined;
+    if (this.courant.os === 'windows') { this.noter(`@keyframes ${nom}`, 'Windows ne joue pas les animations d’une page dessinée : l’élément est montré arrivé'); return undefined; }
+    const etapes = new Map(this.trajets.get(nom)!.etapes);
+    for (const bout of [0, 1]) if (!etapes.has(bout)) etapes.set(bout, '');
+    const sans = declarations.filter(([p]) => !p.startsWith('animation'));
+    const e = [...etapes].sort((a, b) => a[0] - b[0]).map(([p, corps]) => {
+      const siennes = separer(corps, (c) => c === ';').flatMap((d): [string, string][] => { const i = d.indexOf(':'); return i > 0 ? [[d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).replace(/\s*!important\s*$/, '').trim()]] : []; });
+      return { p, s: this.appliquerEntier([...sans, ...siennes.filter(([q]) => !q.startsWith('animation'))], parent, dessin, defaut).style };
+    });
+    const repos = JSON.stringify(s);
+    if (e.every((x) => JSON.stringify(x.s) === repos)) return undefined;
+    return { ...reglages, e };
   }
 
   /**
@@ -2904,8 +2973,7 @@ export class CssExact {
     const fl = paire('backdrop-filter', rayon, s.bl ?? 0) ?? paire('-webkit-backdrop-filter', rayon, s.bl ?? 0);
     if (fl && this.courant.os === 'android') this.noter('backdrop-filter', 'sur Android, le flou ne suit pas le défilement : la couleur du fond suit seule');
     const pixels = (p: string) => { const m = /^([\d.]+)px$/.exec(fin.get(p) ?? ''); return m ? Number(m[1]) : undefined; };
-    const taille = this.courant.os === 'android' ? { ...(pixels('width') !== undefined ? { la: pixels('width') } : {}), ...(pixels('height') !== undefined ? { ha: pixels('height') } : {}) } : {};
-    if (this.courant.os !== 'android' && (fin.has('width') || fin.has('height'))) this.noter('animation-timeline: scroll()', 'sur Apple, une largeur et une hauteur ne suivent pas le défilement : « transform: scale(…) » le fait');
+    const taille = { ...(pixels('width') !== undefined ? { la: pixels('width') } : {}), ...(pixels('height') !== undefined ? { ha: pixels('height') } : {}) };
     // L'opacité, l'échelle et la place de l'élément sont celles du trajet : son style ne les compte pas une seconde fois.
     if (op) delete s.op;
     if (sc) delete s.ec;

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.RadialGradientShader
@@ -102,6 +103,34 @@ class TrajetDessin(val de: Double, val a: Double, val echelle: DoubleArray?, val
     fun part(defile: Int, z: Double): Double = ((defile / z - de) / (a - de)).coerceIn(0.0, 1.0)
 }
 
+/** « animation: arriver .4s ease .5s backwards » : où en est l'élément après ce temps, en secondes. */
+class AnimationDessin(j: JSONObject) {
+    private val duree = j.optDouble("d")
+    private val attente = j.optDouble("r", 0.0)
+    private val courbe = (j.optJSONArray("c") ?: JSONArray("[0.25,0.1,0.25,1]")).let { c -> CubicBezierEasing(c.optDouble(0).toFloat(), c.optDouble(1).toFloat(), c.optDouble(2).toFloat(), c.optDouble(3).toFloat()) }
+    /** Combien de fois ; 0 : sans fin. */
+    val fois = j.optDouble("n", 1.0)
+    private val sens = j.optString("v")
+    private val garde = j.optString("f")
+    private val etapes = j.getJSONArray("e").let { l -> (0 until l.length()).map { l.getJSONObject(it) }.map { it.optDouble("p") to it.getJSONObject("s") } }
+    fun finie(temps: Double) = fois > 0 && temps >= attente + duree * fois
+    fun a(temps: Double, repos: StyleDessine): StyleDessine {
+        if (temps < attente && garde != "backwards" && garde != "both") return repos
+        if (finie(temps) && garde != "forwards" && garde != "both") return repos
+        val fait = max(0.0, (temps - attente) / duree).let { if (fois > 0) min(it, fois) else it }
+        // La fin d'un tour entier appartient à ce tour, pas au suivant.
+        val tour = if (fois > 0 && fait >= fois) max(0.0, kotlin.math.ceil(fait) - 1).toInt() else fait.toInt()
+        val inverse = (sens == "reverse" || sens == "alternate-reverse") != ((sens == "alternate" || sens == "alternate-reverse") && tour % 2 == 1)
+        val part = (fait - tour).let { if (inverse) 1 - it else it }
+        val k = etapes.indexOfLast { it.first <= part }.coerceIn(0, max(0, etapes.size - 2))
+        val (de, vers) = etapes[k] to etapes[min(k + 1, etapes.size - 1)]
+        val ici = if (vers.first > de.first) ((part - de.first) / (vers.first - de.first)).coerceIn(0.0, 1.0) else 1.0
+        // La courbe suit le sens du tour : elle part toujours de l'étape que l'on quitte.
+        val doux = if (inverse) 1 - courbe.transform((1 - ici).toFloat()) else courbe.transform(ici.toFloat())
+        return StyleDessine(entreStyles(de.second, vers.second, doux.toDouble()))
+    }
+}
+
 class TransitionDessin(val duree: Double, val attente: Double, val courbe: FloatArray)
 
 private fun JSONArray.objets(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
@@ -125,6 +154,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val voile: FondDessin? = j.optJSONObject("mk")?.let(::fond)
     val masque = j.nombre("ic")?.toInt(); val iconeFond = j.nombre("fi")?.toInt(); val lignes = j.nombre("lc")?.toInt()
     val opacite = j.nombre("op"); val plan = j.nombre("z"); val rotation = j.nombre("ro2") ?: 0.0
+    /** « animation » : ses étapes, des styles entiers. */
+    val animation: AnimationDessin? by lazy { j.optJSONObject("ka")?.let(::AnimationDessin) }
     /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière. */
     val flou = j.nombre("bl")
     /** Le même style quand rien ne peut être flouté : un fond presque opaque garde le texte lisible. */

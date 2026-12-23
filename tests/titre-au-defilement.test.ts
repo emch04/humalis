@@ -37,5 +37,10 @@ describe('un titre au défilement', () => {
     expect(apple.match(/\.modifier\(AuDefilementHumalis\(/g)!.length).toBeGreaterThanOrEqual(3);
     expect(apple).toMatch(/\.modifier\(AuDefilementHumalis\([^\n]*\n\s*\.modifier\(ColleHumalis\(/);
   });
+  it('une largeur suit le défilement sur les deux ; sur Apple, l’élément est écrit avec sa taille du moment', () => {
+    const css = { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', '.tete { width:212px; animation:replier linear both; animation-timeline:scroll(); animation-range:0 60px; }\n@keyframes replier { to { width:64px; } }']]) } as never;
+    for (const g of [genererProjetApple, genererProjetAndroid]) expect(tout(g(application!, css).fichiers as Map<string, unknown>)).toContain('"dz":{"de":0,"a":60,"la":64,"ox":50,"oy":50}');
+    expect(tout(genererProjetApple(application!, css).fichiers as Map<string, unknown>)).toMatch(/TailleAuDefilementHumalis\([^\n]*\) \{ (anime\d+) in[\s\S]*\.itemHumalis\(\1\)/);
+  });
   it('Android dit que son flou ne suit pas le défilement', () => expect(android).toMatch(/le flou ne suit pas le défilement[\s\S]*- `backdrop-filter`/));
 });

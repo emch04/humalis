@@ -927,7 +927,7 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 ```
 
 L'application lit le départ et l'arrivée (`from`, `to`) de `opacity`, `transform`
-(`translateY`, `scale`) et `background-color`, avec une plage en pixels. `backdrop-filter`
+(`translateY`, `scale`), `width`, `height` et `background-color`, avec une plage en pixels. `backdrop-filter`
 devient le verre du système sur iPhone, iPad et Mac ; sur Android, la couleur suit seule.
 
 Écrit sur l'élément lui-même, hors d'une animation, `backdrop-filter: blur(20px)` floute ce
@@ -935,6 +935,20 @@ qui passe derrière lui : avec le verre du système sur iPhone, iPad et Mac (le 
 change rien), avec un vrai flou sur Android 12 et plus pour un élément en `position: fixed`.
 Ailleurs, l'application rend le fond presque opaque, pour que le texte reste lisible ;
 Windows garde la couleur écrite.
+
+Une animation sans défilement se joue quand l'élément arrive, sur iPhone, iPad, Mac et
+Android :
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Toutes les étapes de `@keyframes` se lisent, avec la durée, l'attente, la courbe, le nombre
+de fois, le sens et ce qui reste avant et après (`backwards`, `forwards`, `both`). Une
+animation jouée ne recommence pas quand on revient sur la page. Avec « réduire les
+animations », l'élément est montré arrivé. S'il y a plusieurs animations sur le même
+élément, la première est jouée. Windows montre l'élément arrivé.
 
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :

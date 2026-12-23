@@ -940,7 +940,7 @@ h1 { transform-origin: left top; animation: partir linear both; animation-timeli
 ```
 
 The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
-`scale`) and `background-color`, with a range in pixels. `backdrop-filter` becomes the
+`scale`), `width`, `height` and `background-color`, with a range in pixels. `backdrop-filter` becomes the
 system glass on iPhone, iPad and Mac; on Android, the colour follows alone.
 
 Written on the element itself, outside an animation, `backdrop-filter: blur(20px)` blurs what
@@ -948,6 +948,20 @@ passes behind it: with the system glass on iPhone, iPad and Mac (the radius chan
 there), with a real blur on Android 12 and later for a `position: fixed` element. Elsewhere,
 the app makes the background almost opaque so that the text stays readable; Windows keeps the
 colour as written.
+
+An animation without scrolling plays when the element arrives, on iPhone, iPad, Mac and
+Android:
+
+```css
+.nouveau { width: 212px; animation: etirer .4s cubic-bezier(.3, 1.4, .5, 1) .5s backwards; }
+@keyframes etirer { from { width: 64px; } }
+```
+
+Every step of `@keyframes` is read, with the duration, the delay, the curve, the number of
+times, the direction and what remains before and after (`backwards`, `forwards`, `both`). An
+animation that has played does not start again when you come back to the page. With "reduce
+motion", the element is shown as arrived. If an element has several animations, the first one
+plays. Windows shows the element as arrived.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS

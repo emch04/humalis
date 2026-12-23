@@ -25,6 +25,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import kotlin.coroutines.coroutineContext
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -571,6 +576,23 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
 
+/** « animation » : l'élément à cette image. Jouée une fois : revenir sur la page ne la rejoue pas ; sans animations dans le système, il est arrivé. */
+@Composable
+private fun enAnimation(cible: StyleDessine): StyleDessine {
+    val a = cible.animation ?: return cible
+    val cle = remember(cible) { cible.j.optString("ka").hashCode() }
+    var jouee by rememberSaveable { mutableIntStateOf(0) }
+    var temps by remember(cle) { mutableDoubleStateOf(if (jouee == cle && a.fois > 0) Double.MAX_VALUE / 4 else 0.0) }
+    LaunchedEffect(cle) {
+        if (a.finie(temps)) return@LaunchedEffect
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) { temps = Double.MAX_VALUE / 4; return@LaunchedEffect }
+        val debut = withFrameNanos { it }
+        while (!a.finie(temps)) temps = withFrameNanos { (it - debut) / 1e9 }
+        jouee = cle
+    }
+    return if (temps > 1e9 && a.fois <= 0) cible else a.a(temps, cible)
+}
+
 /** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : rien ne se refait à chaque image. */
 object DefilementHumalis {
     internal var sens by mutableIntStateOf(0)
@@ -638,7 +660,7 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
-    val style = auDefilement(auSensDuDefilement(ecrit))
+    val style = auDefilement(auSensDuDefilement(enAnimation(ecrit)))
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
