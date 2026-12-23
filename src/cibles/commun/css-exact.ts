@@ -91,7 +91,7 @@ export interface StyleJ {
   st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
   // Texte
   t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
-  /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Windows seulement : ailleurs, le système le fait. */
+  /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Sans elle, un mot reste entier et dépasse, comme dans un navigateur. */
   cm?: 'm' | 'a';
 }
 
@@ -2939,7 +2939,6 @@ export class CssExact {
         case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
-          if (this.courant.os !== 'windows' && this.courant.os !== 'android') break;
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
           break;
         case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; break;

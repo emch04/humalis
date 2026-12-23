@@ -40,7 +40,6 @@ const tout = [...fichiers].filter(([n, t]) => /\.swift$/.test(n) && typeof t ===
 const dessin = String(fichiers.get('Essai/Humalis/Dessin.swift'));
 const styles = new Map([...dessin.matchAll(/static let (s\d+) = StyleHumalis\.lire\(#"(.*?)"#\)/g)].map((m) => [m[1]!, JSON.parse(m[2]!) as { ta?: string; ins?: boolean }]));
 const lignes = tout.split('\n');
-const apres = (texte: string) => lignes[lignes.findIndex((l) => l.includes(texte)) + 1]!;
 const refs = (l: string) => [...l.matchAll(/StylesDessines\.(s\d+)/g)].map((m) => styles.get(m[1]!)!);
 
 describe('le Coffre : la ligne d’une version', () => {
@@ -52,7 +51,7 @@ describe('le Coffre : la ligne d’une version', () => {
   });
 
   it('la date suit « v.valeurPresente » : à gauche avec le bouton, à droite sans lui', () => {
-    const date = apres('Text(verbatim: "\\(v.creele)")');
+    const date = lignes.find((l) => l.includes('TexteCalculeHumalis("\\(v.creele)"'))!;
     expect(date.toLowerCase()).toContain('valeurpresente');
     const alignements = refs(date).map((s) => s.ta ?? 'gauche');
     expect(alignements).toContain('e');
