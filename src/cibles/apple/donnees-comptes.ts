@@ -1224,6 +1224,8 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
 
     /** « ajouter cle d'acces » : les options du serveur, la fenêtre du système, puis la vérification. */
     static func ajouterCle() async throws -> Bool {
+        // Avant de parler au serveur : sans code, l'appareil ne crée aucune clé.
+        guard await VerrouillageHumalis.proposer(VerrouillageHumalis.pourCle) else { return false }
         var reponse: (statut: Int, corps: ValeurHumalis) = (404, .rien)
         var pack = false
         if Configuration.erreurDeLApi != nil {
@@ -1326,6 +1328,7 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
      */
     static func signerDefi(_ options: ValeurHumalis) async throws -> ValeurHumalis {
         guard case .texte(let defi) = options["challenge"], !defi.isEmpty else { throw ErreurHumalis.refus("Ce défi ne se signe pas : il lui manque « challenge ».") }
+        guard await VerrouillageHumalis.proposer(VerrouillageHumalis.pourCle) else { throw ErreurHumalis.refus("La signature a été annulée.") }
         return try await signer(options, annulee: "La signature a été annulée.", refusee: "Ce défi ne se signe pas : il lui manque « challenge ».")
     }
 

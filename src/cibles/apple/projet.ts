@@ -1,3 +1,4 @@
+import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { DROITS_MISES_A_JOUR, MISES_A_JOUR_SWIFT, PAQUET_SPARKLE, reglagesMisesAJour } from './mises-a-jour.js';
 import { misesAJourNatives } from '../commun/mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
@@ -1631,7 +1632,10 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ecrire('Humalis/DonneesLocales.swift', DONNEES_LOCALES_SWIFT);
     ecrire('Humalis/Locales.swift', localesDuProgramme(application, types, cle));
   }
-  if (avecCompteSecurise(application)) ecrire('Humalis/CompteSecurise.swift', COMPTE_SECURISE_SWIFT);
+  if (avecCompteSecurise(application)) {
+    ecrire('Humalis/CompteSecurise.swift', COMPTE_SECURISE_SWIFT);
+    ecrire('Humalis/Verrouillage.swift', VERROUILLAGE_SWIFT);
+  }
 
   // La vue ordinaire d'un composant que seules des pages dessinées appellent ne servirait à rien.
   if (cssExact) {

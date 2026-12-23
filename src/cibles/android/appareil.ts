@@ -151,8 +151,8 @@ suspend fun verifierIdentite(raison: String = "Confirmez que c'est bien vous", d
     val activite = Activite.courante ?: return false
     val permis = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     if (BiometricManager.from(activite).canAuthenticate(permis) != BiometricManager.BIOMETRIC_SUCCESS) {
-        if (!discret) Messages.afficher("Cet appareil n'a ni empreinte, ni visage, ni code : la vérification est impossible.", "erreur")
-        return false
+        // Sans verrouillage, l'application l'explique et ouvre les réglages ; il vient d'être créé : la vérification reprend.
+        if (discret || !proposerVerrouillage(VERROUILLAGE_POUR_IDENTITE) || BiometricManager.from(activite).canAuthenticate(permis) != BiometricManager.BIOMETRIC_SUCCESS) return false
     }
     return suspendCancellableCoroutine { suite ->
         val invite = BiometricPrompt(activite, ContextCompat.getMainExecutor(activite), object : BiometricPrompt.AuthenticationCallback() {

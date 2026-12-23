@@ -1767,7 +1767,12 @@ public static class CompteSecurise
         if (Absente(statut)) return Refuser("Cette API ne propose pas les clés d'accès.", dansUnEssai);
         if (statut is < 200 or >= 300) return Refuser(RaisonDe(statut, options, "La clé d'accès n'a pas pu être préparée."), dansUnEssai);
         if (V.T(V.Champ(V.Champ(options, "authenticatorSelection"), "authenticatorAttachment")) == "platform" && !CleAcces.HelloConfigure)
-            return Refuser("Windows Hello n'est pas configuré sur cet appareil : créez un code PIN dans les paramètres de Windows.", dansUnEssai);
+        {
+            // L'application l'explique et ouvre le bon écran ; la personne recommence quand son code est créé.
+            if (await Messages.Confirmer("Une clé d'accès a besoin de Windows Hello. Créez un code PIN dans les paramètres de Windows, puis recommencez.", "Ouvrir les réglages", "Plus tard"))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:signinoptions") { UseShellExecute = true });
+            return false;
+        }
         Fiche identite;
         try { identite = await CleAcces.Creer(options, Poignee()); }
         catch (RefusCleAcces erreur) { return Refuser(erreur.Nom == "InvalidStateError" ? "Cet appareil a déjà une clé d'accès pour ce compte." : "La création de la clé d'accès a été annulée.", dansUnEssai); }
