@@ -489,7 +489,27 @@ public sealed class TexteDessine : FrameworkElement
     {
         if (t.Length == 0) return 0;
         if (largeurs.TryGetValue(t, out var l)) return l;
-        return largeurs[t] = Mettre(t).WidthIncludingTrailingWhitespace + allure.Espacement * Z * new StringInfo(t).LengthInTextElements;
+        return largeurs[t] = LettreALettre(t) is { } lettres ? lettres.Avances.Sum() : Mettre(t).WidthIncludingTrailingWhitespace;
+    }
+
+    /// <summary>« letter-spacing » : les avances de chaque lettre, les mêmes pour mesurer et pour dessiner. Null : WPF pose le texte lui-même.</summary>
+    private (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(string t)
+    {
+        if (allure.Espacement == 0 || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
+        var (signes, largeursDeLettre) = (police.CharacterToGlyphMap, police.AdvanceWidths);
+        if (!t.All(c => signes.ContainsKey(c))) return null;
+        double Seule(char c) => largeursDeLettre[signes[c]];
+        return (police, t.Select(c => signes[c]).ToArray(), LettresDessin.Avances(t, allure.Taille * Z, allure.Espacement * Z, Seule, (a, b) => Crenage(Seule, a, b)));
+    }
+
+    private static readonly Dictionary<(Typeface, char, char), double> crenages = new();
+
+    /// <summary>De combien la police rapproche (ou écarte) deux lettres voisines, pour une taille de 1.</summary>
+    private double Crenage(Func<char, double> seule, char a, char b)
+    {
+        if (crenages.TryGetValue((allure.Police, a, b), out var lu)) return lu;
+        var deux = new FormattedText($"{a}{b}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, allure.Police, 100, Brushes.Black, 1).WidthIncludingTrailingWhitespace / 100;
+        return crenages[(allure.Police, a, b)] = deux - seule(a) - seule(b);
     }
 
     /// <summary>Le texte coupé en lignes de cette largeur, entre les mots ; un mot plus long que la ligne reste entier, sauf si le CSS le coupe (« overflow-wrap »).</summary>
@@ -586,13 +606,16 @@ public sealed class TexteDessine : FrameworkElement
 
     private void Ecrire(DrawingContext dc, string ligne, double x, double pied)
     {
-        if (allure.Espacement != 0 && allure.Trait is null && allure.Police.TryGetGlyphTypeface(out var police) && ligne.All(c => police.CharacterToGlyphMap.ContainsKey(c)))
+        if (LettreALettre(ligne) is { } lettres)
         {
-            // Lettre à lettre : l'avance de chacune, l'écart du CSS en plus.
+            var (police, rangs, avances) = lettres;
             var t = allure.Taille * Z;
-            var rangs = ligne.Select(c => police.CharacterToGlyphMap[c]).ToArray();
-            var avances = rangs.Select(g => police.AdvanceWidths[g] * t + allure.Espacement * Z).ToArray();
-            dc.DrawGlyphRun(allure.Pinceau, new GlyphRun(police, 0, false, t, (float)VisualTreeHelper.GetDpi(this).PixelsPerDip, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
+            var ppp = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            dc.DrawGlyphRun(allure.Pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
+            // Le trait sous le texte, ou celui qui le barre, à la place et à l'épaisseur que donne la police.
+            void Trait(double y, double epais) => dc.DrawRectangle(allure.Pinceau, null, new Rect(x, y, Math.Max(0, avances.Sum()), Math.Max(epais * t, 1 / ppp)));
+            if (allure.Trait == "u") Trait(pied + Math.Abs(police.UnderlinePosition) * t, police.UnderlineThickness);
+            else if (allure.Trait == "b") Trait(pied - Math.Abs(police.StrikethroughPosition) * t, police.StrikethroughThickness);
             return;
         }
         var f = Mettre(ligne);

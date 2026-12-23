@@ -37,6 +37,21 @@ public static class MotsDessin
     }
 }
 
+/// <summary>
+/// « letter-spacing » : un texte posé lettre à lettre. Chaque lettre avance de sa largeur, du rapprochement que la police
+/// demande avec la suivante, et de l'écart du CSS. La mesure et le dessin partent des mêmes avances : jamais un texte plus large
+/// que sa place.
+/// </summary>
+public static class LettresDessin
+{
+    public static double[] Avances(string t, double taille, double ecart, Func<char, double> avance, Func<char, char, double> crenage)
+    {
+        var a = new double[t.Length];
+        for (var i = 0; i < t.Length; i++) a[i] = (avance(t[i]) + (i + 1 < t.Length ? crenage(t[i], t[i + 1]) : 0)) * taille + ecart;
+        return a;
+    }
+}
+
 /// <summary>Une mesure du CSS : des points, un pourcentage, une part de l'écran, ou la plus grande et la plus petite de plusieurs.</summary>
 public sealed class MesureDessin
 {

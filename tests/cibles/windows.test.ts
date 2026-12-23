@@ -695,7 +695,7 @@ page "accueil" :
     const fiche = fichiers.get('Composants/ComposantFiche.cs')!;
     expect(fiche).toContain('public sealed class ComposantFiche : ComposantHumalis');
     expect(fiche).toContain('private readonly Func<object?> nom;');
-    expect(fiche).toContain('V.Nombre(Fonctions.Remise(prix(), 10d))');
+    expect(fiche).toContain('V.Nombre(V.OuVide(() => Fonctions.Remise(prix(), 10d)))');
   });
 });
 
