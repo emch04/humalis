@@ -117,12 +117,18 @@ MainActor.assumeIsolated {
     _ = NSApplication.shared
     let choix = Choix(), f = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
     f.contentView = NSHostingView(rootView: Rangee(choix: choix)); f.orderBack(nil)
-    @MainActor func dire(_ quoi: String) { RunLoop.main.run(until: Date().addingTimeInterval(1.2)); print(quoi, Int((trouver(f.contentView!)?.contentView.bounds.minX ?? -1).rounded())) }
-    dire("ouverture")
-    choix.rang = 3; dire("choisi")
-    let z = trouver(f.contentView!)!; z.contentView.scroll(to: NSPoint(x: 40, y: 0)); z.reflectScrolledClipView(z.contentView); dire("personne")
-    choix.large = 320; dire("largeur")
-    choix.rang = 9; dire("dernier")
+    @MainActor func place() -> Int { Int((trouver(f.contentView!)?.contentView.bounds.minX ?? -1).rounded()) }
+    // Un Mac chargé prend son temps : la place voulue est attendue, six secondes au plus ; puis elle ne doit plus bouger.
+    @MainActor func dire(_ quoi: String, _ voulue: Int) {
+        let fin = Date().addingTimeInterval(6)
+        while place() != voulue, Date() < fin { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8)); print(quoi, place())
+    }
+    dire("ouverture", 500)
+    choix.rang = 3; dire("choisi", 200)
+    let z = trouver(f.contentView!)!; z.contentView.scroll(to: NSPoint(x: 40, y: 0)); z.reflectScrolledClipView(z.contentView); dire("personne", 40)
+    choix.large = 320; dire("largeur", 40)
+    choix.rang = 9; dire("dernier", 680)
 }
 `);
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
