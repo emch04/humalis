@@ -508,6 +508,74 @@ export function creerSecuriteDocuments(base: BaseDocuments): import('./securite.
   const codes = base.collection<{ compte: string; empreinte: string }>('humalis_double_auth_codes');
   const cles = base.collection<{ _id: string; compte: string; donnees: Record<string, unknown>; cree_le: Date }>('humalis_cles_acces');
   const defis = base.collection<{ _id: string; donnees: Record<string, unknown>; cree_le: Date }>('humalis_cles_defis');
+  type Moyen = { _id: string; compte: string; moyen: import('./protection.js').MoyenEnvoye; cible: string; actif: boolean };
+  type Code = { _id: string; compte: string; empreinte: string; fin: number; envois: number; erreurs: number; debut: number };
+  type Appareil = Omit<import('./protection.js').AppareilConnu, 'id'> & { _id: string };
+  const moyens = base.collection<Moyen>('humalis_double_moyens');
+  const envoyes = base.collection<Code>('humalis_codes_envoyes');
+  const connus = base.collection<Appareil>('humalis_appareils_confiance');
+  const prepMoyens = preparation(base, 'humalis_double_moyens', [[{ compte: 1 }]]);
+  const prepEnvoyes = preparation(base, 'humalis_codes_envoyes', [[{ compte: 1 }]]);
+  const prepConnus = preparation(base, 'humalis_appareils_confiance', [[{ compte: 1 }]]);
+  const FENETRE = 15 * 60 * 1000;
+  const cleDe = (...parties: string[]) => JSON.stringify(parties);
+  const appareilLu = ({ _id, ...a }: Appareil): import('./protection.js').AppareilConnu => ({ id: _id, ...a });
+  /** Les codes envoyés et les appareils de confiance : chaque geste tient dans une seule écriture, deux demandes à la fois se suivent. */
+  const protection: import('./protection.js').MagasinProtection = {
+    async moyens(compte) {
+      await prepMoyens();
+      return (await moyens.find({ compte }, base.o()).sort({ moyen: 1 }).toArray()).map((m) => ({ moyen: m.moyen, cible: m.cible, actif: m.actif === true }));
+    },
+    async garderMoyen(compte, moyen, cible, actif) {
+      await prepMoyens();
+      await moyens.updateOne({ _id: cleDe(compte, moyen) }, { $set: { compte, moyen, cible, actif } }, base.o({ upsert: true }));
+    },
+    async retirerMoyen(compte, moyen) {
+      await moyens.deleteOne({ _id: cleDe(compte, moyen) }, base.o());
+    },
+    async ouvrirCode(compte, but, empreinte, maintenant) {
+      await prepEnvoyes();
+      await envoyes.deleteMany({ debut: { $lte: maintenant - FENETRE } }, base.o());
+      const _id = cleDe(compte, but), fin = maintenant + 10 * 60 * 1000;
+      try {
+        await envoyes.insertOne({ _id, compte, empreinte, fin, envois: 1, erreurs: 0, debut: maintenant }, base.o());
+        return true;
+      } catch (erreur) {
+        if (!enDouble(erreur)) throw erreur;
+      }
+      return (await envoyes.updateOne({ _id, envois: { $lt: 3 }, erreurs: { $lt: ESSAIS } }, { $set: { empreinte, fin }, $inc: { envois: 1 } }, base.o())).modifiedCount === 1;
+    },
+    async essayerCode(compte, but, empreinte, maintenant) {
+      const _id = cleDe(compte, but);
+      const ouvert = { _id, fin: { $gt: maintenant }, erreurs: { $lt: ESSAIS } };
+      if ((await envoyes.updateOne({ ...ouvert, empreinte }, { $set: { empreinte: '' } }, base.o())).modifiedCount === 1) return 'bon';
+      if ((await envoyes.updateOne({ ...ouvert, empreinte: { $nin: [empreinte, ''] } }, { $inc: { erreurs: 1 } }, base.o())).modifiedCount === 1) return 'faux';
+      const l = await envoyes.findOne({ _id }, base.o());
+      return l && l.erreurs >= ESSAIS && l.debut > maintenant - FENETRE ? 'ferme' : 'absent';
+    },
+    async garderAppareil({ id, ...a }) {
+      await prepConnus();
+      await connus.insertOne({ _id: id, ...a }, base.o());
+    },
+    async appareil(id) {
+      const a = await connus.findOne({ _id: id }, base.o());
+      return a ? appareilLu(a) : null;
+    },
+    async tournerAppareil(id, ancienne, nouvelle, maintenant, fin) {
+      return (await connus.updateOne({ _id: id, empreinte: ancienne }, { $set: { empreinte: nouvelle, avant: ancienne, tourneLe: maintenant, fin } }, base.o())).modifiedCount === 1;
+    },
+    async appareils(compte) {
+      return (await connus.find({ compte }, base.o()).sort({ tourneLe: -1 }).toArray()).map(appareilLu);
+    },
+    async retirerAppareil(compte, id) {
+      return (await connus.deleteMany(id === undefined ? { compte } : { compte, _id: id }, base.o())).deletedCount;
+    },
+    async oublier(compte) {
+      await moyens.deleteMany({ compte }, base.o());
+      await envoyes.deleteMany({ compte }, base.o());
+      await connus.deleteMany({ compte }, base.o());
+    },
+  };
   const remplacerCodes = async (compte: string, empreintes: string[]) => {
     await preparer();
     await base.transaction(async () => {
@@ -517,7 +585,11 @@ export function creerSecuriteDocuments(base: BaseDocuments): import('./securite.
     });
   };
   return {
+    protection,
     double: {
+      async suspendre(compte, secret) {
+        await doubles.updateOne({ _id: compte }, { $set: { secret, actif: false, dernier_pas: -1 } }, base.o());
+      },
       async lire(compte) {
         const l = await doubles.findOne({ _id: compte }, base.o());
         return l ? { secret: l.secret, actif: l.actif === true, dernierPas: Number(l.dernier_pas), echecs: Number(l.echecs), bloqueJusqua: Number(l.bloque_jusqua) } : null;

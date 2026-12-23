@@ -47,6 +47,7 @@ import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { avecFileAttente, FILE_ATTENTE_TS } from './file-attente.js';
 import { champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
+import { PROTECTION } from './protection.js';
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
 import { ligneLocale } from '../../fichiers.js';
 import { avecLiveKit, avecTempsReel, codeMontageTempsReel, ENV_TEMPS_REEL, IMPORT_TEMPS_REEL, serveurOrdinaire, tempsReelTs, VERSION_LIVEKIT_SERVEUR } from './temps-reel.js';
@@ -334,6 +335,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   }
   if (avecSecurite(serveur)) {
     fichiers.set('src/humalis/securite.ts', SECURITE);
+    fichiers.set('src/humalis/protection.ts', PROTECTION);
     fichiers.set('tests/securite.test.ts', testsSecurite(serveur, serveur.donnees.map((d) => `    ${camel(d.nom)}: creerStockageMemoire(),`).join('\n')));
   }
   if (avecEmails(serveur)) fichiers.set('src/humalis/emails.ts', EMAILS);
@@ -1091,7 +1093,7 @@ export function creerRenouvellement({ magasin, dureeMs, maximumMs, horloge }: Re
   return service;
 }
 
-const CHEMINS = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/suppression-compte', '/auth/google', '/auth/apple', '/auth/mot-de-passe', '/auth/double/verifier', '/auth/cle-acces/connexion/verifier']);
+const CHEMINS = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/suppression-compte', '/auth/google', '/auth/apple', '/auth/mot-de-passe', '/auth/double/verifier', '/auth/appareil/connexion', '/auth/cle-acces/connexion/verifier']);
 
 /**
  * Autour des routes de session du pack : le jeton de renouvellement part dans le cookie HttpOnly et
@@ -2409,7 +2411,7 @@ ${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}$
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
-  const google = avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : '')) + ROUTE_MOT_DE_PASSE;
+  const google = avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : '')) + routeMotDePasse(serveur);
   const boutique = JSON.stringify(serveur.nom);
   const fidelite = serveur.fidelite ? routeFidelite(serveur.fidelite) : '';
   const avecBon = serveur.routes.some((r) => r.bon);
@@ -2440,7 +2442,7 @@ const personneDuCache = (req: unknown): string => {
 };` : ''}
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser, jsonDUnSeulEnvoi } from './humalis/compresser.js';
-import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
+import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${utiliseSymbolique(serveur) ? `import { ${NOMS_SYMBOLIQUE_SERVEUR.join(', ')} } from './humalis/symbolique.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne" + (employe(serveur, (i) => i.type === 'requeteExterne' && i.depuis !== undefined) ? ', nommerApiExterne' : '') + " } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/separation.js';\n` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
@@ -3766,13 +3768,13 @@ Ce dossier est réécrit à chaque compilation Humalis (fichier \`${MARQUE_SERVE
  * Google confirme l'adresse, ouvre sa session — la même que /auth/login (issueSession).
  */
 /** « changer le mot de passe » : celui du compte connecté, après vérification de l'actuel. */
-const ROUTE_MOT_DE_PASSE = `
+const routeMotDePasse = (serveur: ServeurRI) => `
       // « changer le mot de passe » : le compte connecté donne l'actuel ; un nouveau trop faible est refusé.
       // Le limiteur compte les essais comme pour la connexion : on devine un secret.
       const routeMotDePasse = express.Router();
       routeMotDePasse.post('/', createLoginLimiter() as unknown as RequestHandler, authMiddleware, csrfMiddleware, async (req, res, next) => {
         try {
-          const corps = (req.body ?? {}) as { actuel?: unknown; nouveau?: unknown };
+          const corps = (req.body ?? {}) as { actuel?: unknown; nouveau?: unknown${serveur.codeMotDePasse ? '; code?: unknown' : ''} };
           const actuel = typeof corps.actuel === 'string' ? corps.actuel : '';
           const nouveau = typeof corps.nouveau === 'string' ? corps.nouveau : '';
           const id = (req as unknown as { user?: { id?: unknown } }).user?.id;
@@ -3789,8 +3791,17 @@ const ROUTE_MOT_DE_PASSE = `
             res.status(400).json({ erreur: 'le nouveau mot de passe est trop faible : au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un signe' });
             return;
           }
-          await usersStore.update(String(compte.id), { passwordHash: await hashPassword(nouveau) });
-          // Celui qui change son mot de passe ferme peut-être la porte à un voleur : toutes les sessions de ce compte s'arrêtent, celle-ci repart.
+${serveur.codeMotDePasse ? `          // « code avant de changer le mot de passe » : sans code, il part ; avec, il est vérifié une seule fois.
+          try {
+            await securite.avantMotDePasse(compte as never, corps.code);
+          } catch (refus) {
+            if (!(refus instanceof RefusProtection)) throw refus;
+            res.status(refus.statut).json({ erreur: refus.message, ...refus.plus });
+            return;
+          }
+` : ''}          await usersStore.update(String(compte.id), { passwordHash: await hashPassword(nouveau) });
+${avecSecurite(serveur) ? `          await securite.apresChangementMotDePasse(compte as never, ${serveur.codeMotDePasse ? 'true' : 'false'});
+` : ''}          // Celui qui change son mot de passe ferme peut-être la porte à un voleur : toutes les sessions de ce compte s'arrêtent, celle-ci repart.
           await renouvellement.revokeAllForUser(String(compte.id));
           res.json({ change: true, ...(await issueSession(res, compte)) });
         } catch (erreur) {
