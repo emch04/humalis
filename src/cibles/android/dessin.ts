@@ -25,6 +25,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -855,13 +861,36 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, haut, l, h)) {
+                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
             Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
         }
     }
+}
+
+/**
+ * Toucher la page hors d'un bouton ou d'un champ quitte la saisie, comme dans un navigateur ; glisser le doigt jusque sur le clavier
+ * aussi. Un bouton garde son toucher. « bas » : le bord de la page, où commence le clavier ouvert.
+ */
+@Composable
+private fun Modifier.quitterLaSaisie(bas: Int): Modifier {
+    val saisie = LocalFocusManager.current
+    val ouvert by rememberUpdatedState(WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val fin by rememberUpdatedState(bas)
+    return this
+        .pointerInput(Unit) { detectTapGestures { saisie.clearFocus() } }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                while (ouvert) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    if (e.changes.any { it.position.y >= fin }) { saisie.clearFocus(); break }
+                    if (e.changes.none { it.pressed }) break
+                }
+            }
+        }
 }
 
 @Composable
@@ -901,7 +930,7 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
             CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
-                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur))) { contenu() }
+                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
             }
         }
     }

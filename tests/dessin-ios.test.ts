@@ -127,7 +127,7 @@ describe('le projet Apple d’une page dessinée', () => {
   // observé : les vues se réveillent par « tour », incrémenté après la mise à jour (SuiviVarianteHumalis).
   it('écrit la variante sans la faire observer pendant le calcul de la page', () => {
     expect(dessin).toContain('@ObservationIgnored private(set) var index = 0');
-    expect(dessin).toContain('content.onChange(of: index) { VarianteDessinHumalis.commune.confirmer() }');
+    expect(dessin).toContain('content.onChange(of: index, initial: true) { VarianteDessinHumalis.commune.confirmer() }');
     expect(dessin).toMatch(/_ = v\.tour\n\s*return s\[min\(s\.count - 1, v\.index\)\]/);
   });
 

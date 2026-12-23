@@ -26,6 +26,7 @@ const CAS: Cas[] = [
   c('tablette : un clavier flottant ne couvre pas le bas', TABLETTE, 0, 'les deux', 1194, 24, 20),
   c('tablette : la barre de raccourcis d’un clavier matériel', TABLETTE, 69, 'les deux', 1125, 24, 0),
   c('un téléphone à bouton : pas de barre d’accueil', [667, 20, 0], 260, 'les deux', 407, 20, 0),
+  c('un champ choisi, clavier matériel, rien à l’écran : rien ne bouge', TELEPHONE, 34, 'les deux', 874, 62, 34),
   c('le clavier fermé : comme au départ', TELEPHONE, 0, 'les deux', 874, 62, 34),
 ];
 const lues = (sortie: string) => sortie.trim().split('\n').map((l) => l.split(' ').map(Number));

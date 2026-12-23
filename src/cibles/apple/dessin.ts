@@ -1620,6 +1620,10 @@ struct BoiteHumalis<Contenu: View>: View {
                 if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(s.sn == true ? .never : .automatic)
+            #if os(iOS)
+            // Glisser une zone qui défile jusque sur le clavier le ferme, comme la page elle-même.
+            .scrollDismissesKeyboard(.interactively)
+            #endif
             .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
@@ -1965,6 +1969,25 @@ private struct SondeDuBasHumalis: ViewModifier {
     }
 }
 
+/** Toucher la page hors d'un bouton ou d'un champ quitte la saisie, comme dans un navigateur. Un bouton garde son toucher. */
+private struct QuitterLaSaisieHumalis: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            // Le vide de la page n'est à personne : cette couche le reçoit.
+            .background { Color.clear.contentShape(Rectangle()).accessibilityHidden(true) }
+            .gesture(SpatialTapGesture(coordinateSpace: .global).onEnded { toucher in
+                guard let fenetre = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+                      let champ = fenetre.saisieEnCoursHumalis, !champ.convert(champ.bounds, to: nil).contains(toucher.location) else { return }
+                champ.resignFirstResponder()
+            })
+    }
+}
+
+private extension UIView {
+    /** Le champ qui a le clavier, dans cette vue. */
+    var saisieEnCoursHumalis: UIView? { isFirstResponder ? self : subviews.lazy.compactMap(\.saisieEnCoursHumalis).first }
+}
+
 extension BordsDePageHumalis {
     @MainActor init(_ g: GeometryProxy, barre: CGFloat?, sousLaBarre: Bool, jusquEnBas: Bool) {
         self.init(visible: g.size.height, dessus: g.safeAreaInsets.top, heure: zoneHautEcranHumalis(g.safeAreaInsets.top), dessous: g.safeAreaInsets.bottom, barre: barre, sousLaBarre: sousLaBarre, jusquEnBas: jusquEnBas)
@@ -2050,6 +2073,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: bords.hauteur, alignment: .topLeading)
+                    .modifier(QuitterLaSaisieHumalis())
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
@@ -2285,6 +2309,9 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                         .itemHumalis(styles["contenu"] ?? .racine)
                     }
                     .fixedSize(horizontal: true, vertical: true)
+                    #if os(iOS)
+                    .modifier(QuitterLaSaisieHumalis())
+                    #endif
                     .padding(marges)
                     .frame(maxWidth: .infinity, minHeight: vue.height, alignment: coin)
                     // À côté de la fenêtre, dans la page : un clic ferme, comme sur le voile.
@@ -2292,6 +2319,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 #if os(iOS)
+                .scrollDismissesKeyboard(.interactively)
                 .ignoresSafeArea(.container, edges: (zoneHaut > 0 ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []))
                 #endif
             }
