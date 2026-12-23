@@ -90,6 +90,7 @@ import { ADRESSE_DATA_CS, SVG_CS } from './bibliotheque/svg.js';
 import { iconesADessiner } from './icones.js';
 import { libellesCaches } from './libelles-caches.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
+import { GEOMETRIE_GRAPHIQUE_CS, GRAPHIQUE_DESSINE_CS } from './bibliotheque/graphique-dessine.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
@@ -1044,6 +1045,10 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/Svg.cs', SVG_CS);
   fichiers.set('Humalis/AdresseData.cs', ADRESSE_DATA_CS);
   fichiers.set('Humalis/Graphique.cs', GRAPHIQUE_CS);
+  if (/\bGraphiquesDessines\.Creer\(/.test(codePages)) {
+    fichiers.set('Humalis/GeometrieGraphique.cs', GEOMETRIE_GRAPHIQUE_CS);
+    fichiers.set('Humalis/GraphiqueDessine.cs', GRAPHIQUE_DESSINE_CS);
+  }
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);

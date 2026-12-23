@@ -60,6 +60,10 @@ public sealed partial class StyleDessine
     public bool Cache, Traverse;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
+    /// <summary>Une partie de graphique : « stroke », « fill », « stroke-width », et « vector-effect: non-scaling-stroke ».</summary>
+    public Color? ContourTrait, Remplissage;
+    public double? EpaisseurTrait;
+    public bool TraitFixe;
     /// <summary>La couleur de la valeur d'une barre de progression.</summary>
     public Color? Valeur;
     /// <summary>« mask-image » fait d'un dégradé : il efface ce qui est peint.</summary>
@@ -116,7 +120,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");
@@ -180,6 +184,9 @@ public sealed class EtatDessin
         e.IsKeyboardFocusWithinChanged += (_, _) => clavier.Ecrire(e.IsKeyboardFocusWithin);
     }
 }
+
+/// <summary>Un dessin qui prend la largeur qu'on lui donne, si petite soit-elle (un graphique).</summary>
+public interface IDessinEtirable { }
 
 /// <summary>Un contrôle de Windows dont l'intérieur est une boîte du CSS.</summary>
 public interface IPorteBoite { BoiteDessinee Boite { get; } }
@@ -786,7 +793,7 @@ public static class Dessin
         if (e is BoiteDessinee b) return b.Minimum(hauteur, l);
         if (e is IPorteBoite { Boite: var dedans }) return dedans.Minimum(hauteur, l);
         if (e is TexteDessine t && !hauteur) return t.PlusLongMot;
-        return hauteur ? Mesurer(e, l, null).H : e is System.Windows.Controls.Image or System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or Grid ? 0 : Mesurer(e, null, null).L;
+        return hauteur ? Mesurer(e, l, null).H : e is System.Windows.Controls.Image or System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or Grid or IDessinEtirable ? 0 : Mesurer(e, null, null).L;
     }
 
     internal static double Base(UIElement e, double? l, double? h) => e switch

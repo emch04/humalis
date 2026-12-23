@@ -41,7 +41,7 @@ const CLASSES_PRISES = new Set([
   'Humalis', 'System', 'Windows', 'Microsoft', 'Application', 'Programme', 'Pages', 'Sources', 'Fonctions', 'Partage', 'Styles',
   'Couleurs', 'V', 'UI', 'Session', 'Serveur', 'Routeur', 'Messages', 'Memoire', 'Coffre', 'Apparence', 'Configuration', 'Icones',
   'Minuterie', 'Pause', 'Direct', 'Signal', 'Effet', 'Liste', 'Fiche', 'Arguments', 'Fermeture', 'Entete', 'Pied', 'Source',
-  'Langues', 'Svg', 'Palette', 'GraphiqueHumalis', 'GraphiqueFabrique', 'SerieGraphique', 'Fichiers', 'Qr', 'Medias', 'Marqueur', 'CarteHumalis',
+  'Langues', 'Svg', 'Palette', 'GraphiqueHumalis', 'GraphiqueFabrique', 'SerieGraphique', 'GraphiquesDessines', 'GeometrieGraphique', 'Graphe', 'FormeGraphe', 'RepereGraphe', 'SerieGraphe', 'SerieLue', 'MotsDuGraphique', 'DessinsGardes', 'DessinDuGraphique', 'IDessinEtirable', 'Fichiers', 'Qr', 'Medias', 'Marqueur', 'CarteHumalis',
   'DonneeLocale', 'DonneesComptes', 'CoeurLocal', 'BaseSqlite', 'BaseEnMemoire', 'CompteSecurise', 'CleAcces', 'MathsExactes',
 ]);
 

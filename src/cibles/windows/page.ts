@@ -622,6 +622,14 @@ export class GenerateurBloc implements HoteActions {
         return g && (['gauche', 'droite', 'haut', 'bas'] as const).map((s) => g[s] ?? 'null').join(', ');
       },
       composantNatif: (n) => this.composant(n),
+      graphique: (n) => {
+        const { donnees, textes, enLangues } = this.donneesDuGraphique(n);
+        const series = n.series.map((s) => `new SerieLue(${enLangues(s.nom, s.nomLangues)}, ${s.valeur !== undefined ? chaineCs(cleJson(s.valeur)) : 'null'}${s.couleur ? `, ${chaineCs(s.couleur)}` : ''})`);
+        return {
+          donnees: [...donnees, `() => new[] { ${series.join(', ')} }`],
+          reglages: [...textes, `() => new MotsDuGraphique(${[enLangues(n.nomEtiquettes, n.nomEtiquettesLangues), ...['Part', 'Voir les données', 'Aucune donnée à afficher.'].map(message)].join(', ')})`, ...(n.proportions ? [`proportions: (${n.proportions.map((v) => `${v}d`).join(', ')})`] : []), ...(n.adoucie ? ['adoucie: true'] : [])],
+        };
+      },
       compteur: (n, styles) => {
         const lieu = n.contenu.type === 'variable' ? this.portee.variables.get(n.contenu.nom) : undefined;
         return lieu?.signal ? this.compteur(n, lieu.signal, 'Dessin.Compteur', styles) : undefined;
@@ -1001,23 +1009,29 @@ export class GenerateurBloc implements HoteActions {
     return [...noms];
   }
 
+  /** Les données d'un graphique (son genre, sa liste, ses libellés) et ses textes (sa devise, son nom, sa description). */
+  private donneesDuGraphique(n: Extract<NoeudVue, { type: 'graphique' }>) {
+    const enLangues = (texte: string, langues?: { code: string; texte: string }[]) => (langues?.length ? `Langues.T(${langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(texte));
+    return {
+      enLangues,
+      donnees: [
+        chaineCs(n.genre),
+        `() => ${this.x.expr(n.liste)}`,
+        n.etiquette !== undefined ? chaineCs(cleJson(n.etiquette)) : 'null',
+        n.etiquettes !== undefined ? `() => ${this.x.expr(n.etiquettes)}` : 'null',
+      ],
+      textes: [n.devise !== undefined ? chaineCs(n.devise) : 'null', `() => ${enLangues(n.titre, n.titreLangues)}`, `() => ${this.x.enTexte(n.description)}`],
+    };
+  }
+
   /** Un graphique : la liste, ses libellés, ses séries ; le dessin est fait par la bibliothèque. */
   private graphique(n: Extract<NoeudVue, { type: 'graphique' }>): string {
-    const enLangues = (texte: string, langues?: { code: string; texte: string }[]) => (langues?.length ? `Langues.T(${langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(texte));
+    const { donnees, textes, enLangues } = this.donneesDuGraphique(n);
     const series = n.series.map((s, i) => {
       const couleur = s.couleur && this.ctx.couleurs.has(s.couleur) ? `Couleurs.${nomMethode(s.couleur)}` : `Palette.Couleur(${i})`;
       return `new SerieGraphique(${enLangues(s.nom, s.nomLangues)}, ${couleur}, ${s.valeur !== undefined ? chaineCs(cleJson(s.valeur)) : 'null'})`;
     });
-    const args = [
-      chaineCs(n.genre),
-      `() => ${this.x.expr(n.liste)}`,
-      n.etiquette !== undefined ? chaineCs(cleJson(n.etiquette)) : 'null',
-      n.etiquettes !== undefined ? `() => ${this.x.expr(n.etiquettes)}` : 'null',
-      `new[] { ${series.join(', ')} }`,
-      n.devise !== undefined ? chaineCs(n.devise) : 'null',
-      `() => ${enLangues(n.titre, n.titreLangues)}`,
-      `() => ${this.x.enTexte(n.description)}`,
-    ];
+    const args = [...donnees, `new[] { ${series.join(', ')} }`, ...textes];
     if (n.proportions) args.push(String(Number((n.proportions[0] / n.proportions[1]).toFixed(4))));
     if (n.adoucie) args.push('adoucie: true');
     return this.styler(`GraphiqueFabrique.Creer(${args.join(', ')})`, n.classes, [], 'bloc');
