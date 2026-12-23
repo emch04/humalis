@@ -810,6 +810,8 @@ export class CssExact {
   private readonly styles = new Map<string, string>();
   /** Les styles, et les choix, qui suivent l'écran ou le défilement (« fixed », « sticky »). */
   private readonly colles = new Set<string>();
+  /** Ceux dont la boîte s'efface (« display: contents »), dans une variante au moins. */
+  private readonly effaces = new Set<string>();
   readonly iconesDeMasque: IconeDessinee[] = [];
   private readonly indexIcones = new Map<string, number>();
 
@@ -901,6 +903,11 @@ export class CssExact {
   get aDuSombre(): boolean {
     const theme = (c: Compose): boolean => c.theme !== undefined || c.non.some(theme) || (c.ou?.some(theme) ?? false);
     return this.regles.some((r) => r.condition.sombre !== undefined || r.selecteur.parties.some(theme));
+  }
+
+  /** Vrai si l'un de ces styles efface sa boîte (« display: contents »). */
+  sEfface(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.effaces.has(nom));
   }
 
   /** Vrai si l'un de ces styles suit l'écran ou le défilement (« fixed », « sticky »). */
@@ -1283,6 +1290,7 @@ export class CssExact {
     if (!nom) {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
+      if (codes.some((c) => this.effaces.has(c))) this.effaces.add(nom);
     }
     return nom;
   }
@@ -1294,6 +1302,7 @@ export class CssExact {
     if (!nom) {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
+      if (cle.includes('"d":"contents"')) this.effaces.add(nom);
     }
     return nom;
   }
@@ -2495,8 +2504,8 @@ export class CssExact {
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
-          // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Ailleurs qu'Android, elle reste une boîte simple.
-          if (v === 'contents' && this.courant.os === 'android') { s.d = 'contents'; delete s.ix; break; }
+          // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
+          if (v === 'contents' && this.courant.os !== 'windows') { s.d = 'contents'; delete s.ix; break; }
           if (v === 'inline-flex') { s.d = 'flex'; s.ix = true; }
           else if (v === 'inline-grid') { s.d = 'grid'; s.ix = true; }
           else if (v === 'inline' || v === 'inline-block') { s.d = 'block'; s.ix = true; }

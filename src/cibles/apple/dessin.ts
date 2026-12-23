@@ -1558,6 +1558,30 @@ struct BoiteHumalis<Contenu: View>: View {
     }
 }
 
+/**
+ * Un bloc que le CSS peut effacer (« display: contents ») : sa boîte s'en va, et ses enfants se rangent dans celle d'au-dessus. « autour » :
+ * ce qui se pose sur la boîte (sa place, son identifiant, ses gestes), seulement quand elle est là.
+ */
+struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
+    let s: StyleHumalis
+    let depuisLeBas: Bool
+    let suiviPar: FilHumalis?
+    let contenu: () -> Contenu
+    let autour: (BoiteHumalis<Contenu>) -> Autour
+
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu, @ViewBuilder autour: @escaping (BoiteHumalis<Contenu>) -> Autour) {
+        self.s = s
+        self.depuisLeBas = depuisLeBas
+        self.suiviPar = suiviPar
+        self.contenu = contenu
+        self.autour = autour
+    }
+
+    var body: some View {
+        if s.d == "contents" { contenu() } else { autour(BoiteHumalis(s, depuisLeBas: depuisLeBas, suiviPar: suiviPar, contenu: contenu)) }
+    }
+}
+
 /** Une image dans sa boîte : coupée par ses coins arrondis, moins l'épaisseur de sa bordure. */
 struct CoinsImageHumalis: ViewModifier {
     let s: StyleHumalis

@@ -1393,12 +1393,16 @@ export class GenerateurPage implements HotePage {
       const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${messageSwift('Régler la largeur', this.app)})`;
       extra = [...extra, `§.overlay { ${cote ? `if ${cote} != 0 { ${poignee} }` : poignee} }`];
     }
-    e.bloc(`BoiteHumalis(${style}${reglages}) {`, () => {
+    const autour = [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))];
+    // « display: contents » : sans boîte, son identifiant et ses gestes n'ont rien où se poser ; ils ne valent que dans les autres cas.
+    const efface = this.app.cssExact!.sEfface(style);
+    e.bloc(`${efface ? 'BoiteEffaceeHumalis' : 'BoiteHumalis'}(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();
       if (entree && this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
-    });
-    e.indenter(() => [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))].forEach((l) => e.ligne(l)));
+    }, efface ? '} autour: { boite in' : '}');
+    if (efface) { e.indenter(() => { e.ligne('boite'); e.indenter(() => autour.forEach((l) => e.ligne(l))); }); e.ligne('}'); return; }
+    e.indenter(() => autour.forEach((l) => e.ligne(l)));
   }
 
   private texteExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, code: string): void {
