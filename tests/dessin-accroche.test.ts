@@ -142,7 +142,12 @@ MainActor.assumeIsolated {
     CFRunLoopRemoveObserver(CFRunLoopGetMain(), guet, .commonModes)
     print("images", vus.contains("rouge") ? "la rangée s'est montrée au début" : vus.last ?? "aucune")
     choix.rang = 3; dire("choisi", 200)
-    let z = trouver(f.contentView!)!; z.contentView.scroll(to: NSPoint(x: 40, y: 0)); z.reflectScrolledClipView(z.contentView); dire("personne", 40)
+    // La main de la personne : le geste recommence tant que le glissement d'avant n'est pas fini (un vrai doigt l'interrompt).
+    for _ in 0..<20 where place() != 40 {
+        let z = trouver(f.contentView!)!; z.contentView.scroll(to: NSPoint(x: 40, y: 0)); z.reflectScrolledClipView(z.contentView)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+    }
+    dire("personne", 40)
     choix.large = 320; dire("largeur", 40)
     choix.rang = 9; dire("dernier", 680)
 }
