@@ -324,7 +324,7 @@ describe('cible Android — formulaires et connexion', () => {
 
   it('un champ est une saisie Material avec son clavier', () => {
     expect(c).toContain('var champEmail by garder { mutableStateOf("") }');
-    expect(c).toContain('OutlinedTextField(champEmail, { champEmail = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)');
+    expect(c).toContain('OutlinedTextField(champEmail, { champEmail = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Done)');
     expect(c).toContain('Checkbox(checked = champJAccepte, onCheckedChange = null)');
   });
 

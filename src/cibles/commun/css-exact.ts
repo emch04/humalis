@@ -127,10 +127,10 @@ export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
 /** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
 const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
-interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
+interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; /** « (orientation: portrait) » : plus haut que large, ou carré. */ portrait?: boolean; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
 
-/** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
-export interface Variante { largeur: number; sombre: boolean }
+/** Une façon de voir la page : une largeur d'écran, debout ou couché si une règle le demande, en clair ou en sombre. */
+export interface Variante { largeur: number; sombre: boolean; portrait?: boolean }
 interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
 
 const avecSouris = (os: Appareil): boolean => !auDoigt(os);
@@ -139,7 +139,6 @@ const avecSouris = (os: Appareil): boolean => !auDoigt(os);
 export function conditionMedia(requete: string): Condition | undefined {
   const c: Condition = {};
   const texte = requete.replace(/^@media\s*/i, '').trim().toLowerCase();
-  // Plusieurs requêtes séparées par des virgules : trop rare pour un dessin, on ne garde que la première.
   for (const morceau of texte.split(',')[0]!.split(/\s+and\s+/)) {
     const m = morceau.trim();
     if (m === '' || m === 'screen' || m === 'all' || m === 'only screen') continue;
@@ -150,6 +149,8 @@ export function conditionMedia(requete: string): Condition | undefined {
     // « Réduire les animations » est un réglage de l'appareil : l'application le suit elle-même.
     if (/^\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)$/.test(m)) continue;
     if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
+    const sens = /^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/.exec(m)?.[1];
+    if (sens) { if (c.portrait !== undefined && c.portrait !== (sens === 'portrait')) return undefined; c.portrait = sens === 'portrait'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
     const v = Number(l[2]) * (l[3] === 'em' || l[3] === 'rem' ? 16 : 1);
@@ -158,6 +159,9 @@ export function conditionMedia(requete: string): Condition | undefined {
   }
   return c;
 }
+
+/** « @media (max-width: 700px), (orientation: portrait) » : une condition par requête ; la règle vaut si l'une d'elles est vraie. */
+const conditionsMedia = (requete: string): Condition[] => requete.replace(/^@media\s*/i, '').split(',').flatMap((r) => conditionMedia(r) ?? []);
 
 /** Un composant écrit à sa place : les noms de ses paramètres, et l'appel qui l'entoure. */
 interface AppelDeComposant { noms: Set<string>; dans?: AppelDeComposant }
@@ -584,6 +588,18 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   return { p: Math.min(n[2], Math.max(n[0], n[1])) };
 }
 
+/** « clamp(34px, 3.3vw, 46px) » dans une fenêtre de cette largeur ; rien, si la mesure lit autre chose que des pixels et la largeur. */
+const dansLaLargeur = (m: Mesure, largeur: number): number | undefined => {
+  const choix = m.mx ?? m.mn;
+  if (choix) {
+    const lus = choix.map((x) => dansLaLargeur(x, largeur));
+    return lus.some((x) => x === undefined) ? undefined : (m.mx ? Math.max : Math.min)(...(lus as number[]));
+  }
+  return m.c !== undefined || m.v !== undefined || m.zt !== undefined || m.zb !== undefined ? undefined : (m.p ?? 0) + ((m.w ?? 0) * largeur) / 100;
+};
+/** Une taille de lettres qui suit la largeur de la fenêtre, au pixel. */
+const LARGEUR_ECRITE = /\d(?:vw|dvw)\b/i;
+
 /** « max(10px, 2%) » là où une seule mesure se range : la première ; pour « clamp », celle du milieu. */
 const uneSeule = (m: Mesure): Mesure => (m.mx ? uneSeule(m.mx[1]?.mn ? m.mx[1] : m.mx[0]!) : m.mn ? uneSeule(m.mn[0]!) : m);
 
@@ -854,8 +870,8 @@ interface ConditionsDUneBoite { conds: ClassesSi[]; changeantes: ReadonlySet<str
 const CACHE: StyleJ = { d: 'none' };
 /** Les balises dont le style reçoit quelque chose de plus que ses déclarations (voir « calculer »). */
 const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
-/** Une condition que la largeur de la fenêtre, ou celle d'un conteneur, peut changer. */
-const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.conteneurMax !== undefined;
+/** Une condition que la largeur ou le sens de la fenêtre, ou celle d'un conteneur, peut changer. */
+const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.portrait !== undefined || c.conteneurMax !== undefined;
 /** Les règles qui peuvent viser un élément : toujours, ou selon le cas et la place. `fixesLues` : leurs déclarations, s'il n'y a que des premières. */
 interface Tri { fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
 /** Les tris communs à tous les éléments d'un même chemin : par règles, par taille d'écran, et ceux qui valent pour toutes les tailles. */
@@ -867,7 +883,7 @@ const SANS_CONDITION: ConditionsDUneBoite = { conds: [], changeantes: AUCUNE_CLA
 /** Ce que le contenu d'un élément reprend de lui : ses conditions, son héritage dans chaque cas. */
 interface CasDUneBoite { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }
 interface CalculDUneBoite { milieu: { style: StyleJ; herite: Herite }; cas: CasDeClasses; pourLesEnfants: CasDUneBoite; entree?: EntreeStyle; zone: boolean; taille?: string }
-interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean; conditions: ClassesSi[]; deLargeur?: Regle[] }
+interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean; conditions: ClassesSi[]; deLargeur?: Regle[]; lettresEnLargeur?: boolean }
 /** Ce dont hérite <html>, avant toute règle. */
 const HERITE_DE_BASE: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
 
@@ -906,7 +922,7 @@ export class CssExact {
   private titreVu = false;
 
   /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
-  private courant: { largeur: number; sombre: boolean; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
+  private courant: { largeur: number; sombre: boolean; portrait?: boolean; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
 
   /**
    * « base » : la feuille que le site pose avant celles du projet (styles.css de Humalis et le thème) ;
@@ -959,12 +975,12 @@ export class CssExact {
       const corps = css.slice(ouvre + 1, j - 1);
       // « @media » : seule la largeur compte ; elle est comparée à celle du dessin au moment de résoudre.
       if (selecteur.startsWith('@media')) {
-        const c = conditionMedia(selecteur);
-        if (c) {
-          const sombre = c.sombre ?? condition.sombre;
+        for (const c of conditionsMedia(selecteur)) {
+          const sombre = c.sombre ?? condition.sombre, portrait = c.portrait ?? condition.portrait;
+          if (c.portrait !== undefined && condition.portrait !== undefined && c.portrait !== condition.portrait) continue;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
@@ -996,6 +1012,8 @@ export class CssExact {
     return sortie;
   }
 
+  /** Vrai si une règle change quand la fenêtre est plus haute que large. */
+  get aDuPortrait(): boolean { return this.regles.some((r) => r.condition.portrait !== undefined); }
   /** Vrai si une règle change en mode sombre : la page se résout alors deux fois. */
   get aDuSombre(): boolean {
     const theme = (c: Compose): boolean => c.theme !== undefined || c.non.some(theme) || (c.ou?.some(theme) ?? false);
@@ -1060,11 +1078,71 @@ export class CssExact {
       if (c.min !== undefined && c.min > 0) debuts.add(c.min);
       if (c.max !== undefined && c.max !== Infinity) debuts.add(arrondir(c.max + 0.01));
     }
+    for (const d of this.paliersDesLettres(os)) debuts.add(d);
     const ranges = [...debuts].sort((a, b) => a - b);
     if (auDoigt(os)) return ranges;
     // La plage où commence la plus petite fenêtre devient la première.
     const premiere = ranges.filter((d) => d <= this.fenetreMinimale).at(-1) ?? 0;
     return ranges.filter((d) => d >= premiere);
+  }
+
+  /**
+   * « font-size: clamp(34px, 3.3vw, 46px) » : les lettres grandissent avec la fenêtre. Chaque pixel de plus commence une plage, là où
+   * sa règle vaut ; la taille est donc juste à un demi-pixel près, et les quatre moteurs de dessin n'ont rien à calculer.
+   */
+  private paliersDesLettres(os: Appareil): number[] {
+    let lus = this.paliers.get(os);
+    if (lus?.sur !== this.regles.length) this.paliers.set(os, (lus = { sur: this.regles.length, debuts: this.lirePaliers(os) }));
+    return lus.debuts;
+  }
+  private readonly paliers = new Map<Appareil, { sur: number; debuts: number[] }>();
+  /**
+   * La largeur à résoudre pour cette page : un palier des lettres ne change rien à une page dont aucune règle n'en a, elle garde alors
+   * les styles de la plage d'avant.
+   */
+  private largeurUtile(largeur: number, vue: NoeudVue[], cadre: Cadre, os: Appareil): number {
+    const paliers = this.paliersDesLettres(os);
+    if (!paliers.includes(largeur) || this.regles.some(({ condition: c }) => c.min === largeur || (c.max !== undefined && arrondir(c.max + 0.01) === largeur)) || this.aDesLettresEnLargeur(vue, cadre, os)) return largeur;
+    return this.debutsDesPlages(os).filter((d) => d < largeur && !paliers.includes(d)).at(-1) ?? largeur;
+  }
+  private aDesLettresEnLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): boolean {
+    const arbre = this.arbreDe(vue, cadre, os);
+    return (arbre.lettresEnLargeur ??= (() => {
+      const presentes = new Set<string>(['humalis-actif']), parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
+      parcourir(arbre.html);
+      for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+      return this.regles.some((r) => r.declarations.some(([p, v]) => (p === 'font-size' || p === 'font') && this.suitLaLargeur(v)) && r.selecteur.parties.every((x) => x.classes.every((c) => presentes.has(c))));
+    })());
+  }
+  /** Cette valeur, ou la variable CSS qu'elle lit, suit la largeur de la fenêtre. */
+  private suitLaLargeur(v: string): boolean {
+    if (LARGEUR_ECRITE.test(v)) return true;
+    const nom = /var\(\s*(--[\w-]+)/.exec(v)?.[1];
+    return nom !== undefined && this.regles.some((r) => r.declarations.some(([p, x]) => p === nom && LARGEUR_ECRITE.test(x)));
+  }
+  private lirePaliers(os: Appareil): number[] {
+    const variables = new Map<string, Set<string>>();
+    for (const r of this.regles) for (const [p, v] of r.declarations) if (p.startsWith('--') && LARGEUR_ECRITE.test(v)) variables.set(p, (variables.get(p) ?? new Set()).add(v));
+    const debuts: number[] = [];
+    for (const { condition: c, declarations } of this.regles) {
+      if ((c.os !== undefined && c.os !== os) || (c.souris !== undefined && c.souris !== avecSouris(os))) continue;
+      for (const [p, v] of declarations) {
+        if (p !== 'font-size' && p !== 'font') continue;
+        const nom = /var\(\s*(--[\w-]+)/.exec(v)?.[1];
+        for (const ecrit of nom ? variables.get(nom) ?? [] : [v]) {
+          if (!LARGEUR_ECRITE.test(ecrit)) continue;
+          const m = mesure(/(?:clamp|min|max|calc)\((?:[^()]|\([^()]*\))*\)|[\d.]+d?vw/i.exec(ecrit)![0], { taille: 16, dessin: { largeur: 1440, hauteur: 900 }, courante: [0, 0, 0, 1] });
+          let avant: number | undefined;
+          for (let l = Math.ceil(Math.max(c.min ?? 0, 240)); m && l <= Math.min(c.max ?? Infinity, 3840); l++) {
+            const lue = dansLaLargeur(m, l);
+            if (lue === undefined) break;
+            if (avant !== undefined && Math.round(lue) !== avant) debuts.push(l);
+            avant = Math.round(lue);
+          }
+        }
+      }
+    }
+    return debuts;
   }
 
   /** Les règles qui dépendent de la largeur et qui peuvent viser un élément de cette page : leurs classes y sont toutes. */
@@ -1075,15 +1153,18 @@ export class CssExact {
     const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
     parcourir(arbre.html);
     for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
-    return (arbre.deLargeur = this.regles.filter((r) => (r.condition.min !== undefined || r.condition.max !== undefined) && r.selecteur.parties.every((p) => p.classes.every((c) => presentes.has(c)))));
+    return (arbre.deLargeur = this.regles.filter((r) => (r.condition.min !== undefined || r.condition.max !== undefined || r.condition.portrait !== undefined) && r.selecteur.parties.every((p) => p.classes.every((c) => presentes.has(c)))));
   }
 
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
-  variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
+  variantes(os: Appareil, dessin: { largeur: number; hauteur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
     const largeurs = auDoigt(os) ? this.debutsDesPlages(os) : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
-    return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
+    if (!this.aDuPortrait) return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
+    // Couché, puis debout. Une page à l'échelle garde le sens de son dessin.
+    const libre = auDoigt(os) || (this.fenetreLibre && dessin.pleine);
+    return largeurs.flatMap((largeur) => [false, true].flatMap((debout) => sombres.map((sombre) => ({ largeur, sombre, portrait: libre ? debout : dessin.hauteur >= dessin.largeur }))));
   }
 
   /**
@@ -1094,25 +1175,29 @@ export class CssExact {
     const variantes = this.variantes(os, dessin);
     // Deux largeurs où les mêmes règles peuvent viser cette page donnent les mêmes styles : la page n'y est résolue qu'une fois.
     const faites = new Map<string, ResolutionPage>();
-    const lues = variantes.map((v) => {
+    const lues = variantes.map((ecrite) => {
+      const v = { ...ecrite, largeur: this.largeurUtile(ecrite.largeur, vue, cadre, os) };
       const taille = { largeur: v.largeur, hauteur: dessin.hauteur };
-      this.courant = { largeur: v.largeur, sombre: v.sombre, os };
+      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, os };
       const cle = `${v.sombre} ${this.reglesDeLargeur(vue, cadre, os).filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ')}`;
       const faite = faites.get(cle) ?? faites.get(`${v.largeur} ${cle}`);
       if (faite) return faite;
       this.tailleLue = false;
-      const lue = this.resoudre(vue, taille, cadre, os, v.sombre);
+      const lue = this.resoudre(vue, taille, cadre, os, v.sombre, v.portrait);
       // Un style qui lit la taille de l'écran ne vaut que pour cette largeur.
       faites.set(this.tailleLue ? `${v.largeur} ${cle}` : cle, lue);
       return lue;
     });
     if (lues.length === 1) return lues[0];
     const choisir = (codes: string[]) => this.choixDeVariante(codes);
+    if (new Set(lues).size === 1) return lues[0]!;
     const aucun = this.ref({ d: 'none' });
     const resolution = new ResolutionPage();
     resolution.fond = choisir(lues.map((l) => l.fond));
     resolution.page = choisir(lues.map((l) => l.page));
-    if (lues.some((l) => l.pleinEcran)) resolution.pleinEcran = true;
+    // La page passe sous l'heure dans les façons de la voir où une règle le demande, et là seulement.
+    const sous = lues.flatMap((l, i) => (l.pleinEcran ? [i] : []));
+    if (sous.length) resolution.pleinEcran = sous.length === lues.length ? true : sous;
     for (const [noeud] of lues[0].toutesLesEnveloppes()) {
       const de = (l: ResolutionPage) => l.enveloppe(noeud)!;
       const pseudos = Object.fromEntries((['avant', 'apres'] as const).flatMap((cle) => {
@@ -1259,7 +1344,7 @@ export class CssExact {
   }
   private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
     // Un lien a aussi son style de page ouverte (« .humalis-actif »), que ses propres règles ne disent pas : relu à chaque taille.
-    const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.sombre}` : '';
+    const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.portrait} ${this.courant.sombre}` : '';
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
     return [lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
   }
@@ -1300,8 +1385,8 @@ export class CssExact {
    * Résout une page : à chaque nœud, ses styles. Comme sur le web : html > body > div (la racine),
    * puis main.humalis-page pour une page, ou directement la barre latérale (header.humalis-entete).
    */
-  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false): ResolutionPage {
-    this.courant = { largeur: dessin.largeur, sombre, os };
+  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false, portrait = false): ResolutionPage {
+    this.courant = { largeur: dessin.largeur, sombre, portrait, os };
     this.zoneHautLue = false;
     const { html, body, racine, page, rangees, conditionnee } = this.arbreDe(vue, cadre, os);
     const resolution = new ResolutionPage();
@@ -1393,7 +1478,7 @@ export class CssExact {
   systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil): Map<string, string> {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => {
-      this.courant = { largeur: v.largeur, sombre: v.sombre, os };
+      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, os };
       const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
       const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
       const sous = (tag: string, classes: string[], parent: Boite): Boite => { const b: Boite = { tag, classes: new Set(classes), parent, enfants: [], branches: [] }; parent.enfants.push(b); return b; };
@@ -2407,7 +2492,7 @@ export class CssExact {
   private vaut(c: Condition): boolean {
     const { largeur, sombre, os } = this.courant;
     if (c.jamais || (c.conteneurMax !== undefined && !this.courant.conteneurEtroit)) return false;
-    return (c.os === undefined || c.os === os) && (c.souris === undefined || c.souris === avecSouris(os)) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
+    return (c.os === undefined || c.os === os) && (c.portrait === undefined || c.portrait === (this.courant.portrait ?? false)) && (c.souris === undefined || c.souris === avecSouris(os)) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
   /**
@@ -2536,16 +2621,16 @@ export class CssExact {
   }
   /** Un numéro pour la façon de voir la page en cours (largeur, mode sombre, conteneur étroit). */
   private numeroDeTaille(): number {
-    const { largeur, sombre, conteneurEtroit } = this.courant, d = this.derniereTaille;
-    if (d.largeur === largeur && d.sombre === sombre && d.etroit === (conteneurEtroit ?? false)) return d.numero;
-    const cle = `${largeur} ${sombre} ${conteneurEtroit ?? false}`;
+    const { largeur, sombre, portrait, conteneurEtroit } = this.courant, d = this.derniereTaille;
+    if (d.largeur === largeur && d.sombre === sombre && d.portrait === portrait && d.etroit === (conteneurEtroit ?? false)) return d.numero;
+    const cle = `${largeur} ${portrait} ${sombre} ${conteneurEtroit ?? false}`;
     let numero = this.tailles.get(cle);
     if (numero === undefined) this.tailles.set(cle, (numero = this.tailles.size));
-    this.derniereTaille = { largeur, sombre, etroit: conteneurEtroit ?? false, numero };
+    this.derniereTaille = { largeur, sombre, portrait, etroit: conteneurEtroit ?? false, numero };
     return numero;
   }
   private readonly tailles = new Map<string, number>();
-  private derniereTaille: { largeur: number; sombre: boolean; etroit: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, numero: -1 };
+  private derniereTaille: { largeur: number; sombre: boolean; portrait?: boolean; etroit: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, numero: -1 };
 
   private declarationsDe(b: Boite, rang: Rang, pseudo?: Pseudo): [string, string][] {
     const tri = this.triees(b, rang, pseudo);
@@ -2726,14 +2811,19 @@ export class CssExact {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
     };
+    const lettres = (m: Mesure | undefined, ecrit: string) => {
+      // Une mesure en pixels ne demande pas la largeur : le style vaut alors pour toutes.
+      const lue = m === undefined ? undefined : LARGEUR_ECRITE.test(ecrit) ? dansLaLargeur(m, dessin.largeur) : dansLaLargeur(m, 0);
+      if (lue === undefined) this.noter(`font-size: ${ecrit}`, 'la taille des lettres se lit en pixels, en pourcentage, ou avec la largeur de la fenêtre (« clamp(34px, 3.3vw, 46px) »)');
+      else h.t = LARGEUR_ECRITE.test(ecrit) ? Math.round(lue) : lue;
+    };
     for (const [p, v] of decl) {
       if (v === 'inherit') { if (p === 'font-size' || p === 'font') h.t = parent.t; continue; }
       if (p === 'font-size') {
         const m = mesure(v, contexte0);
-        if (m?.p !== undefined) h.t = m.p;
-        else if (m?.c !== undefined) h.t = (parent.t * m.c) / 100;
+        if (m?.c !== undefined) h.t = (parent.t * m.c) / 100; else lettres(m, v);
       } else if (p === 'font') {
-        const f = /^((?:[a-z-]+|\d+)\s+)*?(-?\d*\.?\d+(?:px|em|rem|%))(?:\/([^\s]+))?\s+(.*)$/i.exec(v);
+        const f = /^((?:[a-z-]+|\d+)\s+)*?(-?\d*\.?\d+(?:px|em|rem|%|vw|dvw)|(?:clamp|min|max|calc)\((?:[^()]|\([^()]*\))*\))(?:\/([^\s]+))?\s+(.*)$/i.exec(v);
         if (f) {
           const avant = v.slice(0, v.indexOf(f[2])).trim();
           h.g = 400;
@@ -2742,8 +2832,7 @@ export class CssExact {
             if (/^\d+$/.test(mot) || mot === 'bold') graisse(mot);
             if (mot === 'italic') h.it = true;
           }
-          const m = mesure(f[2], contexte0);
-          if (m?.p !== undefined) h.t = m.p;
+          lettres(mesure(f[2], contexte0), f[2]);
           delete h.li; delete h.lp;
           if (f[3]) lireLigne(f[3], h.t);
           famille(f[4]);
@@ -3212,6 +3301,7 @@ export class CssExact {
     static let debuts: [CGFloat] = [${this.fenetreLibre ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
+    static let orientation = ${this.aDuPortrait}
     static let defilement = ${this.suitLeDefilement}
 }
 `;
@@ -3256,7 +3346,7 @@ export class ResolutionPage {
   /** Le style de la boîte main.humalis-page. */
   page = 'StyleHumalis.racine';
   /** Sur iPhone, la page passe sous la barre d'état (son CSS lit « env(safe-area-inset-top) »). */
-  pleinEcran = false;
+  pleinEcran: boolean | number[] = false;
   private readonly enveloppes = new Map<NoeudVue, EnveloppeChamp>();
   ajouterEnveloppe(noeud: NoeudVue, e: EnveloppeChamp): void { this.enveloppes.set(noeud, e); }
   enveloppe(noeud: NoeudVue): EnveloppeChamp | undefined { return this.enveloppes.get(noeud); }

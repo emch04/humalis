@@ -1169,7 +1169,7 @@ ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVi
             #else
             // Sur iPad en grand, la barre dessinée comme sur le site ; sur iPhone, la navigation native.
             GeometryReader { g in
-                if classeDessin == .regular && barreVisible[min(barreVisible.count - 1, VarianteDessinHumalis.indexPour(g.size.width, themeDessin == .dark))] {
+                if classeDessin == .regular && barreVisible[min(barreVisible.count - 1, VarianteDessinHumalis.indexPour(g.fenetreHumalis(), themeDessin == .dark))] {
                     CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}${fonds.dessin.pleine ? ', pleineFenetre: true' : ''}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
                 } else {
     ${contenu.replace(/\n/g, '\n    ')}
@@ -1554,7 +1554,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     const racine: NoeudVue = { type: 'bloc', genre: 'bloc', options: barre.options, classes: ['humalis-barre-laterale', ...barre.classes], corps: barre.ecran.vue, ligne: barre.ecran.ligne };
     ecrire('Composants/BarreSite.swift', new GenerateurPage({ ...barre.ecran, nom: 'BarreSite', vue: [racine], dessin: dessinPrincipal }, app, [], 'BarreSite').generer());
     // Sur iPad, la barre se dessine dans les variantes où le CSS la montre.
-    barreVisible = cssExact!.variantes('ios', dessinPrincipal).map((v) => !cssExact!.resoudre([racine], { largeur: v.largeur, hauteur: dessinPrincipal.hauteur }, 'barre', 'ios', v.sombre).de(racine)?.masque);
+    barreVisible = cssExact!.variantes('ios', dessinPrincipal).map((v) => !cssExact!.resoudre([racine], { largeur: v.largeur, hauteur: dessinPrincipal.hauteur }, 'barre', 'ios', v.sombre, v.portrait).de(racine)?.masque);
   }
   for (const ecran of application.ecrans) ecrire(`Pages/${nomPage(ecran.nom)}.swift`, new GenerateurPage(ecran, app).generer());
   // Les styles ne sont connus qu'une fois toutes les pages écrites.

@@ -291,15 +291,24 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     /** Ce qui est écrit avant la page (son fond) a encore l'ancienne variante. */
     @ObservationIgnored private var aDire = false
     /** Posée pendant l'écriture de la page : la première image a déjà la bonne variante. */
-    func regler(_ largeur: CGFloat, _ sombre: Bool) {
-        let i = Self.indexPour(largeur, sombre)
+    func regler(_ taille: CGSize, _ sombre: Bool) {
+        let i = Self.indexPour(taille, sombre)
         if i != posee { posee = i; index = i; aDire = true }
     }
     /** Après la mise à jour : un changement fait pendant l'écriture peut ne réveiller personne. */
     func confirmer() { if aDire { aDire = false; tour &+= 1 } }
-    nonisolated static func indexPour(_ largeur: CGFloat, _ sombre: Bool) -> Int {
-        let plage = PlagesDessinees.debuts.lastIndex { $0 <= largeur } ?? 0
+    nonisolated static func indexPour(_ taille: CGSize, _ sombre: Bool) -> Int {
+        let debut = PlagesDessinees.debuts.lastIndex { $0 <= taille.width } ?? 0
+        // « (orientation: portrait) » : au moins aussi haut que large.
+        let plage = PlagesDessinees.orientation ? debut * 2 + (taille.height >= taille.width ? 1 : 0) : debut
         return PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
+    }
+}
+
+extension GeometryProxy {
+    /** La fenêtre entière, zones sûres et clavier compris : c'est elle que lisent « @media (max-width) » et « (orientation) ». */
+    func fenetreHumalis(_ agrandi: CGFloat = 1) -> CGSize {
+        CGSize(width: size.width / agrandi, height: (size.height + safeAreaInsets.top + safeAreaInsets.bottom) / agrandi)
     }
 }
 
@@ -2354,6 +2363,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var fond: StyleHumalis = .racine
     /** Son CSS lit « env(safe-area-inset-top) » : sur iPhone, la page passe sous la barre d'état. */
     var pleinEcran = false
+    /** Le même, dans ces façons de voir la page seulement (une règle de téléphone ne vaut pas sur un iPad). */
+    var pleinEcranParmi: [Int]? = nil
     /** Son CSS lit « env(safe-area-inset-bottom) » : sur iPhone, la page descend jusqu'au bas de l'écran. */
     var jusquEnBas = false
     /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
@@ -2370,7 +2381,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
     private var aSaTaille: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
         return GeometryReader { g in
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .environment(\.echelleHumalis, agrandi)
@@ -2388,13 +2399,13 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .clipped()
         }
         .background { BoiteHumalis(fond) { EmptyView() } }
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark))) } }
     }
     private var aLEchelle: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark) : ()
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
             BoiteHumalis(StyleHumalis.racine) { contenu() }
                 .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
                 .environment(\.vueHumalis, g.size)
@@ -2406,14 +2417,15 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .background(FenetreMacDessineeHumalis())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .modifier(SansTitreHumalis())
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark))) } }
     }
     #else
     @State private var barre: CGFloat?
     var body: some View {
         GeometryReader { g in
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
-            let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: pleinEcran && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark) : ()
+            let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark)) ?? pleinEcran
+            let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: plein && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .environment(\.echelleHumalis, 1)
@@ -2431,14 +2443,15 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SansVoileDeBordHumalis(bords: (plein ? Edge.Set.top : []).union(jusquEnBas ? .bottom : [])))
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.
             // Une page qui lit « env(safe-area-inset-top) » commence au bord de l'écran, sous la barre d'état.
             // Celle qui lit « env(safe-area-inset-bottom) » finit au bord d'en bas ; clavier ouvert, à son bord à lui.
-            .ignoresSafeArea(.container, edges: fenetre == nil ? (pleinEcran ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
+            .ignoresSafeArea(.container, edges: fenetre == nil ? (plein ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
         }
         .modifier(SondeDuBasHumalis(barre: $barre))
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;
         // la barre, même transparente, ajoutait un bouton retour et comptait dans la zone sûre (un grand vide en haut).
         // Le balayage depuis le bord gauche ramène toujours à la page d'avant.
@@ -2446,6 +2459,17 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .background(BalayageRetourHumalis())
     }
     #endif
+}
+
+/**
+ * Depuis iOS 26, le système voile le haut et le bas d'une page qui défile, dans la couleur de son fond. Une page qui va d'elle-même
+ * jusqu'au bord de l'écran a déjà dessiné ce qui passe sous l'heure : le voile y ferait une bande grise.
+ */
+private struct SansVoileDeBordHumalis: ViewModifier {
+    let bords: Edge.Set
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) { content.scrollEdgeEffectHidden(!bords.isEmpty, for: bords.isEmpty ? .all : bords) } else { content }
+    }
 }
 
 /**
@@ -3060,7 +3084,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             let agrandi: CGFloat = 1
             let z: CGFloat = 1
             #endif
-            let _ = VarianteDessinHumalis.commune.regler(g.size.width / agrandi, theme == .dark)
+            let _ = VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark)
             BoiteHumalis(StyleHumalis.lire(#"{"d":"flex","ai":"x"}"#)) {
                 // Sur iPad, le fond de la barre passe sous l'heure et sous la barre du bas ; son contenu, non.
                 if !sansBarre {
@@ -3078,7 +3102,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             .environment(\.vueHumalis, g.size)
             .modifier(RepereEssaiHumalis(taille: g.size, z: z))
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width / agrandi, theme == .dark)))
+            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark)))
         }
         #if os(macOS)
         .ignoresSafeArea(edges: pleineFenetre ? [] : .all)
