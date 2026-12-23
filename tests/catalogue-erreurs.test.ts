@@ -50,6 +50,7 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/fluxTokens.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/persistance.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/salons.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/parser/double-authentification.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/salons.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/parser/xml-archives.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/persistance.ts'), /\bsignaler\('/g) +
@@ -150,6 +151,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/sequences.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/sequences.ts'), /\bhote\.(erreur|avertissement)\(/g) +
       compter(lire('src/parser/experiences.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/parser/pages-gardees.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/pages-gardees.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/analyse/experiences.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g);
     const sitesQualite = compter(lire('src/analyse/accessibilite.ts'), /\bsignaler\('(?:erreur|avertissement)'/g);
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);

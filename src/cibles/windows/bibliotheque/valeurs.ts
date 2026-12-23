@@ -262,6 +262,8 @@ ${DECIMAUX_OCTETS_CS}
     public static bool AuPlus(object? a, object? b) => Comparables(a, b) && Comparer(a, b) <= 0;
     public static bool AuMoins(object? a, object? b) => Comparables(a, b) && Comparer(a, b) >= 0;
 
+    /// <summary>« est rien » pour une valeur écrite sur place : la question se pose à l'exécution.</summary>
+    public static bool Rien(object? v) => v is null;
     public static bool Vide(object? v) => v switch
     {
         null => true,

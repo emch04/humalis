@@ -2,6 +2,7 @@
  * Le CSS du projet traduit en modificateurs SwiftUI. Seules les règles qui visent une classe
  * se traduisent ; tout le reste est compté et listé dans CSS-SUR-APPLE.md, jamais perdu en silence.
  */
+import { reposDuBord } from '../commun/largeur-native.js';
 type Couleur = string;
 type Longueur = number | 'infini';
 
@@ -266,7 +267,9 @@ export class CssApple {
   /** Pourquoi une déclaration ne passe pas → ce qui n'est pas passé. */
   readonly restes = new Map<string, string[]>();
 
+  private readonly brut: string;
   constructor(feuilles: { css: string; os?: 'ios' | 'macos' }[], private readonly polices: ReadonlySet<string> = new Set()) {
+    this.brut = feuilles.map((f) => f.css).join('\n');
     let rang = 0;
     const blocs: { selecteur: string; corps: string; os?: 'ios' | 'macos' }[] = [];
     for (const feuille of feuilles) {
@@ -394,6 +397,9 @@ export class CssApple {
     if (mac.length === 0) return ['#if os(iOS)', ...ios, '#endif'];
     return ['#if os(iOS)', ...ios, '#else', ...mac, '#endif'];
   }
+
+  /** L'opacité au repos du bord réglable d'un bloc : « .humalis-largeur::after { opacity: … } », ou sous une classe du bloc. */
+  reposDuBord(classes: string[]): number | undefined { return reposDuBord(this.brut, classes); }
 
   /** « width », « min-width » et « max-width » de ces classes, en points. */
   largeurs(classes: string[]): { naturelle?: number; minimum?: number; maximum?: number } {

@@ -1198,6 +1198,30 @@ In an app, write the block directly inside a `ligne`, next to another one, and g
 (`dessinee pour 1440 par 900`) follows its CSS, except on Android. With a finger, a small mark stays visible on the edge, and a
 double tap goes back to the start. Anywhere else, the block keeps the width of its style, and the compiler says so.
 
+The screen reader reads the name of the block on its edge: `colonne avec nom "Width of the list" et largeur reglable dans
+list_width :`. Without a name, it reads "Resize the panel". `aide "…"` (help) adds a hint, read after the name; it only goes
+with `largeur reglable`:
+
+```humalis
+page "messages" :
+    variable list_width = rien
+    titre "Messages"
+    ligne :
+        colonne avec nom "Width of the list" et aide "Drag to resize; double-click to reset" et largeur reglable dans list_width :
+            texte "Conversations"
+        colonne :
+            texte "The open conversation"
+```
+
+With a mouse, the edge only shows under the pointer or with the
+keyboard. A style keeps it visible, with the same rule everywhere:
+
+```css
+.list > .humalis-largeur::after { opacity: .35; background: #888; width: 2px; }
+```
+
+In a drawn page, the app takes its opacity, colour and thickness; in an ordinary page, its opacity.
+
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
 (inner scrolling from the bottom) opens the area on its end and follows what is added.
 

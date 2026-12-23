@@ -1870,7 +1870,7 @@ class Construction {
       classes: instruction.cliquable ? ['humalis-cliquable', ...instruction.classes] : instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
-      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
+      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable, ...(instruction.nomDuBord ? { nomDuBord: this.valeur(instruction.nomDuBord) } : {}), ...(instruction.aideDuBord ? { aideDuBord: this.valeur(instruction.aideDuBord) } : {}) } : {}),
       ...(this.analyse.largeursDeDepart.has(instruction) ? { largeurDeDepart: this.analyse.largeursDeDepart.get(instruction)! } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),

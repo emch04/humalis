@@ -29,3 +29,18 @@ export function reglablesSansBord(application: Application): number[] {
   if (!dessinees) for (const c of application.composants) parcourir(c.vue);
   return lignes;
 }
+
+/**
+ * Le trait du bord réglable au repos, dans une page qui n'est pas dessinée : la dernière règle « .humalis-largeur::after » du projet
+ * qui donne une opacité, seule ou sous une classe du bloc (« .liste > .humalis-largeur::after »), hors de tout « @media ».
+ */
+export function reposDuBord(css: string, classes: readonly string[]): number | undefined {
+  const sans = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[^{;]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  let lue: number | undefined;
+  for (const [, selecteurs, corps] of sans.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const visee = selecteurs!.split(',').some((s) => { const m = /^\s*(?:\.([\w-]+)\s*(?:>\s*|\s))?\.humalis-largeur::?after\s*$/.exec(s); return m !== null && (m[1] === undefined || classes.includes(m[1])); });
+    const opacite = visee ? /(?:^|;)\s*opacity\s*:\s*([\d.]+)(%?)/.exec(corps!) : null;
+    if (opacite) lue = Math.min(1, Number(opacite[1]) / (opacite[2] ? 100 : 1));
+  }
+  return lue;
+}

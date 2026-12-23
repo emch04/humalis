@@ -6,6 +6,7 @@
  * Une feuille « utiliser style "…" sur android » ne vaut que pour Android, et
  * passe après le CSS commun, qui reste facultatif.
  */
+import { reposDuBord } from '../commun/largeur-native.js';
 
 type Longueur = number | 'infini';
 
@@ -303,7 +304,9 @@ export class CssAndroid {
   /** Pourquoi une déclaration ne passe pas → ce qui n'est pas passé. */
   readonly restes = new Map<string, string[]>();
 
+  private readonly brut: string;
   constructor(feuilles: { css: string; portee: Portee }[], private readonly polices: ReadonlyMap<string, string> = new Map()) {
+    this.brut = feuilles.map((f) => f.css).join('\n');
     let rang = 0;
     const blocs: { selecteur: string; corps: string; portee: Portee }[] = [];
     for (const feuille of feuilles) {
@@ -394,6 +397,9 @@ export class CssAndroid {
   vise(classes: string[]): boolean {
     return classes.length > 0 && this.regles.some((regle) => regle.classes.some((c) => classes.includes(c)));
   }
+
+  /** L'opacité au repos du bord réglable d'un bloc : « .humalis-largeur::after { opacity: … } », ou sous une classe du bloc. */
+  reposDuBord(classes: string[]): number | undefined { return reposDuBord(this.brut, classes); }
 
   /** Ce que donnent les classes ; un bloc garde la hauteur de son contenu, une taille fixe pensée pour une page web le ferait déborder. */
   /** « width », « min-width » et « max-width » de ces classes, en points. */

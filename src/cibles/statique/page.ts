@@ -1609,7 +1609,7 @@ ${prise}${code}}
           const reglee = noeud.largeurReglable !== undefined ? nomJs(noeud.largeurReglable) : undefined;
           const versions = reglee && this.site.langues && messageEnLangues('Régler la largeur', this.site.langues.map((l) => l.code));
           const avantGestes = `${reglee ? 'largeurReglable(' : ''}${gestes ? 'glisserHumalis(' : ''}`;
-          const apresGestes = `${gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : ''}${reglee ? `, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: ${versions ? messageEnCode(versions, chaine) : chaine('Régler la largeur')}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} })` : ''}`;
+          const apresGestes = `${gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : ''}${reglee ? `, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: () => ${noeud.nomDuBord ? contenuJs(noeud.nomDuBord, this.contexte) : versions ? messageEnCode(versions, chaine) : chaine('Régler la largeur')}${noeud.aideDuBord ? `, aide: () => ${contenuJs(noeud.aideDuBord, this.contexte)}` : ''}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} })` : ''}`;
           this.ecrireGroupe(e, noeud.corps, `${avantGestes}creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, `)${apresGestes},`);
           // « arrive en bas de » ce bloc : la sentinelle observée et le vrai bouton « Voir plus », tant que la condition est vraie.
           const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;

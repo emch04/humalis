@@ -962,6 +962,19 @@ page "messagerie" :
             texte "La conversation ouverte"
 ```
 
+Le lecteur d'écran lit le nom et l'aide du bloc sur ce bord :
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien
+    titre "Messagerie"
+    ligne :
+        colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir ; double-clic pour revenir" et largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
 ## Le même programme en site statique
 
 Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et

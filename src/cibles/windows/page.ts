@@ -48,6 +48,8 @@ export interface ContexteWindows {
   partages: Map<string, Lieu>;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
+  /** L'opacité au repos du bord réglable d'un bloc de ces classes, si le CSS la dit. */
+  reposDuBord?: (classes: string[]) => number | undefined;
   /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
   mesurer?: boolean;
   fonctions: FonctionsConnues;
@@ -1351,8 +1353,8 @@ export class GenerateurBloc implements HoteActions {
     const gestes = n.id !== undefined ? this.gestes.get(n.id) : undefined;
     if (gestes) code = `UI.Glisser(${code}, ${(['gauche', 'droite', 'haut', 'bas'] as const).map((s) => gestes[s] ?? 'null').join(', ')})`;
     // « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste.
-    const signal = n.largeurReglable !== undefined && this.reglables.has(recu) ? this.portee.variables.get(n.largeurReglable)?.signal : undefined;
-    if (signal) code = `UI.Reglable(${code}, () => ${signal}.Lire(), n => ${signal}.Ecrire(n), ${n.largeurDeDepart ?? 'null'}, () => ${messageNatif('Régler la largeur', { langues: (this.ctx.langues ?? ['fr']).map((c) => ({ code: c }) as never) }, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` })}, ${chaineCs(`largeur_ligne_${n.ligne}`)})`;
+    const signal = n.largeurReglable !== undefined && this.reglables.has(recu) ? this.portee.variables.get(n.largeurReglable)?.signal : undefined, repos = signal ? this.ctx.reposDuBord?.(n.classes) : undefined;
+    if (signal) code = `UI.Reglable(${code}, () => ${signal}.Lire(), n => ${signal}.Ecrire(n), ${n.largeurDeDepart ?? 'null'}, () => ${n.nomDuBord ? this.x.enTexte(n.nomDuBord) : messageNatif('Régler la largeur', { langues: (this.ctx.langues ?? ['fr']).map((c) => ({ code: c }) as never) }, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` })}, ${chaineCs(`largeur_ligne_${n.ligne}`)}${repos === undefined ? '' : `, repos: ${repos}`}${n.aideDuBord ? `, aide: () => ${this.x.enTexte(n.aideDuBord)}` : ''})`;
     const bas = n.id !== undefined ? this.bas.get(n.id) : undefined;
     if (bas && bas.g.bouton !== null) {
       // Le bouton « Voir plus » : pour le clavier, et quand la page ne défile pas.

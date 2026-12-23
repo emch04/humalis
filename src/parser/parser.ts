@@ -3960,6 +3960,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   let ancre: string | undefined;
   let nom: string | undefined;
   let largeurReglable: string | undefined;
+  let aide: Expression | undefined;
   let nomLu: Expression | undefined;
   let cliquable = false;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
@@ -3981,6 +3982,11 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         flux.avancer();
         nom = flux.actuel().valeur;
         nomLu = analyserFacteurSeul(flux);
+      } else if (estLeMot(flux.actuel(), 'aide')) {
+        // « avec aide "Glisse pour agrandir" et largeur reglable dans l » : lue sur le bord du bloc, après son nom.
+        const mot = flux.avancer();
+        if (!flux.verifier('CHAINE')) throw new ErreurSyntaxique(`il manque le texte de l'aide, entre guillemets : ${genre} avec aide "Glisse pour agrandir" et largeur reglable dans largeur_menu :`, mot.ligne);
+        aide = analyserFacteurSeul(flux);
       } else if (estLeMot(flux.actuel(), 'cliquable')) {
         // « ligne avec nom "Ouvrir {p.nom}" et cliquable : » : tout le bloc se clique, sous ce nom.
         cliquable = true;
@@ -3996,6 +4002,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
+  if (aide !== undefined && largeurReglable === undefined) throw new ErreurSyntaxique(`« aide » va avec « largeur reglable » : le lecteur d'écran la lit sur le bord qui se glisse (${genre} avec aide "Glisse pour agrandir" et largeur reglable dans largeur_menu :).`, debut.ligne);
   if (cliquable) {
     if (!['bloc', 'ligne', 'colonne'].includes(genre)) throw new ErreurSyntaxique(`« cliquable » va avec « bloc », « ligne » ou « colonne », pas avec « ${genre} ».`, debut.ligne);
     if (nomLu === undefined) throw new ErreurSyntaxique(`un bloc cliquable a un nom, lu par le lecteur d'écran et visé par l'événement : ${genre} avec nom "Ouvrir la fiche" et cliquable :`, debut.ligne);
@@ -4006,7 +4013,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable, ...(nomLu !== undefined ? { nomDuBord: nomLu } : {}), ...(aide !== undefined ? { aideDuBord: aide } : {}) } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {

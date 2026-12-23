@@ -49,6 +49,9 @@ export interface Portee {
   enPlace?: Set<string>;
 }
 
+/** Une expression C# connue à la compilation : des textes, des nombres, « true », « false » et « null », sans variable ni appel. */
+const estConstanteCs = (code: string): boolean => (code.replace(/"(?:[^"\\]|\\.)*"|\b\d[\w.]*/g, '').match(/[\p{L}_@$][\p{L}\p{N}_]*/gu) ?? []).every((mot) => ['true', 'false', 'null', 'object'].includes(mot));
+
 export class ExpressionsCs {
   private numero = 0;
 
@@ -584,7 +587,9 @@ export class ExpressionsCs {
       case 'vide':
         return `V.Vide(${gauche})`;
       case 'rien':
-        return `(${gauche} is null)`;
+        // Une valeur écrite sur place (le texte vide donné à un composant) : C# répondrait à « is null » avant l'exécution, avec un avertissement
+        // pour un texte et une erreur pour un nombre.
+        return estConstanteCs(gauche) ? `V.Rien(${gauche})` : `(${gauche} is null)`;
       case 'dans':
         return `V.Contient(${droite()}, ${gauche})`;
       case 'contient':

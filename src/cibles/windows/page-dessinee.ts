@@ -269,13 +269,13 @@ export class EcrivainDessin {
     if (entree.masque) return undefined;
     const lu = this.style(entree, n.id);
     // « largeur reglable dans l » : la boîte reçoit la largeur choisie, et son bord après son contenu.
-    const signal = n.largeurReglable !== undefined ? this.h.signal(n.largeurReglable) : undefined;
+    const signal = n.largeurReglable !== undefined ? this.h.signal(n.largeurReglable) : undefined, trait = (this.h.exact.partiesDe(recu) ?? this.h.exact.partiesDe(n))?.get('poignee');
     const contenu = [...this.avecOrnements(entree, this.elements(n.corps, boucles, formulaire)), ...(signal ? ['bord'] : [])];
     const style = signal ? 'style' : lu;
     let code = defilementDe(n.options)?.depuisLeBas
       ? appel('Dessin.Fil', [style, n.id !== undefined && this.h.suitLesFils ? `FilsHumalis.Fil(${chaineCs(n.id)})` : 'null', ...contenu])
       : appel('Dessin.Boite', [style, ...contenu]);
-    if (signal) code = appel('Dessin.Reglable', [lu, `() => ${signal}.Lire()`, `n => ${signal}.Ecrire(n)`, String(n.largeurDeDepart ?? 'null'), `() => ${this.h.message('Régler la largeur')}`, chaineCs(`largeur_ligne_${n.ligne}`), `(style, bord) => ${code}`]);
+    if (signal) code = appel('Dessin.Reglable', [lu, `() => ${signal}.Lire()`, `n => ${signal}.Ecrire(n)`, String(n.largeurDeDepart ?? 'null'), `() => ${n.nomDuBord ? this.x.enTexte(n.nomDuBord) : this.h.message('Régler la largeur')}`, chaineCs(`largeur_ligne_${n.ligne}`), `(style, bord) => ${code}`, ...(trait ? [`trait: () => ${this.code(trait)}`] : []), ...(n.aideDuBord ? [`aide: () => ${this.x.enTexte(n.aideDuBord)}`] : [])]);
     if (bouton) code = appel('Dessin.Cliquable', [code, this.h.texteDe(bouton), this.h.clics(bouton.id) ?? 'null', chaineCs(bouton.id)]);
     else if (n.id !== undefined) code = `Dessin.Nommer(${code}, ${chaineCs(n.id)})`;
     const gestes = this.h.gestes(n.id);

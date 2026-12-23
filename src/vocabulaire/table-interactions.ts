@@ -334,6 +334,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable vu = faux\n    ligne avec nom "Ouvrir la Lune" et cliquable :\n        texte "Lune"\n    quand l\'utilisateur clique sur "Ouvrir la Lune" :\n        changer vu par vrai'),
   }),
   mot({
+    mot: 'aide',
+    categorie: 'option',
+    concept: 'option.aide',
+    contextes: ['option'],
+    cibles: ecran('aria-describedby sur le bord du bloc', 'aria-describedby sur le bord du bloc'),
+    couvre: [],
+    description: '« colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir" et largeur reglable dans l : » : le lecteur d’écran la lit sur le bord qui se glisse, après son nom.',
+    exemple: PAGE('    variable largeur_liste = rien\n    ligne :\n        colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir" et largeur reglable dans largeur_liste :\n            texte "Les conversations"\n        colonne :\n            texte "La conversation"'),
+  }),
+  mot({
     mot: 'mise en forme',
     categorie: 'option',
     concept: 'option.miseEnForme',
@@ -592,6 +602,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     couvre: [],
     description: 'Sous « pages gardees sur l’appareil » : les pages à charger d’avance, dans cet ordre, une lecture à la fois, quand l’application est calme.',
     exemple: 'pages gardees sur l\'appareil :\n    preparer "p"\npage "p" :\n    titre "P"',
+  }),
+  mot({
+    mot: 'jamais',
+    categorie: 'action',
+    concept: 'appareil.pagesGardees.jamais',
+    contextes: ['option'],
+    cibles: { ...ecran('(iPhone, iPad, Mac, Android et Windows)', null) },
+    couvre: [],
+    description: 'Sous « pages gardees sur l’appareil » : les pages dont rien ne reste sur l’appareil (des codes, des clés).',
+    exemple: 'pages gardees sur l\'appareil :\n    jamais "p"\npage "p" :\n    titre "P"',
   }),
   mot({
     mot: 'mises a jour depuis',

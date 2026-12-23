@@ -311,8 +311,9 @@ public static class Dessin
     public static BoiteDessinee Boite(Func<StyleDessine> style, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu), style);
     private static readonly StyleDessine bordDroite = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"ri\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
     private static readonly StyleDessine bordGauche = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
+    private static (double, System.Windows.Media.Brush?, double) TraitDe(StyleDessine s) => (s.Opacite ?? 0, s.Fonds.Length > 0 && s.Fonds[0].C is { } c ? new System.Windows.Media.SolidColorBrush(c) : null, s.La?.En(null, Contexte) ?? 2);
     /// <summary>« largeur reglable dans l » : la boîte à la largeur choisie, et son bord, posé du côté du voisin.</summary>
-    public static BoiteDessinee Reglable(Func<StyleDessine> style, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, Func<Func<StyleDessine>, UIElement, BoiteDessinee> faire)
+    public static BoiteDessinee Reglable(Func<StyleDessine> style, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, Func<Func<StyleDessine>, UIElement, BoiteDessinee> faire, Func<StyleDessine>? trait = null, Func<string>? aide = null)
     {
         var reglage = new ReglageHumalis(lire, ecrire, depart);
         (StyleDessine De, double? Largeur, StyleDessine Regle)? garde = null;
@@ -323,7 +324,7 @@ public static class Dessin
             if (garde is not { } g || !ReferenceEquals(g.De, s) || g.Largeur != l) garde = g = (s, l, s.Regler(l));
             return g.Regle;
         }
-        var bord = Nommer(Poser(new BordReglable(reglage, nom, () => style().Pinceau), () => reglage.Cote switch { 1 => bordDroite, -1 => bordGauche, _ => StyleDessine.Absent }), id);
+        var bord = Nommer(Poser(new BordReglable(reglage, nom, () => style().Pinceau, trait is null ? null : () => TraitDe(trait()), aide), () => reglage.Cote switch { 1 => bordDroite, -1 => bordGauche, _ => StyleDessine.Absent }), id);
         var boite = faire(Regle, bord);
         boite.Reglage = reglage;
         return boite;

@@ -3062,11 +3062,14 @@ struct PoigneeLargeurHumalis: View {
     let depart: Double?
     let droite: Bool
     let nom: String
+    var aide: String? = nil
+    /** « .humalis-largeur::after » : l'opacité au repos, la couleur et l'épaisseur du trait. */
+    var trait: StyleHumalis? = nil
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
 
     var body: some View {
-        BordReglableHumalis(couleur: couleurHumalis(s), largeur: $largeur, depart: depart, droite: droite, nom: nom, echelle: z) { v in
+        BordReglableHumalis(couleur: trait?.fo?.first?.c?.couleurHumalis ?? couleurHumalis(s), largeur: $largeur, depart: depart, droite: droite, nom: nom, aide: aide, echelle: z, repos: trait?.op, epaisseur: trait?.la?.p.map { $0 * z }) { v in
             let x = ContexteDessin(z: z, vue: vue)
             let maxi = s.lM?.en(vue.width, x) ?? .infinity, mini = s.lm?.en(vue.width, x) ?? 120 * z
             return Swift.max(mini, Swift.min(maxi, v))
