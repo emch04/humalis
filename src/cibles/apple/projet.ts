@@ -71,6 +71,7 @@ import { SUITES_SWIFT } from './suites.js';
 import { SALONS_SWIFT } from './salons.js';
 import { avecSonsSuivisSwift, sansReprendreLeMicro, SONS_SWIFT, VOIX_SWIFT } from './voix.js';
 import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
+import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { nomIcone } from './icones.js';
 import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
@@ -1424,6 +1425,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ...(cssExact ? { cssExact } : {}),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(blocsQuiGlissent(application, cssExact !== undefined) ? { glissements: true } : {}),
+    ...(couleursDesActions(application.theme).length ? { couleursActions: couleursDesActions(application.theme) } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
     types,
     partages: application.partages,

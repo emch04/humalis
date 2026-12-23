@@ -88,6 +88,43 @@ ${geste}`;
     expect(page(sans)).toMatch(/Button \{ quandClique\w*\(\) \} label: \{/);
     expect([...sans.keys()].some((c) => c.endsWith('Humalis/Glissement.swift'))).toBe(false);
   });
+  describe('une action dans un « si », et ses couleurs', () => {
+    const lignes = (dessinee: boolean) => `${dessinee ? 'utiliser style "./p.css"\n\ntheme :\n    couleur rouge "#c8102e"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :' : 'page "accueil" :'}
+    variable alertes = [(fiche avec nom "un" et lue vrai), (fiche avec nom "deux" et lue faux)]
+    variable dit = "rien"
+    titre "Notifications {dit}"
+    bloc avec style "liste" :
+        pour chaque alerte dans alertes :
+            bloc "ligne" avec style "ligne" :
+                texte alerte.nom
+${['si alerte.lue :', '    action en glissant vers la droite "Marquer comme non lue" :', '        changer dit par "non lue"', 'sinon :', '    action en glissant vers la droite "Marquer comme lue" :', '        changer dit par "lue"', 'si alerte.lue :', '    action en glissant "Supprimer" :', '        changer dit par "supprimer"'].map((l) => (dessinee ? '                ' : '            ') + l).join('\n')}
+`;
+    const page = (g: unknown, dessinee: boolean, fichier: string, css: string) => {
+      const { application, diagnostics } = compiler(lignes(dessinee));
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      const { fichiers } = (g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) });
+      return { page: String([...fichiers].find(([c]) => c.endsWith(fichier))![1]), tout: [...fichiers.values()].map(String).join('\n') };
+    };
+    const NOIR = '.liste { accent-color:#000000; }';
+    it('l’action suit l’état de la ligne, sur iPhone et Android', () => {
+      const apple = page(genererProjetApple, true, 'PageAccueil.swift', NOIR).page;
+      expect(apple).toMatch(/actionsSelonHumalis\(alerte\.lue\S*, \[ActionGlisseeHumalis\(titre: "Supprimer"[^\n]*\], sinon: \[\]\), droite: actionsSelonHumalis\(alerte\.lue\S*, \[ActionGlisseeHumalis\(titre: "Marquer comme non lue"[^\n]*sinon: \[ActionGlisseeHumalis\(titre: "Marquer comme lue"/);
+      const android = page(genererProjetAndroid, true, 'PageAccueil.kt', NOIR).page;
+      expect(android).toMatch(/GlisserDessine\([^\n]*\(if \([^\n]*"lue"[^\n]*listOf\(ActionHumalis\("Supprimer"\)[^\n]*else emptyList\(\)\), \(if \([^\n]*ActionHumalis\("Marquer comme non lue"\)[^\n]*else listOf\(ActionHumalis\("Marquer comme lue"/);
+    });
+    it('hors d’une page dessinée aussi', () => {
+      expect(page(genererProjetApple, false, 'PageAccueil.swift', '').page).toMatch(/\.swipeActions\(edge: \.leading\) \{\s+if alerte\.lue\S* \{\s+Button\("Marquer comme non lue"\)[^\n]*\s+\}\s+else \{\s+Button\("Marquer comme lue"/);
+      expect(page(genererProjetAndroid, false, 'PageAccueil.kt', '').page).toMatch(/GlisserHumalis\(\(if \([^\n]*ActionHumalis\("Supprimer"\)/);
+    });
+    it('le rouge du thème à gauche, « accent-color » à droite', () => {
+      for (const [g, f, rouge] of [[genererProjetApple, 'PageAccueil.swift', 'rouge: (Couleurs.rouge, Couleurs.encreRouge)'], [genererProjetAndroid, 'PageAccueil.kt', 'rouge = Couleurs.rouge to Couleurs.encreRouge']] as const) {
+        const avec = page(g, true, f, NOIR), sans = page(g, true, f, '.liste { color:#000000; }');
+        expect(avec.page).toContain(rouge);
+        expect(avec.tout).toMatch(/aa\\?":\[0,0,0,1\]/);
+        expect(sans.tout).not.toMatch(/aa\\?":\[/);
+      }
+    });
+  });
   it('Android : un geste ne prend que le sens qu’il attend', () => {
     const { tout } = produire(genererProjetAndroid, false, 'PageAccueil.kt');
     expect(tout).toMatch(/awaitTouchSlopOrCancellation\([\s\S]{0,300}if \(attendu\(/);

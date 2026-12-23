@@ -1543,6 +1543,11 @@ choix. `action en glissant vers la droite "Marquer comme lue" avec icone "coche"
 chose de l'autre côté, dans toutes les pages. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
 deux joueraient.
 
+Une action peut suivre l'état de sa ligne : écris-la dans un `si`, avec l'autre dans le
+`sinon`. Dans une page dessinée, l'action de gauche prend le rouge du thème (`couleur rouge
+"#c8102e"`), et celle de droite la couleur `accent-color` que le CSS donne à la ligne, sinon
+la couleur `marque` du thème. L'icône est blanche ou noire, selon ce qui se lit le mieux.
+
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
 ni bouton « Revenir » (Alt+← revient toujours). `page "x" dessinee pour 1280 par 820`
 y donne la taille de la fenêtre à l'ouverture.

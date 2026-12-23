@@ -62,6 +62,8 @@ export interface ContexteApple {
   filsSuivis?: boolean;
   /** Un bloc ou une ligne glisse sous le doigt : les boutons se taisent pendant ce geste. */
   glissements?: boolean;
+  /** Les couleurs du thème que prennent les actions en glissant. */
+  couleursActions?: ('rouge' | 'marque')[];
   /** Les noms des icônes apportées par le projet. */
   iconesDessinees?: Set<string>;
   types: Types;
@@ -1012,7 +1014,7 @@ export class GenerateurPage implements HotePage {
       // Un bloc « sur ios : » ne change pas la forme de la page : ses enfants comptent comme ceux de la page.
       const directs = this.noeudsDirects();
       const paresseuse = directs.some((n) => n.type === 'repetition') && !contientAncre(directs, this.app.composantsAncres) && !JSON.stringify(this.ecran.vue).includes('"ancre"');
-      const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && n.corps.some((c) => c.type === 'bloc' && c.natif?.genre === 'glisser')) ? ', racine: .liste' : '';
+      const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && (actionsDeLaLigne(n.corps, false).length > 0 || actionsDeLaLigne(n.corps, false, 'droite').length > 0)) ? ', racine: .liste' : '';
       if (corpsExact !== undefined && this.dessinAppel) {
         e.ligne('Group {');
         if (this.ancree(attaches)) e.ligne('  AncreHumalis().itemHumalis(.absent)');
@@ -1219,6 +1221,11 @@ export class GenerateurPage implements HotePage {
   /** Glisser et menus n'acceptent que des boutons simples : un titre et une icône, sans mise en forme. */
   private boutonsSysteme(e: Ecrivain, noeuds: NoeudVue[]): void {
     for (const n of noeuds) {
+      if (n.type === 'condition') {
+        const { test, sinon } = this.conditionLue(n);
+        e.bloc(`if ${test} {`, () => this.boutonsSysteme(e, n.alors));
+        if (n.sinon.length) e.bloc(sinon ? `else if ${sinon} {` : 'else {', () => this.boutonsSysteme(e, n.sinon));
+      }
       if (n.type !== 'element' || n.genre !== 'bouton') continue;
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ');
       const titre = this.valeurs.enTexte(n.contenu);
@@ -1231,16 +1238,35 @@ export class GenerateurPage implements HotePage {
     return this.ecran.vue.flatMap((n) => (n.type === 'bloc' && n.plateforme ? n.corps : [n]));
   }
 
+  /** Les actions d'un côté d'une ligne dessinée ; celles d'un « si » suivent l'état de la ligne. */
+  private actionsGlissees(noeuds: NoeudVue[]): string {
+    const listes: string[] = [];
+    let suite: string[] = [];
+    const finir = () => { if (suite.length) listes.push(`[${suite.join(', ')}]`); suite = []; };
+    for (const n of noeuds) {
+      if (n.type === 'condition') {
+        finir();
+        const { test, sinon } = this.conditionLue(n);
+        const autre = n.sinon.length ? this.actionsGlissees(n.sinon) : '[]';
+        listes.push(`actionsSelonHumalis(${test}, ${this.actionsGlissees(n.alors)}, sinon: ${sinon && n.sinon.length ? `actionsSelonHumalis(${sinon}, ${autre}, sinon: [])` : autre})`);
+      } else if (n.type === 'element' && n.genre === 'bouton') {
+        suite.push(`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`);
+      }
+    }
+    finir();
+    return listes.length ? listes.join(' + ') : '[]';
+  }
+
   /** Le corps d'une ligne de boucle, avec ses actions en glissant. */
   private ecrireLigneDeBoucle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
-    const blocs = actionsDeLaLigne(noeud.corps, this.exact !== undefined), du = (sens?: 'droite') => blocs.filter((b) => b.natif?.sens === sens).flatMap((n) => n.corps);
+    const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.exact !== undefined, sens);
     const actions = [...du(), ...du('droite')];
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
     if (this.exact) {
-      const codes = (noeuds: NoeudVue[]) => noeuds.flatMap((n) => (n.type === 'element' && n.genre === 'bouton' ? [`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`] : []));
       e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
       const ligne = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = ligne && this.exact.de(ligne);
-      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, [${codes(du()).join(', ')}]${du('droite').length ? `, droite: [${codes(du('droite')).join(', ')}]` : ''}))`));
+      const couleurs = (this.app.couleursActions ?? []).map((nom) => `, ${nom}: (Couleurs.${nom}, Couleurs.encre${majuscule(nom)})`).join('');
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, ${this.actionsGlissees(du())}${du('droite').length ? `, droite: ${this.actionsGlissees(du('droite'))}` : ''}${couleurs}))`));
       return;
     }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");
@@ -1640,16 +1666,21 @@ export class GenerateurPage implements HotePage {
     }
   }
 
-  private ecrireCondition(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'condition' }>): void {
+  /**
+   * Le test d'un « si », et celui de son « sinon » s'il en faut un : une condition sur la session attend la réponse du serveur, sinon
+   * la page montrerait un instant la version « visiteur ».
+   */
+  private conditionLue(noeud: Extract<NoeudVue, { type: 'condition' }>): { test: string; sinon?: string } {
     const test = this.valeurs.condition(noeud.test);
-    // Une condition sur la session attend la réponse du serveur : sinon la page montrerait un instant la version « visiteur ».
-    const attente = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(test);
-    e.ligne(`if ${attente ? 'Session.commun.pret && ' : ''}${attente ? `(${test})` : test} {`);
+    return /\bSession\.commun\.(connecte|admin|aRole)\b/.test(test) ? { test: `Session.commun.pret && (${test})`, sinon: 'Session.commun.pret' } : { test };
+  }
+
+  private ecrireCondition(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'condition' }>): void {
+    const { test, sinon } = this.conditionLue(noeud);
+    e.ligne(`if ${test} {`);
     e.indenter(() => this.ecrireCorps(e, noeud.alors));
     if (noeud.sinon.length > 0) {
-      if (attente) {
-        e.ligne(`} else if Session.commun.pret {`);
-      } else e.ligne('} else {');
+      e.ligne(sinon ? `} else if ${sinon} {` : '} else {');
       e.indenter(() => this.ecrireCorps(e, noeud.sinon));
     }
     e.ligne('}');

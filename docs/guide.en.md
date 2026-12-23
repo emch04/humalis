@@ -1571,6 +1571,11 @@ releasing earlier puts the row back. With several actions, they stay open to cho
 side, in every page. On the
 same row, do not also write `quand l'utilisateur glisse vers la gauche`: both would play.
 
+An action can follow the state of its row: write it in a `si`, with the other one in the
+`sinon`. In a drawn page, the left action takes the red of the theme (`couleur rouge
+"#c8102e"`), and the right one the `accent-color` that the CSS gives to the row, or else the
+`marque` colour of the theme. The icon is white or black, whichever reads best.
+
 The application menu has no web equivalent: the compiler refuses it.
 
 On Windows, `page "x" en pleine fenetre` also reaches the edges, with no margin, limited width

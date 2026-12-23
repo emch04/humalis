@@ -1786,15 +1786,19 @@ struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
 
 struct ActionGlisseeHumalis { let titre: String; let icone: String?; let faire: () -> Void }
 
+/** Les actions d'un « si » : l'autre côté n'est pas lu. */
+func actionsSelonHumalis(_ test: Bool, _ alors: @autoclosure () -> [ActionGlisseeHumalis], sinon: @autoclosure () -> [ActionGlisseeHumalis]) -> [ActionGlisseeHumalis] { test ? alors() : sinon() }
+
 /**
  * « action en glissant » dans une page dessinée : la ligne suit le doigt, son action apparaît dessous (vers la gauche, et « vers la
  * droite »). Passé le tiers de la largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs
  * actions du même côté restent ouvertes, au choix. VoiceOver les propose. La page défile toujours : seul un trajet plus long en travers
- * qu'en hauteur déplace la ligne.
+ * qu'en hauteur déplace la ligne. À gauche, le rouge du thème ; à droite, l'« accent-color » de la ligne, sinon la couleur « marque ».
  */
 struct ActionsEnGlissantHumalis: ViewModifier {
     let ligne: StyleHumalis
     let gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis]
+    let rouge: (Color, Color), marque: (Color, Color)
     @Environment(\.echelleHumalis) private var z
     @State private var decalage: CGFloat = 0
     @State private var depart: CGFloat?
@@ -1805,7 +1809,11 @@ struct ActionsEnGlissantHumalis: ViewModifier {
     @State private var toute: CGFloat = 0
     /** Vrai tant que le doigt tient la ligne ; retombe aussi quand le système interrompt le geste. */
     @GestureState private var tenue = false
-    init(_ ligne: StyleHumalis, _ gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis] = []) { self.ligne = ligne; self.gauche = gauche; self.droite = droite }
+    init(_ ligne: StyleHumalis, _ gauche: [ActionGlisseeHumalis], droite: [ActionGlisseeHumalis] = [], rouge: (Color, Color) = (.red, .white), marque: (Color, Color) = (.blue, .white)) {
+        self.ligne = ligne; self.gauche = gauche; self.droite = droite; self.rouge = rouge
+        // Sur une couleur claire, l'icône est noire.
+        self.marque = ligne.aa.map { ($0.couleurHumalis, 0.299 * $0[0] + 0.587 * $0[1] + 0.114 * $0[2] > 0.6 ? .black : .white) } ?? marque
+    }
 
     private func actions(_ aDroite: Bool) -> [ActionGlisseeHumalis] { aDroite ? droite : gauche }
     /** Jusqu'où la ligne va de ce côté : au bout pour une action, à la largeur de plusieurs. */
@@ -1834,22 +1842,23 @@ struct ActionsEnGlissantHumalis: ViewModifier {
         Task { try? await Task.sleep(for: .milliseconds(450)); franchi = false; if !aDroite { fermer() } }
     }
 
-    private func bouton(_ a: ActionGlisseeHumalis, seule: Bool) -> some View {
+    private func bouton(_ a: ActionGlisseeHumalis, seule: Bool, encre: Color) -> some View {
         HStack(spacing: 6) {
             if let icone = a.icone { Image(systemName: icone).scaleEffect(franchi ? 1.2 : 1) }
             if a.icone == nil || !seule { Text(verbatim: a.titre).lineLimit(1) }
         }
-        .font(.body.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 22).frame(maxHeight: .infinity)
+        .font(.body.weight(.semibold)).foregroundStyle(encre).padding(.horizontal, 22).frame(maxHeight: .infinity)
     }
 
     @ViewBuilder private func dessous(_ aDroite: Bool) -> some View {
-        let siennes = actions(aDroite), bord: Alignment = aDroite ? .leading : .trailing
+        let siennes = actions(aDroite), bord: Alignment = aDroite ? .leading : .trailing, teinte = aDroite ? marque : rouge
         if siennes.count == 1 {
-            (aDroite ? Color.blue : Color.red).overlay(alignment: bord) { bouton(siennes[0], seule: true) }
+            teinte.0.overlay(alignment: bord) { bouton(siennes[0], seule: true, encre: teinte.1) }
         } else if !siennes.isEmpty {
+            let bout = aDroite ? 0 : siennes.count - 1
             HStack(spacing: 0) {
                 ForEach(siennes.indices, id: \.self) { i in
-                    Button { fermer(); siennes[i].faire() } label: { bouton(siennes[i], seule: false).background(i == (aDroite ? 0 : siennes.count - 1) ? (aDroite ? Color.blue : Color.red) : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
+                    Button { fermer(); siennes[i].faire() } label: { bouton(siennes[i], seule: false, encre: i == bout ? teinte.1 : .white).background(i == bout ? teinte.0 : Color.gray).contentShape(Rectangle()) }.buttonStyle(.plain)
                 }
             }
             .fixedSize(horizontal: true, vertical: false)

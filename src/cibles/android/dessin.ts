@@ -677,18 +677,19 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
 private val LocalTrajetDessin = compositionLocalOf<State<Float>?> { null }
 private val ligneGlissee = StyleDessine.lire("{\"d\":\"block\",\"as\":\"x\"}")
 private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"e\",\"ab\":true,\"oh\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0}}")
-private val rouge = org.json.JSONArray("[{\"c\":[0.82,0.16,0.18,1]}]")
-private val bleu = org.json.JSONArray("[{\"c\":[0.04,0.42,0.9,1]}]")
+private fun enJson(c: Color) = org.json.JSONArray(listOf(c.red.toDouble(), c.green.toDouble(), c.blue.toDouble(), c.alpha.toDouble()))
+private fun fondUni(c: Color) = org.json.JSONArray().put(org.json.JSONObject().put("c", enJson(c)))
 private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
 private val iconeGlissee = StyleDessine.lire("{\"d\":\"block\",\"la\":{\"p\":22},\"ha\":{\"p\":22},\"c\":[1,1,1,1]}")
 
 /**
  * « action en glissant » dans une page dessinée : la ligne suit le doigt, son action apparaît dessous (vers la gauche, et « vers la
  * droite »). Passé le tiers de la largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs
- * actions du même côté restent ouvertes, au choix. TalkBack les propose.
+ * actions du même côté restent ouvertes, au choix. TalkBack les propose. À gauche, le rouge du thème ; à droite, l'« accent-color » de
+ * la ligne, sinon la couleur « marque ».
  */
 @Composable
-fun GlisserDessine(ligne: StyleDessine, gauche: List<ActionHumalis>, droite: List<ActionHumalis> = emptyList(), contenu: @Composable () -> Unit) {
+fun GlisserDessine(ligne: StyleDessine, gauche: List<ActionHumalis>, droite: List<ActionHumalis> = emptyList(), rouge: Pair<CouleurHumalis, CouleurHumalis>? = null, marque: Pair<CouleurHumalis, CouleurHumalis>? = null, contenu: @Composable () -> Unit) {
     var largeurGauche by remember { mutableFloatStateOf(0f) }
     var largeurDroite by remember { mutableFloatStateOf(0f) }
     var toute by remember { mutableFloatStateOf(0f) }
@@ -729,30 +730,34 @@ fun GlisserDessine(ligne: StyleDessine, gauche: List<ActionHumalis>, droite: Lis
         }
     }
     BoiteDessinee(ligneGlissee, geste) {
-        DessousDessine(ligne, gauche, false, decalage < 0f || trajet.value < 0f, franchi, { decalage = 0f }) { largeurGauche = it }
-        DessousDessine(ligne, droite, true, decalage > 0f || trajet.value > 0f, franchi, { decalage = 0f }) { largeurDroite = it }
+        val aLaGauche = rouge?.let { it.first.lue() to it.second.lue() } ?: (Color(0xFFD1292E) to Color.White)
+        // Sur une couleur claire, l'icône est noire.
+        val aLaDroite = ligne.accent?.let { it to if (it.luminance() > 0.35f) Color.Black else Color.White } ?: marque?.let { it.first.lue() to it.second.lue() } ?: (Color(0xFF0A6BE6) to Color.White)
+        DessousDessine(ligne, gauche, false, aLaGauche, decalage < 0f || trajet.value < 0f, franchi, { decalage = 0f }) { largeurGauche = it }
+        DessousDessine(ligne, droite, true, aLaDroite, decalage > 0f || trajet.value > 0f, franchi, { decalage = 0f }) { largeurDroite = it }
         CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
     }
 }
 
 /** Les actions d'un côté, sous la ligne et dans ses coins. Au repos, rien ne se voit et rien ne se touche. */
 @Composable
-private fun DessousDessine(ligne: StyleDessine, actions: List<ActionHumalis>, aDroite: Boolean, vu: Boolean, franchi: Boolean, fermer: () -> Unit, large: (Float) -> Unit) {
+private fun DessousDessine(ligne: StyleDessine, actions: List<ActionHumalis>, aDroite: Boolean, teinte: Pair<Color, Color>, vu: Boolean, franchi: Boolean, fermer: () -> Unit, large: (Float) -> Unit) {
     if (actions.isEmpty()) return
-    val couleur = if (aDroite) bleu else rouge
+    val couleur = remember(teinte) { fondUni(teinte.first) }
+    val ecrite = remember(teinte) { actionGlissee.avec("c" to enJson(teinte.second)) }
     if (actions.size == 1) {
         if (!vu) return
-        BoiteDessinee(remember(ligne) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to couleur, "jc" to if (aDroite) "s" else "e") }, Modifier.clearAndSetSemantics { }) {
+        BoiteDessinee(remember(ligne, couleur) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to couleur, "jc" to if (aDroite) "s" else "e") }, Modifier.clearAndSetSemantics { }) {
             BoiteDessinee(actionGlissee) {
                 val a = actions[0]
-                if (a.icone != null) IconeDessinee(iconeGlissee, "", a.icone, modifier = Modifier.graphicsLayer { val k = if (franchi) 1.2f else 1f; scaleX = k; scaleY = k }) else TexteDessine(actionGlissee, a.titre)
+                if (a.icone != null) IconeDessinee(remember(teinte) { iconeGlissee.avec("c" to enJson(teinte.second)) }, "", a.icone, modifier = Modifier.graphicsLayer { val k = if (franchi) 1.2f else 1f; scaleX = k; scaleY = k }) else TexteDessine(ecrite, a.titre)
             }
         }
         return
     }
     // Mesurées dès le départ : la ligne s'arrête à leur largeur.
     BoiteDessinee(remember(ligne) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), (if (aDroite) "ri" else "le") to null) }, Modifier.onSizeChanged { large(it.width.toFloat()) }.alpha(if (vu) 1f else 0f).clearAndSetSemantics { }) {
-        for (a in actions) BoutonDessine(remember { actionGlissee.avec("fo" to couleur) }, if (vu) ({ fermer(); a.faire() }) else null) { TexteDessine(actionGlissee, a.titre) }
+        for (a in actions) BoutonDessine(remember(ecrite) { ecrite.avec("fo" to couleur) }, if (vu) ({ fermer(); a.faire() }) else null) { TexteDessine(ecrite, a.titre) }
     }
 }
 
