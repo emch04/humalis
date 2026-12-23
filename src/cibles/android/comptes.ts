@@ -210,11 +210,11 @@ ${firebase
     }
 
     /** Montre une notification reçue pendant que l'application est ouverte. */
-    fun montrer(contexte: Context, titre: String, texte: String${donnees.boutons ? ', boutons: List<String> = emptyList()' : ''}) {
+    fun montrer(contexte: Context, titre: String, texte: String${donnees.boutons ? ', boutons: List<String> = emptyList()' : ''}, donnees: Map<String, String> = emptyMap()) {
         if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(contexte, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         configurer(contexte)
         val numero = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        val ouvrir = android.app.PendingIntent.getActivity(contexte, numero, android.content.Intent(contexte, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val ouvrir = android.app.PendingIntent.getActivity(contexte, numero, android.content.Intent(contexte, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("lien", donnees["lien"]).putExtra("compte", donnees["compte"]), android.app.PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(contexte, CANAL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(titre).setContentText(texte).setContentIntent(ouvrir).setAutoCancel(true)
 ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvrir l'application, sauf s'il n'a pas de réponse écrite.
         boutons.take(3).forEachIndexed { rang, bouton ->
@@ -229,6 +229,7 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
 
     suspend fun inscrire(jeton: String) {
         Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))
+        LienDeNotification.inscrire()
     }
 }
 
@@ -272,11 +273,11 @@ ${donnees.activites ? `        // « mettre a jour activite » du serveur : l'ac
 ` : ''}${donnees.boutons ? `        // Une notification avec des boutons arrive en message de données : l'application la construit.
         if (message.data["humalis"] == "notification") {
             val boutons = (lireJson(message.data["boutons"] ?: "[]") as? List<*>)?.map { texte(it) } ?: emptyList()
-            NotificationsHumalis.montrer(applicationContext, message.data["titre"] ?: "", message.data["texte"] ?: "", boutons)
+            NotificationsHumalis.montrer(applicationContext, message.data["titre"] ?: "", message.data["texte"] ?: "", boutons, message.data)
             return
         }
 ` : ''}        val n = message.notification ?: return
-        NotificationsHumalis.montrer(applicationContext, n.title ?: "", n.body ?: "")
+        NotificationsHumalis.montrer(applicationContext, n.title ?: "", n.body ?: "", donnees = message.data)
     }
 }
 `;

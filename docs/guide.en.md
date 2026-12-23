@@ -6234,6 +6234,15 @@ for the sandbox). Android goes through Firebase Cloud Messaging: compile the app
 An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way.
 Notifications leave in small batches.
 
+A server not written in Humalis can attach two pieces of data to its notification: `lien`,
+the address of a page of the app with its filters (`/probleme/42?vue=trace`), and `compte`,
+the identifier of the person it is for. For Apple, they go next to `aps`; for Firebase, in
+`data`; for the web, next to `titre` and `texte`. When touched, the app opens on that page,
+with the home page behind it, even if it was closed. Without a session, it shows the sign-in
+page, then opens the page; another account never opens it on iPhone, iPad, Mac and Android.
+On the web, the page opens for the signed-in person, and the server refuses them what is not
+theirs. An external or unknown address opens the home page.
+
 With `et boutons "Accepter" et "Refuser"` (three at most), the notification carries its
 buttons: on iPhone, a `humalis.boutons.Accepter|Refuser` category; on Android, a data
 message that the app builds itself. `mettre a jour activite "livraison" pour

@@ -2427,9 +2427,24 @@ typealias ApplicationSysteme = UIApplication
 
 /** Ce que le système répond : le jeton de l'appareil, ou le refus. */
 final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCenterDelegate {
+    // Posé avant la fin du lancement : la notification qui a ouvert l'application arrive aussitôt après.
+    #if os(macOS)
+    func applicationDidFinishLaunching(_ notification: Notification) { UNUserNotificationCenter.current().delegate = self }
+    #else
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+    #endif
+
     func application(_ application: ApplicationSysteme, didRegisterForRemoteNotificationsWithDeviceToken jeton: Data) {
         let texte = jeton.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in await Serveur.commun.enregistrerAppareil(texte) }
+        Task { @MainActor in
+            await Serveur.commun.enregistrerAppareil(texte)
+            #if !HUMALIS_SANS_FENETRE
+            LienDeNotification.commun.inscrire()
+            #endif
+        }
     }
 
     func application(_ application: ApplicationSysteme, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -2441,6 +2456,14 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .badge]
     }
+
+    #if !HUMALIS_SANS_FENETRE
+    /** Une notification touchée : la page de son lien, l'application déjà ouverte ou non. */
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse) async {
+        guard let (lien, compte) = lienDeLaReponseHumalis(reponse) else { return }
+        await LienDeNotification.commun.recevoir(lien, compte: compte)
+    }
+    #endif
 }
 `;
 

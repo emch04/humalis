@@ -6241,6 +6241,16 @@ serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou 
 Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa
 place. Les envois partent par petits lots.
 
+Un serveur écrit autrement qu'en Humalis peut joindre deux données à sa notification :
+`lien`, l'adresse d'une page de l'application avec ses filtres (`/probleme/42?vue=trace`),
+et `compte`, l'identifiant de la personne à qui elle s'adresse. Pour Apple, elles se mettent à
+côté de `aps` ; pour Firebase, dans `data` ; pour le web, à côté de `titre` et `texte`. Au
+toucher, l'application s'ouvre sur cette page, l'accueil derrière elle, même si elle était
+fermée. Sans session, elle montre la connexion, puis ouvre la page ; un autre compte ne
+l'ouvre jamais sur iPhone, iPad, Mac et Android. Sur le web, la page s'ouvre pour la
+personne connectée, et le serveur lui refuse ce qui n'est pas à elle. Une adresse
+extérieure ou inconnue ouvre l'accueil.
+
 Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses
 boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un
 message de données que l'application construit elle-même. `mettre a jour activite
