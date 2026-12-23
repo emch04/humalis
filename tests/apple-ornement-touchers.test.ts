@@ -81,7 +81,7 @@ describe.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version
 .barre button { width:60px; height:30px; border:0; margin:0; background:none; }
 .barre button::after { content:""; position:absolute; inset:0; }`;
     // Sur le mot, en bas à droite de la barre, puis dehors.
-    expect(cliquer(carte, [[40, 340], [350, 390], [195, 360], [195, 460], [195, 280]])).toEqual([true, true, true, false, false]);
+    expect(cliquer(carte, [[40, 362], [350, 390], [195, 360], [195, 460], [195, 280]])).toEqual([true, true, true, false, false]);
   }, 400_000);
 
   it('« pointer-events: none » : il laisse passer le toucher', () => {
