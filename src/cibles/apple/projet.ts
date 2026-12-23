@@ -1014,23 +1014,24 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             ${groupes[simplifier(m.menu)] ? `CommandGroup(after: ${groupes[simplifier(m.menu)]})` : `CommandMenu(${chaineSwift(m.menu)})`} {${m.commandes.map((c) => `
                 Button(${chaineSwift(c.titre)}) { Task { await ${c.fonction}() } }${c.raccourci ? touches(c.raccourci) : ''}`).join('')}
             }`).join('');
-  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire. Sans autre menu, l'iPhone n'a pas de « .commands » : vide, il
-  // n'est lu qu'à partir d'iOS 27.
-  const commandes = !menu && !menusEcrits ? `
-        #if os(macOS)
-        .commands { CommandesAgrandirHumalis() }
-        #endif` : `
-        .commands {
+  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire.
+  const commandesEcrites = menu || menusEcrits;
+  // Sans menu écrit, iPhone et iPad n'ont aucune commande : un « .commands » vide n'y compile pas avant iOS 27.
+  const commandes = `${commandesEcrites ? '' : `
+        #if os(macOS)`}
+        .commands {${commandesEcrites ? `
             #if os(macOS)
             CommandesAgrandirHumalis()
-            #endif${menu ? `
+            #endif` : `
+            CommandesAgrandirHumalis()`}${menu ? `
             CommandMenu("Aller à") {
                 ForEach(entreesDuMenu.prefix(9)) { entree in
                     Button(entree.titre) { Routeur.commun.allerAuMenu(entree.route) }
                         .keyboardShortcut(KeyEquivalent(Character("\\(entree.id + 1)")), modifiers: .command)
                 }
             }` : ''}${menusEcrits}
-        }`;
+        }${commandesEcrites ? '' : `
+        #endif`}`;
   const ongletsVue = fonds.onglets
     ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. Sans barre latérale, une page du menu ouverte par-dessus garde son bouton retour. */
     private var ongletsCompacts: some View {
