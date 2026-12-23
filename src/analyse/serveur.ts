@@ -8,7 +8,7 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -19,6 +19,10 @@ const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
  * actions que personne ne pourra faire (la porte est fermée par défaut).
  */
 export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: Page[] = []): void {
+  avecPages(pages, () => analyserUnServeur(serveur, diagnostics, pages));
+}
+
+function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: Page[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });
 

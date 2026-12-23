@@ -6239,6 +6239,11 @@ Avec plusieurs services, `envoyer notification a suivi.compte avec …` s'écrit
 lequel : le service des comptes l'envoie aux appareils, après la transaction (par la boîte
 d'envoi signée). Vers des rôles (`aux gerant`), elle s'écrit dans le service des comptes.
 
+`et lien vers "probleme" avec id commande.id` ajoute la page que le toucher ouvre, avec les
+valeurs que son adresse attend et ses filtres (`avec id commande.id et vue "trace"`). Il
+s'écrit avant ou après `et boutons …`. L'application s'ouvre sur cette page, l'accueil
+derrière elle, même si elle était fermée ; seul le compte de la notification l'ouvre.
+
 Dans une page, après un geste : `activer notifications`. Il faut les variables
 `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web,
 et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et

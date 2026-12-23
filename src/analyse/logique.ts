@@ -12,7 +12,7 @@ import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
 import { enUniteDeBase, uniteDeMesure } from './unites.js';
-import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
+import type { Page, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
@@ -38,6 +38,13 @@ import { analyserTableauDuServeur, litUnTableauDuServeur, nomDuChampLibre, type 
 import { analyserOptimDuServeur, type LibreOptimServeur } from './optim-serveur.js';
 import { analyserSymboliqueDuServeur, estExpressionSymboliqueServeur, type LibreSymboliqueServeur } from './symbolique-serveur.js';
 let calculsNatifs = new Map<string, DefinitionFonction>();
+/** Les pages du programme, le temps de son analyse : une notification peut en ouvrir une. */
+let pagesDuProgramme: Page[] | undefined;
+export function avecPages<T>(pages: Page[], faire: () => T): T {
+  const avant = pagesDuProgramme;
+  pagesDuProgramme = pages;
+  try { return faire(); } finally { pagesDuProgramme = avant; }
+}
 /** Les tableaux de données du serveur (tableaux-serveur.ts) : l'analyse des programmes, injectée par l'appelant. */
 let outilsTableaux: OutilsTableauxServeur | undefined;
 export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = [], fonctions: DefinitionFonction[] = [], tableaux?: OutilsTableauxServeur): T {
@@ -854,7 +861,22 @@ class Traduction {
       titre: texte(envoi.titre),
       texte: texte(envoi.texte),
       ...(envoi.boutons?.length ? { boutons: envoi.boutons } : {}),
+      ...(envoi.lien ? { lien: this.lien(envoi.lien, portee) } : {}),
     };
+  }
+
+  /** « et lien vers "probleme" avec id … » : une page du programme, avec toutes les valeurs que son adresse attend. */
+  private lien(lien: NonNullable<EnvoiNotification['lien']>, portee: Portee): { page: string; valeurs: { nom: string; valeur: ValeurServeurRI }[] } {
+    if (pagesDuProgramme) {
+      const page = pagesDuProgramme.find((p) => p.nom === lien.page);
+      if (!page) this.erreur(`« lien vers "${lien.page}" » : cette page n'existe pas.${proposerNom(lien.page, pagesDuProgramme.map((p) => p.nom))}`, lien.ligne);
+      else {
+        const filtres = (page.filtres ?? []).map((f) => f.nom);
+        for (const nom of page.parametres) if (!lien.valeurs.some((v) => v.nom === nom)) this.erreur(`la page « ${page.nom} » attend « ${nom} » : écrivez « lien vers "${page.nom}" avec ${nom} … ».`, lien.ligne);
+        for (const v of lien.valeurs) if (!page.parametres.includes(v.nom) && !filtres.includes(v.nom)) this.erreur(`la page « ${page.nom} » n'attend pas « ${v.nom} ». Elle attend : ${[...page.parametres, ...filtres].join(', ') || 'rien'}.`, lien.ligne);
+      }
+    }
+    return { page: lien.page, valeurs: lien.valeurs.map((v) => ({ nom: v.nom, valeur: this.valeur(v.valeur, portee) })) };
   }
 
   corps(liste: InstructionServeur[], portee: Portee, liaison?: { variable: string; donnee: Donnee } | { variable: string; identifiant: number; sorte?: SorteSimple }): InstructionServeurRI[] {

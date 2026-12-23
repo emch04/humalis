@@ -47,8 +47,8 @@ describe('cible serveur — activité en direct et boutons des notifications', (
   });
 
   it('FCM : une notification à boutons part en message de données, que l’application construit', () => {
-    expect(notifications).toContain("{ data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons) } }");
-    expect(notifications).toContain(": { notification: { title: n.titre, body: n.texte } };");
+    expect(notifications).toContain("{ data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons), ...lien } }");
+    expect(notifications).toContain(": { notification: { title: n.titre, body: n.texte }, ...(lien ? { data: lien } : {}) };");
     expect(notifications).toContain("android: { priority: 'high' }");
   });
 

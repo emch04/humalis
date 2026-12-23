@@ -6233,6 +6233,11 @@ action, a task or `quand commande est cree :`. You can also target the account s
 record: `envoyer notification a commande.compte avec …`. If the record is separated by group,
 only accounts in that group receive it.
 
+`et lien vers "probleme" avec id commande.id` adds the page that a touch opens, with the values
+its address expects and its filters (`avec id commande.id et vue "trace"`). It goes before or
+after `et boutons …`. The app opens on that page, with the home page behind it, even if it was
+closed; only the account the notification is for opens it.
+
 In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPID_PUBLIQUE`,
 `HUMALIS_VAPID_PRIVEE` and `HUMALIS_VAPID_SUJET`; Apple needs `HUMALIS_APNS_CLE`,
 `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` and `HUMALIS_APNS_SUJET` (`HUMALIS_APNS_HOTE`
