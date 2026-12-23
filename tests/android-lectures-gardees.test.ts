@@ -4,6 +4,7 @@ import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { programme } from './analyse/aide.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
 
 const produire = (...lignes: string[]) => {
   const r = compiler(programme('source "api" :', '>adresse "https://api.exemple.fr"', '>session astratra', '', ...lignes));
@@ -69,4 +70,16 @@ describe('ce qui ne reste pas sur l’appareil', () => {
   it('un envoi réussi rend à vérifier ce qui a été lu avant', () => {
     expect(serveur).toMatch(/if \(methode != "GET" && r\.code in 200\.\.299\) LecturesGardees\.envoiReussi\(\)/);
   });
+});
+
+describe('le Kotlin produit', () => {
+  const manque = manqueCompose();
+  it.skipIf(manque !== null)('se compile contre le vrai Android', () => {
+    const r = compiler(programme('source "api" :', '>adresse "https://api.exemple.fr"', '>session astratra', '', "pages gardees sur l'appareil :", '>preparer "accueil"', ...PAGE,
+      '>variable choix = rien', '>variable refus = ""', '>quand la page se charge :', '>>essayer :', '>>>envoyer requete vers "choix" de la source "api" dans choix', '>>si erreur :', '>>>changer refus par raison',
+      '>>si choix n\'est pas rien :', '>>>envoyer requete vers "vues" de la source "api" avec refus', '>si lignes est en chargement :', '>>texte refus'));
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} ${d.message}`)).toEqual([]);
+    const { fichiers } = genererProjetAndroid(pourLaCible(r.application!, 'android'), { nom: 'Essai', source: 'a.humalis' } as never);
+    expect(compilerCompose(fichiers as Map<string, unknown>)).toEqual([]);
+  }, 300_000);
 });
