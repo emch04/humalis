@@ -101,10 +101,10 @@ import AppKit
 func style(_ j: String) -> StyleHumalis { StyleHumalis.lire("{\\"d\\":\\"block\\",\\(j)}") }
 struct Rangee: View {
     @ObservedObject var choix: Choix
-    let onglet = style("\\"la\\":{\\"p\\":100},\\"ha\\":{\\"p\\":30},\\"fs\\":0")
+    func onglet(_ i: Int) -> StyleHumalis { style("\\"fo\\":[{\\"c\\":\\(i == choix.rang ? "[0,0,1,1]" : "[1,0,0,1]")}],\\"la\\":{\\"p\\":100},\\"ha\\":{\\"p\\":30},\\"fs\\":0") }
     var body: some View {
         BoiteHumalis(StyleHumalis.lire("{\\"d\\":\\"flex\\",\\"sx\\":true,\\"sp\\":true}")) {
-            ForEach(0..<10, id: \\.self) { i in BoiteHumalis(onglet) { EmptyView() }.itemHumalis(onglet).modifier(ParOuAccrocherHumalis(par: i == choix.rang ? "c" : nil)) }
+            ForEach(0..<10, id: \\.self) { i in BoiteHumalis(onglet(i)) { EmptyView() }.itemHumalis(onglet(i)).modifier(ParOuAccrocherHumalis(par: i == choix.rang ? "c" : nil)) }
         }.frame(width: choix.large, height: 40)
     }
 }
@@ -116,7 +116,7 @@ struct Rangee: View {
 MainActor.assumeIsolated {
     _ = NSApplication.shared
     let choix = Choix(), f = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
-    f.contentView = NSHostingView(rootView: Rangee(choix: choix)); f.orderBack(nil)
+    f.contentView = NSHostingView(rootView: Rangee(choix: choix))
     @MainActor func place() -> Int { Int((trouver(f.contentView!)?.contentView.bounds.minX ?? -1).rounded()) }
     // Un Mac chargé prend son temps : la place voulue est attendue, six secondes au plus ; puis elle ne doit plus bouger.
     @MainActor func dire(_ quoi: String, _ voulue: Int) {
@@ -124,7 +124,23 @@ MainActor.assumeIsolated {
         while place() != voulue, Date() < fin { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.8)); print(quoi, place())
     }
+    // À la fin de chaque passage de la boucle, donc à chaque image possible : au milieu, l'onglet choisi (bleu) ou rien, jamais un autre (rouge).
+    let v = f.contentView!
+    var vus: [String] = []
+    let guet = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 10_000_000) { _, _ in
+        MainActor.assumeIsolated {
+            guard vus.count < 40, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: r)
+            guard let c = r.colorAt(x: r.pixelsWide / 2, y: r.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return }
+            let vu = c.alphaComponent < 0.5 ? "rien" : c.redComponent > 0.6 && c.blueComponent < 0.4 ? "rouge" : c.blueComponent > 0.6 && c.redComponent < 0.4 ? "bleu" : "rien"
+            if vus.last != vu { vus.append(vu) }
+        }
+    }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), guet, .commonModes)
+    f.orderBack(nil)
     dire("ouverture", 500)
+    CFRunLoopRemoveObserver(CFRunLoopGetMain(), guet, .commonModes)
+    print("images", vus.contains("rouge") ? "la rangée s'est montrée au début" : vus.last ?? "aucune")
     choix.rang = 3; dire("choisi", 200)
     let z = trouver(f.contentView!)!; z.contentView.scroll(to: NSPoint(x: 40, y: 0)); z.reflectScrolledClipView(z.contentView); dire("personne", 40)
     choix.large = 320; dire("largeur", 40)
@@ -134,7 +150,7 @@ MainActor.assumeIsolated {
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
       // L'onglet 6 au milieu : 600 + 50 - 150. L'onglet 3 : 300 + 50 - 150. Le dernier : la fin de la rangée, 1000 - 320.
-      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouverture 500', 'choisi 200', 'personne 40', 'largeur 40', 'dernier 680']);
+      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouverture 500', 'images bleu', 'choisi 200', 'personne 40', 'largeur 40', 'dernier 680']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 });
