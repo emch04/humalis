@@ -258,7 +258,7 @@ private fun DrawScope.forme(f: FormeGraphe, g: Graphe, cle: String, k: Float, st
     val encre = s?.encre ?: Color.Black
     val trait = s?.contourTrait ?: encre
     val plein = s?.remplissage
-    val epaisseur = (s?.epaisseurTrait ?: 1.0).toFloat() * k
+    val epaisseur = (s?.epaisseurTrait ?: 1.0).toFloat() * (if (s?.traitFixe == true) density else k)
     fun p(x: Double, y: Double) = Offset(x.toFloat() * k, y.toFloat() * k)
     when (f.type) {
         "ligne" -> drawLine(trait, p(f.x, f.y), p(f.x2, f.y2), epaisseur, alpha = opacite)

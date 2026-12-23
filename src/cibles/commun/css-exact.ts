@@ -24,7 +24,7 @@ interface Arret { c: CouleurJ; p: number; q?: number }
 /** Une image de fond : son fichier, sa taille (cover, contain, ou largeur et hauteur) et sa place. */
 interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure; x: Mesure; y: Mesure }
 /** t : la place et la taille d'une couche de dégradé (« center / 100% 1px »), sans quoi elle remplit la boîte ; r.ci : un cercle, jamais une ellipse. */
-interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; r?: { x: number; y: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
+interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; /** x, y : le centre, en pour cent, et ses pixels en plus (« at 15px 15px »). */ r?: { x: number; y: number; px?: number; py?: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
 interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: boolean }
 /** mi : le minimum d'un « minmax(mi, …) » ; sans lui, une part (« 1fr ») garde la place de son contenu. */
 interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
@@ -85,7 +85,7 @@ export interface StyleJ {
   /** « accent-color » : la couleur d'une case cochée. */
   aa?: CouleurJ;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
-  st?: CouleurJ; sw?: number; fl?: CouleurJ;
+  st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
   // Texte
   t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
   /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Windows seulement : ailleurs, le système le fait. */
@@ -682,15 +682,16 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
       couches.push({ l: { a: angle, s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
     } else if (r) {
       const parties = parVirgules(r[1]);
-      let x = 50, y = 50, rx = 70.7, ry = 70.7;
+      let x = 50, y = 50, rx = 70.7, ry = 70.7, enPlus: { px?: number; py?: number } = {};
       const cercle = /^circle\b/.test(parties[0]!.trim());
       if (!couleur(parEspaces(parties[0])[0], ctx.courante)) {
         const forme = parties.shift()!;
         const [taille, centre] = forme.split(/\s+at\s+/);
         if (centre !== undefined) {
-          const p = parEspaces(centre).map((m) => ({ left: 0, top: 0, center: 50, right: 100, bottom: 100 } as Record<string, number>)[m] ?? parseFloat(m));
-          x = p[0] ?? 50;
-          y = p[1] ?? 50;
+          const lu = placeFond(centre, ctx);
+          x = lu.x.c ?? 0;
+          y = lu.y.c ?? 0;
+          enPlus = { ...(lu.x.p ? { px: lu.x.p } : {}), ...(lu.y.p ? { py: lu.y.p } : {}) };
         }
         const d = parEspaces(taille === undefined || /^at\b/.test(forme) ? '' : taille).filter((m) => m.endsWith('%'));
         if (d.length >= 1) { rx = parseFloat(d[0]); ry = parseFloat(d[1] ?? d[0]); }
@@ -701,7 +702,7 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
           ry = fy * Math.SQRT2;
         }
       }
-      couches.push({ r: { x, y, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
+      couches.push({ r: { x, y, ...enPlus, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
     } else {
       const mots = parEspaces(couche);
       const c = mots.map((m) => couleur(m, ctx.courante)).find(Boolean);
@@ -775,7 +776,7 @@ export interface FichiersCss { svg(url: string): string | undefined; photo(url: 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
 const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -2505,6 +2506,7 @@ export class CssExact {
         case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) { trait = c; teinterLeTrait(); } break; }
         case 'stop-color': { const c = couleur(v, h.c); if (c) s.fl = c; break; }
         case 'fill': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.fl = c; break; }
+        case 'vector-effect': if (v === 'non-scaling-stroke') s.ve = true; else delete s.ve; break;
         case 'stroke-width': { const n = parseFloat(v); if (!Number.isNaN(n)) s.sw = n; break; }
         case 'stroke-opacity': { const n = parseFloat(v); if (!Number.isNaN(n)) { opaciteDuTrait = v.trim().endsWith('%') ? n / 100 : n; teinterLeTrait(); } break; }
         case 'order': s.or = Number(v) || 0; break;

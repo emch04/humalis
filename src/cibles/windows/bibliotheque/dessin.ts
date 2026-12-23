@@ -86,7 +86,7 @@ public sealed partial class StyleDessine
         var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
         var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
         return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
-            r is { } b ? new[] { "x", "y", "rx", "ry" }.Select(k => b.GetProperty(k).GetDouble()).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
+            r is { } b ? new[] { "x", "y", "rx", "ry", "px", "py" }.Select(k => MesureDessin.Nombre(b, k) ?? 0).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
             r is { } e && e.TryGetProperty("ci", out var ci) && ci.ValueKind == JsonValueKind.True,
             f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
     }

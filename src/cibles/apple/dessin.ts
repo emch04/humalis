@@ -53,7 +53,7 @@ struct MargeHumalis: Codable, Hashable {
 struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var mi: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
 struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat; var q: CGFloat? }
 struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
-struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
+struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var px: CGFloat?; var py: CGFloat?; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
 /** La place et la taille d'une couche de dégradé qui ne remplit pas sa boîte. */
 struct TuileHumalis: Codable, Hashable {
     var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis
@@ -92,7 +92,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
@@ -196,6 +196,7 @@ struct StyleHumalis: Codable, Hashable {
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
     var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
     var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
     var t: CGFloat? { get { stockage.v.t } set { ecrire { $0.t = newValue } } }
@@ -1357,6 +1358,49 @@ struct IconeDessineeHumalis: View {
 }
 
 /** Le fond, les bordures et les ombres d'une boîte, dessinés comme un navigateur. */
+/** Entre le bord d'une boîte et son contenu : dehors, ses coins ; dedans, ces coins moins l'épaisseur de chaque côté. */
+private struct AnneauHumalis: Shape {
+    let coins: [CGFloat], bords: [CGFloat]
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        // Des coins trop grands se réduisent ensemble, comme dans un navigateur.
+        let part = { (a: CGFloat, b: CGFloat, cote: CGFloat) in a + b > cote && a + b > 0 ? cote / (a + b) : 1 }
+        let k = min(part(coins[0], coins[1], r.width), part(coins[3], coins[2], r.width), part(coins[0], coins[3], r.height), part(coins[1], coins[2], r.height))
+        let cotes = [(3, 0), (1, 0), (1, 2), (3, 2)]
+        // Entre deux côtés sans bord, le dehors et le dedans se confondent : un coin droit n'y laisse pas de filet.
+        let c = coins.enumerated().map { i, v in bords[cotes[i].0] > 0 || bords[cotes[i].1] > 0 ? max(0, v * k) : 0 }
+        tour(&p, r, c.map { CGSize(width: $0, height: $0) })
+        let dedans = CGRect(x: r.minX + bords[3], y: r.minY + bords[0], width: max(0, r.width - bords[1] - bords[3]), height: max(0, r.height - bords[0] - bords[2]))
+        tour(&p, dedans, cotes.enumerated().map { i, b in CGSize(width: max(0, c[i] - bords[b.0]), height: max(0, c[i] - bords[b.1])) })
+        return p
+    }
+    private func tour(_ p: inout Path, _ r: CGRect, _ c: [CGSize]) {
+        let q: CGFloat = 0.44771525
+        p.move(to: CGPoint(x: r.minX + c[0].width, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - c[1].width, y: r.minY))
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.minY + c[1].height), control1: CGPoint(x: r.maxX - c[1].width * q, y: r.minY), control2: CGPoint(x: r.maxX, y: r.minY + c[1].height * q))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c[2].height))
+        p.addCurve(to: CGPoint(x: r.maxX - c[2].width, y: r.maxY), control1: CGPoint(x: r.maxX, y: r.maxY - c[2].height * q), control2: CGPoint(x: r.maxX - c[2].width * q, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + c[3].width, y: r.maxY))
+        p.addCurve(to: CGPoint(x: r.minX, y: r.maxY - c[3].height), control1: CGPoint(x: r.minX + c[3].width * q, y: r.maxY), control2: CGPoint(x: r.minX, y: r.maxY - c[3].height * q))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + c[0].height))
+        p.addCurve(to: CGPoint(x: r.minX + c[0].width, y: r.minY), control1: CGPoint(x: r.minX, y: r.minY + c[0].height * q), control2: CGPoint(x: r.minX + c[0].width * q, y: r.minY))
+        p.closeSubpath()
+    }
+}
+
+/** La part d'un côté : du bord de la boîte jusqu'à son milieu, coupée dans chaque coin selon l'épaisseur des deux côtés. */
+private func coteHumalis(_ i: Int, _ r: CGRect, _ e: [CGFloat]) -> Path {
+    let coins = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+    func dedans(_ n: Int) -> CGPoint {
+        let l = n == 0 || n == 3 ? e[3] : -e[1], h = n < 2 ? e[0] : -e[2]
+        let k = min(l == 0 ? .infinity : r.width / 2 / abs(l), h == 0 ? .infinity : r.height / 2 / abs(h))
+        return k.isFinite ? CGPoint(x: coins[n].x + l * k, y: coins[n].y + h * k) : coins[n]
+    }
+    let j = (i + 1) % 4
+    return Path { $0.addLines([coins[i], coins[j], dedans(j), dedans(i)]); $0.closeSubpath() }
+}
+
 private struct DecorHumalis: View {
     let s: StyleHumalis
     let x: ContexteDessin
@@ -1406,12 +1450,31 @@ private struct DecorHumalis: View {
         if let bd = s.bd {
             if bd.allSatisfy({ $0 != nil && $0?.e == bd[0]?.e && $0?.c == bd[0]?.c }), let b = bd[0] {
                 forme().strokeBorder(b.c.couleurHumalis, lineWidth: ep(b.e))
+            } else if (s.ar ?? []).contains(where: { $0 > 0 }) {
+                bordsArrondis(bd)
             } else {
                 ZStack {
                     if let b = bd[0] { Rectangle().fill(b.c.couleurHumalis).frame(height: ep(b.e)).frame(maxHeight: .infinity, alignment: .top) }
                     if let b = bd[1] { Rectangle().fill(b.c.couleurHumalis).frame(width: ep(b.e)).frame(maxWidth: .infinity, alignment: .trailing) }
                     if let b = bd[2] { Rectangle().fill(b.c.couleurHumalis).frame(height: ep(b.e)).frame(maxHeight: .infinity, alignment: .bottom) }
                     if let b = bd[3] { Rectangle().fill(b.c.couleurHumalis).frame(width: ep(b.e)).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+            }
+        }
+    }
+
+    /** Des côtés différents autour de coins arrondis : l'anneau entre le bord et le contenu, chaque côté jusqu'au milieu de ses coins. */
+    private func bordsArrondis(_ bd: [BordHumalis?]) -> some View {
+        let e = bd.map { $0.map { ep($0.e) } ?? 0 }
+        let couleurs = bd.compactMap { $0?.c }
+        return GeometryReader { g in
+            let r = CGRect(origin: .zero, size: g.size)
+            let anneau = AnneauHumalis(coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * x.z }, bords: e)
+            if couleurs.allSatisfy({ $0 == couleurs.first }), let c = couleurs.first {
+                anneau.fill(c.couleurHumalis, style: FillStyle(eoFill: true))
+            } else {
+                ForEach(0..<4, id: \.self) { i in
+                    if let b = bd[i], e[i] > 0 { anneau.fill(b.c.couleurHumalis, style: FillStyle(eoFill: true)).clipShape(coteHumalis(i, r, e)) }
                 }
             }
         }
@@ -1454,7 +1517,7 @@ private struct DecorHumalis: View {
             ctx.fill(Path(CGRect(origin: .zero, size: t)), with: .linearGradient(couleurs, startPoint: c, endPoint: CGPoint(x: c.x + sin(a) * bout, y: c.y - cos(a) * bout)))
         } else if let r = f.r {
             var c = ctx
-            let cx = t.width * r.x / 100, cy = t.height * r.y / 100
+            let cx = t.width * r.x / 100 + (r.px ?? 0) * x.z, cy = t.height * r.y / 100 + (r.py ?? 0) * x.z
             var rx = max(0.1, t.width * r.rx / 100), ry = max(0.1, t.height * r.ry / 100)
             // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
             if r.ci == true { rx = hypot(max(cx, t.width - cx), max(cy, t.height - cy)); ry = rx }

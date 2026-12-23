@@ -129,7 +129,7 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     /** « appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte. */
     val sansAllure = j.vrai("an"); val auContenu = j.vrai("au")
     /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill »). */
-    val contourTrait = couleurDessin(j.opt("st")); val epaisseurTrait = j.nombre("sw"); val remplissage = couleurDessin(j.opt("fl"))
+    val contourTrait = couleurDessin(j.opt("st")); val epaisseurTrait = j.nombre("sw"); val traitFixe = j.vrai("ve"); val remplissage = couleurDessin(j.opt("fl"))
     // Le texte.
     val taille = j.nombre("t") ?: 16.0; val graisse = j.nombre("g") ?: 400.0; val espacement = j.nombre("tr") ?: 0.0
     val interligne = j.nombre("li"); val hauteurLigne = j.nombre("lp")
@@ -181,7 +181,7 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
             val l = f.optJSONObject("l")
             val r = f.optJSONObject("r")
             return FondDessin(
-                couleurDessin(f.opt("c")), l?.nombre("a") ?: 0.0, l?.let { arrets(it.optJSONArray("s")) }, r?.let { doubleArrayOf(it.optDouble("x"), it.optDouble("y"), it.optDouble("rx"), it.optDouble("ry")) }, r?.let { arrets(it.optJSONArray("s")) },
+                couleurDessin(f.opt("c")), l?.nombre("a") ?: 0.0, l?.let { arrets(it.optJSONArray("s")) }, r?.let { doubleArrayOf(it.optDouble("x"), it.optDouble("y"), it.optDouble("rx"), it.optDouble("ry"), it.optDouble("px", 0.0), it.optDouble("py", 0.0)) }, r?.let { arrets(it.optJSONArray("s")) },
                 f.optJSONObject("im")?.let(::image), r?.vrai("ci") == true, f.optJSONObject("t")?.let { TuileDessin(MesureDessin.lire(it.opt("w")), MesureDessin.lire(it.opt("h")), it.mesure("x"), it.mesure("y")) },
             )
         }
@@ -299,8 +299,8 @@ object PeintreDessin {
             return pinceau { LinearGradientShader(debut, fin, couleurs, places) }
         }
         if (f.radial != null && f.arretsRadial != null) {
-            val cx = r.width * f.radial[0] / 100
-            val cy = r.height * f.radial[1] / 100
+            val cx = r.width * f.radial[0] / 100 + f.radial[4] * z
+            val cy = r.height * f.radial[1] / 100 + f.radial[5] * z
             var rx = max(0.1, r.width * f.radial[2] / 100)
             var ry = max(0.1, r.height * f.radial[3] / 100)
             // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
@@ -324,12 +324,39 @@ object PeintreDessin {
         return if (l.size == 1) Triple(couleurs + couleurs, listOf(0f, 1f), bout) else Triple(couleurs, parts, bout)
     }
 
+    /** La part d'un côté : du bord de la boîte jusqu'à son milieu, coupée dans chaque coin selon l'épaisseur des deux côtés. */
+    private fun partDuCote(i: Int, r: Rect, e: FloatArray): Path {
+        val coins = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
+        fun dedans(n: Int): Offset {
+            val l = if (n == 0 || n == 3) e[3] else -e[1]
+            val h = if (n < 2) e[0] else -e[2]
+            val k = min(if (l == 0f) Float.MAX_VALUE else r.width / 2 / kotlin.math.abs(l), if (h == 0f) Float.MAX_VALUE else r.height / 2 / kotlin.math.abs(h))
+            return if (l == 0f && h == 0f) coins[n] else Offset(coins[n].x + l * k, coins[n].y + h * k)
+        }
+        val j = (i + 1) % 4
+        return Path().apply { listOf(coins[i], coins[j], dedans(j), dedans(i)).forEachIndexed { n, p -> if (n == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
+    }
+
     private fun DrawScope.bords(s: StyleDessine, r: Rect, z: Double, forme: Path) {
         // Comme un navigateur : une épaisseur tombe sur un pixel entier, jamais à zéro.
         val e = FloatArray(4) { if (s.bords[it] <= 0) 0f else max(1.0, floor(s.bords[it] * z + 0.01)).toFloat() }
         if (e.all { it == 0f }) return
         if (e.all { it == e[0] } && s.bordsC.all { it == s.bordsC[0] }) {
             if (s.bordsC[0].alpha > 0) drawPath(chemin(forme(r, s.coins, z, -e[0] / 2)), s.bordsC[0], style = Stroke(e[0]))
+            return
+        }
+        if (s.coins.any { it > 0 }) {
+            // Des côtés différents autour de coins arrondis : l'anneau entre le bord et le contenu, chaque côté jusqu'au milieu de ses coins.
+            val dehors = forme(r, s.coins, z)
+            val cotes = listOf(3 to 0, 1 to 0, 1 to 2, 3 to 2)
+            // Entre deux côtés sans bord, le dehors et le dedans se confondent : un coin droit n'y laisse pas de filet.
+            val c = listOf(dehors.topLeftCornerRadius.x, dehors.topRightCornerRadius.x, dehors.bottomRightCornerRadius.x, dehors.bottomLeftCornerRadius.x).mapIndexed { i, v -> if (e[cotes[i].first] > 0 || e[cotes[i].second] > 0) v else 0f }
+            fun coin(i: Int) = CornerRadius(max(0f, c[i] - e[cotes[i].first]), max(0f, c[i] - e[cotes[i].second]))
+            val dedans = Rect(r.left + e[3], r.top + e[0], max(r.left + e[3], r.right - e[1]), max(r.top + e[0], r.bottom - e[2]))
+            val anneau = chemin(RoundRect(r, CornerRadius(c[0]), CornerRadius(c[1]), CornerRadius(c[2]), CornerRadius(c[3]))).apply { fillType = PathFillType.EvenOdd; addRoundRect(RoundRect(dedans, coin(0), coin(1), coin(2), coin(3))) }
+            val vus = (0..3).filter { e[it] > 0 }
+            if (vus.all { s.bordsC[it] == s.bordsC[vus[0]] }) { if (s.bordsC[vus[0]].alpha > 0) drawPath(anneau, s.bordsC[vus[0]]) }
+            else for (i in vus) if (s.bordsC[i].alpha > 0) clipPath(partDuCote(i, r, e)) { drawPath(anneau, s.bordsC[i]) }
             return
         }
         clipPath(forme) {

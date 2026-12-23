@@ -169,7 +169,7 @@ struct GraphiqueDessineHumalis: View {
         let encre = (s?.c ?? [0, 0, 0, 1])
         let trait = (s?.st ?? encre).couleurHumalis
         let remplissage = s?.fl.map { $0.couleurHumalis }
-        let epaisseur = CGFloat(s?.sw ?? 1) * k
+        let epaisseur = CGFloat(s?.sw ?? 1) * (s?.ve == true ? z : k)
         func p(_ x: Double?, _ y: Double?) -> CGPoint { CGPoint(x: CGFloat(x ?? 0) * k, y: CGFloat(y ?? 0) * k) }
         switch f.type {
         case "ligne":
