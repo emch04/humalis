@@ -669,7 +669,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var mini = af * x.Z;
             var n = Math.Max(1, (int)(((w ?? mini) + ecartC) / (mini + ecartC)));
             // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
-            if (pistes[0].Ft) n = Math.Min(n, Math.Max(1, flot.Count));
+            // « auto-fit » garde les colonnes occupées : toutes, si un élément va jusqu'à la dernière (« 1 / -1 »).
+            static int Large(StyleDessine? t) => t?.Gce is not { } e ? 1 : e >= 1000 ? e / 1000 : e > 0 ? Math.Max(1, e - (t.Gcs ?? e - 1)) : 1;
+            if (pistes[0].Ft && !flot.Any(i => sub[i].Style?.Gce < 0)) n = Math.Min(n, Math.Max(1, Math.Max(flot.Sum(i => Large(sub[i].Style)), flot.Select(i => sub[i].Style?.Gcs is { } c ? c - 1 + Large(sub[i].Style) : 0).DefaultIfEmpty(0).Max())));
             pistes = Enumerable.Repeat(new PisteDessin(null, 1, null), n).ToArray();
         }
         var nc = pistes.Length;

@@ -502,6 +502,9 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
 
     // ─── Grille ───
 
+    /** Le nombre de colonnes qu'un élément demande : « span 2 », « 1 / 3 », ou une. */
+    private fun largeDe(t: BoiteDuStyle?): Int = t?.gce?.let { if (it >= 1000) it / 1000 else if (it > 0) max(1, it - (t.gcs ?: (it - 1))) else 1 } ?: 1
+
     private class Case(val rang: Int, val t: BoiteDuStyle?, val c: Int, val nc: Int, val l: Int, val nl: Int)
 
     /**
@@ -545,7 +548,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val mini = af * x.z
             var n = max(1, (((w ?: mini) + ecartC) / (mini + ecartC)).toInt())
             // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
-            if (pistes[0].ft) n = min(n, max(1, flot.size))
+            // « auto-fit » garde les colonnes occupées : toutes, si un élément va jusqu'à la dernière (« 1 / -1 »).
+            if (pistes[0].ft && flot.none { (sub[it].style?.gce ?: 0) < 0 }) n = min(n, max(1, max(flot.sumOf { largeDe(sub[it].style) }, flot.maxOfOrNull { i -> sub[i].style?.gcs?.let { it - 1 + largeDe(sub[i].style) } ?: 0 } ?: 0)))
             pistes = List(n) { PisteDessin(fr = 1.0) }
         }
         val nc = pistes.size

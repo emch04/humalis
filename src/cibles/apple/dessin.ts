@@ -962,7 +962,10 @@ struct LayoutBoiteHumalis: Layout {
             let mini = af * x.z
             var n = max(1, Int(((w ?? mini) + ecartC) / (mini + ecartC)))
             // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
-            if premiere.ft == true { n = min(n, max(1, flot.count)) }
+            // Toutes restent si un élément va jusqu'à la dernière (« 1 / -1 »).
+            let styles = flot.map { sub[$0][CleItemHumalis.self] }
+            func large(_ t: StyleHumalis?) -> Int { guard let e = t?.gce else { return 1 }; return e >= 1000 ? e / 1000 : e > 0 ? max(1, e - (t?.gcs ?? e - 1)) : 1 }
+            if premiere.ft == true, !styles.contains(where: { ($0?.gce ?? 0) < 0 }) { n = min(n, max(1, styles.reduce(0) { $0 + large($1) }, styles.map { t in t?.gcs.map { $0 - 1 + large(t) } ?? 0 }.max() ?? 0)) }
             pistes = Array(repeating: PisteHumalis(fr: 1), count: n)
         }
         if pistes.isEmpty { pistes = [PisteHumalis()] }
