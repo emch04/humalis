@@ -975,9 +975,10 @@ it: `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (the theme chosen with
 icons and backgrounds taken from the project's files (at their size and place:
 `0 50% / 22px 22px`), `::before`, `::after` and `-webkit-line-clamp`. A class added by a condition (`avec style "lecture" si
 lecture`) also changes the style of what the element contains (`.lecture .liste`)
-and of what a `:has(.lecture)` targets, even inside a component that keeps data
-when the condition only reads shared variables; an element hidden by CSS does not
-receive touches. The label of a required field is the website's `<span>`, the first
+and of what a `:has(.lecture)` targets, even inside a component that keeps data:
+it follows the condition without losing what it keeps. An element hidden by CSS does
+not receive touches. Text follows the size chosen in the settings of the iPhone, the
+iPad or Android. The label of a required field is the website's `<span>`, the first
 child of the `<label>`: `.humalis-champ > span:first-child` hides it, and VoiceOver
 then reads that name on the input. An SVG (icon, background, mask) is read the way
 a browser reads it: its groups pass on colour, stroke and placement, its `<style>`
@@ -3436,7 +3437,9 @@ page "podium" :
 - `liste de n fois value` (list of n times) gives a list of n times the same value (n a whole
   number, zero or more).
 - A position outside the list (0, or more than `nombre de list`) is an error that says so:
-  "the list has 3 items, from position 1 to 3".
+  "the list has 3 items, from position 1 to 3". In an Apple, Android or Windows app, an error
+  while displaying (this position, an unreadable date) closes nothing: the value is empty, and
+  the device log says why.
 
 In a function, a list of its own (declared in the function, or received as a parameter) changes
 in place: `ajouter` and `changer element … de` don't copy it. A received list is copied once, at

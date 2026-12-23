@@ -964,8 +964,9 @@ comme un navigateur le lit : `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]
 `-webkit-line-clamp`. Une classe ajoutée par une condition
 (`avec style "lecture" si lecture`) change aussi le style de ce que contient
 l'élément (`.lecture .liste`) et de ce que vise un `:has(.lecture)`, jusque dans un
-composant qui garde des données quand la condition ne lit que des variables
-partagées ; un élément caché par le CSS ne reçoit pas le toucher. Le libellé d'un
+composant qui garde des données : il suit la condition sans perdre ce qu'il garde. Un
+élément caché par le CSS ne reçoit pas le toucher. Le texte suit la taille choisie dans
+les réglages de l'iPhone, de l'iPad ou d'Android. Le libellé d'un
 champ obligatoire est le `<span>` du site, premier enfant du `<label>` :
 `.humalis-champ > span:first-child` le cache, et VoiceOver lit alors ce nom sur la
 saisie. Un SVG (icône, fond, masque) est lu comme un navigateur le lit : ses groupes
@@ -3400,7 +3401,9 @@ page "podium" :
 - `changer element i de liste par valeur` remplace l'élément à cette position.
 - `liste de n fois valeur` donne une liste de n fois la même valeur (n entier, zéro ou plus).
 - Une position hors de la liste (0, ou plus que `nombre de liste`) est une erreur qui le dit :
-  « la liste a 3 éléments, de la position 1 à 3 ».
+  « la liste a 3 éléments, de la position 1 à 3 ». Dans une application Apple, Android ou
+  Windows, une erreur pendant l'affichage (cette position, une date illisible) ne ferme rien :
+  la valeur est vide, et le journal de l'appareil dit pourquoi.
 
 Dans une fonction, une liste à elle (déclarée dans la fonction, ou reçue en paramètre) change
 sur place : `ajouter` et `changer element … de` ne la recopient pas. Une liste reçue est recopiée
