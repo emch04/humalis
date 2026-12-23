@@ -3,6 +3,7 @@
  * Material. Comme sur Apple et Windows, le style de chaque élément vient de commun/css-exact.ts. Les conditions, les boucles et les
  * calculs s'écrivent comme dans une page ordinaire (page.ts).
  */
+import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
@@ -156,7 +157,11 @@ export class EcrivainDessin {
       case 'condition': case 'repetition': case 'locale': case 'sousPage': case 'marqueur': case 'forme': return false;
       case 'element': this.element(e, n); return true;
       case 'widget': this.widget(e, n); return true;
-      case 'bloc': this.bloc(e, n); return true;
+      case 'bloc':
+        // « sur telephone : » : le bloc ne se voit pas, ses éléments sont ceux de la boîte qui l'entoure (« display: contents » sur le web).
+        if (n.genre === 'appareil') e.bloc(`SurAppareilHumalis(listOf(${appareilsDuBloc(n).map(chaineKotlin).join(', ')})) {`, () => this.h.corps(e, n.corps));
+        else this.bloc(e, n);
+        return true;
       case 'composant': this.composant(e, n); return true;
       case 'fenetre': this.fenetre(e, n); return true;
       case 'formulaire': {

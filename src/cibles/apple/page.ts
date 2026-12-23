@@ -3,7 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
-import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
+import { actionsDeLaLigne, appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
@@ -1551,6 +1551,11 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (noeud.natif) return false;
+      // « sur telephone : » : le bloc ne se voit pas, ses éléments sont ceux de la boîte qui l'entoure (« display: contents » sur le web).
+      if (noeud.genre === 'appareil') {
+        e.bloc(`SurAppareilHumalis([${appareilsDuBloc(noeud).map((a) => `.${a}`).join(', ')}]) {`, () => this.ecrireCorps(e, noeud.corps));
+        return true;
+      }
       // Le carrousel garde son défilement natif, posé dans la boîte que son CSS dessine (marges, hauteur).
       if (noeud.genre === 'carrousel' && this.exact!.de(noeud)) {
         this.boiteExacte(e, noeud, () => {

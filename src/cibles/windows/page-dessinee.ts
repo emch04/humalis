@@ -2,6 +2,7 @@
  * Une page « dessinee pour » en C# : chaque élément dans la boîte que son CSS décrit (Humalis/Dessin.cs), au lieu des éléments
  * ordinaires de Windows. Comme sur Apple (src/cibles/apple/page.ts), le style de chaque élément vient de commun/css-exact.ts.
  */
+import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
@@ -171,6 +172,8 @@ export class EcrivainDessin {
         return lu === undefined ? [] : [lu];
       }
       case 'bloc': {
+        // « sur ordinateur : » : le bloc ne se voit pas, ses éléments sont ceux de la boîte qui l'entoure.
+        if (n.genre === 'appareil') return appareilsDuBloc(n).includes('ordinateur') ? this.elements(n.corps, boucles, formulaire) : [];
         const lu = this.bloc(n, boucles, formulaire);
         return lu === undefined ? [] : [lu];
       }
