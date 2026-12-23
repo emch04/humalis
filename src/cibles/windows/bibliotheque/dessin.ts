@@ -328,6 +328,9 @@ public static class Dessin
     /// <summary>« defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit.</summary>
     public static BoiteDessinee Fil(Func<StyleDessine> style, FilHumalis? fil, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu, true, fil), style);
 
+    /// <summary>Le menu d'un composant : s'il défile, il garde sa place d'une page à l'autre.</summary>
+    public static BoiteDessinee Menu(string cle, Func<StyleDessine> style, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu, menu: cle), style);
+
     public static T Nommer<T>(T element, string id) where T : FrameworkElement { AutomationProperties.SetAutomationId(element, id); return element; }
 
     // ─── Les éléments ───
@@ -803,6 +806,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     private readonly HashSet<FragmentDessin> suivis = new();
     private readonly List<UIElement> fixes = new();
     private readonly bool depuisLeBas;
+    private readonly string? menu;
     private readonly FilHumalis? fil;
     private readonly Dictionary<(double?, double?), TailleDessin> memoire = new();
     private StyleDessine style = StyleDessine.Racine;
@@ -824,9 +828,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     StyleDessine? IElementDessin.Style => style;
     TailleDessin IElementDessin.Mesurer(double? l, double? h) => MesurerExact(l, h);
 
-    public BoiteDessinee(Func<StyleDessine> style, object?[] contenu, bool depuisLeBas = false, FilHumalis? fil = null)
+    public BoiteDessinee(Func<StyleDessine> style, object?[] contenu, bool depuisLeBas = false, FilHumalis? fil = null, string? menu = null)
     {
-        (this.contenu, this.depuisLeBas, this.fil) = (contenu, depuisLeBas, fil);
+        (this.contenu, this.depuisLeBas, this.fil, this.menu) = (contenu, depuisLeBas, fil, menu);
         SnapsToDevicePixels = true;
         new Effet(() =>
         {
@@ -862,7 +866,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             {
                 Children.Clear();
                 deroule = new BoiteDessinee(() => StyleDessine.Racine, contenu) { style = Deroule(style) };
-                zone = new ZoneDefilanteHumalis(depuisLeBas, fil) { Content = deroule, Focusable = false };
+                zone = new ZoneDefilanteHumalis(depuisLeBas, fil, menu) { Content = deroule, Focusable = false };
                 if (style.SansBarre) zone.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
                 if (style.DefileCote) { zone.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden; zone.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; }
             }

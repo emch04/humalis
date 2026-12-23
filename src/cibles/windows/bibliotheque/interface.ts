@@ -117,8 +117,17 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
         ScrollToEnd();
     }
 
-    public ZoneDefilanteHumalis(bool depuisLeBas, FilHumalis? fil = null)
+    /// <summary>Où en est chaque menu qui défile : le même composant, sur une autre page, s'ouvre à cette place.</summary>
+    private static readonly Dictionary<string, double> places = new();
+
+    public ZoneDefilanteHumalis(bool depuisLeBas, FilHumalis? fil = null, string? menu = null)
     {
+        if (menu is not null)
+        {
+            Loaded += (_, _) => { if (places.TryGetValue(menu, out var place)) ScrollToVerticalOffset(place); };
+            // Seul un déplacement voulu compte : un menu encore vide, plus court que sa place, ne l'efface pas.
+            ScrollChanged += (_, e) => { if (e.OriginalSource == this && e.VerticalChange != 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) places[menu] = VerticalOffset; };
+        }
         if (fil is not null)
         {
             Loaded += (_, _) => fil.Zone = this;

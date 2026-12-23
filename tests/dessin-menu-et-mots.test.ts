@@ -1,0 +1,69 @@
+/** Pages dessinées : un menu qui défile garde sa place d'une page à l'autre, et un mot trop long pour sa place reste entier, comme dans un navigateur. */
+import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { compiler } from '../src/compilateur.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
+
+const SOURCE = `utiliser style "./e.css"
+
+page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
+    variable gens = ["a", "b"]
+    titre "Accueil"
+    Navigation avec ici "accueil"
+    Resultats
+
+page "equipe" en pleine fenetre dessinee pour 1440 par 900 :
+    titre "Équipe"
+    Navigation avec ici "equipe"
+
+composant "Navigation" :
+    parametre ici
+    variable vu = 0
+    bloc avec style "cadre" :
+        bloc avec style "menu" :
+            lien "Accueil" vers "accueil" avec style "actif" si ici est egal a "accueil"
+            bloc avec style "entree" :
+                lien "Équipe" vers "equipe" avec style "actif" si ici est egal a "equipe"
+    quand la page se charge :
+        changer vu par vu + 1
+
+composant "Resultats" :
+    variable noms = ["a", "b"]
+    bloc avec style "liste" :
+        pour chaque nom dans noms :
+            lien nom vers "equipe"
+`;
+const CSS = '.menu, .liste { height:200px; overflow-y:auto; }';
+const produire = (generer: unknown): Map<string, unknown> => {
+  const { application, diagnostics } = compiler(SOURCE);
+  expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+  return (generer as (a: unknown, o: unknown) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', CSS]]) }).fichiers;
+};
+const code = (f: Map<string, unknown>, quoi: RegExp) => [...f].filter(([c]) => quoi.test(c)).map(([, t]) => String(t)).join('\n');
+
+describe.each([
+  ['Android', genererProjetAndroid, 'kt', /menu = "([^"]+)"/g],
+  ['Apple', genererProjetApple, 'swift', /menu: "([^"]+)"/g],
+  ['Windows', genererProjetWindows, 'cs', /Dessin\.Menu\(\s*"([^"]+)"/g],
+] as const)('%s', (_, generer, ext, cle) => {
+  it('le menu a la même clé sur chaque page ; une liste et une entrée seule n’en ont pas', () => {
+    const f = produire(generer), cles = [...code(f, new RegExp(`Navigation\\w*\\.${ext}$`)).matchAll(cle)].map((m) => m[1]);
+    expect(new Set(cles)).toEqual(new Set(['Navigation/1', 'Navigation/2']));
+    expect(code(f, new RegExp(`Resultats\\w*\\.${ext}$`))).not.toMatch(new RegExp(cle.source));
+  });
+});
+
+it('chaque application range la place au geste, et la retrouve à l’ouverture', () => {
+  expect(code(produire(genererProjetAndroid), /Dessin\.kt$/)).toMatch(/ScrollState\(PlacesDesMenus\.places\[menu\] \?: 0\)/);
+  expect(code(produire(genererProjetApple), /Dessin\.swift$/)).toMatch(/ScrollPosition\(y: PlacesDesMenusHumalis\.places\[menu\] \?\? 0\)/);
+  expect(code(produire(genererProjetWindows), /Interface\.cs$/)).toMatch(/places\.TryGetValue\(menu, out var place\)\) ScrollToVerticalOffset\(place\)/);
+});
+
+it('Android : un mot plus long que sa place reste entier, sauf si le CSS le coupe', () => {
+  const dessin = code(produire(genererProjetAndroid), /Dessin\.kt$/);
+  expect(dessin).toMatch(/ceil\(max\(l, if \(allure\.uneLigne \|\| allure\.j\.has\("cm"\)\) 0\.0 else motLePlusLong\(\)\) - 0\.01\)/);
+});
+
+it.skipIf(manqueCompose())('le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid))).toEqual([]); }, 300_000);

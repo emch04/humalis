@@ -6,7 +6,7 @@
 import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
-import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
+import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
 import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
@@ -265,7 +265,8 @@ export class EcrivainDessin {
       const action = bouton ? this.h.auClic(bouton.id) ?? '' : undefined;
       const m = suivi + this.autour(n) + (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.auClicDessin { ${action} }` : '') + this.h.gestes(n.id);
       const fil = defilementDe(n.options)?.depuisLeBas ? `, depuisLeBas = true${this.h.fil(n.id) ? `, suiviPar = ${this.h.fil(n.id)}` : ''}` : '';
-      e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}${fil}) {`, () => this.avecOrnements(e, entree, () => {
+      const menu = menuGarde(recu);
+      e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}${fil}${menu ? `, menu = ${chaineKotlin(menu)}` : ''}) {`, () => this.avecOrnements(e, entree, () => {
         this.h.corps(e, n.corps);
         if (this.h.aUnBas(n.id)) e.bloc(`RicheDessine(${style}) {`, () => this.h.basDuBloc(e, n.id));
       }));

@@ -592,19 +592,22 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
 
 /** Une boîte du CSS et ce qu'elle contient. */
 @Composable
-fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, contenu: @Composable () -> Unit = {}) {
+fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, menu: String? = null, contenu: @Composable () -> Unit = {}) {
     if (style.absent) return
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
     if (style.d == "contents") { contenu(); return }
     val page = LocalPageDessinee.current
     if (style.fx && page != null) {
         // « position: fixed » : posé sur l'écran, devant ce qui défile et hors de ce qui coupe.
-        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, contenu) }
+        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, menu, contenu) }
         DisposableEffect(page) { val posee = PoseeDessin { lue() }; page.fixes += posee; onDispose { page.fixes -= posee } }
         return
     }
-    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, contenu)
+    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, menu, contenu)
 }
+
+/** Où en est chaque menu qui défile : le même composant, sur une autre page, s'ouvre à cette place. */
+private object PlacesDesMenus { val places = HashMap<String, Int>() }
 
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
@@ -785,7 +788,7 @@ private object GesteRetenu : NestedScrollConnection {
 }
 
 @Composable
-private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
+private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, menu: String?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
     val style = auDefilement(auSensDuDefilement(enAnimation(ecrit)))
     val noeud = remember { NoeudBoite() }
@@ -795,7 +798,17 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
     if (style.defile || style.defileCote) {
-        val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
+        val etat = if (menu != null) remember(menu) { ScrollState(PlacesDesMenus.places[menu] ?: 0) } else rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
+        // Seul un geste déplace la place gardée : un menu encore vide, plus court que sa place, ne l'efface pas.
+        if (menu != null) LaunchedEffect(etat) {
+            var touche = false
+            snapshotFlow { Triple(etat.value, etat.isScrollInProgress, etat.maxValue) }.collect { (y, geste, fin) ->
+                val gardee = PlacesDesMenus.places[menu]
+                if (geste) { touche = true; PlacesDesMenus.places[menu] = y }
+                // Son contenu vient d'arriver : il reprend sa place.
+                else if (!touche && gardee != null && fin != Int.MAX_VALUE && y < min(gardee, fin)) etat.scrollTo(min(gardee, fin))
+            }
+        }
         noeud.defilement = etat
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }

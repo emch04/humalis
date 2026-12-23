@@ -5,7 +5,7 @@
 import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
-import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
+import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
 import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
@@ -274,7 +274,7 @@ export class EcrivainDessin {
     const style = signal ? 'style' : lu;
     let code = defilementDe(n.options)?.depuisLeBas
       ? appel('Dessin.Fil', [style, n.id !== undefined && this.h.suitLesFils ? `FilsHumalis.Fil(${chaineCs(n.id)})` : 'null', ...contenu])
-      : appel('Dessin.Boite', [style, ...contenu]);
+      : menuGarde(recu) ? appel('Dessin.Menu', [chaineCs(menuGarde(recu)!), style, ...contenu]) : appel('Dessin.Boite', [style, ...contenu]);
     if (signal) code = appel('Dessin.Reglable', [lu, `() => ${signal}.Lire()`, `n => ${signal}.Ecrire(n)`, String(n.largeurDeDepart ?? 'null'), `() => ${this.h.message('Régler la largeur')}`, chaineCs(`largeur_ligne_${n.ligne}`), `(style, bord) => ${code}`]);
     if (bouton) code = appel('Dessin.Cliquable', [code, this.h.texteDe(bouton), this.h.clics(bouton.id) ?? 'null', chaineCs(bouton.id)]);
     else if (n.id !== undefined) code = `Dessin.Nommer(${code}, ${chaineCs(n.id)})`;
