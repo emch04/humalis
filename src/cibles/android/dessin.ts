@@ -9,6 +9,11 @@ export const DESSIN_KT = String.raw`// Produit par Humalis : les pages « dessin
 package PAQUET
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -601,6 +606,25 @@ fun JaugeDessinee(style: StyleDessine, part: Double, nom: String?, modifier: Mod
         val forme = PeintreDessin.forme(Rect(0f, 0f, size.width * faite, size.height), style.coins, x.z)
         drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(forme) }, couleur)
     })
+}
+
+/** « chargement » : l'anneau du site, qui tourne ; immobile quand la personne a coupé les animations. */
+@Composable
+fun ChargementDessine(style: StyleDessine, nom: String, modifier: Modifier = Modifier) {
+    val x = LocalContexteDessin.current
+    val animees = remember { android.provider.Settings.Global.getFloat(Appli.contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+    val tour = if (animees) rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing))) else null
+    val accent = Couleurs.accent.lue()
+    val cote = 1.25 * style.taille
+    BoiteDessinee(style, modifier.semantics(mergeDescendants = true) { contentDescription = nom; liveRegion = LiveRegionMode.Polite; progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }) {
+        BoiteDessinee(remember(cote) { StyleDessine.lire("{\"d\":\"block\",\"ix\":true,\"la\":{\"p\":" + cote + "},\"ha\":{\"p\":" + cote + "}}") }, Modifier.drawBehind {
+            val e = (0.2 * style.taille * x.z).toFloat()
+            val t = min(size.width, size.height) - e
+            if (t <= 0) return@drawBehind
+            drawCircle(Color(0x598A8A90), t / 2, style = Stroke(e))
+            drawArc(accent, (tour?.value ?: 0f) - 135f, 90f, false, Offset((size.width - t) / 2, (size.height - t) / 2), Size(t, t), style = Stroke(e))
+        })
+    }
 }
 
 // ─── Les champs ───

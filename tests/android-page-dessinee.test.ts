@@ -86,6 +86,7 @@ describe('Android : une page dessinée suit son CSS', () => {
     icone "plus"
     image "https://exemple.fr/a.png" avec description "Une photo"
     progression 40
+    chargement
     compteur places
     bloc avec defilement interne :
         texte "Long"
