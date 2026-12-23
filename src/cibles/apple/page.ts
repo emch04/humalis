@@ -131,6 +131,13 @@ const majuscule = (mot: string) => mot.charAt(0).toUpperCase() + mot.slice(1);
 const sansGenre = (id: string) => id.replace(/^(titre|texte|image|bouton|lien|champ)_/, '');
 const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heure', 'motDePasse', 'adresseWeb']);
 
+const SYSTEMES_APPLE: Record<string, string> = { ios: 'iOS', macos: 'macOS', montre: 'watchOS', tele: 'tvOS' };
+/** « sur macos : » autour d'un événement : ce qu'il fait n'est compilé que là, l'application des autres systèmes ne le contient pas. */
+function seulementSur(g: Gestionnaire, code: string): string {
+  const systemes = (g.plateforme ?? '').split('+').flatMap((p) => SYSTEMES_APPLE[p] ?? []);
+  return systemes.length ? `#if ${systemes.map((s) => `os(${s})`).join(' || ')}\n${code.replace(/\n*$/, '\n')}#endif\n` : code;
+}
+
 export class GenerateurPage implements HotePage {
   /** Pour chaque « arrete d'ecrire » : la variable qui garde la dernière valeur vue. */
   private readonly pauses = new Map<Gestionnaire, string>();
@@ -596,7 +603,7 @@ export class GenerateurPage implements HotePage {
     // « changer t.fait » : un paramètre de Swift ne change pas, sa copie si.
     const changes = nomsChanges(f.gestionnaire.actions);
     const copies = f.parametres.filter((p) => changes.has(p.nom)).map((p) => `    var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}\n`).join('');
-    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${copies}${indente}  }\n`;
+    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${seulementSur(f.gestionnaire, copies + indente)}  }\n`;
   }
 
   private ecrireVerifications(e: Ecrivain, formulaire: string): void {
@@ -642,7 +649,7 @@ export class GenerateurPage implements HotePage {
       // Une page qui lit la session attend de savoir qui est connecté.
       const session = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(texte) ? '  await Session.commun.attendre()\n' : '';
       const nom = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
-      return `private func ${nom}() async {\n${session}${texte}}\n`;
+      return `private func ${nom}() async {\n${seulementSur(g, session + texte)}}\n`;
     });
   }
 
@@ -655,7 +662,7 @@ export class GenerateurPage implements HotePage {
         const corps = new Ecrivain();
         this.actions.ecrireMinuterie(corps, a.corps);
         const garde = a.tantQue ? this.valeurs.condition(a.tantQue) : undefined;
-        return [{ nom: `minuterie${i + 1}`, corps: corps.texte(), ...(garde ? { garde, id: garde } : {}), ms: this.valeurs.nombre(a.millisecondes), repete: a.mode === 'toutes' }];
+        return [{ nom: `minuterie${i + 1}`, corps: seulementSur(g, corps.texte()), ...(garde ? { garde, id: garde } : {}), ms: this.valeurs.nombre(a.millisecondes), repete: a.mode === 'toutes' }];
       }),
     );
   }
@@ -1849,9 +1856,8 @@ export class GenerateurPage implements HotePage {
     const auClic = this.clicDuBloc(noeudRecu), noeudLu = sansBoutonDuBloc(noeudRecu);
     if (noeudLu.natif && this.ecrireNatif(e, noeudLu)) return;
     // « sur ios : », « sur macos : », « sur montre : », « sur tele : » : le projet Xcode est commun à tous.
-    const systemes: Record<string, string> = { ios: 'iOS', macos: 'macOS', montre: 'watchOS', tele: 'tvOS' };
-    if (noeudLu.plateforme !== undefined && systemes[noeudLu.plateforme]) {
-      e.ligne(`#if os(${systemes[noeudLu.plateforme]})`);
+    if (noeudLu.plateforme !== undefined && SYSTEMES_APPLE[noeudLu.plateforme]) {
+      e.ligne(`#if os(${SYSTEMES_APPLE[noeudLu.plateforme]})`);
       this.ecrireCorps(e, noeudLu.corps);
       e.ligne('#endif');
       return;
