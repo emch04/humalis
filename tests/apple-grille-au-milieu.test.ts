@@ -1,0 +1,75 @@
+/**
+ * Apple, pages dessinées : « align-content » et « justify-content » d'une grille (« place-content: center ») placent ses rangées et ses
+ * colonnes dans la place libre. Les places de vraies vues SwiftUI, comparées à celles de Chromium pour le même CSS.
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { BASE_DU_NAVIGATEUR, CssExact } from '../src/cibles/commun/css-exact.js';
+import { compiler } from '../src/compilateur.js';
+import type { NoeudVue } from '../src/ri/types.js';
+import { playwright } from './revue-400/aide-z7.js';
+
+/** Chaque grille fait 100 sur 50, et contient des cases de 10 sur 10. */
+const CAS: Record<string, { css: string; cases: number }> = {
+  'une pastille : place-content et place-items au milieu': { css: 'place-items:center;place-content:center', cases: 1 },
+  'place-items seul : la rangée s’étire': { css: 'place-items:center', cases: 1 },
+  'deux rangées au milieu': { css: 'align-content:center;gap:4px', cases: 2 },
+  'deux rangées en bas, colonne à droite': { css: 'align-content:end;justify-content:end', cases: 2 },
+  'en haut, sans étirer': { css: 'align-content:start;align-items:center', cases: 2 },
+  'colonnes au contenu, au milieu': { css: 'grid-template-columns:auto auto;justify-content:center;gap:4px', cases: 2 },
+  'colonnes au contenu, étirées': { css: 'grid-template-columns:auto auto', cases: 2 },
+  'colonnes fixes à droite': { css: 'grid-template-columns:20px 20px;justify-content:end;place-items:center', cases: 2 },
+};
+const css = (c: { css: string }) => `.g{display:grid;width:100px;height:50px;${c.css}}.k{width:10px;height:10px}`;
+const module = playwright();
+
+it.skipIf(!module || process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('les cases sont où Chromium les met', async () => {
+  const navigateur = await module!.chromium.launch(), attendu: string[] = [];
+  try {
+    const page = await navigateur.newPage();
+    for (const [nom, c] of Object.entries(CAS)) {
+      await page.setContent(`<!doctype html><style>*{box-sizing:border-box}body{margin:0}${BASE_DU_NAVIGATEUR}${css(c)}</style><div class="g">${'<div class="k"></div>'.repeat(c.cases)}</div>`);
+      const lus = await page.evaluate(() => [...(globalThis as any).document.querySelectorAll('.k')].map((e: any) => { const r = e.getBoundingClientRect(); return `${r.x},${r.y}`; }));
+      attendu.push(`${nom} : ${lus.join(' ')}`);
+    }
+  } finally { await navigateur.close(); }
+  const { application } = compiler('utiliser style "./e.css"\n\npage "accueil" dessinee pour 390 par 800 :\n    texte "a"\n');
+  const { fichiers } = genererProjetApple(application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', 'p{margin:0}']]) });
+  const bloc = (classes: string[], ...corps: NoeudVue[]) => ({ type: 'bloc', genre: 'bloc', options: [], classes, corps, ligne: 1 }) as unknown as NoeudVue;
+  const vues = Object.entries(CAS).map(([nom, c]) => {
+    const k = bloc(['k']), g = bloc(['g'], k), exact = new CssExact([{ css: `*{box-sizing:border-box}${css(c)}` }], new Set()), lu = exact.resoudre([g], { largeur: 390, hauteur: 800 });
+    const json = (n: NoeudVue) => JSON.stringify(exact.table.find((t) => lu.de(n)!.code.endsWith(`.${t.nom}`))!.json);
+    return `(${JSON.stringify(nom)}, ${json(g)}, ${json(k)}, ${c.cases})`;
+  });
+  const d = mkdtempSync(join(tmpdir(), 'humalis-milieu-'));
+  try {
+    const sources = [...fichiers].filter(([n]) => /\/(Humalis|Pages)\/\w+\.swift$/.test(n)).map(([n, t]) => { const f = join(d, n.split('/').pop()!); writeFileSync(f, String(t)); return f; });
+    writeFileSync(join(d, 'main.swift'), `import SwiftUI
+import AppKit
+nonisolated(unsafe) var places: [Int: CGPoint] = [:]
+struct Temoin: Layout {
+    let rang: Int
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews[0].sizeThatFits(proposal) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { places[rang] = b.origin; subviews[0].place(at: b.origin, proposal: ProposedViewSize(b.size)) }
+}
+MainActor.assumeIsolated {
+    for (nom, g, k, n) in [${vues.join(', ')}] {
+        places = [:]
+        let boite = StyleHumalis.lire(g), une = StyleHumalis.lire(k)
+        let v = NSHostingView(rootView: Temoin(rang: -1) { BoiteHumalis(boite) { ForEach(0..<n, id: \\.self) { i in Temoin(rang: i) { BoiteHumalis(une) { EmptyView() } }.itemHumalis(une) } } }.frame(width: 100, height: 50))
+        v.frame = NSRect(x: 0, y: 0, width: 100, height: 50); v.layoutSubtreeIfNeeded()
+        let o = places[-1]!
+        func t(_ x: CGFloat) -> String { x == x.rounded() ? String(Int(x)) : String(Double(x)) }
+        print(nom, ":", (0..<n).map { "\\(t(places[$0]!.x - o.x)),\\(t(places[$0]!.y - o.y))" }.joined(separator: " "))
+    }
+}
+`);
+    const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
+    expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
+    expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(attendu);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}, 400_000);

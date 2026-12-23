@@ -668,6 +668,7 @@ public static class Session
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
         Coffre.Effacer(ClePersonne);
+        personne.Ecrire(null);
         SessionFermee?.Invoke();
     }
 
@@ -969,9 +970,10 @@ public static class Session
 
     public static async Task SeDeconnecter()
     {
-        FermerLesReponses?.Invoke();
-        try { await Envoyer("/auth/logout", new Fiche()); } catch (ErreurHumalis) { }
+        // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
+        using var adieu = Requete("/auth/logout", HttpMethod.Post, new Fiche());
         Oublier();
+        try { using var _ = await http.SendAsync(adieu); } catch (Exception) { }
         demande = Relire(voulue: true);
         await demande;
     }

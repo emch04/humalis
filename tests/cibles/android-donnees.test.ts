@@ -119,7 +119,10 @@ describe('Android — une donnée locale', () => {
   it('démarre avec l\'application, et change de base avec le compte', () => {
     expect(kt(f, 'MainActivity')).toContain('DonneesLocales.demarrer()');
     expect(base).toContain('snapshotFlow { Session.pret to Session.compteDeLAppareil }');
-    expect(kt(f, 'Serveur')).toContain('Coffre.effacer(CLE_COMPTE)\n        relire(voulue = true)');
+    // Se déconnecter efface le compte de l'appareil avant d'attendre le serveur.
+    const serveur = kt(f, 'Serveur');
+    expect(serveur).toMatch(/private fun oublier\(\) \{[^}]*Coffre\.effacer\(CLE_COMPTE\)/);
+    expect(serveur).toMatch(/suspend fun seDeconnecter\(\)[^}]*oublier\(\)\n[^}]*brut\("\/auth\/logout"[^}]*relire\(voulue = true\)/);
   });
 
   it('sans route : une base pour l\'appareil, ni réseau ni WorkManager', () => {

@@ -139,7 +139,7 @@ function corpsActions(ctx: ContexteFormes, actions: Action[], locales: Map<strin
   corps.indenter(() => ecrivain.ecrire(corps, actions));
   // Une lecture sait se rejouer (« recharger ») : hors d'une page, elle se rejoue dans la même forme.
   const texte = (/\brelances\[/.test(corps.texte()) ? '    val relances = mutableMapOf<String, suspend () -> Unit>()\n' : '') + (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
-  if (/\bportee\b/.test(texte)) ctx.refuser(ligne, `${quoi} : une minuterie ou une lecture « en direct » demandent une page ouverte`);
+  if (/\b(portee|vieHumalis)\b/.test(texte)) ctx.refuser(ligne, `${quoi} : une minuterie ou une lecture « en direct » demandent une page ouverte`);
   if (sorte === 'sansPage' && /\b(nav|confirmer)\b/.test(texte)) ctx.refuser(ligne, `${quoi} : rien n'est ouvert à l'écran, on ne peut ni changer de page ni poser une question ; écrivez ces actions dans une page`);
   return texte.trimEnd();
 }

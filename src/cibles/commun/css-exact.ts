@@ -2126,8 +2126,9 @@ export class CssExact {
         if (!dansUneBoucle || !litLaLigne) ailleurs.push(c);
       }
     }
-    // Les états en dernier : au-delà de quatre conditions, celles du programme passent avant.
-    const lues = [...siennes, ...plusHaut, ...ailleurs].sort((x, y) => Number(Boolean(enEtat(x.si))) - Number(Boolean(enEtat(y.si))));
+    // Au-delà de quatre conditions, celles du programme d'abord, puis la largeur d'un bloc (la mise en page), puis le survol et le focus.
+    const place = (c: ClassesSi): number => { const etat = enEtat(c.si); return !etat ? 0 : etat.etat === 'largeur' ? 1 : 2; };
+    const lues = [...siennes, ...plusHaut, ...ailleurs].sort((x, y) => place(x) - place(y));
     // Seize styles au plus : quatre conditions libres, davantage quand elles s'excluent (« mode est egal a "a" », « … a "b" »).
     const gardees: ClassesSi[] = [];
     for (const c of lues) if (gardees.length < 7 && !tropDeStyles([...gardees, c].map((x) => x.si))) gardees.push(c);

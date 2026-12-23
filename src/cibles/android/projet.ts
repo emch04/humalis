@@ -407,7 +407,11 @@ object Routes {
     var apresConnexion: String? = null
     /** « carte#desserts » : l'ancre où la page qui s'ouvre doit descendre. */
     var ancre: String? = null
+    /** La navigation à l'écran : un geste commencé avant que l'écran tourne finit dans la nouvelle. */
+    var ouverte: java.lang.ref.WeakReference<NavHostController>? = null
 }
+
+private fun aLEcran(nav: NavHostController): NavHostController = Routes.ouverte?.get() ?: nav
 
 /** L'adresse d'une page de l'historique, avec ses paramètres et ses filtres du moment. */
 private fun adresseDe(e: androidx.navigation.NavBackStackEntry): String = entreeDe(e).adresse.value ?:
@@ -433,25 +437,29 @@ private fun surPlace(ici: androidx.navigation.NavBackStackEntry?, route: String)
  * Une page se pose sur la précédente. La même page avec un autre filtre (un onglet, un tri) change sur place, sans se redessiner en
  * entier : cent changements n'en gardent qu'une, et « revenir » retrouve le filtre d'avant (les cinquante derniers).
  */
-fun allerVers(nav: NavHostController, route: String) {
+fun allerVers(navDuGeste: NavHostController, route: String) {
+    val nav = aLEcran(navDuGeste)
     if (!surPlace(nav.currentBackStackEntry, route)) nav.navigate(route)
 }
 
 /** « revenir » : le filtre d'avant de cette page, sinon la page d'avant ; faux s'il n'y a rien. */
-fun revenirHumalis(nav: NavHostController): Boolean {
+fun revenirHumalis(navDuGeste: NavHostController): Boolean {
+    val nav = aLEcran(navDuGeste)
     val garde = nav.currentBackStackEntry?.let { entreeDe(it) } ?: return nav.popBackStack()
     garde.montrer(garde.filtres.removeLastOrNull() ?: return nav.popBackStack())
     return true
 }
 
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
-fun allerAuMenu(nav: NavHostController, route: String) {
+fun allerAuMenu(navDuGeste: NavHostController, route: String) {
+    val nav = aLEcran(navDuGeste)
     if (surPlace(nav.currentBackStackEntry, route)) return
     nav.navigate(route) { popUpTo(nav.graph.startDestinationId); launchSingleTop = true }
 }
 
 /** « aller a "…" puis continuer » : la page qui attendait la connexion, sinon celle donnée. */
-fun continuerVers(nav: NavHostController, sinon: String) {
+fun continuerVers(navDuGeste: NavHostController, sinon: String) {
+    val nav = aLEcran(navDuGeste)
     val route = Routes.apresConnexion ?: sinon
     Routes.apresConnexion = null
     nav.navigate(route) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -625,7 +633,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
   e.bloc('fun ApplicationHumalis() {', () => {
     e.bloc('ThemeHumalis {', () => {
       e.ligne('val nav = rememberNavController()');
-      e.ligne('val portee = rememberCoroutineScope()');
+      e.ligne('val portee = gestesHumalis');
+      e.ligne('androidx.compose.runtime.SideEffect { Routes.ouverte = java.lang.ref.WeakReference(nav) }');
       e.ligne('val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route');
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
       if (onglets.length) {
@@ -1162,7 +1171,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
       const texte = corps.texte();
       // Un mot écrit dans un texte (« rendre "Serveur" ») n'est pas un appel.
-      if (/\b(?:(?:Serveur|Session|portee|nav)\.[a-z]|confirmer\(|allerVers\(nav\b)/.test(texte.replace(/"(?:[^"\\$]|\\.)*"/g, '""'))) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
+      if (/\b(?:(?:Serveur|Session|portee|vieHumalis|nav)\.[a-z]|confirmer\(|allerVers\(nav\b)/.test(texte.replace(/"(?:[^"\\$]|\\.)*"/g, '""'))) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
       if (f.suite) {
         // Une suite paresseuse : « sequence { yield(…) } », calculée à la demande.
         e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: ${typeParametre(p.nom)}`).join(', ')}): Sequence<Any?> = sequence {`);
@@ -1292,7 +1301,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       corps.indenter(() => actions.ecrire(corps, g.actions));
       // Le registre des demandes, propre à cette commande (« la dernière requête gagne »).
       const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
-      if (/\b(portee|relances|confirmer)\b/.test(texte)) refuser(g.ligne, 'une commande de menu ne peut pas lancer de minuterie ni de lecture « en direct », ni poser une question');
+      if (/\b(portee|vieHumalis|relances|confirmer)\b/.test(texte)) refuser(g.ligne, 'une commande de menu ne peut pas lancer de minuterie ni de lecture « en direct », ni poser une question');
       const fonction = `commandeMenu${++n}`;
       e.ligne('@Suppress("UNUSED_PARAMETER")');
       e.ligne(`suspend fun ${fonction}(nav: NavHostController) {`);
@@ -1604,7 +1613,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       corps.indenter(() => actions.ecrire(corps, g.actions));
     }
     const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
-    if (/\b(portee|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
+    if (/\b(portee|vieHumalis|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
     ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte)));
   }
   // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.

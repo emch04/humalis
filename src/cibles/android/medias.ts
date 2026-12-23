@@ -684,7 +684,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -710,11 +709,10 @@ class ActionHumalis(val titre: String, val icone: androidx.compose.ui.graphics.v
 @Composable
 fun ActualiserHumalis(faire: suspend () -> Unit, contenu: @Composable () -> Unit) {
     var enCours by remember { mutableStateOf(false) }
-    val portee = rememberCoroutineScope()
     PullToRefreshBox(
         isRefreshing = enCours,
         onRefresh = {
-            portee.launch {
+            gestesHumalis.launch {
                 enCours = true
                 try { faire() } finally { enCours = false }
             }

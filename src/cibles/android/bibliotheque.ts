@@ -1842,6 +1842,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -2844,7 +2845,8 @@ object Session {
     var demanderCodeMotDePasse: (suspend (String, suspend (String) -> Pair<Int, Any?>) -> Any?)? = null
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
-    suspend fun ouvrir(donnees: Any?) {
+    suspend fun ouvrir(donnees: Any?): Unit = withContext(NonCancellable) {
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         ouverture++
         // Rien du compte d'avant ne reste pendant l'ouverture : ni sa personne, ni son compte sur l'appareil, ni ses réponses en cours.
         val avant = compteGarde
@@ -2868,7 +2870,8 @@ object Session {
     fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
 
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
-    suspend fun ouvrirAvecReponse(reponse: Any?) {
+    suspend fun ouvrirAvecReponse(reponse: Any?): Unit = withContext(NonCancellable) {
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         if (texte(champ(reponse, "token")).isEmpty()) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
         // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
         val suite = texte(champ(reponse, "refreshToken")).ifEmpty { texte(champ(reponse, "refreshtoken")) }
@@ -2940,7 +2943,8 @@ object Session {
     }
 
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */
-    suspend fun supprimerMonCompte(motDePasse: String?) {
+    suspend fun supprimerMonCompte(motDePasse: String?): Unit = withContext(NonCancellable) {
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         val compte = compteGarde
         val r = brut("/auth/suppression-compte", "POST", if (motDePasse == null) fiche() else fiche("motDePasse" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
@@ -2958,12 +2962,12 @@ object Session {
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
     var quandCompteSupprime: (suspend (String) -> Unit)? = null
 
-    suspend fun seDeconnecter() {
-        fermerLesReponses?.invoke()
-        brut("/auth/logout", "POST", fiche())
+    suspend fun seDeconnecter(): Unit = withContext(NonCancellable) {
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
+        // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
+        val fini = jeton
         oublier()
-        // Même sans réseau : les données de ce compte ne restent pas à l'écran.
-        Coffre.effacer(CLE_COMPTE)
+        brut("/auth/logout", "POST", fiche(), if (fini == null) emptyMap() else mapOf("Authorization" to "Bearer " + fini))
         relire(voulue = true)
     }
 

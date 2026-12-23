@@ -118,6 +118,7 @@ const sansGenre = (id: string) => id.replace(/^(titre|texte|image|bouton|lien|ch
 const nombreKt = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
 
 export class GenerateurPage implements HoteActions {
+  readonly page = true;
   readonly valeurs: Valeurs;
   readonly clesChamps = new Map<string, string>();
   private readonly portee: Portee;
@@ -607,11 +608,11 @@ export class GenerateurPage implements HoteActions {
         const refuse = this.refuseDans(() => corps.indenter(() => this.actions.ecrire(corps, g.actions)));
         // Le chargement repart au retour de la page : ses minuteries d'avant s'arrêtent. Celles de la page, elles, tournent toujours.
         const brut = corps.texte(), minuterie = g.declencheur === 'minuterie';
-        const texte = minuterie ? brut : brut.replace(/\bportee\.launch \{ (?=delay\(|while \()/g, 'departHumalis.launch { ');
+        const texte = minuterie ? brut : brut.replace(/\bvieHumalis\.affichage\.launch \{ (?=delay\(|while \()/g, 'departHumalis.launch { ');
         // Une page qui lit la session attend de savoir qui est connecté.
         const session = /\bSession\.(connecte|admin|aRole)\b/.test(texte);
         const f = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
-        if (/\bchargementHumalis\./.test(texte)) e.ligne(`val chargementGarde${i + 1} = remember { LecturesGardees.Chargement(portee) }`);
+        if (/\bchargementHumalis\./.test(texte)) e.ligne(`val chargementGarde${i + 1} = remember { LecturesGardees.Chargement(vieHumalis.affichage) }`);
         e.ligne(`suspend fun ${f}() {`);
         if (minuterie) e.ligne(`    if (!vieHumalis.premiere(${chaineKotlin(f)})) return`);
         else if (texte !== brut) e.ligne('    val departHumalis = vieHumalis.departs()');

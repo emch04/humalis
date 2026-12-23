@@ -175,6 +175,8 @@ export function executerAndroid(cas: Cas[], fichiers: [string, string][] = []): 
     const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|Lectures)\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
     ecrire(dossier, [...fichiers, ...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, t as string]), ['Essai.kt', `package ${paquet}
 object Messages { fun afficher(texte: String, genre: String = "info") { throw Exception(texte) } }
+// Une valeur illisible arrête l'action : ici, elle arrête l'essai.
+inline fun actionHumalis(faire: () -> Unit) = faire()
 class Essai {
     var lignes: Any? = listOf<Any?>()
 ${methodes.map(([, m]) => m).join('\n')}

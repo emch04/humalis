@@ -1040,7 +1040,8 @@ struct LayoutBoiteHumalis: Layout {
             if totalFr > 0 {
                 // Les parts ont déjà pris ce qui restait.
             } else if libre > 0 {
-                let autos = pistes.indices.filter { pistes[$0].m == nil }
+                // « justify-content » donné : les colonnes gardent leur contenu, et la grille se place dans ce qui reste.
+                let autos = s.jc == nil || s.jc == "x" ? pistes.indices.filter { pistes[$0].m == nil } : []
                 for k in autos { largeurs[k] += libre / CGFloat(autos.count) }
             } else if libre < 0 {
                 // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
@@ -1091,12 +1092,16 @@ struct LayoutBoiteHumalis: Layout {
             }
         }
         func position(_ tab: [CGFloat], _ e: CGFloat, _ k: Int) -> CGFloat { tab[0..<k].reduce(0, +) + CGFloat(k) * e }
+        // « justify-content », « align-content » : la grille entière dans la place qui reste.
+        func decalage(_ sens: String?, _ reste: CGFloat) -> CGFloat { sens == "c" ? reste / 2 : sens == "e" ? reste : 0 }
+        let dx = w.map { decalage(s.jc, $0 - ecartsC - largeurs.reduce(0, +)) } ?? 0
+        let dy = h.map { decalage(s.ac, $0 - ecartsL - hauteurs.reduce(0, +)) } ?? 0
         var places: [(Int, CGRect)] = []
         for c in cases {
             let lc = largeurCase(c)
             let hc = hauteurs[c.l..<(c.l + c.nl)].reduce(0, +) + CGFloat(c.nl - 1) * ecartL
             let m = marges(c.t, lc)
-            let px = position(largeurs, ecartC, c.c), py = position(hauteurs, ecartL, c.l)
+            let px = dx + position(largeurs, ecartC, c.c), py = dy + position(hauteurs, ecartL, c.l)
             let jS = c.t?.js ?? s.ji ?? "x", aS = c.t?.as_ ?? ai
             let dispoL = max(0, lc - m[1] - m[3]), dispoH = max(0, hc - m[0] - m[2])
             let fw = c.t?.la?.en(lc, x), fh = c.t?.ha?.en(hc, x)

@@ -37,7 +37,7 @@ describe('les entrées de la navigation commune remplacent la page ouverte', () 
   });
   it('Android : la barre repart de la première page, le détail empile', () => {
     const kt = tout(genererProjetAndroid(r.application as never, options).fichiers, /\.kt$/);
-    expect(kt).toContain('fun allerAuMenu(nav: NavHostController, route: String) {\n    if (surPlace(nav.currentBackStackEntry, route)) return\n    nav.navigate(route) { popUpTo(nav.graph.startDestinationId); launchSingleTop = true }');
+    expect(kt).toContain('fun allerAuMenu(navDuGeste: NavHostController, route: String) {\n    val nav = aLEcran(navDuGeste)\n    if (surPlace(nav.currentBackStackEntry, route)) return\n    nav.navigate(route) { popUpTo(nav.graph.startDestinationId); launchSingleTop = true }');
     expect(kt).toMatch(/allerAuMenu\(nav, "sante"\)/);
     expect(kt).toMatch(/allerVers\(nav, "problemes\?id=\$\{[^}]*\}"\)|allerVers\(nav, "problemes\?id=3"\)/);
     expect(kt).toMatch(/allerVers\(nav, "aide"\)/);

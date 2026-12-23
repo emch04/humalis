@@ -91,7 +91,7 @@ describe('la place où la rangée s’ouvre', () => {
 });
 
 describe.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('dans une vraie fenêtre Mac', () => {
-  it('la rangée s’ouvre sur l’onglet choisi, suit celui qui le devient, et reste où la personne l’a mise', () => {
+  it('la rangée s’ouvre sur l’onglet choisi, suit celui qui le devient, et reste où la personne l’a mise', (essai) => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-accroche-vue-'));
     try {
       const sources = [...produire(genererProjetApple)].filter(([n]) => /\/(Humalis|Pages)\/\w+\.swift$/.test(n)).map(([n, t]) => { const f = join(d, n.split('/').pop()!); writeFileSync(f, t); return f; });
@@ -113,6 +113,8 @@ struct Rangee: View {
     for s in v.subviews { if let z = trouver(s) { return z } }
     return nil
 }
+// Écran endormi : le système n'avance aucune animation, la rangée ne glisserait jamais.
+if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { print("écran endormi"); exit(0) }
 MainActor.assumeIsolated {
     _ = NSApplication.shared
     let choix = Choix(), f = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
@@ -155,7 +157,9 @@ MainActor.assumeIsolated {
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
       // L'onglet 6 au milieu : 600 + 50 - 150. L'onglet 3 : 300 + 50 - 150. Le dernier : la fin de la rangée, 1000 - 320.
-      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouverture 500', 'images bleu', 'choisi 200', 'personne 40', 'largeur 40', 'dernier 680']);
+      const lu = spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim();
+      if (lu === 'écran endormi') essai.skip("l'écran de ce Mac dort : les animations n'y avancent pas, la rangée ne peut pas glisser. À rejouer écran allumé.");
+      expect(lu.split('\n')).toEqual(['ouverture 500', 'images bleu', 'choisi 200', 'personne 40', 'largeur 40', 'dernier 680']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 });
