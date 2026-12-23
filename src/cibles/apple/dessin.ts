@@ -439,7 +439,7 @@ private struct ZoneTactileHumalis: Shape {
 }
 
 private struct CleOrnementsTouches: PreferenceKey {
-    nonisolated(unsafe) static let defaultValue: [Anchor<CGRect>] = []
+    static let defaultValue: [Anchor<CGRect>] = []
     static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
 }
 /** Un « ::before » ou un « ::after » d'un bouton : posé en absolu, il dit sa place au bouton. */
@@ -449,7 +449,6 @@ struct OrnementToucheHumalis: ViewModifier {
         content.anchorPreference(key: CleOrnementsTouches.self, value: .bounds) { [touche = s.ab == true && s.d != "none" && s.cach != true && s.pe != true] in touche ? [$0] : [] }
     }
 }
-#if os(iOS)
 private struct LectureOrnementsHumalis: ViewModifier {
     @Binding var zones: [CGRect]
     func body(content: Content) -> some View {
@@ -465,7 +464,6 @@ private struct LectureOrnementsHumalis: ViewModifier {
         .transformPreference(CleOrnementsTouches.self) { $0 = [] }
     }
 }
-#endif
 
 @MainActor func estOuverteHumalis(_ route: Route) -> Bool { (Routeur.commun.chemin.last ?? .accueilHumalis) == route }
 

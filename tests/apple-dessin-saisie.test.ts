@@ -38,7 +38,7 @@ describe('une saisie dessinée', () => {
     expect(long.cv).toBeUndefined();
   });
   it('toucher la boîte, même hors de la ligne, met le curseur dans le champ', () => {
-    const saisie = dessin.slice(dessin.indexOf('struct SaisieDessineeHumalis'), dessin.indexOf('struct CaseDessineeHumalis'));
+    const saisie = dessin.slice(dessin.indexOf('struct SaisieDessineeHumalis'), dessin.indexOf('struct BoutonDessineHumalis'));
     expect(saisie).toContain('@FocusState private var actif: Bool');
     expect(saisie).toContain('.focused($actif)');
     // Simultané : un « onTapGesture » au-dessus du champ lui prendrait son menu Coller.

@@ -522,6 +522,8 @@ describe.skipIf(!swiftcPresent || !numpyPresent)('Z2 — cible Apple (Swift 6 + 
       const mainSwift = `import Foundation
 func formaterNombre(_ v: Double) -> String { String(v) }
 enum ErreurHumalis: Error { case refus(String) }
+func videDeHumalis<T>() -> T { fatalError("aucune valeur vide ici") }
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T { do { return try lire() } catch { return vide() } }
 
 func creerMatriceTest(_ n: Int, _ c1: Int, _ c2: Int, _ c3: Int, _ mod: Int, _ dec: Int, _ dmod: Int) -> [[Double]] {
     (0..<n).map { i in (0..<n).map { j in
@@ -794,6 +796,8 @@ describe.skipIf(!ccPresent)('Z2 — parité exacte avec --cible programme (Node)
       const mainSwift = `import Foundation
 func formaterNombre(_ v: Double) -> String { String(v) }
 enum ErreurHumalis: Error { case refus(String) }
+func videDeHumalis<T>() -> T { fatalError("aucune valeur vide ici") }
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T { do { return try lire() } catch { return vide() } }
 
 func formaterNombreJs(_ x: Double) -> String {
     if x == 0 { return "0" }
