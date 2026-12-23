@@ -1300,6 +1300,9 @@ serveur "boutique" :
 - HUM-0539 Des mises à jour sans adresse : il manque l’adresse entre guillemets
 - HUM-0540 Une adresse de mises à jour qui n’est pas sûre : ne convient pas pour des mises à jour
 - HUM-1446 Deux adresses de mises à jour : « mises a jour depuis » ne s’écrit qu’une fois
+- HUM-3791 Des mises à jour par autre chose que le magasin : on écrit « le magasin »
+- HUM-3792 Des mots après « mises a jour par le magasin » : s’écrit seul sur sa ligne
+- HUM-3793 Deux fois « mises a jour par le magasin » : ne s’écrit qu’une fois par application
 - HUM-0541 Des onglets sans onglet : attend au moins un onglet
 - HUM-0542 Une ligne inattendue sous un composant : on écrit ici
 - HUM-0543 Un menu sans page : demande au moins une page
