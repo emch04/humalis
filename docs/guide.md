@@ -884,13 +884,52 @@ cette barre : la page s'en sert pour garder son texte dessous, et une image peut
 monter jusqu'en haut de l'écran. Seule une lecture qui sert à la page (un
 remplissage, une marge, une hauteur) la fait passer dessous : un élément seulement
 placé en haut de l'écran (`top: max(24px, env(safe-area-inset-top))`) n'y suffit
-pas, et la valeur vaut alors 0. Les autres côtés valent 0, comme dans Safari.
+pas, et la valeur vaut alors 0. À gauche et à droite, elles valent toujours 0.
 Chaque élément est à sa place dans la même structure que le site :
 `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre
 latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes
 déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur le
 site, une barre latérale fixée à gauche laisse sa place par une marge de la page ;
 dans l'application, la barre est déjà à côté, et cette marge perd sa largeur.
+
+`env(safe-area-inset-bottom)` fait la même chose en bas : la page descend jusqu'au bord de
+l'écran, et la valeur est la hauteur de la barre d'accueil. Quand le clavier s'ouvre, la
+page s'arrête à son bord : `100dvh` et `bottom: 0` le suivent, et cette valeur devient 0.
+`height: 100dvh` et `padding-bottom: max(10px, env(safe-area-inset-bottom))` tiennent donc
+une saisie à dix points du clavier, sur iPhone, iPad et Android.
+
+Un élément posé dans l'écran peut réagir au sens du défilement, sur iPhone, iPad, Mac et
+Android, avec le CSS du web :
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+La barre se replie quand la page descend et revient quand elle remonte. Dans l'application,
+il faut huit points de trajet pour changer de sens, et le haut de la page (les
+vingt-quatre premiers points) compte comme une remontée ; un navigateur change d'avis au
+moindre pixel. Un navigateur qui ne connaît pas encore cette règle, et Windows, gardent la
+barre entière. La plus longue durée écrite dans `transition` vaut pour tout l'élément, et
+« réduire les animations » rend le changement immédiat.
+
+Un élément peut aussi suivre le défilement point par point, avec `animation-timeline:
+scroll()` : un grand titre s'efface pendant que l'en-tête prend son fond.
+
+```css
+h1 { transform-origin: left top; animation: partir linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+@keyframes partir { to { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.entete { position: sticky; top: 0; animation: fond linear both; animation-timeline: scroll(); animation-range: 10px 60px; }
+@keyframes fond { to { background-color: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); } }
+```
+
+L'application lit le départ et l'arrivée (`from`, `to`) de `opacity`, `transform`
+(`translateY`, `scale`) et `background-color`, avec une plage en pixels. `backdrop-filter`
+devient le verre du système sur iPhone, iPad et Mac ; Android ne sait pas flouter ce qui est
+derrière un élément, et garde la couleur seule.
 
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :

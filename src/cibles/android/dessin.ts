@@ -25,6 +25,15 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -477,15 +486,29 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     val x = LocalContexteDessin.current
     val visible = (if (s.cache) 0f else (s.opacite ?: 1.0).toFloat()) * opacite
     var m: Modifier = Modifier
-    if (visible < 1f || s.rotation != 0.0) m = m.graphicsLayer { alpha = visible; rotationZ = s.rotation.toFloat() }
+    if (visible < 1f || s.rotation != 0.0 || s.echelle != null) m = m.graphicsLayer {
+        alpha = visible
+        rotationZ = s.rotation.toFloat()
+        s.echelle?.let { scaleX = it[0].toFloat(); scaleY = it[1].toFloat() }
+        s.pointFixe?.let { transformOrigin = androidx.compose.ui.graphics.TransformOrigin((it[0] / 100).toFloat(), (it[1] / 100).toFloat()) }
+    }
     val vers = s.auDefilement
     val etat = LocalDefilementDessin.current
-    // L'échelle et l'opacité suivent le doigt sans refaire la mise en page.
-    if (vers != null && etat != null && (vers.echelle != null || vers.opacite != null)) m = m.graphicsLayer {
+    // L'échelle, la place et l'opacité suivent le doigt sans refaire la mise en page.
+    if (vers != null && etat != null && vers.peint) m = m.graphicsLayer {
         val part = vers.part(etat.value, x.z).toFloat()
-        vers.echelle?.let { val k = 1f + (it.toFloat() - 1f) * part; scaleX = k; scaleY = k }
-        vers.opacite?.let { alpha = 1f + (it.toFloat() - 1f) * part }
+        fun entre(p: DoubleArray) = (p[0] + (p[1] - p[0]) * part).toFloat()
+        vers.echelle?.let { scaleX = entre(it); scaleY = scaleX }
+        vers.opacite?.let { alpha = entre(it) }
+        vers.descente?.let { d -> val haute = size.height.toDouble(); translationY = entre(doubleArrayOf(d[0].en(haute, x) ?: 0.0, d[1].en(haute, x) ?: 0.0)) }
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin((vers.ox / 100).toFloat(), (vers.oy / 100).toFloat())
+    }
+    vers?.fond?.let { f ->
+        m = m.drawBehind {
+            val c = androidx.compose.ui.graphics.lerp(f[0], f[1], vers.part(etat?.value ?: 0, x.z).toFloat())
+            val r = PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)
+            drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(r) }, c)
+        }
     }
     if (s.cache) m = m.semantics { hideFromAccessibility() }
     val forme = if (s.contour != null || s.retient || coupeAussi && s.coins.any { it > 0 }) FormeDessin(s, x) else null
@@ -514,6 +537,53 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
 
+/** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : rien ne se refait à chaque image. */
+object DefilementHumalis {
+    internal var sens by mutableIntStateOf(0)
+    val descend: Boolean get() = sens == 1
+    val remonte: Boolean get() = sens == 2
+}
+
+/** La page dit dans quel sens elle vient de défiler, quand elle est affichée. */
+@Composable
+private fun SuivreLeSens(etat: ScrollState) {
+    val z = LocalDensity.current.density.toDouble()
+    LaunchedEffect(etat, z) {
+        val suivi = SensDuDefilement()
+        snapshotFlow { etat.value to etat.maxValue }.collect { (y, fin) -> DefilementHumalis.sens = suivi.lire(y / z, if (fin == Int.MAX_VALUE) 0.0 else fin / z) }
+    }
+}
+
+/** Un changement de style dû au sens du défilement suit la « transition » de l'élément ; sans elle, il est immédiat. */
+@Composable
+private fun auSensDuDefilement(cible: StyleDessine): StyleDessine {
+    val t = cible.transition ?: return cible
+    val passage = remember { PassageDessin(cible, DefilementHumalis.sens) }
+    val sens = DefilementHumalis.sens
+    if (cible !== passage.vers) {
+        if (sens != passage.sens) { passage.de = passage.ici(); passage.pret = false; passage.tour++ } else passage.de = cible
+        passage.vers = cible
+    }
+    passage.sens = sens
+    // La durée suit le réglage du système : sans animations, le changement est immédiat.
+    LaunchedEffect(passage.tour) {
+        if (passage.tour == 0) return@LaunchedEffect
+        passage.part.snapTo(0f)
+        passage.pret = true
+        passage.part.animateTo(1f, tween((t.duree * 1000).roundToInt(), (t.attente * 1000).roundToInt(), CubicBezierEasing(t.courbe[0], t.courbe[1], t.courbe[2], t.courbe[3])))
+    }
+    return passage.ici()
+}
+
+private class PassageDessin(var vers: StyleDessine, var sens: Int) {
+    var de = vers
+    var tour by mutableIntStateOf(0)
+    /** L'arrivée est notée, mais le trajet n'est pas encore parti : l'élément reste où il était. */
+    var pret by mutableStateOf(true)
+    val part = Animatable(1f)
+    fun ici(): StyleDessine = when { de === vers -> vers; !pret -> de; part.value >= 1f -> vers; else -> StyleDessine(entreStyles(de.j, vers.j, part.value.toDouble())) }
+}
+
 /** « animation-timeline: scroll() » : la taille de l'élément à cet endroit de la page ; refaite seulement quand elle change d'un point. */
 @Composable
 private fun auDefilement(style: StyleDessine): StyleDessine {
@@ -534,7 +604,7 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
-    val style = auDefilement(ecrit)
+    val style = auDefilement(auSensDuDefilement(ecrit))
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
@@ -852,16 +922,40 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
+        if (StylesDessines.suitLeDefilement) SuivreLeSens(defilement)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, haut, l, h)) {
+                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
             Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } }
         }
     }
+}
+
+/**
+ * Toucher la page hors d'un bouton ou d'un champ quitte la saisie, comme dans un navigateur ; glisser le doigt jusque sur le clavier
+ * aussi. Un bouton garde son toucher. « bas » : le bord de la page, où commence le clavier ouvert.
+ */
+@Composable
+private fun Modifier.quitterLaSaisie(bas: Int): Modifier {
+    val saisie = LocalFocusManager.current
+    val ouvert by rememberUpdatedState(WindowInsets.ime.getBottom(LocalDensity.current) > 0)
+    val fin by rememberUpdatedState(bas)
+    return this
+        .pointerInput(Unit) { detectTapGestures { saisie.clearFocus() } }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                while (ouvert) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    if (e.changes.any { it.position.y >= fin }) { saisie.clearFocus(); break }
+                    if (e.changes.none { it.pressed }) break
+                }
+            }
+        }
 }
 
 @Composable
@@ -901,7 +995,7 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
             CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null) {
-                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur))) { contenu() }
+                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
             }
         }
     }

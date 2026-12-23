@@ -95,10 +95,14 @@ class TuileDessin(val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessi
 class FondDessin(val c: Color?, val angle: Double = 0.0, val lineaire: List<ArretDessin>? = null, val radial: DoubleArray? = null, val arretsRadial: List<ArretDessin>? = null, val image: ImageFondDessin? = null, val cercle: Boolean = false, val tuile: TuileDessin? = null)
 class OmbreDessin(val x: Double, val y: Double, val flou: Double, val etendue: Double, val c: Color, val dedans: Boolean)
 
-class ArriveeDessin(val de: Double, val a: Double, val echelle: Double?, val la: Double?, val ha: Double?, val opacite: Double?, val ox: Double, val oy: Double) {
+class TrajetDessin(val de: Double, val a: Double, val echelle: DoubleArray?, val opacite: DoubleArray?, val descente: List<MesureDessin>?, val fond: List<Color>?, val la: Double?, val ha: Double?, val ox: Double, val oy: Double) {
+    /** Vrai s'il change le dessin de l'élément, sans toucher à sa taille. */
+    val peint: Boolean get() = echelle != null || opacite != null || descente != null
     /** La part du chemin faite, de 0 à 1. */
     fun part(defile: Int, z: Double): Double = ((defile / z - de) / (a - de)).coerceIn(0.0, 1.0)
 }
+
+class TransitionDessin(val duree: Double, val attente: Double, val courbe: FloatArray)
 
 private fun JSONArray.objets(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 internal fun couleurDessin(lu: Any?): Color? {
@@ -121,6 +125,11 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val voile: FondDessin? = j.optJSONObject("mk")?.let(::fond)
     val masque = j.nombre("ic")?.toInt(); val iconeFond = j.nombre("fi")?.toInt(); val lignes = j.nombre("lc")?.toInt()
     val opacite = j.nombre("op"); val plan = j.nombre("z"); val rotation = j.nombre("ro2") ?: 0.0
+    /** « scale(…) », et son point fixe en pour cent. */
+    val echelle: DoubleArray? = j.optJSONArray("ec")?.let { doubleArrayOf(it.optDouble(0, 1.0), it.optDouble(1, 1.0)) }
+    val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }
+    /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
+    val transition: TransitionDessin? = j.optJSONObject("tn")?.let { t -> TransitionDessin(t.optDouble("d"), t.optDouble("r", 0.0), t.optJSONArray("c")?.let { c -> FloatArray(4) { i -> c.optDouble(i).toFloat() } } ?: floatArrayOf(0.25f, 0.1f, 0.25f, 1f)) }
     val cache = j.vrai("cach"); val traverse = j.vrai("pe")
     val ajustement = j.mot("of"); val trait = j.mot("td")
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
@@ -136,8 +145,11 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val famille = j.mot("f"); val casse = j.mot("cas"); val encre = couleurDessin(j.opt("c")) ?: Color.Black
     val uneLigne = j.vrai("nw"); val points = j.vrai("el"); val italique = j.vrai("it"); val tabulaire = j.vrai("nb")
 
-    /** « animation-timeline: scroll() » : ce que l'élément devient quand la page a défilé de « de » à « a » points. */
-    val auDefilement: ArriveeDessin? = j.optJSONObject("dz")?.let { ArriveeDessin(it.optDouble("de"), it.optDouble("a"), it.nombre("sc"), it.nombre("la"), it.nombre("ha"), it.nombre("op"), it.optDouble("ox", 50.0), it.optDouble("oy", 50.0)) }
+    /** « animation-timeline: scroll() » : ce que l'élément devient pendant que la page défile de « de » à « a » points. */
+    val auDefilement: TrajetDessin? = j.optJSONObject("dz")?.let { t ->
+        fun deux(nom: String) = t.optJSONArray(nom)?.let { doubleArrayOf(it.optDouble(0), it.optDouble(1)) }
+        TrajetDessin(t.optDouble("de"), t.optDouble("a"), deux("sc"), deux("op"), t.optJSONArray("ty")?.let { l -> (0..1).map { MesureDessin.lire(l.opt(it)) ?: MesureDessin() } }, t.optJSONArray("fo")?.let { l -> (0..1).map { couleurDessin(l.opt(it)) ?: Color.Transparent } }, t.nombre("la"), t.nombre("ha"), t.optDouble("ox", 50.0), t.optDouble("oy", 50.0))
+    }
 
     /** L'élément n'est pas dans la page (« display: none »). */
     val absent: Boolean get() = d == "none"

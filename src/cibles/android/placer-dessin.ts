@@ -169,7 +169,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         val ox = pa[3] + bd[3]
         val oy = pa[0] + bd[0]
         val places = dedans.places.mapTo(mutableListOf()) { PlaceDessin(it.rang, it.cadre.copy(x = it.cadre.x + ox, y = it.cadre.y + oy + centre)) }
-        placerAbsolus(places, tw, th, bd, ox, oy)
+        placerAbsolus(places, tw, th, bd, CadreDessin(pa[3] + bd[3], pa[0] + bd[0], max(0.0, tw - pa[1] - pa[3] - bd[1] - bd[3]), max(0.0, th - pa[0] - pa[2] - bd[0] - bd[2])))
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         for (i in places.indices) {
             val c = places[i].cadre
@@ -631,9 +631,29 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         return Disposition(w ?: (largeurs.sum() + ecartsC), h ?: (hauteurs.sum() + ecartsL), places)
     }
 
+    /**
+     * Sans « left » ni « right » (ou sans « top » ni « bottom »), un élément absolu garde la place qu'il aurait seul dans sa boîte :
+     * alignée par une rangée, une colonne ou une grille ; sous le bloc d'avant dans le flot.
+     */
+    private fun placeSeule(t: BoiteDuStyle, flot: List<PlaceDessin>, i: Int, r: CadreDessin, m: DoubleArray, w: Double, h: Double, cadre: CadreDessin): Pair<Double, Double> {
+        fun poser(mot: String?, debut: Double, place: Double, taille: Double, avant: Double, apres: Double) = when (mot) {
+            "e" -> debut + place - taille - apres
+            "c", "a", "v" -> debut + avant + (place - taille - avant - apres) / 2
+            else -> debut + avant
+        }
+        val enTravers = t.alignSelf ?: s.ai
+        // Dans une grille, sa case est tout le cadre, marges intérieures comprises.
+        if (s.d == "grid") return Pair(poser(t.js ?: s.ji, cadre.x, cadre.l, w, m[3], m[1]), poser(enTravers, cadre.y, cadre.h, h, m[0], m[2]))
+        if (s.d == "flex") return if (s.col) Pair(poser(enTravers, r.x, r.l, w, m[3], m[1]), poser(s.jc, r.y, r.h, h, m[0], m[2])) else Pair(poser(s.jc, r.x, r.l, w, m[3], m[1]), poser(enTravers, r.y, r.h, h, m[0], m[2]))
+        val avant = flot.filter { it.rang < i }.maxByOrNull { it.rang }?.takeIf { sub[it.rang].style?.ix != true && sub[it.rang].style != null }
+        val sous = avant?.let { it.cadre.y + it.cadre.h + marges(sub[it.rang].style, r.l)[2] } ?: r.y
+        return Pair(r.x + m[3], sous + m[0])
+    }
+
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
 
-    private fun placerAbsolus(places: MutableList<PlaceDessin>, l: Double, hauteur: Double, bd: DoubleArray, ox: Double, oy: Double) {
+    private fun placerAbsolus(places: MutableList<PlaceDessin>, l: Double, hauteur: Double, bd: DoubleArray, dedans: CadreDessin) {
+        val flot = places.toList()
         for (i in sub.indices) {
             val t = sub[i].style ?: continue
             if (!t.ab || t.d == "none") continue
@@ -662,8 +682,9 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             }
             val w = tw ?: ceil(mesure.l - 0.001)
             val h = th ?: mesure.h
-            val px = if (centreL) g!! + (bw - g - d!! - w) / 2 + bd[3] else if (g != null) g + m[3] + bd[3] else if (d != null) bw - d - w - m[1] + bd[3] else ox + m[3]
-            val py = if (centreH) haut!! + (bh - haut - bas!! - h) / 2 + bd[0] else if (haut != null) haut + m[0] + bd[0] else if (bas != null) bh - bas - h - m[2] + bd[0] else oy + m[0]
+            val seule = placeSeule(t, flot, i, dedans, m, w, h, CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]))
+            val px = if (centreL) g!! + (bw - g - d!! - w) / 2 + bd[3] else if (g != null) g + m[3] + bd[3] else if (d != null) bw - d - w - m[1] + bd[3] else seule.first
+            val py = if (centreH) haut!! + (bh - haut - bas!! - h) / 2 + bd[0] else if (haut != null) haut + m[0] + bd[0] else if (bas != null) bh - bas - h - m[2] + bd[0] else seule.second
             places += PlaceDessin(i, CadreDessin(px, py, w, h, th == null))
         }
     }

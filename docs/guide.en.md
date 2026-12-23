@@ -899,12 +899,50 @@ that bar: the page uses it to keep its text below, and an image can reach the to
 of the screen. Only a reading that serves the page (a padding, a margin, a height)
 takes it there: an element merely placed at the top of the screen
 (`top: max(24px, env(safe-area-inset-top))`) is not enough, and the value is then 0.
-The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
+On the left and right they are always 0. Each element sits in the same structure as on the website:
 `main.humalis-page` around the page, `header.humalis-entete` for the sidebar,
 `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and
 forms therefore follow their CSS. On the website, a sidebar fixed to the left
 leaves room through a margin on the page; in the app, the sidebar already sits
 beside it, and that margin loses its width.
+
+`env(safe-area-inset-bottom)` does the same at the bottom: the page reaches the edge of
+the screen, and the value is the height of the home bar. When the keyboard opens, the page
+stops at its edge: `100dvh` and `bottom: 0` follow it, and this value becomes 0.
+`height: 100dvh` and `padding-bottom: max(10px, env(safe-area-inset-bottom))` therefore keep
+a field ten points above the keyboard, on iPhone, iPad and Android.
+
+An element fixed to the screen can react to the scroll direction, on iPhone, iPad, Mac and
+Android, with the CSS of the web:
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+The bar folds when the page goes down and comes back when it goes up. In the app, it takes
+eight points of travel to change direction, and the top of the page (the first twenty-four
+points) counts as going up; a browser changes its mind at the slightest pixel. A browser that
+does not know this rule yet, and Windows, keep the full bar. The longest duration written in
+`transition` applies to the whole element, and "reduce motion" makes the change immediate.
+
+An element can also follow the scroll point by point, with `animation-timeline: scroll()`: a
+large title fades while the header gets its background.
+
+```css
+h1 { transform-origin: left top; animation: partir linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+@keyframes partir { to { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.entete { position: sticky; top: 0; animation: fond linear both; animation-timeline: scroll(); animation-range: 10px 60px; }
+@keyframes fond { to { background-color: rgba(255, 255, 255, .8); backdrop-filter: blur(12px); } }
+```
+
+The app reads the start and the end (`from`, `to`) of `opacity`, `transform` (`translateY`,
+`scale`) and `background-color`, with a range in pixels. `backdrop-filter` becomes the
+system glass on iPhone, iPad and Mac; Android cannot blur what is behind an element, and
+keeps the colour alone.
 
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
