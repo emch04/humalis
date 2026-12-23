@@ -408,14 +408,19 @@ private struct SuiviVarianteHumalis: ViewModifier {
     }
 }
 
-/** Un bouton plus petit que 44 points se touche quand même sur iPhone : la zone grandit, pas le dessin. */
+/**
+ * Ce qui répond au toucher d'un bouton : sa boîte (44 points au moins sur iPhone : la zone grandit, pas le dessin), et ses « ::before »
+ * et « ::after » posés en absolu, qui peuvent en dépasser.
+ */
 struct CibleTactileHumalis: ViewModifier {
     #if os(iOS)
+    @State private var ornements: [CGRect] = []
     @State private var taille = CGSize(width: 44, height: 44)
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGSize.self) { $0.size } action: { taille = $0 }
-            .contentShape(ZoneTactileHumalis(dx: min(0, (taille.width - 44) / 2), dy: min(0, (taille.height - 44) / 2)))
+            .modifier(LectureOrnementsHumalis(zones: $ornements))
+            .contentShape(ZoneTactileHumalis(dx: min(0, (taille.width - 44) / 2), dy: min(0, (taille.height - 44) / 2), ornements: ornements))
     }
     #else
     func body(content: Content) -> some View { content.contentShape(Rectangle()) }
@@ -425,8 +430,42 @@ struct CibleTactileHumalis: ViewModifier {
 private struct ZoneTactileHumalis: Shape {
     let dx: CGFloat
     let dy: CGFloat
-    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: dx, dy: dy)) }
+    let ornements: [CGRect]
+    func path(in r: CGRect) -> Path {
+        var p = Path(r.insetBy(dx: dx, dy: dy))
+        for o in ornements { p.addRect(o.offsetBy(dx: r.minX, dy: r.minY)) }
+        return p
+    }
 }
+
+private struct CleOrnementsTouches: PreferenceKey {
+    nonisolated(unsafe) static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
+}
+/** Un « ::before » ou un « ::after » d'un bouton : posé en absolu, il dit sa place au bouton. */
+struct OrnementToucheHumalis: ViewModifier {
+    let s: StyleHumalis
+    func body(content: Content) -> some View {
+        content.anchorPreference(key: CleOrnementsTouches.self, value: .bounds) { [touche = s.ab == true && s.d != "none" && s.cach != true && s.pe != true] in touche ? [$0] : [] }
+    }
+}
+#if os(iOS)
+private struct LectureOrnementsHumalis: ViewModifier {
+    @Binding var zones: [CGRect]
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(CleOrnementsTouches.self) { ornements in
+            if !ornements.isEmpty || !zones.isEmpty {
+                GeometryReader { g in
+                    let lues = ornements.map { g[$0] }
+                    Color.clear.onChange(of: lues, initial: true) { zones = lues }
+                }
+                .accessibilityHidden(true)
+            }
+        }
+        .transformPreference(CleOrnementsTouches.self) { $0 = [] }
+    }
+}
+#endif
 
 @MainActor func estOuverteHumalis(_ route: Route) -> Bool { (Routeur.commun.chemin.last ?? .accueilHumalis) == route }
 
@@ -2123,7 +2162,7 @@ struct ColleHumalis: ViewModifier {
 private struct CoupeHumalis: ViewModifier {
     let actif: Bool
     let forme: UnevenRoundedRectangle
-    func body(content: Content) -> some View { if actif { content.mask { forme } } else { content } }
+    func body(content: Content) -> some View { if actif { content.mask { forme }.transformPreference(CleOrnementsTouches.self) { $0 = [] } } else { content } }
 }
 private struct PolygoneCoupe: ViewModifier {
     let points: [[MesureHumalis]]?
@@ -2886,6 +2925,27 @@ struct EtatVueHumalis<Contenu: View>: View {
 struct BoutonDessineHumalis: ButtonStyle {
     func makeBody(configuration: ButtonStyleConfiguration) -> some View { CorpsDeBoutonHumalis(configuration: configuration) }
 }
+
+#if os(macOS)
+/** Un bouton dont un « ::before » peut dépasser : sur Mac, un bouton ne répond jamais hors de sa boîte, l'ornement le déclenche lui-même. */
+struct BoutonQuiDepasseHumalis: PrimitiveButtonStyle {
+    func makeBody(configuration: PrimitiveButtonStyleConfiguration) -> some View {
+        Button(configuration).buttonStyle(BoutonDessineHumalis())
+            .overlayPreferenceValue(CleOrnementsTouches.self) { ornements in
+                if !ornements.isEmpty {
+                    GeometryReader { g in
+                        ForEach(ornements.indices, id: \.self) { i in
+                            let r = g[ornements[i]]
+                            Color.clear.contentShape(Rectangle()).frame(width: r.width, height: r.height).onTapGesture { configuration.trigger() }.offset(x: r.minX, y: r.minY)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .transformPreference(CleOrnementsTouches.self) { $0 = [] }
+    }
+}
+#endif
 
 /** L'anneau du clavier suit les coins, comme « :focus-visible » : rien après un clic, ni après une fenêtre qui se ferme. */
 private struct CorpsDeBoutonHumalis: View {
