@@ -1170,7 +1170,8 @@ private suspend fun demanderCodeEnvoye(titre: String, explication: String, valid
         }
     }
     Text(explication)
-    ChampFenetre("Code", code, { code = it.take(LONGUEUR_CODE) }, verifier, KeyboardType.Ascii)
+    // Un code de secours a des lettres : le clavier à chiffres reste pour les réglages qui n'en veulent pas.
+    ChampFenetre("Code", code, { code = it.take(LONGUEUR_CODE) }, verifier, if (valider == "Confirmer") KeyboardType.Ascii else KeyboardType.Number)
     Button(onClick = verifier, enabled = !occupe, modifier = Modifier.fillMaxWidth()) { Text(valider) }
 }
 

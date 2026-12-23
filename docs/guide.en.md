@@ -10253,6 +10253,57 @@ provider verifies the person.
 On the server, `ENCRYPTION_KEY` is required for the six-digit code, and `WEBAUTHN_ALLOWED_ORIGINS` gives
 the site's addresses: the first one sets the passkeys' domain.
 
+#### Codes by email or text message, and trusted devices
+
+The six-digit code can also arrive by email or text message. In the server, list the methods on offer,
+separated by `et`; each person then picks their own:
+
+```humalis
+serveur "boutique" :
+    emails
+    double authentification par application et email et sms
+    appareils de confiance pendant 30 jours
+    code avant de changer le mot de passe
+    donnee note :
+        titre : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut creer note
+        connecte peut modifier note
+        connecte peut supprimer note
+
+page "securite" :
+    titre "Sécurité"
+    bouton "Protéger mon compte"
+    quand l'utilisateur clique sur "Protéger mon compte" :
+        activer double authentification
+```
+
+`double authentification` on its own offers only the authenticator app. `activer double authentification`
+then opens the list of methods, with a button for each. At sign-in the code is sent automatically, and
+the person can ask for another one, switch method or give a recovery code. A code that is sent works
+once and lives ten minutes; at most three sends and five wrong codes per quarter of an hour.
+
+`appareils de confiance pendant 30 jours` (1 to 90) adds a box to the code screen: whoever ticks it no
+longer has to give a code on that device. In an app, Face ID, Touch ID, a fingerprint, Windows Hello or
+the device's code also reopens an expired session. A copied device is refused, and the account's
+sessions are closed. Changing the password forgets the devices.
+
+`code avant de changer le mot de passe` emails a code before the change, then tells the person once it is
+done. The pages have nothing to add: the code window opens by itself.
+
+The email code and the password line need `emails`. Text messages go through the service of your choice,
+set on the server; without an address, text messages are not offered:
+
+| Setting | What it gives |
+| --- | --- |
+| `HUMALIS_SMS_ADRESSE` | the address of the service that sends the messages |
+| `HUMALIS_SMS_AUTORISATION` | the `Authorization` header it asks for |
+| `HUMALIS_SMS_FORMAT` | `json` (default) or `formulaire` (a form) |
+| `HUMALIS_SMS_CHAMP_NUMERO`, `HUMALIS_SMS_CHAMP_TEXTE` | the names of the two fields it expects |
+| `HUMALIS_SMS_CHAMPS` | its fixed fields (`key=value&key=value`) |
+| `HUMALIS_SMS_PAR_JOUR` | the daily cap on sends (200 by default) |
+
 What passkeys need, target by target:
 
 - **Web**: a site on https (or `localhost` during development).

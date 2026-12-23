@@ -1642,7 +1642,8 @@ private struct EcranUnCodeHumalis: View {
     var body: some View {
         CadreCompteHumalis(titre: titre, alerte: alerte, fermer: { fin(nil) }) {
             Text(verbatim: texte)
-            SaisieCodeHumalis(etiquette: "Code", chiffres: false, texte: $code)
+            // Un code de secours a des lettres : le clavier à chiffres reste pour les réglages qui n'en veulent pas.
+            SaisieCodeHumalis(etiquette: "Code", chiffres: valider != "Confirmer", texte: $code)
             BoutonCompteHumalis(titre: valider, occupe: occupe || code.isEmpty) {
                 occupe = true
                 Task {

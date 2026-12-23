@@ -10367,6 +10367,58 @@ pas non plus : c'est le fournisseur qui vérifie la personne.
 Sur le serveur, `ENCRYPTION_KEY` est obligatoire pour le code à six chiffres, et
 `WEBAUTHN_ALLOWED_ORIGINS` donne les adresses du site : la première fixe le domaine des clés.
 
+#### Le code par e-mail ou par SMS, et les appareils de confiance
+
+Le code à six chiffres peut aussi arriver par e-mail ou par SMS. Dans le serveur, on écrit les moyens
+proposés, séparés par « et » ; chaque personne choisit ensuite les siens :
+
+```humalis
+serveur "boutique" :
+    emails
+    double authentification par application et email et sms
+    appareils de confiance pendant 30 jours
+    code avant de changer le mot de passe
+    donnee note :
+        titre : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut creer note
+        connecte peut modifier note
+        connecte peut supprimer note
+
+page "securite" :
+    titre "Sécurité"
+    bouton "Protéger mon compte"
+    quand l'utilisateur clique sur "Protéger mon compte" :
+        activer double authentification
+```
+
+`double authentification` tout court propose seulement l'application d'authentification.
+`activer double authentification` ouvre alors la liste des moyens, avec un bouton pour chacun. À la
+connexion, le code part tout seul, et la personne peut en demander un autre, changer de moyen ou
+donner un code de secours. Un code reçu sert une fois et vit dix minutes ; trois envois et cinq codes
+faux au plus par quart d'heure.
+
+`appareils de confiance pendant 30 jours` (de 1 à 90) ajoute une case à l'écran du code : la personne
+qui la coche n'aura plus de code à donner sur cet appareil. Dans une application, Face ID, Touch ID,
+l'empreinte, Windows Hello ou le code de l'appareil rouvre aussi une session expirée. Un appareil
+copié est refusé, et les sessions du compte se ferment. Changer de mot de passe oublie les appareils.
+
+`code avant de changer le mot de passe` envoie un code par e-mail avant le changement, puis prévient
+la personne une fois qu'il est fait. Les pages n'ont rien à ajouter : la fenêtre du code s'ouvre toute seule.
+
+Le code par e-mail et la ligne du mot de passe demandent `emails`. Le SMS passe par le service de
+votre choix, réglé sur le serveur ; sans adresse, le SMS n'est pas proposé :
+
+| Réglage | Ce qu'il donne |
+| --- | --- |
+| `HUMALIS_SMS_ADRESSE` | l'adresse du service qui envoie les SMS |
+| `HUMALIS_SMS_AUTORISATION` | l'en-tête `Authorization` qu'il demande |
+| `HUMALIS_SMS_FORMAT` | `json` (par défaut) ou `formulaire` |
+| `HUMALIS_SMS_CHAMP_NUMERO`, `HUMALIS_SMS_CHAMP_TEXTE` | le nom des deux champs qu'il attend |
+| `HUMALIS_SMS_CHAMPS` | ses champs fixes (`cle=valeur&cle=valeur`) |
+| `HUMALIS_SMS_PAR_JOUR` | le plafond d'envois par jour (200 par défaut) |
+
 Ce que demandent les clés d'accès, cible par cible :
 
 - **Web** : un site en https (ou `localhost` pendant le développement).
