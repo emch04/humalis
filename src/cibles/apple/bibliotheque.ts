@@ -2424,6 +2424,7 @@ struct BlocReglableHumalis<Contenu: View>: View {
     var minimum: CGFloat = 120
     var maximum: CGFloat = .greatestFiniteMagnitude
     let nom: String
+    var aide: String? = nil
     var repos: Double? = nil
     @ViewBuilder let contenu: () -> Contenu
     @State private var reglage = ReglageHumalis()
@@ -2434,7 +2435,7 @@ struct BlocReglableHumalis<Contenu: View>: View {
         contenu()
             .overlay {
                 if mesure.cote != 0 {
-                    BordReglableHumalis(couleur: .primary, largeur: $largeur, depart: depart, droite: mesure.cote > 0, nom: nom, repos: repos) { v in
+                    BordReglableHumalis(couleur: .primary, largeur: $largeur, depart: depart, droite: mesure.cote > 0, nom: nom, aide: aide, repos: repos) { v in
                         let limites = reglage.dans(ligne).limites
                         return Swift.max(limites.lowerBound, Swift.min(limites.upperBound, v))
                     }

@@ -86,7 +86,7 @@ describe.skipIf(!SWIFT)('dans une vraie fenêtre Mac, sans la souris', () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-bord-'));
     try {
       const sources: string[] = [];
-      for (const [nom, contenu] of projet(genererProjetApple, dessinee, TRAIT)) {
+      for (const [nom, contenu] of projet(genererProjetApple, dessinee, TRAIT, ' et nom "Largeur de {quoi}" et aide "Glisse {quoi}"')) {
         if (!nom.endsWith('.swift') || typeof contenu !== 'string' || /EssaiApp\.swift$/.test(nom)) continue;
         mkdirSync(dirname(join(d, nom)), { recursive: true });
         writeFileSync(join(d, nom), contenu);
