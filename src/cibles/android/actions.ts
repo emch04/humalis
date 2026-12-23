@@ -32,6 +32,8 @@ export interface HoteActions {
   refuser(message: string): void;
   /** Un son d'un jeu, recopié dans assets/ : son nom. */
   ressource?(chemin: string): string;
+  /** Dans une page ou un composant : « vieHumalis » y dit si la page est toujours là. */
+  page?: true;
 }
 
 /** Où s'écrit l'action : un « essayer » laisse passer l'erreur ; une fonction écrite en haut peut « rendre ». */
@@ -295,8 +297,8 @@ export class EcrivainActions {
         const ms = `${this.v.n(a.millisecondes)}.toLong()`;
         e.bloc(`suspend fun ${f}() {`, () => this.branche(e, a.corps, { essai: false, fonction: false }));
         const tantQue = a.tantQue ? this.v.b(a.tantQue) : 'true';
-        if (a.mode === 'apres') e.ligne(`portee.launch { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() }`);
-        else e.ligne(`portee.launch { while (${tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
+        if (a.mode === 'apres') e.ligne(`vieHumalis.affichage.launch { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() }`);
+        else e.ligne(`vieHumalis.affichage.launch { while (${tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
         return;
       }
       case 'copie':
@@ -342,13 +344,16 @@ export class EcrivainActions {
         e.ligne(`${filtre} = ${this.v.x(a.valeur)}`);
         return;
       }
-      case 'retour':
+      case 'retour': {
+        // La personne a pu quitter la page pendant le geste : elle n'en revient pas une seconde fois.
+        const encoreLa = this.hote.page ? '!vieHumalis.quittee && ' : '';
         if (a.vers !== undefined) {
           const route = this.hote.route(a.vers);
           if (!route) return this.hote.refuser(`« revenir vers "${a.vers}" » : cette page n'existe pas`);
-          e.ligne(`if (!revenirHumalis(nav)) allerVers(nav, ${route})`);
-        } else e.ligne('revenirHumalis(nav)');
+          e.ligne(`if (${encoreLa}!revenirHumalis(nav)) allerVers(nav, ${route})`);
+        } else e.ligne(encoreLa ? 'if (!vieHumalis.quittee) revenirHumalis(nav)' : 'revenirHumalis(nav)');
         return;
+      }
       case 'transcription': {
         const cible = this.variable(a.variable);
         if (!cible) return this.hote.refuser(`« transcrire … dans ${a.variable} » : cette variable est inconnue ici`);
@@ -920,7 +925,7 @@ export class EcrivainActions {
     const ecouter = (relire: string): void => {
       if (!a.direct || a.source !== undefined) return;
       const cle = chaineKotlin(`direct:${a.adresse}`);
-      e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { annoncee -> vieHumalis.relireDevant(${cle}, annoncee) { relances[${cle}]?.invoke() } } }`);
+      e.ligne(`if (relances.put(${cle}, ${relire}) == null) vieHumalis.affichage.launch { ecouterDirect(${adresse}) { annoncee -> vieHumalis.relireDevant(${cle}, annoncee) { relances[${cle}]?.invoke() } } }`);
     };
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';

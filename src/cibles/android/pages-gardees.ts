@@ -69,7 +69,11 @@ class EntreeHumalis : ViewModel() {
         numeros.clear()
     }
 
-    override fun onCleared() = finir()
+    /** La page a quitté l'historique. */
+    var quittee = false
+        private set
+
+    override fun onCleared() { quittee = true; finir() }
 }
 
 val LocalEntreeHumalis = staticCompositionLocalOf<EntreeHumalis?> { null }
@@ -108,10 +112,18 @@ fun <T : Any> garder(cle: Any? = null, creer: () -> T): T {
 
 private class EtatGarde<T : Any>(var cle: Any?, var valeur: T)
 
-/** Ce que fait une page, ou un composant : ses actions vont au bout même si une autre page la couvre, et s'arrêtent quand elle est quittée. */
+/** Les gestes de la personne (envoyer, payer, se déconnecter…) : commencés, ils vont au bout, même si leur bouton ou leur page s'en va. */
+val gestesHumalis = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
+
+/** Ce que fait une page, ou un composant. Ce qui n'est qu'un affichage (minuteries, écoutes, relectures) s'arrête avec elle ; ses gestes, non. */
 class VieHumalis(private val entree: EntreeHumalis?) {
     private val taches = SupervisorJob()
-    val portee = CoroutineScope(taches + AndroidUiDispatcher.Main)
+    val portee get() = gestesHumalis
+    private var arretee = false
+    /** Retirée de l'écran, elle ne lance plus d'affichage : un geste qui finit après elle ne rouvre pas une minuterie. */
+    val affichage: CoroutineScope get() = if (arretee) fermee else ouverte
+    private val ouverte = CoroutineScope(taches + AndroidUiDispatcher.Main)
+    private val fermee = CoroutineScope(SupervisorJob().apply { cancel() } + AndroidUiDispatcher.Main)
     val relances = HashMap<String, suspend () -> Unit>()
     val jetons = JetonsRequetes()
     private val faites = HashSet<String>()
@@ -129,7 +141,7 @@ class VieHumalis(private val entree: EntreeHumalis?) {
     suspend fun relireDevant(cle: String, annoncee: Long, relire: suspend () -> Unit) {
         annoncees[cle] = annoncee
         if (entree == null || entree.devant.value) return relireSiBesoin(cle, relire)
-        if (enRetard.add(cle)) portee.launch { devant(); enRetard.remove(cle); relireSiBesoin(cle, relire) }
+        if (enRetard.add(cle)) affichage.launch { devant(); enRetard.remove(cle); relireSiBesoin(cle, relire) }
     }
 
     /** Une lecture commencée après la dernière annonce la montre déjà. */
@@ -146,12 +158,14 @@ class VieHumalis(private val entree: EntreeHumalis?) {
     /** Les minuteries posées par le chargement : celles d'avant s'arrêtent quand il repart. */
     fun departs(): CoroutineScope {
         depart?.cancel()
+        if (arretee) return affichage
         return SupervisorJob(taches).let { depart = it; CoroutineScope(it + AndroidUiDispatcher.Main) }
     }
 
     fun aLaFin(fin: () -> Unit) { fins.add(fin) }
 
     fun arreter() {
+        arretee = true
         taches.cancelChildren()
         fins.toList().forEach { it() }
         relances.clear()
@@ -162,7 +176,10 @@ class VieHumalis(private val entree: EntreeHumalis?) {
         entree?.oublier(this)
     }
 
-    fun suivre() { entree?.suivre(this) }
+    fun reprendre() { arretee = false }
+    fun suivre() { reprendre(); entree?.suivre(this) }
+    /** La page n'est plus dans l'historique : un geste qui finit n'a plus à en revenir. */
+    val quittee get() = entree?.quittee == true
     /** Retirée de la page (une condition, une ligne enlevée) alors que la page est devant. */
     fun retirer() { if (entree == null || entree.devant.value) arreter() }
 }
@@ -170,7 +187,9 @@ class VieHumalis(private val entree: EntreeHumalis?) {
 @Composable
 fun vieDePageHumalis(): VieHumalis {
     val entree = LocalEntreeHumalis.current
-    val vie = garder { VieHumalis(entree) }
+    val gardee = garder { VieHumalis(entree) }
+    // Revenue à l'écran (une ligne d'une longue liste), elle montre de nouveau, dès ce dessin.
+    val vie = remember(gardee) { gardee.apply { reprendre() } }
     DisposableEffect(vie) {
         vie.suivre()
         onDispose { vie.retirer() }

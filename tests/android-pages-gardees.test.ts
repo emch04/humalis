@@ -29,14 +29,15 @@ describe('les pages de l’historique, sur Android', () => {
     expect(p).toContain('var champAccord by garder { mutableStateOf(false) }');
     expect(p).toMatch(/var \w*[Dd]etails\w* by remember \{ mutableStateOf\(false\) \}/);
   });
-  it('ses actions vont au bout ; elles s’arrêtent quand elle est quittée, ou quand l’écran est refait', () => {
+  it('ses gestes vont au bout ; ses affichages s’arrêtent quand elle est quittée, ou quand l’écran est refait', () => {
     expect(p).toContain('val portee = vieHumalis.portee');
-    expect(garde).toMatch(/override fun onCleared\(\) = finir\(\)/);
+    expect(garde).toMatch(/override fun onCleared\(\) \{ quittee = true; finir\(\) \}/);
+    expect(garde).toMatch(/val portee get\(\) = gestesHumalis/);
     expect(garde).toMatch(/if \(ecran != null\) finir\(\)/);
     expect(garde).toMatch(/fun retirer\(\) \{ if \(entree == null \|\| entree\.devant\.value\) arreter\(\) \}/);
   });
   it('couverte, ses minuteries attendent ; au retour, celles de la page ne sont pas doublées, celles du chargement repartent seules', () => {
-    expect(p).toMatch(/if \(!vieHumalis\.premiere\("auChargement2"\)\) return[\s\S]*?portee\.launch \{ while \(true\) \{ delay\([^)]*\)\); vieHumalis\.devant\(\); if \(true\) minuterie\d\(\) \} \}|portee\.launch \{ while \(true\) \{ delay\([^;]*; vieHumalis\.devant\(\);/);
+    expect(p).toMatch(/if \(!vieHumalis\.premiere\("auChargement2"\)\) return[\s\S]*?affichage\.launch \{ while \(true\) \{ delay\([^)]*\)\); vieHumalis\.devant\(\); if \(true\) minuterie\d\(\) \} \}|affichage\.launch \{ while \(true\) \{ delay\([^;]*; vieHumalis\.devant\(\);/);
     expect(p).toMatch(/suspend fun auChargement1\(\) \{\s*val departHumalis = vieHumalis\.departs\(\)[\s\S]*?departHumalis\.launch \{ delay\([^;]*; vieHumalis\.devant\(\);/);
     expect(garde).toMatch(/fun departs\(\): CoroutineScope \{\s*depart\?\.cancel\(\)/);
   });
@@ -46,7 +47,7 @@ describe('la même page avec un autre filtre, sur Android', () => {
   const m = String(new Map(fichiers('page "accueil" :\n    titre "A"\n    lien "R" vers "reglages" avec vue "x"\n\npage "reglages" avec filtre vue :\n    titre "R"\n    bouton "Revenir"\n    quand l\'utilisateur clique sur "Revenir" :\n        revenir\n')).get('MainActivity.kt'));
   it('elle reste à l’écran et change de filtre ; un autre paramètre d’adresse se pose dessus', () => {
     // « navigate » referait la page entière : l'écran serait vide un instant.
-    expect(m).toMatch(/fun allerVers\([^)]*\) \{\s*if \(!surPlace\(nav\.currentBackStackEntry, route\)\) nav\.navigate\(route\)\s*\}/);
+    expect(m).toMatch(/fun allerVers\([^)]*\) \{\s*val nav = aLEcran\(navDuGeste\)\s*if \(!surPlace\(nav\.currentBackStackEntry, route\)\) nav\.navigate\(route\)\s*\}/);
     expect(m).toMatch(/if \(avant\.substringBefore\('\?'\) != route\.substringBefore\('\?'\)\) return false/);
     expect(m).toContain('vueLu = filtreDe(e, "vue")');
     expect(garde).toMatch(/fun montrer\(route: String\) \{ adresse\.value = route; tours\.intValue\+\+ \}/);

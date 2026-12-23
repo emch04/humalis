@@ -2964,11 +2964,10 @@ object Session {
 
     suspend fun seDeconnecter(): Unit = withContext(NonCancellable) {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
-        fermerLesReponses?.invoke()
-        brut("/auth/logout", "POST", fiche())
+        // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
+        val fini = jeton
         oublier()
-        // Même sans réseau : les données de ce compte ne restent pas à l'écran.
-        Coffre.effacer(CLE_COMPTE)
+        brut("/auth/logout", "POST", fiche(), if (fini == null) emptyMap() else mapOf("Authorization" to "Bearer " + fini))
         relire(voulue = true)
     }
 

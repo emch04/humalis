@@ -2152,9 +2152,10 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     func seDeconnecter() async {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         await Task {
-            fermerLesReponses?()
-            _ = try? await envoyer("/auth/logout", [:])
+            // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
+            let adieu = requete("/auth/logout", methode: "POST", corps: [:])
             oublier()
+            if let adieu { _ = try? await ReponseBorneeHumalis.lire(adieu, Serveur.commun.sessionReseau, octetsMax: 8_388_608) }
             await relire(voulue: true)
         }.value
     }

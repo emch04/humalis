@@ -22,7 +22,7 @@ it.skipIf('raison' in jvm)('des changements rapprochés font une seule lecture, 
   const fichiers = produits();
   const lire = (nom: string) => String([...fichiers].find(([n]) => n.endsWith(`/${nom}`))![1]);
   const ecoute = lire('PageAccueil.kt').match(/if \(relances\.put\(.*ecouterDirect\(.*/)![0].replace(/, charger\d+\)/, ', charger)');
-  const vie = lire('PagesGardees.kt').match(/class VieHumalis\([\s\S]*?\n\}\n/)![0];
+  const vie = lire('PagesGardees.kt').match(/val gestesHumalis = [\s\S]*?\nclass VieHumalis\([\s\S]*?\n\}\n/)![0];
   const direct = lire('Direct.kt').replace(/^package .*$/m, '');
   const d = mkdtempSync(join(tmpdir(), 'humalis-direct-'));
   try {
@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.first
 import java.util.concurrent.Executors
 
 object AndroidUiDispatcher { val Main = Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }.asCoroutineDispatcher() }
-class EntreeHumalis { val devant = MutableStateFlow(true); fun suivre(v: VieHumalis) {}; fun oublier(v: VieHumalis) {} }
+class EntreeHumalis { val devant = MutableStateFlow(true); val quittee = false; fun suivre(v: VieHumalis) {}; fun oublier(v: VieHumalis) {} }
 class JetonsRequetes
 object Session { val jeton: String? = null; fun renouveler() {} }
 object Configuration { var SERVEUR = "" }
