@@ -150,4 +150,44 @@ print("§retour : \\(recu) \\(relus)")
 directs.annuler()`)).toEqual(['couverte : a pas relue', 'retour : abc 1']);
     } finally { api.closeAllConnections(); api.close(); }
   }, 300_000);
+
+  it.skipIf(!avecSwift)('écoute en direct : des changements rapprochés font une seule lecture, et le retour de la page ne relit pas deux fois (exécuté)', async () => {
+    const flux: { write: (t: string) => unknown }[] = [];
+    const api = createServer((req, res) => {
+      req.resume();
+      // Trois changements d'un coup.
+      if (req.url === '/encore') { for (const f of flux) for (let i = 0; i < 3; i++) f.write('data: change\n\n'); res.writeHead(200).end('ok'); return; }
+      if (!req.url!.endsWith('/direct')) { res.writeHead(401).end(); return; }
+      res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(': la\n\n'); flux.push(res);
+    });
+    await new Promise<void>((pret) => api.listen(0, '127.0.0.1', pret));
+    try {
+      const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+      const { application } = compiler(programme('source "api" :', `>adresse "${base}"`, '>session astratra', '>essais 0', 'page "accueil" :', '>titre "A"'));
+      expect(await jouerSwift(application!, `
+nonisolated(unsafe) var cachee = false
+var relus = 0
+let place = PlaceDePageHumalis(cachee: { cachee }), directs = ConnexionsDirect()
+func attendre(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+func annoncer() async { _ = try? await URLSession.shared.data(from: URL(string: "${base}/encore")!); await attendre(60) }
+directs.ecouter("/notes", place: place) { relus += 1 }
+await attendre(800)
+await annoncer()
+await attendre(3200)
+print("§devant : \\(relus)")
+relus = 0; cachee = true
+await annoncer()
+cachee = false; place.reveiller()
+await attendre(3200)
+print("§revenue aussitôt : \\(relus)")
+relus = 0; cachee = true
+await annoncer(); await attendre(1500); await annoncer()
+cachee = false; place.reveiller()
+await attendre(3200)
+print("§revenue pendant une annonce : \\(relus)")
+await annoncer(); await attendre(3200)
+print("§puis une autre : \\(relus)")
+directs.annuler()`)).toEqual(['devant : 1', 'revenue aussitôt : 1', 'revenue pendant une annonce : 1', 'puis une autre : 2']);
+    } finally { api.closeAllConnections(); api.close(); }
+  }, 300_000);
 });

@@ -1607,15 +1607,43 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 @MainActor final class ConnexionsDirect {
     private var taches: [String: Task<Void, Never>] = [:]
     private var enRetard: Set<String> = []
+    /** Combien de lectures ont commencé pour une adresse, et combien quand sa dernière annonce est arrivée. */
+    private var lectures: [String: Int] = [:]
+    private var annoncees: [String: Int] = [:]
+    /** Une annonce attend sa lecture, ou une autre est arrivée pendant cette lecture. */
+    private var enCours: Set<String> = []
+    private var encore: Set<String> = []
+
+    private func lire(_ adresse: String, _ relire: @MainActor () async -> Void) async {
+        lectures[adresse, default: 0] += 1
+        await relire()
+    }
+
+    /** Une lecture à la fois : des annonces rapprochées n'en font qu'une, et une lecture commencée après elles les montre déjà. */
+    private func annoncer(_ adresse: String, _ place: PlaceDePageHumalis?, _ relire: @escaping @MainActor () async -> Void) {
+        annoncees[adresse] = lectures[adresse, default: 0]
+        guard enCours.insert(adresse).inserted else { encore.insert(adresse); return }
+        taches[adresse + " annoncée"] = Task { @MainActor in
+            repeat {
+                // Le hasard évite que tout le monde relise au même instant.
+                try? await Task.sleep(for: .milliseconds(Int.random(in: 120...920)))
+                if Task.isCancelled { return }
+                encore.remove(adresse)
+                if lectures[adresse, default: 0] == annoncees[adresse] { await relireDevant(adresse, place, relire) }
+                if Task.isCancelled { return }
+            } while encore.contains(adresse)
+            enCours.remove(adresse)
+        }
+    }
 
     /** Page couverte : les changements ne sont pas relus un par un ; une seule lecture part à son retour. */
     private func relireDevant(_ adresse: String, _ place: PlaceDePageHumalis?, _ relire: @escaping @MainActor () async -> Void) async {
-        guard let place, place.couverte else { return await relire() }
+        guard let place, place.couverte else { return await lire(adresse, relire) }
         guard enRetard.insert(adresse).inserted else { return }
         taches[adresse + " au retour"] = Task { @MainActor in
             await place.devant()
             enRetard.remove(adresse)
-            if !Task.isCancelled { await relire() }
+            if !Task.isCancelled { await lire(adresse, relire) }
         }
     }
 
@@ -1630,11 +1658,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
                     // Après une coupure, on rattrape ce qui a changé entre-temps.
                     if dejaOuvert { await self.relireDevant(adresse, place, relire) }
                     dejaOuvert = true
-                }, changement: {
-                    // Le hasard évite que tout le monde relise au même instant.
-                    try? await Task.sleep(for: .milliseconds(Int.random(in: 120...920)))
-                    if !Task.isCancelled { await self.relireDevant(adresse, place, relire) }
-                })
+                }, changement: { self.annoncer(adresse, place, relire) })
                 if Task.isCancelled { return }
                 try? await Task.sleep(for: .seconds(attente))
                 attente = Swift.min(attente * 2, 30)
@@ -1646,6 +1670,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         taches.values.forEach { $0.cancel() }
         taches = [:]
         enRetard = []
+        enCours = []
+        encore = []
     }
 }
 
