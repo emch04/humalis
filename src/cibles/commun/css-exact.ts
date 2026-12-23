@@ -1633,6 +1633,27 @@ export class CssExact {
     });
   }
 
+  /** Les règles d'une fin de sélecteur qui nomment une classe que la page ajoute ou retire, avec ces classes. */
+  private reglesMobiles(toutes: ConditionsRangees, mobiles: ReadonlySet<string>, cle: string): [Regle, string[]][] {
+    let parFin = this.mobilesParFin.get(toutes);
+    if (!parFin) this.mobilesParFin.set(toutes, (parFin = new Map()));
+    let lues = parFin.get(cle);
+    if (!lues) parFin.set(cle, (lues = (this.parFin.get(cle) ?? []).flatMap((r): [Regle, string[]][] => { const l = [...this.classesDeRegle(r)].filter((cl) => mobiles.has(cl)); return l.length ? [[r, l]] : []; })));
+    return lues;
+  }
+  private readonly mobilesParFin = new WeakMap<ConditionsRangees, Map<string, [Regle, string[]][]>>();
+
+  /** Une règle de cette fin de sélecteur lit cet état sur cet élément : la réponse sert à tout ce que l'élément contient. */
+  private lueSous(cle: string, classe: string, porteur: Boite, vise: boolean): boolean {
+    let lues = this.etatsLus.get(porteur);
+    if (!lues) this.etatsLus.set(porteur, (lues = new Map()));
+    const quoi = `${this.courant.sombre} ${vise} ${classe} ${cle}`;
+    let lu = lues.get(quoi);
+    if (lu === undefined) lues.set(quoi, (lu = (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, classe, porteur, vise))));
+    return lu;
+  }
+  private readonly etatsLus = new WeakMap<Boite, Map<string, boolean>>();
+
   /**
    * Celles qui touchent cet élément : les siennes, celles de ses ancêtres, et celles qu'un « :has(…) » regarde ailleurs dans la même
    * vue. Seulement si une règle nomme une de leurs classes, et si leur condition se lit là où l'élément est écrit. Quatre au plus.
@@ -1650,8 +1671,8 @@ export class CssExact {
     const avant = this.changeantes;
     this.changeantes = mobiles;
     try {
-      for (const cle of cles) for (const r of this.parFin.get(cle) ?? []) {
-        const siennesDeRegle = [...this.classesDeRegle(r)].filter((cl) => mobiles.has(cl) && !nommees.has(cl));
+      for (const cle of cles) for (const [r, mobilesDeRegle] of this.reglesMobiles(toutes, mobiles, cle)) {
+        const siennesDeRegle = mobilesDeRegle.filter((cl) => !nommees.has(cl));
         if (siennesDeRegle.length && this.correspond(this.sansCeQuiBouge(r), b, DEDANS)) for (const cl of siennesDeRegle) nommees.add(cl);
       }
     } finally { this.changeantes = avant; }
@@ -1692,7 +1713,7 @@ export class CssExact {
       }
       // Un état ne compte que si une règle le lit sur l'élément qui le porte, et change celui-ci.
       const etat = enEtat(c.si);
-      if (etat && !duParent.has(c) && !cles.some((cle) => (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, c.classes[0]!, c.boite, c.boite === b)))) continue;
+      if (etat && !duParent.has(c) && !cles.some((cle) => this.lueSous(cle, c.classes[0]!, c.boite, c.boite === b))) continue;
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
       else if (!etat && (marque || c.classes.some((cl) => visees.aHas.has(cl)))) {
