@@ -245,6 +245,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'J’ai gardé ces codes': { es: 'He guardado estos códigos', pt: 'Guardei estes códigos', sw: 'Nimehifadhi misimbo hii', ln: 'Nabateli bakode oyo' },
   'Confirmez votre mot de passe': { es: 'Confirme su contraseña', pt: 'Confirme a sua palavra-passe', sw: 'Thibitisha nenosiri lako', ln: 'Ndimisa mot de passe na yo' },
   'Votre mot de passe': { es: 'Su contraseña', pt: 'A sua palavra-passe', sw: 'Nenosiri lako', ln: 'Mot de passe na yo' },
+  'Afficher le mot de passe': { es: 'Mostrar la contraseña', pt: 'Mostrar a palavra-passe', sw: 'Onyesha nenosiri', ln: 'Kolakisa mot de passe' },
+  'Masquer le mot de passe': { es: 'Ocultar la contraseña', pt: 'Ocultar a palavra-passe', sw: 'Ficha nenosiri', ln: 'Kobomba mot de passe' },
   'Continuer': { es: 'Continuar', pt: 'Continuar', sw: 'Endelea', ln: 'Kokoba' },
   // Le transport et la sécurité du compte (serveur.js, compte-securise.js).
   "Le serveur n'a pas répondu.": { es: 'El servidor no ha respondido.', pt: 'O servidor não respondeu.', sw: 'Seva haikujibu.', ln: 'Serveur ezongisi eyano te.' },

@@ -374,7 +374,41 @@ public static class Dessin
         return boite;
     }
     /// <summary>« ::before », « ::after » : une boîte vide, que le Narrateur ne lit pas.</summary>
-    public static BoiteDessinee Ornement(Func<StyleDessine> style) => Boite(style);
+    public static BoiteDessinee Ornement(Func<StyleDessine> style)
+    {
+        var o = Boite(style);
+        o.Loaded += (_, _) => EtendreLeClic(o);
+        return o;
+    }
+
+    /// <summary>
+    /// « .carte button::after { position:absolute; inset:0 } » : rien à voir, mais toute la carte positionnée répond au clic de ce bouton,
+    /// pas seulement son mot. Un autre bouton de la carte garde le sien : il a déjà pris l'événement.
+    /// </summary>
+    private static void EtendreLeClic(BoiteDessinee ornement)
+    {
+        if (StyleDe(ornement) is not { Ab: true, Fx: false, Traverse: false } s || s.D == "none" || s.Fonds.Length > 0 || s.Ombres.Length > 0 || s.Masque is not null || s.IconeFond is not null || s.BordsEp.Any(b => b > 0)) return;
+        BoutonDessine? bouton = null;
+        for (var e = VisualTreeHelper.GetParent(ornement); e is not null; e = VisualTreeHelper.GetParent(e))
+        {
+            if (e is BoutonDessine b) { bouton ??= b; continue; }
+            if (e is not BoiteDessinee carte || StyleDe(carte) is not { } c || !(c.Re || c.Ab || c.Fx || c.Sk is not null)) continue;
+            if (bouton is null) return;
+            void Cliquer(object _, MouseButtonEventArgs clic)
+            {
+                if (clic.Handled || !bouton.IsEnabled) return;
+                clic.Handled = true;
+                bouton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, bouton));
+            }
+            void Partir(object _, RoutedEventArgs fin) { carte.MouseLeftButtonUp -= Cliquer; ornement.Unloaded -= Partir; }
+            carte.Touchable = true;
+            carte.InvalidateVisual();
+            carte.Cursor ??= Cursors.Hand;
+            carte.MouseLeftButtonUp += Cliquer;
+            ornement.Unloaded += Partir;
+            return;
+        }
+    }
     /// <summary>« defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit.</summary>
     public static BoiteDessinee Fil(Func<StyleDessine> style, FilHumalis? fil, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu, true, fil), style);
 

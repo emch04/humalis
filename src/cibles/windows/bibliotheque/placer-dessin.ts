@@ -101,7 +101,7 @@ public sealed partial class StyleDessine
 {
     // La boîte et sa mise en page.
     public string? D, Jc, Ai, Ji, Ac, As, Js, Ta;
-    public bool Ix, Col, Wr, Ab, Fx, Cv, Ins, Dn;
+    public bool Ix, Col, Wr, Ab, Re, Fx, Cv, Ins, Dn;
     /// <summary>« overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite.</summary>
     public bool Coupe, Defile, DefileCote;
     public double Gl, Gc;
@@ -149,7 +149,7 @@ public sealed partial class StyleDessine
         var s = new StyleDessine
         {
             D = T("d"), Jc = T("jc"), Ai = T("ai"), Ji = T("ji"), Ac = T("ac"), As = T("as"), Js = T("js"), Ta = T("ta"),
-            Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"), Coupe = B("oh"), Defile = B("sc"), DefileCote = B("sx"),
+            Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Re = B("re"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"), Coupe = B("oh"), Defile = B("sc"), DefileCote = B("sx"),
             Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
             Gcs = E("gcs"), Gce = E("gce"), Grs = E("grs"), Gre = E("gre"), Or = E("or") ?? 0,
             Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,

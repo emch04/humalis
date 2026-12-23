@@ -119,7 +119,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
-    var ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
+    var re: Bool?, ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
@@ -189,6 +189,9 @@ struct StyleHumalis: Codable, Hashable {
     var lM: MesureHumalis? { get { stockage.v.lM } set { ecrire { $0.lM = newValue } } }
     var hM: MesureHumalis? { get { stockage.v.hM } set { ecrire { $0.hM = newValue } } }
     var ab: Bool? { get { stockage.v.ab } set { ecrire { $0.ab = newValue } } }
+    var re: Bool? { get { stockage.v.re } set { ecrire { $0.re = newValue } } }
+    /** « position » autre que « static » : ce qu'elle contient en « absolute » se mesure sur elle. */
+    var positionnee: Bool { re == true || ab == true || fx == true || sk != nil }
     var to: MesureHumalis? { get { stockage.v.to } set { ecrire { $0.to = newValue } } }
     var ri: MesureHumalis? { get { stockage.v.ri } set { ecrire { $0.ri = newValue } } }
     var bo: MesureHumalis? { get { stockage.v.bo } set { ecrire { $0.bo = newValue } } }
@@ -449,8 +452,33 @@ private struct CleOrnementsTouches: PreferenceKey {
 /** Un « ::before » ou un « ::after » d'un bouton : posé en absolu, il dit sa place au bouton. */
 struct OrnementToucheHumalis: ViewModifier {
     let s: StyleHumalis
+    @Environment(\.boitePositionneeHumalis) private var carte
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.vueHumalis) private var vue
+    @State private var autour: CGRect?
+    /** « .carte button::after { position:absolute; inset:0 } » : rien à voir, mais toute la carte se touche, pas seulement le mot. */
+    private var zone: CGRect? {
+        guard s.fx != true, (s.fo ?? []).isEmpty, !s.bordsEp.contains(where: { $0 > 0 }), let r = autour else { return nil }
+        let x = ContexteDessin(z: z, vue: vue, zoneHaut: 0, zoneBas: 0)
+        guard let haut = s.to?.en(r.height, x), let bas = s.bo?.en(r.height, x), let gauche = s.le?.en(r.width, x), let droite = s.ri?.en(r.width, x) else { return nil }
+        return CGRect(x: r.minX + gauche, y: r.minY + haut, width: max(0, r.width - gauche - droite), height: max(0, r.height - haut - bas))
+    }
     func body(content: Content) -> some View {
-        content.anchorPreference(key: CleOrnementsTouches.self, value: .bounds) { [touche = s.ab == true && s.d != "none" && s.cach != true && s.pe != true] in touche ? [$0] : [] }
+        content
+            .onGeometryChange(for: CGRect?.self) { [carte] g in carte.flatMap { g.bounds(of: .named($0)) } } action: { autour = $0 }
+            .anchorPreference(key: CleOrnementsTouches.self, value: zone.map { .rect($0) } ?? .bounds) { [touche = s.ab == true && s.d != "none" && s.cach != true && s.pe != true] in touche ? [$0] : [] }
+    }
+}
+/** La boîte positionnée la plus proche : ce qu'elle contient en « absolute », même loin, se mesure sur elle. */
+private struct CleCarte: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+extension EnvironmentValues {
+    var boitePositionneeHumalis: Namespace.ID? { get { self[CleCarte.self] } set { self[CleCarte.self] = newValue } }
+}
+private struct BoitePositionneeHumalis: ViewModifier {
+    let positionnee: Bool
+    @Namespace private var nom
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.boitePositionneeHumalis) { [nom, positionnee] in if positionnee { $0 = nom } }.coordinateSpace(.named(nom))
     }
 }
 private struct LectureOrnementsHumalis: ViewModifier {
@@ -1987,6 +2015,7 @@ struct BoiteHumalis<Contenu: View>: View {
             .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme))
             .background { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) }
             .modifier(PolygoneCoupe(points: s.po, x: x))
+            .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
             .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))

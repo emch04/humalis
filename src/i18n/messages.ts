@@ -191,6 +191,8 @@ export const MESSAGES: Versions[] = [
   { fr: 'J’ai gardé ces codes', en: 'I have saved these codes' },
   { fr: 'Confirmez votre mot de passe', en: 'Confirm your password' },
   { fr: 'Votre mot de passe', en: 'Your password' },
+  { fr: 'Afficher le mot de passe', en: 'Show password' },
+  { fr: 'Masquer le mot de passe', en: 'Hide password' },
   { fr: 'Continuer', en: 'Continue' },
   // Le transport et la sécurité du compte (serveur.js, compte-securise.js).
   { fr: "Le serveur n'a pas répondu.", en: 'The server did not answer.' },

@@ -24,6 +24,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavController
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -95,6 +98,14 @@ fun PageGardeeHumalis(nav: NavHostController, entree: NavBackStackEntry, contenu
     val garde = remember(entree, activite) { ViewModelProvider(entree)[EntreeHumalis::class.java].also { it.attacher(activite) } }
     LaunchedEffect(nav, garde) { nav.currentBackStackEntryFlow.collect { garde.devant.value = it.id == entree.id } }
     DisposableEffect(nav, garde) { onDispose { garde.devant.value = nav.currentBackStackEntry?.id == entree.id } }
+    // Quitter la page ferme le clavier, comme dans un navigateur : sinon il couvre la suivante. La première annonce est la page elle-même.
+    val saisie = LocalFocusManager.current
+    val clavier = LocalSoftwareKeyboardController.current
+    DisposableEffect(nav, entree) {
+        val ecoute = NavController.OnDestinationChangedListener { c, _, _ -> if (c.currentBackStackEntry?.id != entree.id) { saisie.clearFocus(); clavier?.hide() } }
+        nav.addOnDestinationChangedListener(ecoute)
+        onDispose { nav.removeOnDestinationChangedListener(ecoute) }
+    }
     CompositionLocalProvider(LocalEntreeHumalis provides garde, content = contenu)
 }
 
