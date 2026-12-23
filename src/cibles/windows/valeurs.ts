@@ -211,8 +211,13 @@ export class ExpressionsCs {
   }
 
   expr(v: Valeur): string {
+    // Entre entiers, un dépassement se refuse aussi.
+    if (!this.affichage || (!peutRefuser(v) && !(v.type === 'calcul' && this.entier(v)))) return this.exprNue(v);
+    // Le calcul entier devient vide, jamais un morceau remplacé au milieu : ce qu'il contient n'est pas gardé à part.
+    this.affichage = false;
     const code = this.exprNue(v);
-    if (!this.affichage || !peutRefuser(v) || code === '(object?)null') return code;
+    this.affichage = true;
+    if (code === '(object?)null') return code;
     return this.entier(v) ? `V.OuVide(() => ${code}, 0L)` : `V.OuVide(() => ${code})`;
   }
 

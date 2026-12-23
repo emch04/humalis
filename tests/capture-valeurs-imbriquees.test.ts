@@ -183,7 +183,10 @@ describe('le code natif produit', () => {
     expect(apple).toMatch(/#if os\(macOS\)[^#]*DispatchQueue\.main\.async \{ NSSetUncaughtExceptionHandler\(exceptionFatale\) \}/);
     // Un signal n'alloue rien : l'instant s'y écrit chiffre par chiffre.
     expect(apple.slice(apple.indexOf('private func signalFatal'), apple.indexOf('private func nettoyer'))).toContain('ecrireNombre(fd, time(nil))');
-    expect(android.slice(android.indexOf('setDefaultUncaughtExceptionHandler {'), android.indexOf('ancien?.uncaughtException'))).toMatch(/put\("date", instant\(\)\)[\s\S]*put\("appels", appelsDe\(exception\)\)/);
+    expect(android.slice(android.indexOf('fun garder(exception: Throwable)'), android.indexOf('val ancien = Thread.getDefaultUncaughtExceptionHandler()'))).toMatch(/put\("date", instant\(\)\)[\s\S]*put\("appels", appelsDe\(exception\)\)/);
+    expect(android).toMatch(/setDefaultUncaughtExceptionHandler \{ fil, exception ->\s+garder\(exception\)/);
+    // Une action qui échoue sans fermer l'application est signalée aussi.
+    expect(android).toContain('ErreursRattrapees.signaler = { garder(it) }');
   });
 
   it('une capture plate n’écrit aucune des fonctions de valeurs', () => {

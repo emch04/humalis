@@ -66,8 +66,10 @@ describe.each([['ordinaire', false], ['dessinée', true]] as const)('une valeur 
   it('Android : chaque valeur affichée est gardée par « valeurOuVide »', () => {
     for (const code of carte(produire(genererProjetAndroid, dessinee))) {
       for (const outil of ['heure', 'demi', 'reste', 'element', 'enNombre', 'anneeHumalis', 'caractere']) {
-        for (const ligne of code.split('\n').filter((l) => new RegExp(`\\b${outil}\\w*\\(`).test(l) && !/changer|suspend|^\s+vus = |fun quand/.test(l))) expect(ligne).toMatch(new RegExp(`valeurOuVide\\(null\\) \\{ ${outil}\\w*\\(`));
+        for (const ligne of code.split('\n').filter((l) => new RegExp(`\\b${outil}\\w*\\(`).test(l) && !/changer|suspend|^\s+vus = |fun quand/.test(l))) expect(ligne).toMatch(/valeurOuVide\(null\) \{ \w+\(/);
       }
+      // Un calcul se refuse en entier : rien n'est gardé à l'intérieur.
+      expect(code).toMatch(/valeurOuVide\(null\) \{ demi\(enNombre\w*\(/);
       expect(code).toMatch(/fun annee_?[lL]ue\(\): Any\? = valeurOuVide\(null\) \{/);
     }
   });

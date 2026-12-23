@@ -75,8 +75,8 @@ describe('comparer deux dates d’une source : le même ordre partout', () => {
     const tout = (f: Map<string, unknown>) => [...f.values()].filter((v) => typeof v === 'string').join('\n');
     expect(tout(genererProjetMoteur(a, { ...(options as object), adresse: 'https://s.exemple.org' } as never) as never)).toMatch(/comparerDatesHumalis\(p(\.v)?\.horslignedepuis, p(\.v)?\.vuLe\) < 0/i);
     expect(tout(genererProjetApple(a, options).fichiers)).toMatch(/comparerDatesHumalis\([^\n]+\) < 0/);
-    expect(tout(genererProjetAndroid(a, options).fichiers)).toMatch(/plusPetitHumalis\(comparerDatesHumalis\([^\n]+\), 0\.0\)/);
-    expect(tout(genererProjetWindows(a, options).fichiers)).toMatch(/V\.PlusPetit\(V\.ComparerDates\([^\n]+\), 0d\)/);
+    expect(tout(genererProjetAndroid(a, options).fichiers)).toMatch(/plusPetitHumalis\((?:valeurOuVide\(null\) \{ )?comparerDatesHumalis\([^\n]+\)(?: \})?, 0\.0\)/);
+    expect(tout(genererProjetWindows(a, options).fichiers)).toMatch(/V\.PlusPetit\((?:V\.OuVide\(\(\) => )?V\.ComparerDates\([^\n]+\), 0d\)/);
   });
 
   const commun = (dossier: string) => ({ cwd: dossier, encoding: 'utf8' as const, timeout: 180_000 });
