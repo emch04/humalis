@@ -334,6 +334,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable vu = faux\n    ligne avec nom "Ouvrir la Lune" et cliquable :\n        texte "Lune"\n    quand l\'utilisateur clique sur "Ouvrir la Lune" :\n        changer vu par vrai'),
   }),
   mot({
+    mot: 'aide',
+    categorie: 'option',
+    concept: 'option.aide',
+    contextes: ['option'],
+    cibles: ecran('aria-describedby sur le bord du bloc', 'aria-describedby sur le bord du bloc'),
+    couvre: [],
+    description: '« colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir" et largeur reglable dans l : » : le lecteur d’écran la lit sur le bord qui se glisse, après son nom.',
+    exemple: PAGE('    variable largeur_liste = rien\n    ligne :\n        colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir" et largeur reglable dans largeur_liste :\n            texte "Les conversations"\n        colonne :\n            texte "La conversation"'),
+  }),
+  mot({
     mot: 'mise en forme',
     categorie: 'option',
     concept: 'option.miseEnForme',

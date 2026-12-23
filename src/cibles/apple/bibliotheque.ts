@@ -2294,6 +2294,8 @@ struct BordReglableHumalis: View {
     let depart: Double?
     let droite: Bool
     let nom: String
+    /** Le conseil que VoiceOver lit après le nom. */
+    var aide: String? = nil
     var echelle: CGFloat = 1
     /** Le trait au repos, et son épaisseur : ce que le style en dit (« .humalis-largeur::after »). */
     var repos: Double? = nil
@@ -2349,6 +2351,7 @@ struct BordReglableHumalis: View {
             }
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: nom))
+            .accessibilityHint(Text(verbatim: aide ?? ""))
             .accessibilityValue(Text(verbatim: "\(Int((g.size.width / echelle).rounded()))"))
             .accessibilityAdjustableAction { sens in largeur = points(g.size.width + (sens == .increment ? 20 : -20) * echelle) }
             .frame(width: g.size.width, height: g.size.height, alignment: droite ? .trailing : .leading)

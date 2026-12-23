@@ -1475,7 +1475,7 @@ export class GenerateurPage implements HotePage {
       style = `${nu}.deLargeurHumalis(${l.code}${cote ? `, cote: ${cote}` : ''})`;
       const ecrire = l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`;
       const trait = this.exact!.partiesDe(noeud)?.get('poignee')?.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-      const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${this.nomDuBord(noeud)}${trait ? `, trait: ${trait}` : ''})`;
+      const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${this.nomDuBord(noeud)}${this.aideDuBord(noeud)}${trait ? `, trait: ${trait}` : ''})`;
       extra = [...extra, `§.overlay { ${cote ? `if ${cote} != 0 { ${poignee} }` : poignee} }`];
     }
     const autour = [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))];
@@ -1939,6 +1939,11 @@ export class GenerateurPage implements HotePage {
     return noeud.nomDuBord ? this.valeurs.enTexte(noeud.nomDuBord) : messageSwift('Régler la largeur', this.app);
   }
 
+  /** « avec aide "…" » sur ce bloc : le conseil que VoiceOver lit après le nom. */
+  private aideDuBord(noeud: Extract<NoeudVue, { type: 'bloc' }>): string {
+    return noeud.aideDuBord ? `, aide: ${this.valeurs.enTexte(noeud.aideDuBord)}` : '';
+  }
+
   /** « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste. */
   private ecrireBloc(e: Ecrivain, recu: Extract<NoeudVue, { type: 'bloc' }>): void {
     if (!this.rangeesReglees.has(recu)) { this.ecrireBlocNu(e, recu); return; }
@@ -1951,7 +1956,7 @@ export class GenerateurPage implements HotePage {
     const l = this.valeurs.expr({ type: 'variable', nom: recu.largeurReglable }), repos = this.app.css.reposDuBord(recu.classes);
     const reglages = [
       `largeur: Binding(get: { ${l.code} }, set: { ${l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`} })`, `depart: ${recu.largeurDeDepart ?? 'nil'}`,
-      ...(naturelle ? [`naturelle: ${naturelle}`] : []), ...(minimum ? [`minimum: ${minimum}`] : []), ...(maximum ? [`maximum: ${maximum}`] : []), `nom: ${this.nomDuBord(recu)}`,
+      ...(naturelle ? [`naturelle: ${naturelle}`] : []), ...(minimum ? [`minimum: ${minimum}`] : []), ...(maximum ? [`maximum: ${maximum}`] : []), `nom: ${this.nomDuBord(recu)}${this.aideDuBord(recu)}`,
       ...(repos === undefined ? [] : [`repos: ${repos}`]),
     ];
     e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));

@@ -1601,7 +1601,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? [noeud.id !== undefined && this.moteur.filsSuivis ? `suivreLeBas(@, signalerFil(${chaine(noeud.id)}, @));` : 'suivreLeBas(@);'] : [];
     // « largeur reglable dans l » : la poignée, une fois le bloc dessiné.
     const nomPoignee = this.messageAttr('Régler la largeur', env), reglee = noeud.largeurReglable !== undefined ? this.lu(noeud.largeurReglable) : '';
-    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: ${noeud.nomDuBord ? contenuJs(noeud.nomDuBord, this.contexte) : typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
+    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: () => ${noeud.nomDuBord ? contenuJs(noeud.nomDuBord, this.contexte) : typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}${noeud.aideDuBord ? `, aide: () => ${contenuJs(noeud.aideDuBord, this.contexte)}` : ''}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
     const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil, ...liaisonLargeur]);
     if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
     else sortie.push(noeudBloc);

@@ -435,10 +435,10 @@ public static class UI
     public static FrameworkElement Pile(params UIElement?[] enfants) => Remplir(new PileHumalis(), enfants);
     public static FrameworkElement Ligne(params UIElement?[] enfants) => Remplir(new PileHumalis { Horizontale = true }, enfants);
     /// <summary>« bloc avec largeur reglable dans l », dans une ligne : la personne glisse son bord, et la variable garde la largeur.</summary>
-    public static FrameworkElement Reglable(FrameworkElement bloc, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, double repos = 0)
+    public static FrameworkElement Reglable(FrameworkElement bloc, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, double repos = 0, Func<string>? aide = null)
     {
         var reglage = new ReglageHumalis(lire, ecrire, depart);
-        var bord = new BordReglable(reglage, nom, () => TextElement.GetForeground(bloc), repos > 0 ? () => (repos, null, 2) : null);
+        var bord = new BordReglable(reglage, nom, () => TextElement.GetForeground(bloc), repos > 0 ? () => (repos, null, 2) : null, aide);
         AutomationProperties.SetAutomationId(bord, id);
         return new BlocReglable(bloc, reglage, bord);
     }

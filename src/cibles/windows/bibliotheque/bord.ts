@@ -105,15 +105,17 @@ public sealed class BordReglable : FrameworkElement
 {
     private readonly ReglageHumalis reglage;
     private readonly Func<string> nom;
+    /// <summary>Lue par le Narrateur après le nom.</summary>
+    private readonly Func<string>? aide;
     private readonly Func<Brush> encre;
     /// <summary>Le trait au repos : son opacité, sa couleur et son épaisseur, si le style les dit (« .humalis-largeur::after »).</summary>
     private (double Repos, Brush? Encre, double Epaisseur) trait = (0, null, 2);
     private (double X, double Largeur)? prise;
     private bool bouge;
 
-    public BordReglable(ReglageHumalis reglage, Func<string> nom, Func<Brush> encre, Func<(double Repos, Brush? Encre, double Epaisseur)>? trait = null)
+    public BordReglable(ReglageHumalis reglage, Func<string> nom, Func<Brush> encre, Func<(double Repos, Brush? Encre, double Epaisseur)>? trait = null, Func<string>? aide = null)
     {
-        (this.reglage, this.nom, this.encre) = (reglage, nom, encre);
+        (this.reglage, this.nom, this.encre, this.aide) = (reglage, nom, encre, aide);
         // Il suit le mode sombre et la taille de la fenêtre.
         if (trait is not null) new Effet(() => { this.trait = trait(); InvalidateVisual(); });
         (Focusable, FocusVisualStyle, Cursor) = (true, null, Cursors.SizeWE);
@@ -200,6 +202,7 @@ public sealed class BordReglable : FrameworkElement
             };
         }
         protected override string GetNameCore() => bord.nom();
+        protected override string GetHelpTextCore() => bord.aide?.Invoke() ?? base.GetHelpTextCore();
         protected override string GetClassNameCore() => nameof(BordReglable);
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Separator;
         protected override AutomationOrientation GetOrientationCore() => AutomationOrientation.Vertical;

@@ -66,7 +66,7 @@ fun Modifier.minimumHumalis(minimum: Dp): Modifier = this.then(MesuresReglables(
 
 /** Le bloc à la largeur choisie, et son bord. La ligne qui le contient (LigneRegleeHumalis) le place. */
 @Composable
-fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Double?, naturelle: Dp? = null, minimum: Dp = 120.dp, maximum: Dp = Dp.Infinity, nom: String, /** Le trait au repos, si le style le dit. */ repos: Float = 0.25f, contenu: @Composable BoxScope.() -> Unit) {
+fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Double?, naturelle: Dp? = null, minimum: Dp = 120.dp, maximum: Dp = Dp.Infinity, nom: String, aide: String? = null, /** Le trait au repos, si le style le dit. */ repos: Float = 0.25f, contenu: @Composable BoxScope.() -> Unit) {
     val reglage = remember { ReglageHumalis() }
     // Pendant le geste, le bloc suit le doigt ; la variable reçoit la largeur quand on le lâche.
     var enCours by remember { mutableStateOf<Float?>(null) }
@@ -76,7 +76,7 @@ fun BlocReglableHumalis(largeur: Any?, changer: (Double?) -> Unit, depart: Doubl
     Box(MesuresReglables(reglage, choisie, naturelle, minimum, maximum), propagateMinConstraints = true) {
         contenu()
         if (reglage.cote != 0) Box(Modifier.matchParentSize()) {
-            BordHumalis(reglage, nom, Modifier.align(if (reglage.cote > 0) Alignment.CenterEnd else Alignment.CenterStart), { enCours = it }, changer, depart, repos)
+            BordHumalis(reglage, if (aide == null) nom else "$nom, $aide", Modifier.align(if (reglage.cote > 0) Alignment.CenterEnd else Alignment.CenterStart), { enCours = it }, changer, depart, repos)
         }
     }
 }

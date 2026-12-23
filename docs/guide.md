@@ -1182,8 +1182,22 @@ dessinée (`dessinee pour 1440 par 900`) suit son CSS, sauf sur Android. Au doig
 double toucher revient au départ. Ailleurs, le bloc garde la largeur de son style, et le compilateur le dit.
 
 Le lecteur d'écran lit le nom du bloc sur son bord : `colonne avec nom "Largeur de la liste" et largeur reglable dans
-largeur_liste :`. Sans nom, il lit « Régler la largeur ». À la souris, le bord ne se voit que sous le pointeur ou au
-clavier. Un style le montre toujours, avec la même règle partout :
+largeur_liste :`. Sans nom, il lit « Régler la largeur ». `aide "…"` ajoute un conseil, lu après le nom ; cette
+option va seulement avec `largeur reglable` :
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien
+    titre "Messagerie"
+    ligne :
+        colonne avec nom "Largeur de la liste" et aide "Glisse pour agrandir ; double-clic pour revenir" et largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
+À la souris, le bord ne se voit que sous le pointeur ou au clavier. Un style le montre toujours, avec la même règle
+partout :
 
 ```css
 .liste > .humalis-largeur::after { opacity: .35; background: #888; width: 2px; }

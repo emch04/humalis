@@ -1752,7 +1752,7 @@ export class GenerateurPage implements HoteActions {
     if (!lue) { this.ecrireBlocNu(e, recu); return; }
     const { naturelle, minimum, maximum } = this.app.css.largeurs(recu.classes), repos = this.app.css.reposDuBord(recu.classes);
     const dp = (nom: string, n?: number) => (n ? [`${nom} = ${n}.dp`] : []);
-    const reglages = [lue, `{ ${lue} = it }`, `depart = ${recu.largeurDeDepart === undefined ? 'null' : nombreKt(recu.largeurDeDepart)}`, ...dp('naturelle', naturelle), ...dp('minimum', minimum), ...dp('maximum', maximum), `nom = ${recu.nomDuBord ? this.valeurs.t(recu.nomDuBord) : messageKotlin('Régler la largeur', { langues: (this.app.langues ?? ['fr']).map((code) => ({ code })) } as never)}`, ...(repos === undefined ? [] : [`repos = ${repos}f`])];
+    const reglages = [lue, `{ ${lue} = it }`, `depart = ${recu.largeurDeDepart === undefined ? 'null' : nombreKt(recu.largeurDeDepart)}`, ...dp('naturelle', naturelle), ...dp('minimum', minimum), ...dp('maximum', maximum), `nom = ${recu.nomDuBord ? this.valeurs.t(recu.nomDuBord) : messageKotlin('Régler la largeur', { langues: (this.app.langues ?? ['fr']).map((code) => ({ code })) } as never)}`, ...(recu.aideDuBord ? [`aide = ${this.valeurs.t(recu.aideDuBord)}`] : []), ...(repos === undefined ? [] : [`repos = ${repos}f`])];
     e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));
   }
 

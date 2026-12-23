@@ -2214,6 +2214,8 @@ export interface Bloc {
   largeurReglable?: string;
   /** Le nom écrit sur un bloc à largeur réglable : le lecteur d'écran le lit sur son bord. */
   nomDuBord?: Expression;
+  /** « avec aide "Glisse pour agrandir" » : ce que le lecteur d'écran dit après ce nom. */
+  aideDuBord?: Expression;
   /** « avec nom "Ouvrir {p.nom}" et cliquable » : tout le bloc reçoit le clic ; son premier élément est le bouton qui le porte. */
   cliquable?: true;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */
