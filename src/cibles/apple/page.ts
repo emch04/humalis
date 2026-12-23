@@ -1366,7 +1366,7 @@ export class GenerateurPage implements HotePage {
 
   private pseudoExact(code: string): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-    return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})`;
+    return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})${this.colle(lu).join('')}`;
   }
 
   /** « defilement interne depuis le bas » : les réglages de la zone ; un fil nommé dit si la personne est remontée. */
