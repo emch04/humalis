@@ -91,6 +91,7 @@ import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, P
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
+import { BARRE_ETAT_KT } from './barre-etat.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
@@ -553,6 +554,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
       e.ligne('enableEdgeToEdge()');
+      if (ecransDessines) e.ligne('BarreDEtat.suivre(this)');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       e.ligne('setContent { ApplicationHumalis() }');
     });
@@ -1072,6 +1074,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT));
+    ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));
     ecrireCode('StylesDessines.kt', stylesDessinesKotlin(paquet, application, app.dessin.css, policesNommees(application.theme, policesLues)));
     if (app.dessin.css.nonRepris.size > 0) {
       fichiers.set('DESSIN-SUR-ANDROID.md', rapportDuDessin(app.dessin.css.nonRepris, 'Android'));

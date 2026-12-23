@@ -704,7 +704,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     val demande = remember { BringIntoViewRequester() }
     var ici by remember { mutableStateOf(false) }
     val clavierHaut = WindowInsets.ime.getBottom(d)
-    LaunchedEffect(ici, clavierHaut) { if (ici && clavierHaut > 0) demande.bringIntoView(Rect(0f, -(16 * x.z).toFloat(), 1f, (haute + 32 * x.z).toFloat())) }
+    LaunchedEffect(ici, clavierHaut) { if (ici && clavierHaut > 0) demande.bringIntoView(Rect(0f, -(16 * x.z).toFloat(), 1f, (haute + 28 * x.z).toFloat())) }
     // Comme dans un navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur.
     val source = remember { MutableInteractionSource() }
     BoiteDessinee(style, modifier.clickable(source, null, enabled = actif) { foyer.requestFocus() }) {

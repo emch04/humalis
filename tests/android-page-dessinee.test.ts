@@ -136,10 +136,14 @@ describe('Android : une page dessinée suit son CSS', () => {
     expect(compilerCompose(fichiers)).toEqual([]);
   }, 300_000);
 
+  it('l’heure et les icônes du système suivent ce qui est peint derrière elles', () => {
+    expect(lire('MainActivity')).toMatch(/enableEdgeToEdge\(\)\s+BarreDEtat\.suivre\(this\)/);
+  });
+
   it('une application sans page dessinée ne change pas', () => {
     const { application } = compiler('page "accueil" :\n    texte "Bonjour"\n');
     const { fichiers } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis' } as never);
-    expect([...fichiers.keys()].filter((c) => /Dessin/.test(c))).toEqual([]);
+    expect([...fichiers.keys()].filter((c) => /Dessin|BarreDEtat/.test(c))).toEqual([]);
     expect(String([...fichiers].find(([c]) => c.endsWith('MainActivity.kt'))![1])).not.toContain('dessinee');
   });
 });
