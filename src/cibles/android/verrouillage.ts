@@ -16,8 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.delay
 
-val VERROUILLAGE_POUR_CLE: String get() = "Une clé d'accès a besoin du verrouillage de votre appareil. Créez un code, une empreinte ou un visage dans ses réglages."
-val VERROUILLAGE_POUR_IDENTITE: String get() = "Pour confirmer que c'est vous, cet appareil a besoin d'un verrouillage. Créez un code, une empreinte ou un visage dans ses réglages."
+val VERROUILLAGE_POUR_CLE: String get() = "Une clé d'accès a besoin du verrouillage de votre appareil. Créez un code, une empreinte ou un visage dans ses paramètres."
+val VERROUILLAGE_POUR_IDENTITE: String get() = "Pour confirmer que c'est vous, cet appareil a besoin d'un verrouillage. Créez un code, une empreinte ou un visage dans ses paramètres."
 
 private fun devant(): Boolean = Activite.courante?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false
 private fun verrouille(): Boolean = Appli.contexte.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
@@ -25,7 +25,7 @@ private fun verrouille(): Boolean = Appli.contexte.getSystemService(KeyguardMana
 /** Vrai si l'appareil est verrouillé, ou vient de l'être ; faux si la personne remet à plus tard. */
 suspend fun proposerVerrouillage(explication: String): Boolean {
     if (verrouille()) return true
-    if (!confirmer(explication, "Ouvrir les réglages", "Plus tard")) return false
+    if (!confirmer(explication, "Ouvrir les paramètres", "Plus tard")) return false
     // Le bon écran d'abord ; un appareil qui ne le connaît pas ouvre le suivant.
     val ecrans = buildList {
         if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL))

@@ -1769,7 +1769,7 @@ public static class CompteSecurise
         if (V.T(V.Champ(V.Champ(options, "authenticatorSelection"), "authenticatorAttachment")) == "platform" && !CleAcces.HelloConfigure)
         {
             // L'application l'explique et ouvre le bon écran ; la personne recommence quand son code est créé.
-            if (await Messages.Confirmer("Une clé d'accès a besoin de Windows Hello. Créez un code PIN dans les paramètres de Windows, puis recommencez.", "Ouvrir les réglages", "Plus tard"))
+            if (await Messages.Confirmer("Une clé d'accès a besoin de Windows Hello. Créez un code PIN dans les paramètres de Windows, puis recommencez.", "Ouvrir les paramètres", "Plus tard"))
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:signinoptions") { UseShellExecute = true });
             return false;
         }
