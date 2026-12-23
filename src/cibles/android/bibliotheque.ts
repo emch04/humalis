@@ -1365,6 +1365,42 @@ object Messages {
     }
 }
 
+// ─── Une valeur qui se refuse ne ferme pas l'application ────────────────────
+
+/** Les erreurs rattrapées par l'application : le journal de l'appareil, et la capture des erreurs si le projet en a une. */
+object ErreursRattrapees {
+    private val dites = HashSet<String>()
+    var signaler: ((Throwable) -> Unit)? = null
+
+    /** La même raison ne s'écrit qu'une fois. */
+    fun noter(erreur: Throwable) {
+        val raison = erreur.message ?: erreur.javaClass.simpleName
+        if (synchronized(dites) { dites.size < 200 && dites.add(raison) }) android.util.Log.w("Humalis", raison)
+    }
+}
+
+/**
+ * Une valeur lue pendant l'affichage : une date illisible, une position hors de la liste, un texte qui n'est pas un nombre donnent
+ * une valeur vide, et le journal dit pourquoi. Dans une action, la même erreur arrive à « essayer », ou s'affiche.
+ */
+inline fun <T> valeurOuVide(vide: T, lire: () -> T): T = try { lire() } catch (erreur: Exception) {
+    if (erreur is java.util.concurrent.CancellationException) throw erreur
+    ErreursRattrapees.noter(erreur)
+    vide
+}
+
+/** Une action dont une valeur se refuse, hors d'« essayer » : elle s'arrête là et le dit, sans fermer l'application. */
+inline fun actionHumalis(faire: () -> Unit) {
+    try { faire() } catch (erreur: Exception) {
+        if (erreur is java.util.concurrent.CancellationException) throw erreur
+        ErreursRattrapees.noter(erreur)
+        if (erreur !is ErreurHumalis) ErreursRattrapees.signaler?.invoke(erreur)
+        // Une action rejouée sans arrêt (une minuterie, un jeu) ne le dit qu'une fois tant que le message est à l'écran.
+        val raison = (erreur as? ErreurHumalis)?.raison ?: ("Une erreur est survenue : " + (erreur.message ?: ""))
+        if (Messages.enCours.none { it.texte == raison }) Messages.afficher(raison, "erreur")
+    }
+}
+
 /** Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion). */
 object SecretsHumalis {
     var tour by mutableIntStateOf(0)
@@ -1372,12 +1408,16 @@ object SecretsHumalis {
     fun cacher() { tour += 1 }
 }
 
-/** « Entrée » d'un clavier branché, dans un champ d'une ligne : envoie le formulaire, comme la touche ✓ de l'écran. Tenue, une seule fois. */
-fun Modifier.entreeEnvoie(envoyer: () -> Unit): Modifier = onPreviewKeyEvent { touche ->
-    val code = touche.nativeKeyEvent.keyCode
-    if (code != android.view.KeyEvent.KEYCODE_ENTER && code != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
-    if (touche.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && touche.nativeKeyEvent.repeatCount == 0) envoyer()
-    true
+/** « Entrée » d'un clavier branché, dans un champ d'une ligne : ferme le clavier et envoie le formulaire, comme la touche ✓ de l'écran. Tenue, une seule fois. */
+@Composable
+fun Modifier.entreeEnvoie(envoyer: () -> Unit): Modifier {
+    val clavier = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    return onPreviewKeyEvent { touche ->
+        val code = touche.nativeKeyEvent.keyCode
+        if (code != android.view.KeyEvent.KEYCODE_ENTER && code != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
+        if (touche.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && touche.nativeKeyEvent.repeatCount == 0) { clavier?.hide(); envoyer() }
+        true
+    }
 }
 
 /** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */

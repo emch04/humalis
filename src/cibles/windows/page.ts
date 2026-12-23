@@ -149,6 +149,7 @@ export class GenerateurBloc implements HoteActions {
     this.ligne = ecran.ligne;
     this.portee = { variables: new Map(ctx.partages), champs: new Map(), fonctions: ctx.fonctions };
     this.x = new ExpressionsCs(this.portee, (quoi) => this.refuser(quoi));
+    this.x.affichage = true;
     this.actions = new EcrivainActions(this);
     for (const nom of ecran.etatsRequetes ?? []) this.etatsRequetes.add(nom);
   }
@@ -300,6 +301,12 @@ export class GenerateurBloc implements HoteActions {
   }
 
   private ecrireMethode(m: Methode, g: Gestionnaire): void {
+    // Une action qui échoue s'arrête et le dit (UI.Lancer) : ses valeurs ne deviennent pas vides en silence.
+    this.x.affichage = false;
+    try { this.ecrireMethodeNue(m, g); } finally { this.x.affichage = true; }
+  }
+
+  private ecrireMethodeNue(m: Methode, g: Gestionnaire): void {
     this.ligne = g.ligne;
     const e = new Ecrivain();
     const params = m.boucles.map((b) => `object? ${nomCs(b)}`).join(', ');

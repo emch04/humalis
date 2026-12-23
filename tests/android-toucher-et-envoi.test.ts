@@ -40,7 +40,7 @@ describe('Android : le clavier et le doigt, comme dans un navigateur', () => {
   });
   it('« Entrée » d’un clavier branché l’envoie aussi, une fois, sans rien écrire dans le champ', () => {
     const tout = [...projet(true).values()].map(String).join('\n');
-    expect(tout).toMatch(/fun Modifier\.entreeEnvoie\([\s\S]{0,420}?KeyDown && touche\.nativeKeyEvent\.repeatCount == 0\) envoyer\(\)\s+true/);
+    expect(tout).toMatch(/fun Modifier\.entreeEnvoie\([\s\S]{0,560}?KeyDown && touche\.nativeKeyEvent\.repeatCount == 0\) \{ clavier\?\.hide\(\); envoyer\(\) \}\s+true/);
     expect(tout).toMatch(/BasicTextField\([\s\S]{0,400}?Modifier\.entreeEnvoie\(envoyer\)/);
     expect(lire(projet(false), 'PageAccueil.kt').match(/OutlinedTextField\([^\n]*\.entreeEnvoie \{ portee\.launch \{ quandSoumis\w+\(\) \} \}\)/g)).toHaveLength(2);
   });

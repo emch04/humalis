@@ -101,6 +101,21 @@ ${DECIMAUX_OCTETS_CS}
         _ => true,
     };
 
+    private static readonly HashSet<string> refusDits = new();
+
+    /// <summary>Une valeur lue pendant l'affichage : une date illisible, une position hors de la liste, un texte qui n'est pas un nombre donnent une valeur vide, et le journal dit pourquoi. Dans une action, la même erreur arrive à « essayer », ou s'affiche.</summary>
+    public static object? OuVide(Func<object?> lire) => OuVide<object?>(lire, null);
+
+    public static T OuVide<T>(Func<T> lire, T vide)
+    {
+        try { return lire(); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            lock (refusDits) if (refusDits.Count < 200 && refusDits.Add(e.Message)) System.Diagnostics.Trace.WriteLine("Humalis : " + e.Message);
+            return vide;
+        }
+    }
+
     public static string T(object? v) => v switch
     {
         null => "",

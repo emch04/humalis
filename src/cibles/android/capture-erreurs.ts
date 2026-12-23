@@ -114,8 +114,7 @@ ${outils(calculs + envois)}
             installe = true
         }
         val preferences = contexte.getSharedPreferences(fichier, Context.MODE_PRIVATE)
-        val ancien = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { fil, exception ->
+        fun garder(exception: Throwable) {
             try {
                 val rapport = JSONObject().apply {
                     put("date", instant())
@@ -129,6 +128,12 @@ ${outils(calculs + envois)}
                 }
                 preferences.edit().putString("en_attente", rapport.toString()).commit()
             } catch (_: Exception) { }
+        }
+        // Une action qui échoue sans fermer l'application : signalée aussi.
+        ErreursRattrapees.signaler = { garder(it) }
+        val ancien = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { fil, exception ->
+            garder(exception)
             ancien?.uncaughtException(fil, exception)
         }
         thread(name = "humalis-capture-erreurs") {
