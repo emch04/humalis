@@ -13,6 +13,7 @@ package PAQUET
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -29,14 +30,17 @@ import kotlinx.coroutines.withContext
  * Écoute « adresse/direct » tant que la page est ouverte. La connexion reste ouverte : une annonce
  * arrivée pendant une relecture n'est pas perdue. Une coupure attend puis reprend, et la page relit ce qu'elle a pu manquer.
  */
-suspend fun ecouterDirect(adresse: String, relire: suspend () -> Unit): Unit = coroutineScope {
+suspend fun ecouterDirect(adresse: String, relire: suspend (annoncee: Long) -> Unit): Unit = coroutineScope {
     val annonces = Channel<Unit>(Channel.CONFLATED)
+    /** L'heure de la dernière annonce : une lecture commencée après elle la montre déjà. */
+    val annoncee = AtomicLong()
+    fun annoncer() { annoncee.set(System.nanoTime()); annonces.trySend(Unit) }
     val ouverte = AtomicReference<HttpURLConnection?>(null)
     val relecture = launch {
         for (annonce in annonces) {
             // Le hasard évite que tout le monde relise au même instant.
             delay(Random.nextLong(120, 920))
-            relire()
+            relire(annoncee.get())
         }
     }
     // Quitter la page ferme la connexion tout de suite, sans attendre le prochain battement.
@@ -60,12 +64,12 @@ suspend fun ecouterDirect(adresse: String, relire: suspend () -> Unit): Unit = c
                     val code = connexion.responseCode
                     if (code !in 200..299) return@withContext code
                     attente = 1000L
-                    if (dejaOuvert) annonces.trySend(Unit)
+                    if (dejaOuvert) annoncer()
                     dejaOuvert = true
                     connexion.inputStream.bufferedReader().use { lecteur ->
                         while (isActive) {
                             val ligne = lecteur.readLine() ?: break
-                            if (ligne == "data: change") annonces.trySend(Unit)
+                            if (ligne == "data: change") annoncer()
                         }
                     }
                     0

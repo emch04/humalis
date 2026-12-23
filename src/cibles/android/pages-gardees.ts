@@ -116,6 +116,9 @@ class VieHumalis(private val entree: EntreeHumalis?) {
     val jetons = JetonsRequetes()
     private val faites = HashSet<String>()
     private val enRetard = HashSet<String>()
+    /** L'heure de la dernière annonce relevée, et celle où la dernière lecture a commencé. */
+    private val annoncees = HashMap<String, Long>()
+    private val lues = HashMap<String, Long>()
     private val fins = LinkedHashSet<() -> Unit>()
     private var depart: Job? = null
 
@@ -123,9 +126,18 @@ class VieHumalis(private val entree: EntreeHumalis?) {
     suspend fun devant() { entree?.devant?.first { it } }
 
     /** Une annonce du serveur : relue tout de suite devant ; couverte, une seule fois au retour. */
-    suspend fun relireDevant(cle: String, relire: suspend () -> Unit) {
-        if (entree == null || entree.devant.value) return relire()
-        if (enRetard.add(cle)) portee.launch { devant(); enRetard.remove(cle); relire() }
+    suspend fun relireDevant(cle: String, annoncee: Long, relire: suspend () -> Unit) {
+        annoncees[cle] = annoncee
+        if (entree == null || entree.devant.value) return relireSiBesoin(cle, relire)
+        if (enRetard.add(cle)) portee.launch { devant(); enRetard.remove(cle); relireSiBesoin(cle, relire) }
+    }
+
+    /** Une lecture commencée après la dernière annonce la montre déjà. */
+    private suspend fun relireSiBesoin(cle: String, relire: suspend () -> Unit) {
+        val lue = lues[cle]
+        if (lue != null && lue - annoncees.getValue(cle) > 0) return
+        lues[cle] = System.nanoTime()
+        relire()
     }
 
     /** Vrai la première fois : une minuterie de la page ne repart pas à chaque retour. */
@@ -143,6 +155,8 @@ class VieHumalis(private val entree: EntreeHumalis?) {
         taches.cancelChildren()
         fins.toList().forEach { it() }
         relances.clear()
+        annoncees.clear()
+        lues.clear()
         faites.clear()
         enRetard.clear()
         entree?.oublier(this)

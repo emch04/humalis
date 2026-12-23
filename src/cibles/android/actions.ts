@@ -920,7 +920,7 @@ export class EcrivainActions {
     const ecouter = (relire: string): void => {
       if (!a.direct || a.source !== undefined) return;
       const cle = chaineKotlin(`direct:${a.adresse}`);
-      e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { vieHumalis.relireDevant(${cle}) { relances[${cle}]?.invoke() } } }`);
+      e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { annoncee -> vieHumalis.relireDevant(${cle}, annoncee) { relances[${cle}]?.invoke() } } }`);
     };
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
