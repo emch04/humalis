@@ -141,7 +141,7 @@ private class SansEntrainer(private val etat: ScrollState) : NestedScrollConnect
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = if (defile) Velocity(0f, available.y) else Velocity.Zero
 }
 
-private suspend fun suivreLaFin(etat: ScrollState, suiviPar: FilHumalis?) {
+internal suspend fun suivreLaFin(etat: ScrollState, suiviPar: FilHumalis?) {
     var enBas = true
     var dernier = etat.value
     var demandes = suiviPar?.demandes ?: 0

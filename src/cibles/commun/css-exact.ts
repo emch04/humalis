@@ -2318,6 +2318,13 @@ export class CssExact {
         if (lues.length) h.f = [...new Set(lues)].join(', '); else delete h.f;
         return;
       }
+      if (this.courant.os === 'android') {
+        // Les polices que l'application livre, puis les familles génériques d'Android ; un nom d'un autre système est passé.
+        const lue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || /^(ui-|-apple-|blinkmac)?(serif|sans-serif|monospace|system-?(ui|font)?|rounded|cursive|fantasy)$/i.test(f));
+        const generique = lue && !this.polices.has(lue) ? /(monospace|sans-serif|serif|cursive)$/i.exec(lue)?.[1]?.toLowerCase() : undefined;
+        if (lue && this.polices.has(lue)) h.f = lue; else if (generique && generique !== 'sans-serif') h.f = generique; else delete h.f;
+        return;
+      }
       // La première famille que l'application a ; une famille générique (« sans-serif ») arrête la recherche : le système.
       const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || POLICES_DU_SYSTEME.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
       if (connue && (this.polices.has(connue) || POLICES_DU_SYSTEME.has(connue))) h.f = connue;

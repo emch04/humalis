@@ -1528,9 +1528,9 @@ fun GrilleHumalis(colonnes: Int, modifier: Modifier = Modifier, espacement: Dp =
 
 // ─── Les images ────────────────────────────────────────────────────────────
 
-private val imagesLues = HashMap<String, Bitmap>()
+internal val imagesLues = HashMap<String, Bitmap>()
 
-private suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
+internal suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
     imagesLues[source]?.let { return@withContext it }
     try {
         val octets: ByteArray = when {
