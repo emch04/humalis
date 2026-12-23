@@ -1995,23 +1995,26 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
-        ouverture += 1
-        // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
-        let avant = compteGarde
-        fermerLesReponses?()
-        personne = nil
-        compteGarde = nil
-        anciensJetons = []
-        Coffre.effacer(Session.cleCompte)
-        Coffre.effacer(Session.clePersonne)
-        // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
-        Coffre.effacer(Session.cleJeton)
-        Coffre.effacer(Session.cleRenouvellement)
-        garder(corps["data"])
-        await relire()
-        if case .texte = corps["data"]["appareil"], let compteGarde { Coffre.ecrire(Session.cleCompteAppareil, Data(compteGarde.utf8)) }
-        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
-        if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
+        await Task {
+            ouverture += 1
+            // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
+            let avant = compteGarde
+            fermerLesReponses?()
+            personne = nil
+            compteGarde = nil
+            anciensJetons = []
+            Coffre.effacer(Session.cleCompte)
+            Coffre.effacer(Session.clePersonne)
+            // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
+            Coffre.effacer(Session.cleJeton)
+            Coffre.effacer(Session.cleRenouvellement)
+            garder(corps["data"])
+            await relire()
+            if case .texte = corps["data"]["appareil"], let compteGarde { Coffre.ecrire(Session.cleCompteAppareil, Data(compteGarde.utf8)) }
+            // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+            if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
+        }.value
     }
 
     /** Une réponse de forme inconnue, sans les jetons de la session. */
@@ -2022,15 +2025,18 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
     func ouvrirAvecReponse(_ reponse: ValeurHumalis) async throws {
-        guard !reponse["token"].enTexte.isEmpty else { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }
-        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
-        let suite = reponse["refreshToken"].enTexte.isEmpty ? reponse["refreshtoken"].enTexte : reponse["refreshToken"].enTexte
-        await ouvrirSession(.fiche(["data": .fiche(["token": .texte(reponse["token"].enTexte)].merging(suite.isEmpty ? [:] : ["refreshToken": .texte(suite)]) { $1 })]))
-        if personne == nil {
-            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
-            if aEnvoye("Bearer \(reponse["token"].enTexte)") { oublier() }
-            throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.")
-        }
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
+        try await Task {
+            guard !reponse["token"].enTexte.isEmpty else { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }
+            // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+            let suite = reponse["refreshToken"].enTexte.isEmpty ? reponse["refreshtoken"].enTexte : reponse["refreshToken"].enTexte
+            await ouvrirSession(.fiche(["data": .fiche(["token": .texte(reponse["token"].enTexte)].merging(suite.isEmpty ? [:] : ["refreshToken": .texte(suite)]) { $1 })]))
+            if personne == nil {
+                // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+                if aEnvoye("Bearer \(reponse["token"].enTexte)") { oublier() }
+                throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.")
+            }
+        }.value
     }
 
     /** Un jeton d'identité (Apple, Google) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
@@ -2122,29 +2128,35 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */
     func supprimerMonCompte(motDePasse: String?) async throws {
-        let (donnees, http) = try await envoyer("/auth/suppression-compte", motDePasse.map { ["motDePasse": $0] } ?? [:])
-        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
-        guard (200..<300).contains(http.statusCode) else {
-            let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
-            var raison = corps?["erreur"].enTexte ?? ""
-            if raison.isEmpty { raison = "le compte n'a pas été supprimé" }
-            throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
-        }
-        let compte = compteGarde
-        oublier()
-        // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
-        if let compte { for oublierAussi in quandCompteSupprime { await oublierAussi(compte) } }
-        await relire(voulue: true)
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
+        try await Task {
+            let (donnees, http) = try await envoyer("/auth/suppression-compte", motDePasse.map { ["motDePasse": $0] } ?? [:])
+            if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
+            guard (200..<300).contains(http.statusCode) else {
+                let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
+                var raison = corps?["erreur"].enTexte ?? ""
+                if raison.isEmpty { raison = "le compte n'a pas été supprimé" }
+                throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
+            }
+            let compte = compteGarde
+            oublier()
+            // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
+            if let compte { for oublierAussi in quandCompteSupprime { await oublierAussi(compte) } }
+            await relire(voulue: true)
+        }.value
     }
 
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
     var quandCompteSupprime: [@MainActor (String) async -> Void] = []
 
     func seDeconnecter() async {
-        fermerLesReponses?()
-        _ = try? await envoyer("/auth/logout", [:])
-        oublier()
-        await relire(voulue: true)
+        // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
+        await Task {
+            fermerLesReponses?()
+            _ = try? await envoyer("/auth/logout", [:])
+            oublier()
+            await relire(voulue: true)
+        }.value
     }
 }
 
