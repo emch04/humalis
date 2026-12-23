@@ -124,11 +124,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, lg: Int?, ka: AnimationDuCssHumalis?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, re, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -235,6 +235,8 @@ struct StyleHumalis: Codable, Hashable {
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
     var ka: AnimationDuCssHumalis? { stockage.v.ka }
     var bl: CGFloat? { get { stockage.v.bl } set { ecrire { $0.bl = newValue } } }
+    /** « appearance: auto » : l'interrupteur du système à la place du bouton dessiné. */
+    var sys: Bool? { get { stockage.v.sys } set { ecrire { $0.sys = newValue } } }
     /** « Liquid Glass » : 1 répond au doigt, 2 reste calme. */
     var lg: Int? { get { stockage.v.lg } set { ecrire { $0.lg = newValue } } }
     /** Ce système a le verre d'Apple : il remplace le fond, le trait et l'ombre écrits pour les autres. */
@@ -1056,6 +1058,16 @@ struct LayoutBoiteHumalis: Layout {
             }.max() ?? 0
         }
         for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = max(auto(k), p.mi?.en(w, x) ?? 0) }
+        // Un élément sur plusieurs colonnes « auto » leur demande sa largeur, dans la place qui reste : à celles qui n'ont rien à elles, sinon à parts égales.
+        for c in cases.filter({ $0.nc > 1 }).sorted(by: { $0.nc < $1.nc }) {
+            let siennes = Array(c.c..<(c.c + c.nc)), autos = siennes.filter { pistes[$0].m == nil }
+            guard !autos.isEmpty, siennes.allSatisfy({ pistes[$0].fr == nil }) else { continue }
+            let m = marges(c.t, w)
+            var voulue = (c.t?.la?.en(nil, x) ?? sub[c.i].sizeThatFits(.unspecified).width) + m[1] + m[3] - siennes.reduce(0) { $0 + largeurs[$1] } - CGFloat(c.nc - 1) * ecartC
+            if let w { voulue = min(voulue, w - CGFloat(nc - 1) * ecartC - largeurs.reduce(0, +)) }
+            let vides = autos.filter { k in !cases.contains { $0.c == k && $0.nc == 1 } }, pour = vides.isEmpty ? autos : vides
+            if voulue > 0 { for k in pour { largeurs[k] += voulue / CGFloat(pour.count) } }
+        }
         // La colonne d'un bloc réglable a sa largeur : elle ne grandit plus.
         var reglees = Set<Int>()
         // « largeur reglable » : sa colonne suit la largeur choisie, dans les limites de son style et de ses voisines.
@@ -3401,6 +3413,20 @@ struct InterrupteurDessineHumalis: View {
     @Binding var coche: Bool
     var body: some View {
         Toggle(isOn: $coche) { EmptyView() }
+            .labelsHidden().toggleStyle(.switch)
+            .tint(s.aa.map(\.couleurHumalis))
+            .itemHumalis(s)
+    }
+}
+
+/** « appearance: auto » sur un bouton « enfonce » : l'interrupteur du système, avec son verre et sa vibration. Le programme décide de l'état. */
+struct InterrupteurBoutonHumalis: View {
+    let s: StyleHumalis
+    let mis: Bool
+    let nom: String
+    let action: () -> Void
+    var body: some View {
+        Toggle(isOn: Binding(get: { mis }, set: { _ in action() })) { Text(verbatim: nom) }
             .labelsHidden().toggleStyle(.switch)
             .tint(s.aa.map(\.couleurHumalis))
             .itemHumalis(s)

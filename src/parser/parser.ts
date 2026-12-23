@@ -20,7 +20,7 @@ import { deplierMethodes } from './methodes.js';
 import { deplierOptions } from './options.js';
 import { analyserBibliotheque } from './bibliotheque.js';
 import { estSite, analyserSite, estApercu, analyserApercu } from './site.js';
-import { estLangues, analyserLangues, estTraductions, analyserTraductions, lireVersions, estSelecteurLangue } from './langues.js';
+import { estLangues, analyserLangues, estTraductions, analyserTraductions, lireVersions, estSelecteurLangue, texteSource } from './langues.js';
 import { OPTIONS } from '../analyse/styles.js';
 import { ErreurLexicale } from '../lexer/types.js';
 import type { Token, PartieChaine } from '../lexer/types.js';
@@ -213,6 +213,8 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   let ongletsApplication: Programme['ongletsApplication'];
   let barreLaterale: string | undefined;
   let barreSurOngletsSeulement = false;
+  let avecOngletsLus = false;
+    const versionsDesOnglets = new Map<string, string>();
   const commandesMenu: Evenement[] = [];
   const fichiersHumalis: { chemin: string; ligne: number }[] = [];
   const composants: DefinitionComposant[] = [];
@@ -480,12 +482,28 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
       }
       flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
       ongletsApplication = [];
+      const ongletsLus: { nom: Expression; badge?: Expression; ligne: number }[] = [];
       const lireOnglet = (groupe?: string) => {
         const ligne = motAttendu(flux, 'onglet', 'onglet "Accueil" vers "accueil" avec icone "maison"');
-        const titre = flux.attendre('CHAINE', undefined, 'le titre de l’onglet entre guillemets').valeur;
+        if (!flux.verifier('CHAINE')) flux.attendre('CHAINE', undefined, 'le titre de l’onglet entre guillemets');
+        const titre = flux.actuel().valeur;
+        // « onglet "Problèmes" en anglais "Issues" » : le nom suit la langue de la personne.
+        const nomLu = analyserValeur(flux);
         flux.attendre('MOT_CLE', 'vers', '« vers » puis la page entre guillemets');
         const page = flux.attendre('CHAINE', undefined, 'la page entre guillemets').valeur;
         const icone = lireIcone(flux);
+        // « et badge nombre de messages » : le nombre sur l'icône ; rien, 0 ou un texte vide ne montre rien.
+        let badge: Expression | undefined;
+        if ((flux.verifier('MOT_CLE', 'et') || flux.verifier('MOT_CLE', 'avec')) && estLeMot(flux.regarder(1), 'badge')) {
+          flux.avancer();
+          const mot = flux.avancer();
+          if (flux.verifier('MOT_CLE', 'sur') || flux.actuel().ligne !== mot.ligne) throw new ErreurSyntaxique('« badge » attend ce qu’il montre : onglet "Messages" vers "messages" avec icone "message" et badge non_lus', mot.ligne);
+          badge = analyserExpression(flux);
+        }
+        const versions = nomLu.type === 'Chaine' ? nomLu.versions : undefined;
+        ongletsLus.push({ nom: nomLu, badge, ligne });
+        if (versions || badge) avecOngletsLus = true;
+        if (versions) versionsDesOnglets.set(titre, versions.map((v) => ` en ${v.langue} "${sansGuillemets(texteSource(v.parties))}"`).join(''));
         // « sur ios », « sur site et macos » : les plateformes où l'onglet existe.
         let plateformes: string[] | undefined;
         if (flux.accepter('MOT_CLE', 'sur')) {
@@ -506,6 +524,11 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         lireOnglet();
       });
       if (ongletsApplication.length === 0) throw new ErreurSyntaxique('« onglets de l’application » attend au moins un onglet en dessous, décalé.', debut.ligne);
+      if (avecOngletsLus) {
+        // Un texte par nom et par badge, dans l'ordre : ils suivent les mêmes règles que ceux d'une page (langues, variables, calculs).
+        const texteLu = (contenu: Expression, ligne: number): Instruction => ({ ...(phrases('texte "x"', ligne)[0] as Element), contenu });
+        composants.push({ type: 'DefinitionComposant', nom: COMPOSANT_DES_ONGLETS, parametres: [], corps: ongletsLus.flatMap((o) => [texteLu(o.nom, o.ligne), texteLu(o.badge ?? { type: 'Chaine', parties: [], sansTraduction: true, ligne: o.ligne }, o.ligne)]), ligne: debut.ligne });
+      }
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -884,16 +907,20 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   // Les onglets donnent un menu aux cibles sans barre d'onglets : c'est aussi la barre latérale du Mac.
   if (ongletsApplication) {
     let groupeEnCours: string | undefined;
-    const liens = ongletsApplication.flatMap((o) => {
+    // Des onglets seulement pour le téléphone (« sur ios et android ») vivent dans sa barre du bas : ils n'ajoutent aucun menu ailleurs.
+    const pourLeTelephone = ongletsApplication.every((o) => o.plateformes?.every((p) => p === 'ios' || p === 'android'));
+    const liens = (pourLeTelephone ? [] : ongletsApplication).flatMap((o) => {
       const intertitre = o.groupe && o.groupe !== groupeEnCours ? [`        texte "${sansGuillemets(o.groupe)}" avec style "humalis-menu-groupe"`] : [];
       groupeEnCours = o.groupe;
-      const lien = `lien "${sansGuillemets(o.titre)}" vers "${o.page}"${o.icone ? ` avec icone "${o.icone}"` : ''}`;
+      const lien = `lien "${sansGuillemets(o.titre)}"${versionsDesOnglets.get(o.titre) ?? ''} vers "${o.page}"${o.icone ? ` avec icone "${o.icone}"` : ''}`;
       // Un onglet propre à certaines plateformes : son lien du menu aussi.
       return [...intertitre, ...(o.plateformes ? [`        sur ${o.plateformes.join(' et ')} :`, `            ${lien}`] : [`        ${lien}`])];
     }).join('\n');
-    const menuOnglets = analyserSyntaxe(analyserLexique(`entete :\n    menu :\n${liens}\n`).map((t) => ({ ...t, ligne: ongletsApplication![0].ligne }))).entete!;
-    if (entete) entete.corps.push(...menuOnglets.corps);
-    else entete = menuOnglets;
+    if (liens) {
+      const menuOnglets = analyserSyntaxe(analyserLexique(`entete :\n    menu :\n${liens}\n`).map((t) => ({ ...t, ligne: ongletsApplication![0].ligne }))).entete!;
+      if (entete) entete.corps.push(...menuOnglets.corps);
+      else entete = menuOnglets;
+    }
   }
   if (commandesMenu.length > 0) {
     if (pages.length === 0) throw new ErreurSyntaxique('« menu de l’application » demande au moins une page dans le fichier.', commandesMenu[0].ligne);
@@ -2695,6 +2722,9 @@ function analyserPage(flux: FluxTokens): Page {
 }
 
 /** Un bloc est la suite d'instructions indentées sous une en-tête. */
+/** Ce que la barre d'onglets lit : un texte pour le nom, un pour le badge, onglet après onglet. Rien d'autre ne l'appelle. */
+export const COMPOSANT_DES_ONGLETS = 'OngletsHumalis';
+
 const sansGuillemets = (texte: string) => texte.replace(/"/g, '”');
 
 /** Quelques lignes Humalis, lues comme le corps d'une page : l'équivalent simple d'un composant natif. */

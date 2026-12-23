@@ -540,6 +540,24 @@ export class GenerateurPage implements HotePage {
     return `${code.slice(0, debutVue)}#if !HUMALIS_AUTRE_CIBLE\n${code.slice(debutVue)}#else\n${remplacement.texte()}#endif\n`;
   }
 
+  /** Les onglets de l'iPhone : une vue qui lit leurs noms et leurs badges, et les donne à la barre (« rangs » : ceux de cet appareil). */
+  genererOnglets(rangs: number[]): string {
+    this.declarerVariables();
+    const textes = this.ecran.vue.map((n) => (n.type === 'element' ? this.valeurs.enTexte(n.contenu) : '""'));
+    const lus = rangs.map((r) => `OngletLu(${textes[2 * r]}, ${textes[2 * r + 1]})`);
+    const e = new Ecrivain();
+    e.ligne('// Produit par Humalis : le nom et le badge de chaque onglet.');
+    e.ligne('import SwiftUI');
+    e.ligne();
+    e.bloc(`struct ${this.nomStruct}: View {`, () => {
+      e.ligne('let barre: ([OngletLu]) -> AnyView');
+      this.ecrireProprietes(e, lus.join('\n'), new Set());
+      e.ligne();
+      e.ligne(`var body: some View { barre([${lus.join(', ')}]) }`);
+    });
+    return e.texte();
+  }
+
   /** Le contenu d'un composant à état, avec les styles résolus à l'endroit de son appel. */
   private corpsDeLAppel(demande: DemandeDessin, variables: Map<string, Lecture>): CorpsExact {
     const ecrire = (os: 'ios' | 'macos') => {
@@ -1702,7 +1720,15 @@ export class GenerateurPage implements HotePage {
         } else if (noeud.adresseValeur !== undefined) faire.push(`Routeur.commun.allerVers(${this.valeurs.enTexte(noeud.adresseValeur)})`);
         else if (noeud.externeValeur !== undefined) faire.push(`ouvrirExterne(${this.valeurs.enTexte(noeud.externeValeur)})`);
         else if (noeud.externe !== undefined) faire.push(`ouvrirExterne(${chaineSwift(noeud.externe)})`);
+        const mis = noeud.enfonce === undefined || !this.app.cssExact?.allureDuSysteme ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
         this.visible(e, noeud.id, () => {
+          if (mis !== undefined) {
+            const lu = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages).join('') : '';
+            const etat = noeud.desactive === undefined ? '' : `.disabled(${noeud.desactive === true ? 'true' : this.valeurs.condition(noeud.desactive)})`;
+            e.ligne(`if ${style}.sys == true {`);
+            e.indenter(() => e.ligne(`InterrupteurBoutonHumalis(s: ${style}, mis: ${mis}, nom: ${this.valeurs.enTexte(noeud.contenu)}) { ${this.auToucher(faire.join('; '))} }${etat}${lu}${id}`));
+            e.ligne('} else {');
+          }
           const enMenu = this.debutBouton(e, faire);
           e.indenter(() => {
             e.bloc(`BoiteHumalis(${style}) {`, () => {
@@ -1716,6 +1742,7 @@ export class GenerateurPage implements HotePage {
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
           e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          if (mis !== undefined) e.ligne('}');
         });
         return true;
       }

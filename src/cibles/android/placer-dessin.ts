@@ -597,6 +597,17 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         } ?: 0.0
         for (k in 0 until nc) if (pistes[k].m == null && pistes[k].fr == null) largeurs[k] = max(contenu(k, null), pistes[k].mi?.en(w, x) ?: 0.0)
         val ecartsC = (nc - 1) * ecartC
+        // Un élément sur plusieurs colonnes « auto » leur demande sa largeur, dans la place qui reste : à celles qui n'ont rien à elles, sinon à parts égales.
+        for (c in cases.filter { it.nc > 1 }.sortedBy { it.nc }) {
+            val siennes = (c.c until c.c + c.nc).toList()
+            val autosDici = siennes.filter { pistes[it].m == null }
+            if (autosDici.isEmpty() || siennes.any { pistes[it].fr != null }) continue
+            val m = marges(c.t, w)
+            var voulue = (c.t?.la?.en(null, x) ?: sub[c.rang].mesurer(null, null).l) + m[1] + m[3] - siennes.sumOf { largeurs[it] } - (c.nc - 1) * ecartC
+            if (w != null) voulue = min(voulue, w - ecartsC - largeurs.sum())
+            val pour = autosDici.filter { seules(it).isEmpty() }.ifEmpty { autosDici }
+            if (voulue > 0) for (k in pour) largeurs[k] += voulue / pour.size
+        }
         if (w != null) {
             // Une part (« 1fr ») garde la place de son contenu, ou le minimum que « minmax(…) » lui donne.
             val parts = (0 until nc).filter { pistes[it].m == null && pistes[it].fr != null }

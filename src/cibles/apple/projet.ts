@@ -80,6 +80,8 @@ import { CssApple } from './css.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { styleOuverture } from '../commun/style-ouverture.js';
+import { separerOngletsLus } from '../commun/onglets-lus.js';
+import { BARRE_ONGLETS_SWIFT, ICONES_ONGLETS_SWIFT, ongletsCompactsSwift, type OngletApple } from './barre-onglets.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
@@ -763,7 +765,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne('private(set) var entreeOuverte: Route?');
     e.ligne();
     e.bloc('func aller(_ route: Route, ancre: String? = nil) {', () => {
-      if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); self.ancre = ancre; return }');
+      if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); self.ancre = ancre; return }');
       e.ligne('if route == .accueilHumalis { chemin = []; self.ancre = ancre; return }');
       // Une page de plus reste vivante dans la pile : sur Mac, un onglet ou un tri remplace la page au lieu de s'y ajouter.
       e.ligne('#if os(macOS)');
@@ -793,6 +795,19 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
         e.ligne('onglet = rang');
         e.ligne('chemin = []');
       });
+      e.ligne('/** Une page qui est un onglet : son rang. L\'accueil a deux noms, le sien et celui de la page de départ. */');
+      e.ligne(`private func rangDeLOnglet(_ route: Route) -> Int? { racinesDesOnglets.firstIndex(of: route)${app.pages.has(entree.nom) && app.pages.get(entree.nom)!.parametres.length === 0 ? ` ?? (route == .accueilHumalis ? racinesDesOnglets.firstIndex(of: ${routeSimple(entree.nom, app)}) : nil)` : ''} }`);
+      e.ligne('/** Changer la vie d\'un onglet refait sa page : après une déconnexion, aucun ne garde ce qu\'il montrait. */');
+      e.ligne(`private(set) var vies = [Int](repeating: 0, count: ${ongletsApple(application).length})`);
+      e.bloc('func entrerDansLesOnglets() {', () => {
+        e.ligne('enOnglets = true');
+        e.ligne('if let premiere = chemin.first, let rang = rangDeLOnglet(premiere) { onglet = rang; chemin.removeFirst() }');
+      });
+      e.ligne('/** La fenêtre s\'élargit (iPad) : la page de l\'onglet reste ouverte, sur la pile. */');
+      e.bloc('func quitterLesOnglets() {', () => {
+        e.ligne('enOnglets = false');
+        e.ligne('if onglet != 0 { chemin.insert(racinesDesOnglets[onglet], at: 0); onglet = 0 }');
+      });
       e.ligne();
     }
     e.bloc('func revenir(sinon: Route? = nil) {', () => {
@@ -802,8 +817,10 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne();
     e.bloc('/** Vers la page de connexion, en se souvenant de la page voulue. */\n  func remplacerPourConnexion(_ route: Route, puis ici: Route) {', () => {
       // Déjà partie de cette page (une déconnexion suivie d'une redirection) : rien à faire.
-      e.ligne('guard chemin.last == ici || (chemin.isEmpty && ici == .accueilHumalis) else { return }');
+      const enOnglets = ongletsApple(application).length > 0;
+      e.ligne(`guard chemin.last == ici || (chemin.isEmpty && ici == .accueilHumalis)${enOnglets ? ' || (enOnglets && chemin.isEmpty && racinesDesOnglets[onglet] == ici)' : ''} else { return }`);
       e.ligne('apresConnexion = ici');
+      if (enOnglets) e.ligne('for rang in vies.indices where rang != onglet { vies[rang] += 1 }');
       e.ligne('if chemin.last == ici { chemin.removeLast() }');
       e.ligne('aller(route)');
     });
@@ -844,7 +861,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       })) e.ligne(l);
       e.ligne();
       e.bloc('/** Une page demandée de l\'extérieur : l\'accueil est derrière elle. */\n  func ouvrirDepuisLExterieur(_ route: Route) {', () => {
-        if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); return }');
+        if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); return }');
         e.ligne('avant = [:]');
         e.ligne('entreeOuverte = nil');
         e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
@@ -957,7 +974,7 @@ export function avecPoliceDuTheme(code: string, police: string): string {
       `.font(.custom(${nom}, size: ${STYLES_POLICE[style]}, relativeTo: .${style})${style === 'headline' ? '.weight(.semibold)' : ''})`);
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: OngletApple[]; ongletsLus?: boolean; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -1065,24 +1082,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             }` : ''}${menusEcrits}
         }${commandesEcrites ? '' : `
         #endif`}`;
-  const ongletsVue = fonds.onglets
-    ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. Sans barre latérale, une page du menu ouverte par-dessus garde son bouton retour. */
-    private var ongletsCompacts: some View {
-        @Bindable var routeur = Routeur.commun
-        return TabView(selection: Binding(get: { routeur.onglet }, set: { routeur.choisirOnglet($0) })) {${fonds.onglets.map((o, i) => `
-            NavigationStack(path: routeur.onglet == ${i} ? $routeur.chemin : .constant([])) {
-                EtageHumalis(cachee: { Routeur.commun.onglet != ${i} || !Routeur.commun.chemin.isEmpty }) { ${o.route}.vue }
-                    .navigationDestination(for: Route.self) { route in route.etage.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour)${fonds.barreSurOngletsSeulement ? '.sansBarreOngletsHumalis()' : ''} }
-            }
-            .tabItem { Label(${chaineSwift(o.titre)}, systemImage: ${chaineSwift(o.icone)}) }
-            .tag(${i})`).join('')}
-        }${insets}
-        .onAppear { routeur.enOnglets = true }
-        .onDisappear { routeur.enOnglets = false }
-    }
-
-`
-    : '';
+  const ongletsVue = fonds.onglets ? ongletsCompactsSwift(fonds.onglets, { lus: fonds.ongletsLus === true, dessin: fonds.dessin !== undefined, seulement: fonds.barreSurOngletsSeulement === true, insets }) : '';
   const contenu = menu
     ? `        Group {
             // Une page de connexion occupe toute la fenêtre : ni menu ni barre latérale.
@@ -1117,7 +1117,14 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
                 ${fonds.onglets ? 'ongletsCompacts' : 'pile'}
             }
         }`
-    : `        ${fonds.onglets ? 'ongletsCompacts' : 'pile'}`;
+    // Des onglets seulement pour le téléphone : l'iPad et le Mac gardent leurs pages, avec leur propre navigation.
+    : fonds.onglets ? `        Group {
+            #if os(iOS)
+            if classe == .compact || UIDevice.current.userInterfaceIdiom == .phone { ongletsCompacts } else { pile }
+            #else
+            pile
+            #endif
+        }` : '        pile';
   const inscrire = polices.length
     ? `
     init() {
@@ -1188,7 +1195,7 @@ struct ${nom}App: App {${notifications || fonds.formes?.delegue ? `
 ${fonds.formes?.autresCibles ? '#endif\n' : ''}
 /** La pile des pages, l'en-tête et le pied communs, les messages et les questions. */
 struct RacineHumalis: View {
-${entete || pied || menu ? largeur : ''}${fonds.dessin?.barre ? `    #if os(iOS)
+${entete || pied || menu || fonds.onglets ? largeur : ''}${fonds.dessin?.barre ? `    #if os(iOS)
     @Environment(\\.horizontalSizeClass) private var classeDessin
     @Environment(\\.colorScheme) private var themeDessin
     /** La barre dessinée, variante par variante : cachée par le CSS, elle laisse la navigation native. */
@@ -1414,7 +1421,8 @@ function produireProjetApple(complete: Application, options: OptionsApple): { fi
   }
 }
 
-function ecrireProjetApple(application: Application, options: OptionsApple, riens: Riens): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Riens): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  const { application, onglets: textesDesOnglets } = separerOngletsLus(recue);
   const diagnostics = verifier(application);
   const nom = nomApplication(options.nom);
   const cle = `humalis:${simplifier(options.nom) || 'application'}`;
@@ -1595,7 +1603,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   for (const ecran of application.ecrans) ecrire(`Pages/${nomPage(ecran.nom)}.swift`, new GenerateurPage(ecran, app).generer());
   // Les styles ne sont connus qu'une fois toutes les pages écrites.
   if (cssExact || application.iconesDessinees?.length) {
-    const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : 'enum StylesSysteme { static let actifs = false }\n';
+    const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
     ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
   }
   if (application.fonctions.length > 0) ecrire('Humalis/Fonctions.swift', fonctionsSwift(application, app, portee));
@@ -1611,8 +1619,16 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   const lusApple = ongletsApple(application);
   const ongletsSwift = (lusApple.length ? lusApple : undefined)?.map((o) => {
     if (!app.pages.has(o.page) || app.pages.get(o.page)!.parametres.length > 0) refuser(o.ligne, `l'onglet « ${o.titre} » vise la page « ${o.page} », qui n'existe pas ou attend un paramètre.`);
-    return { titre: o.titre, route: `Route${routeSimple(o.page, app)}`, icone: o.icone ? nomIcone(o.icone) : 'circle' };
+    const du = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
+    // « messages » et « messages-plein » dans le fichier d'icônes du projet : la seconde est celle de la page ouverte.
+    const dessinee = o.icone && du.has(o.icone) ? { dessinee: { nom: o.icone, ...(du.has(`${o.icone}-plein`) ? { pleine: `${o.icone}-plein` } : {}) } } : {};
+    return { titre: o.titre, route: `Route${routeSimple(o.page, app)}`, icone: o.icone && !dessinee.dessinee ? nomIcone(o.icone) : 'circle', ...dessinee };
   });
+  if (ongletsSwift && (textesDesOnglets || ongletsSwift.some((o) => o.dessinee))) {
+    ecrire('Humalis/BarreOnglets.swift', BARRE_ONGLETS_SWIFT + (ongletsSwift.some((o) => o.dessinee) ? ICONES_ONGLETS_SWIFT : ''));
+    // Les noms et les badges des onglets de l'iPhone, dans l'ordre de sa barre.
+    if (textesDesOnglets) ecrire('Composants/OngletsLus.swift', new GenerateurPage(textesDesOnglets, app, [], 'OngletsLus').genererOnglets(lusApple.map((o) => application.ongletsApplication!.indexOf(o))));
+  }
   const pageReglages = application.ecrans.find((x) => x.reglages);
   if (pageReglages && (app.pages.get(pageReglages.nom)?.parametres.length ?? 0) > 0) refuser(pageReglages.ligne, `« page "${pageReglages.nom}" en reglages » : une page de réglages n'attend pas de paramètre.`);
   if (application.preparations?.length) ecrire('Humalis/Preparations.swift', preparationsSwift(application, app, portee));
@@ -1636,7 +1652,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
-  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
+  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift, ...(textesDesOnglets ? { ongletsLus: true } : {}) } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
     // La page en cours, pour « erreur.page ».

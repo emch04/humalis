@@ -39,6 +39,7 @@ export interface StyleJ {
   re?: boolean;
   ab?: boolean; to?: Mesure; ri?: Mesure; bo?: Mesure; le?: Mesure; z?: number;
   fg?: number; fs?: number; fb?: Mesure;
+  /** « appearance: auto » : l'allure du système, pour un bouton « enfonce » (un interrupteur). */ sys?: true;
   /** « -apple-visual-effect: -apple-system-glass-material » : le verre d'Apple, qui répond au doigt (1) ou non (2). */ lg?: number;
   /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
   /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
@@ -910,9 +911,21 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+/** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
+function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
+  const [a, b] = v.split('/').map((x) => x.trim());
+  const span = (x?: string) => /^span\s+(\d+)$/.exec(x ?? '')?.[1];
+  const debut = span(a) ? undefined : parseInt(a, 10);
+  const fin = span(a) ? Number(span(a)) * 1000 : span(b) ? Number(span(b)) * 1000 : b !== undefined ? parseInt(b, 10) : undefined;
+  // « auto » (ou une fin sans début) efface la place qu'une règle plus faible donnait.
+  if (p === 'grid-column') { delete s.gcs; delete s.gce; } else { delete s.grs; delete s.gre; }
+  if (p === 'grid-column') { if (debut && !Number.isNaN(debut)) s.gcs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gce = fin; }
+  else { if (debut && !Number.isNaN(debut)) s.grs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gre = fin; }
+}
+
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -1119,6 +1132,8 @@ export class CssExact {
   /** Vrai si un style rencontré floute ce qui est derrière lui. */
   get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":')); }
   /** Vrai si une règle suit le sens du défilement de la page. */
+  /** Une règle donne l'allure du système à un élément (« appearance: auto »). */
+  get allureDuSysteme(): boolean { return this.regles.some((r) => r.declarations.some(([p, v]) => p === 'appearance' && v === 'auto')); }
   get suitLeDefilement(): boolean { return this.pageConteneur && this.regles.some((r) => r.condition.defile); }
 
   /** Le CSS du projet lit « env(safe-area-inset-bottom) » : ses pages descendent jusqu'au bord de l'écran. */
@@ -2880,7 +2895,7 @@ export class CssExact {
     const ecrit = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
     const lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
     const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
-    const accent = lu.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
+    const accent = lu.herite.aa && (lu.style.sys || (b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
     if (!barre && !accent && !BALISES_COMPLETEES.has(b.tag)) return lu;
     // Un bouton n'ajoute que ce que dit sa balise : le même style donne toujours le même bouton.
     const simple = b.tag === 'button' && !accent;
@@ -3139,15 +3154,13 @@ export class CssExact {
         // Les rangées créées au fil des cases, et le placement serré (« dense ») qui comble les trous.
         case 'grid-auto-rows': if (v === 'auto') delete s.ra; else s.ra = lirePistes(v, ctx); break;
         case 'grid-auto-flow': if (/\bdense\b/.test(v)) s.dn = true; else delete s.dn; break;
-        case 'grid-column': case 'grid-row': {
-          const [a, b] = v.split('/').map((x) => x.trim());
-          const span = (x?: string) => /^span\s+(\d+)$/.exec(x ?? '')?.[1];
-          const debut = span(a) ? undefined : parseInt(a, 10);
-          const fin = span(a) ? Number(span(a)) * 1000 : span(b) ? Number(span(b)) * 1000 : b !== undefined ? parseInt(b, 10) : undefined;
-          // « auto » (ou une fin sans début) efface la place qu'une règle plus faible donnait.
-          if (p === 'grid-column') { delete s.gcs; delete s.gce; } else { delete s.grs; delete s.gre; }
-          if (p === 'grid-column') { if (debut && !Number.isNaN(debut)) s.gcs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gce = fin; }
-          else { if (debut && !Number.isNaN(debut)) s.grs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gre = fin; }
+        case 'grid-column': case 'grid-row': placerDansLaGrille(s, p, v); break;
+        // « grid-area: 1 / 3 / 2 / 4 » : la rangée et la colonne du début, puis celles de la fin. Un nom de zone n'est pas une place.
+        case 'grid-area': {
+          const [rang, colonne, rangFin, colonneFin] = v.split('/').map((x) => x.trim());
+          if (!/^(auto|span\s+\d+|-?\d+)$/.test(rang ?? '')) break;
+          placerDansLaGrille(s, 'grid-row', [rang!, ...(rangFin !== undefined ? [rangFin] : [])].join(' / '));
+          placerDansLaGrille(s, 'grid-column', [colonne ?? 'auto', ...(colonneFin !== undefined ? [colonneFin] : [])].join(' / '));
           break;
         }
         // Le haut peut ajouter la zone sûre de l'iPhone (« env(safe-area-inset-top) ») : pz, lue à l'écran.
@@ -3332,6 +3345,8 @@ export class CssExact {
           else s.bl = rayon;
           break;
         }
+        // « appearance: auto » : l'allure du système. Un bouton « enfonce » devient son interrupteur ; le reste garde son dessin.
+        case 'appearance': if (v === 'auto' && this.courant.os !== 'windows') s.sys = true; else delete s.sys; break;
         // Le vrai verre d'Apple (« Liquid Glass », version 26) : 1 répond au doigt, 2 reste calme (une barre). Ailleurs, le fond et le flou écrits à côté.
         case '-apple-visual-effect': {
           if (!/^-apple-system-glass-material/.test(v)) { delete s.lg; break; }

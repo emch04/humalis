@@ -158,6 +158,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val animation: AnimationDessin? by lazy { j.optJSONObject("ka")?.let(::AnimationDessin) }
     /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière. */
     val flou = j.nombre("bl")
+    /** « appearance: auto » : un bouton « enfonce » devient l'interrupteur du système. */
+    val systeme = j.vrai("sys")
     /** Le même style quand rien ne peut être flouté : un fond presque opaque garde le texte lisible. */
     val sansFlou: StyleDessine by lazy {
         val f = j.optJSONArray("fo") ?: return@lazy this

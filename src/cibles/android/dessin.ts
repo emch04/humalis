@@ -1202,6 +1202,13 @@ fun CaseDessinee(style: StyleDessine, cochee: Boolean, modifier: Modifier = Modi
 @Composable
 fun InterrupteurDessine(style: StyleDessine, allume: Boolean, actif: Boolean) = OrdinaireDessine(style) { androidx.compose.material3.Switch(allume, null, enabled = actif) }
 
+/** « appearance: auto » sur un bouton « enfonce » : la glissière d'Android ; le programme décide de l'état. */
+@Composable
+fun InterrupteurBoutonDessine(style: StyleDessine, mis: Boolean, nom: String, actif: Boolean, modifier: Modifier = Modifier, action: () -> Unit) = OrdinaireDessine(style, modifier) {
+    val couleur = style.accent
+    androidx.compose.material3.Switch(mis, { action() }, Modifier.semantics { contentDescription = nom }, enabled = actif, colors = if (couleur != null) androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = couleur, checkedThumbColor = Color.White) else androidx.compose.material3.SwitchDefaults.colors())
+}
+
 /** Le <label> d'une case : toucher son texte la coche, comme toucher la case. */
 @Composable
 fun EtiquetteDessinee(style: StyleDessine, cochee: Boolean, changer: (Boolean) -> Unit, interrupteur: Boolean, actif: Boolean, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
@@ -1268,6 +1275,9 @@ internal class PoseesDessin { val fixes = mutableStateListOf<PoseeDessin>() }
 /** L'écran entier, ou la place que l'application laisse à ses pages. */
 internal val LocalPleinEcran = compositionLocalOf { false }
 
+/** Ce que la barre d'onglets de l'application couvre en bas de la page, au-dessus des boutons du système. */
+internal val LocalBarreOnglets = compositionLocalOf { 0.dp }
+
 /** L'échelle, la place visible, et ce que le système couvre. */
 @Composable
 private fun contexteDeLEcran(largeur: Int, hauteur: Int, plein: Boolean): ContexteDessin {
@@ -1276,7 +1286,7 @@ private fun contexteDeLEcran(largeur: Int, hauteur: Int, plein: Boolean): Contex
     val haut = barres.getTop(d)
     val bas = WindowInsets.navigationBars.getBottom(d)
     val ouverture = barresALOuverture(haut > 0 || bas > 0)
-    return ContexteDessin(d.density.toDouble(), largeur.toDouble(), hauteur.toDouble(), if (plein) max(haut, ouverture.top).toDouble() else 0.0, if (plein) max(bas, ouverture.bottom).toDouble() else 0.0)
+    return ContexteDessin(d.density.toDouble(), largeur.toDouble(), hauteur.toDouble(), if (plein) max(haut, ouverture.top).toDouble() else 0.0, if (plein) max(bas, ouverture.bottom).toDouble() + with(d) { LocalBarreOnglets.current.toPx() } else 0.0)
 }
 
 /**

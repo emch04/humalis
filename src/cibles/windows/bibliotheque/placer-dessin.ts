@@ -736,6 +736,19 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         }).DefaultIfEmpty(0).Max();
         for (var k = 0; k < nc; k++) if (pistes[k].M is null && pistes[k].Fr is null) largeurs[k] = Math.Max(Contenu(k, null), pistes[k].Mi?.En(w, x) ?? 0);
         var ecartsC = (nc - 1) * ecartC;
+        // Un élément sur plusieurs colonnes « auto » leur demande sa largeur, dans la place qui reste : à celles qui n'ont rien à elles, sinon à parts égales.
+        foreach (var c in cases.Where(c => c.Nc > 1).OrderBy(c => c.Nc))
+        {
+            var siennes = Enumerable.Range(c.C, c.Nc).ToList();
+            var autosDici = siennes.Where(k => pistes[k].M is null).ToList();
+            if (autosDici.Count == 0 || siennes.Any(k => pistes[k].Fr is not null)) continue;
+            var m = Marges(c.T, w);
+            var voulue = (c.T?.La?.En(null, x) ?? sub[c.Rang].Mesurer(null, null).L) + m[1] + m[3] - siennes.Sum(k => largeurs[k]) - (c.Nc - 1) * ecartC;
+            if (w is { } large) voulue = Math.Min(voulue, large - ecartsC - largeurs.Sum());
+            var pour = autosDici.Where(k => !cases.Any(d => d.C == k && d.Nc == 1)).ToList();
+            if (pour.Count == 0) pour = autosDici;
+            if (voulue > 0) foreach (var k in pour) largeurs[k] += voulue / pour.Count;
+        }
         if (w is { } place)
         {
             // Une part (« 1fr ») garde la place de son contenu, ou le minimum que « minmax(…) » lui donne.

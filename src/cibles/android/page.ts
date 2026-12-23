@@ -275,6 +275,7 @@ export class GenerateurPage implements HoteActions {
       avertir: (message, ligne) => this.app.avertir(ligne, message),
       nomUnique: (base) => this.nomUnique(base),
       texteDe: (n) => this.texteDe(n),
+      allureDuSysteme: css.allureDuSysteme,
       auClic: (id) => this.auClic(id),
       survol: (id) => { const f = this.survols.get(id); return f?.length ? `portee.launch { ${f.map((x) => this.appelFonction(x)).join('; ')} }` : undefined; },
       actionDuBouton: (n) => this.actionDuBouton(n),
@@ -495,6 +496,13 @@ export class GenerateurPage implements HoteActions {
 
   // ─── La page ─────────────────────────────────────────────────────────────
 
+  /** « genererOnglets » : le rang des onglets de cet appareil, dans l'ordre de sa barre. */
+  private ongletsLus?: number[];
+  genererOnglets(rangs: number[]): string {
+    this.ongletsLus = rangs;
+    return this.generer();
+  }
+
   generer(): string {
     this.declarerVariables();
     this.recenser(this.ecran.vue, []);
@@ -504,7 +512,9 @@ export class GenerateurPage implements HoteActions {
     const resolue = this.place?.exact ?? (this.ecran.dessin && this.app.dessin && !this.parametres ? this.app.dessin.css.resoudreVariantes(this.ecran.vue, this.ecran.dessin, 'android') : undefined);
     if (resolue) this.dessin = new EcrivainDessin(this.hoteDessin(resolue), this.place?.recues);
     const vue = new EcrivainKotlin();
-    vue.indenter(() => vue.indenter(() => vue.indenter(() => this.ecrireCorps(vue, this.ecran.vue))));
+    // Les onglets de la barre : leurs noms et leurs badges, donnés à qui la dessine.
+    if (this.ongletsLus) vue.indenter(() => vue.indenter(() => vue.indenter(() => vue.ligne(`barre(listOf(${this.ongletsLus!.map((r) => { const t = (k: number) => { const n = this.ecran.vue[k]; return n?.type === 'element' ? this.valeurs.t(n.contenu) : '""'; }; return `Pair(${t(2 * r)}, ${t(2 * r + 1)})`; }).join(', ')}))`))));
+    else vue.indenter(() => vue.indenter(() => vue.indenter(() => this.ecrireCorps(vue, this.ecran.vue))));
     const evenements = this.ecrireFonctions();
 
     const e = new EcrivainKotlin();
@@ -515,6 +525,7 @@ export class GenerateurPage implements HoteActions {
     e.ligne();
     const signature = [
       'nav: NavHostController',
+      ...(this.ongletsLus ? ['barre: @Composable (List<Pair<String, String>>) -> Unit'] : []),
       ...(this.parametres ?? []).map((p) => `${nomKotlin(p.nom)}: Any? = null`),
       ...(this.place ? ['placeDessin: Pair<Int, Int> = Pair(0, 1)', ...this.place.recues.tous().map((nom) => `${nom}: Boolean = false`)] : []),
       ...(this.ecran.parametresAdresse ?? []).map((p) => `${nomKotlin(p)}: String`),

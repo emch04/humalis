@@ -101,6 +101,8 @@ import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
 import { couleurOuverture, ICONE_VIDE, OUVERTURE_KT, themeOuverture } from './ouverture.js';
 import { styleOuverture } from '../commun/style-ouverture.js';
+import { separerOngletsLus } from '../commun/onglets-lus.js';
+import { BARRE_ONGLETS_KT } from './barre-onglets.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
@@ -546,7 +548,7 @@ function routeKotlin(r: RouteAndroid, parametres: string[], filtres: string[]): 
   return `"${texte}"`;
 }
 
-function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false, ecransDessines = false, ouverture?: string): string {
+function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false, ecransDessines = false, ouverture?: string, ongletsLus = false): string {
   const e = new EcrivainKotlin();
   const parentDe = (x: Ecran) => (x.parent !== undefined ? application.ecrans.find((p) => p.nom === x.parent) : undefined);
   const liensProfonds = liensProfondsDe(application, routes, entree);
@@ -643,13 +645,26 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('androidx.compose.runtime.SideEffect { Routes.ouverte = java.lang.ref.WeakReference(nav) }');
       e.ligne('val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route');
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
-      if (onglets.length) {
+      const dessinsDuProjet = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
+      // La route d'un onglet, sans ses filtres : « problemes?id={id} » s'ouvre par « problemes ».
+      const ouvrirOnglet = (route: string) => `nav.navigate(${route}) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true }`;
+      if (onglets.length && ecransDessines) {
+        // Une application dessinée : la barre flotte sur ses pages, au téléphone. Plus large, la page a sa propre navigation.
+        e.ligne(`val routesDesOnglets = listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})`);
+        e.ligne('val rangOnglet = routesDesOnglets.indexOf(actuelle)');
+        if (!application.barreSurOngletsSeulement) e.ligne('var dernierOnglet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }\n        if (rangOnglet >= 0) dernierOnglet = rangOnglet');
+        e.ligne(`val barreVisible = ${application.barreSurOngletsSeulement ? 'rangOnglet >= 0 && ' : ''}androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700 && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0`);
+        e.ligne('val pageSousLaBarre = rememberPageSousLaBarre()');
+        e.ligne('Scaffold { marges ->');
+      } else if (onglets.length) {
+        // « et badge … » : le nombre au coin de l'icône.
+        const iconeOnglet = (icone: string, i: number) => (ongletsLus ? `BadgedBox({ if (lus[${i}].second.isNotEmpty() && lus[${i}].second != "0") Badge { Text(lus[${i}].second) } }) { Icon(Icones.${nomKotlin(icone)}, null) }` : `Icon(Icones.${nomKotlin(icone)}, null)`);
         e.bloc('Scaffold(bottomBar = {', () => {
-          const barre = () => e.bloc('NavigationBar {', () => {
+          const barre = () => e.bloc(ongletsLus ? 'OngletsLus(nav) { lus -> NavigationBar {' : 'NavigationBar {', () => {
             for (const o of onglets) {
-              e.ligne(`NavigationBarItem(selected = actuelle == ${chaineKotlin(o.route)}, onClick = { nav.navigate(${chaineKotlin(o.route)}) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true } }, icon = { ${o.icone ? `Icon(Icones.${nomKotlin(o.icone)}, null)` : ''} }, label = { Text(${chaineKotlin(o.titre)}) })`);
+              e.ligne(`NavigationBarItem(selected = actuelle == ${chaineKotlin(o.route)}, onClick = { ${ouvrirOnglet(chaineKotlin(o.route.split('?')[0]!))} }, icon = { ${o.icone ? iconeOnglet(o.icone, onglets.indexOf(o)) : ''} }, label = { Text(${ongletsLus ? `lus[${onglets.indexOf(o)}].first` : chaineKotlin(o.titre)}) })`);
             }
-          });
+          }, ongletsLus ? '} }' : '}');
           // « avec barre seulement sur les onglets » : une page ouverte par-dessus n'a pas la barre.
           if (application.barreSurOngletsSeulement) e.bloc(`if (actuelle in listOf<String?>(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})) {`, barre);
           else barre();
@@ -663,17 +678,18 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
           e.ligne('LaunchedEffect(Unit) { try { clavierMenus.requestFocus() } catch (e: IllegalStateException) { } }');
         }
         const dessinees = [...routes.values()].filter((r) => r.ecran.dessin && ecransDessines);
-        const boite = `Box(Modifier.fillMaxSize().padding(marges).consumeWindowInsets(marges).imePadding()${clavier}) {`;
+        const flottante = onglets.length > 0 && ecransDessines;
+        const boite = `Box(Modifier.fillMaxSize().padding(marges).consumeWindowInsets(marges).imePadding()${flottante ? '.padding(bottom = if (barreVisible) HAUTEUR_BARRE_ONGLETS + ECART_BARRE_ONGLETS else androidx.compose.ui.unit.Dp(0f))' : ''}${clavier}) {`;
         // Une page dessinée occupe tout l'écran, barres du système comprises : son CSS dit ce qu'il leur laisse.
-        const barreMontree = !onglets.length ? 'false' : application.barreSurOngletsSeulement ? `actuelle in listOf<String?>(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})` : 'true';
+        const barreMontree = !onglets.length || flottante ? 'false' : application.barreSurOngletsSeulement ? `actuelle in listOf<String?>(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})` : 'true';
         if (dessinees.length) {
           e.ligne(`val dessinee = ${dessinees.length === routes.size && !disposition.entete ? 'true' : `actuelle in listOf<String?>(${dessinees.filter((r) => !disposition.entete || disposition.sansEntete.includes(r.motif)).map((r) => chaineKotlin(r.motif)).join(', ')})`}`);
           e.ligne(`val bas = if (${barreMontree}) marges.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f)`);
         }
         const ouvrir = dessinees.length ? `Box(if (dessinee) Modifier.fillMaxSize().padding(bottom = bas)${clavier} else ${boite.slice(4, -3)}) {` : boite;
-        const porter = (suite: () => void) => (dessinees.length ? e.bloc(`androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides dessinee) {`, suite) : suite());
+        const porter = (suite: () => void) => (dessinees.length ? e.bloc(`androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides dessinee${flottante ? ', LocalBarreOnglets provides if (barreVisible) HAUTEUR_BARRE_ONGLETS + ECART_BARRE_ONGLETS else androidx.compose.ui.unit.Dp(0f)' : ''}) {`, suite) : suite());
         porter(() => e.bloc(ouvrir, () => {
-          e.bloc('Column(Modifier.fillMaxSize()) {', () => {
+          e.bloc(`Column(Modifier.fillMaxSize()${flottante ? '.gardeePourLaBarre(pageSousLaBarre)' : ''}) {`, () => {
             if (avecMenus) e.ligne('BarreMenusHumalis(menus) { c -> portee.launch { c() } }');
             if (disposition.entete) e.ligne(`if (actuelle !in listOf<String?>(${disposition.sansEntete.map((r) => chaineKotlin(r)).join(', ')})) ${disposition.entete}(nav)`);
             e.bloc(`NavHost(nav, startDestination = ${chaineKotlin(routes.get(entree.nom)!.motif)}, modifier = Modifier.weight(1f)${dessinees.length ? ', enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }' : ''}) {`, () => {
@@ -699,6 +715,15 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
             });
             if (disposition.pied) e.ligne(`if (actuelle !in listOf<String?>(${disposition.sansPied.map((r) => chaineKotlin(r)).join(', ')})) ${disposition.pied}(nav)`);
           });
+          if (flottante) {
+            const donnees = onglets.map((o, i) => {
+              const sienne = o.icone && dessinsDuProjet.has(o.icone) ? o.icone : undefined;
+              const pleine = sienne && dessinsDuProjet.has(`${sienne}-plein`) ? `${sienne}-plein` : undefined;
+              return `OngletHumalis(${ongletsLus ? `lus[${i}].first, lus[${i}].second` : `${chaineKotlin(o.titre)}, ""`}, ${sienne ? chaineKotlin(sienne) : 'null'}, ${pleine ? chaineKotlin(pleine) : 'null'}, ${!sienne && o.icone ? `Icones.${nomKotlin(o.icone)}` : 'null'})`;
+            });
+            const barre = `BarreOngletsHumalis(listOf(${donnees.join(', ')}), ${application.barreSurOngletsSeulement ? 'rangOnglet' : 'dernierOnglet'}, pageSousLaBarre) { rang -> if (rang != rangOnglet) { ${ouvrirOnglet(`listOf(${onglets.map((o) => chaineKotlin(o.route.split('?')[0]!)).join(', ')})[rang]`)} } }`;
+            e.ligne(`if (barreVisible) ${ongletsLus ? `OngletsLus(nav) { lus -> ${barre} }` : barre}`);
+          }
           e.ligne(`${ecransDessines ? 'MessagesDessines' : 'MessagesHumalis'} { actions -> portee.launch { actions() } }`);
         }));
       });
@@ -993,7 +1018,8 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
 }
 
 function produireProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
-  const complete = sansCalculsFragiles(recue);
+  const { application: sansOnglets, onglets: textesDesOnglets } = separerOngletsLus(recue);
+  const complete = sansCalculsFragiles(sansOnglets);
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);
@@ -1148,9 +1174,16 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       refuser(o.ligne, `l'onglet « ${o.titre} » vise la page « ${o.page} », qui n'existe pas ou attend un paramètre`);
       return [];
     }
-    if (o.icone) icones.add(o.icone);
+    // Une icône du projet a son propre dessin.
+    if (o.icone && !(app.dessin && application.iconesDessinees?.some((x) => x.nom === o.icone))) icones.add(o.icone);
     return [{ titre: o.titre, route: r.motif, ...(o.icone ? { icone: o.icone } : {}) }];
   });
+
+  if (textesDesOnglets && onglets.length) {
+    const deCetAppareil = application.ongletsApplication!.flatMap((o, i) => (!o.plateformes || o.plateformes.some((p) => p === 'android' || p === 'application') ? [i] : []));
+    ecrireCode('OngletsLus.kt', new GenerateurPage(textesDesOnglets, app, [], 'OngletsLus').genererOnglets(deCetAppareil));
+  }
+  if (onglets.length && app.dessin) ecrireCode('BarreOnglets.kt', kotlin(paquet, BARRE_ONGLETS_KT));
 
   // Les fonctions écrites en haut du fichier.
   const avecTaches = utiliseTaches(application);
@@ -1342,7 +1375,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const avecApple = application.liensProfonds !== undefined && /\bseConnecterAvecApple\(/.test([...fichiers.values()].join('\n'));
   if (application.misesAJourMagasin) ecrireCode('MisesAJour.kt', misesAJourKt(paquet));
   if (application.vibrationAuToucher) ecrireCode('Vibration.kt', vibrationKt(paquet));
-  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined, ouverture));
+  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined, ouverture, textesDesOnglets !== undefined));
   // Les lignes Humalis : la table est remplie quand le projet est écrit (cibles/lignes-humalis.ts).
   ecrireCode('HumalisLignes.kt', tableKotlin(paquet, [], []));
   const cheminActiviteLignes = `${dossierCode}/MainActivity.kt`;

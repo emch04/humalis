@@ -942,6 +942,10 @@ bouton, qui répond au doigt, et `-apple-system-glass-material-subdued` pour une
 reste calme. Il prend la forme de l'élément et remplace son fond, son trait et son ombre ;
 ailleurs, et sur les versions d'avant, ce sont eux qui se voient. Écrivez donc les deux.
 
+`appearance: auto` rend à un bouton `enfonce` l'interrupteur du système : celui d'Apple sur
+iPhone, iPad et Mac, celui d'Android sur Android, à la couleur de `accent-color`. Le site
+garde le dessin du CSS. Écrivez-le dans une feuille `sur ios`, par exemple.
+
 Une animation sans défilement se joue quand l'élément arrive, sur iPhone, iPad, Mac et
 Android :
 
@@ -1565,6 +1569,34 @@ web avec un équivalent simple.
 | `page "x" en pleine fenetre :` | page jusqu'aux bords | page jusqu'aux bords | page | page (sans effet) |
 | `page "x" dessinee pour 1440 par 900 :` | son CSS au point près, à la largeur de l'écran | son CSS au point près, à l'échelle de la fenêtre | page (sans effet) | page (son CSS) |
 | `barre d'outils :` | barre du haut | barre d'outils | rangée | rangée |
+
+Un onglet peut avoir son nom dans chaque langue, et un nombre sur son icône :
+
+```humalis
+langues : francais, anglais
+
+variable non_lus = 0 avec partagee
+
+onglets de l'application avec barre seulement sur les onglets :
+    onglet "Accueil" en anglais "Home" vers "accueil" avec icone "maison"
+    onglet "Messages" en anglais "Inbox" vers "messages" avec icone "message" et badge non_lus
+
+page "accueil" :
+    titre "Accueil" en anglais "Home"
+
+page "messages" :
+    titre "Messages" en anglais "Inbox"
+```
+
+- `et badge …` montre un nombre ou un mot court. Rien, 0 et un texte vide ne montrent rien ;
+  au-delà de 99, c'est « 99+ ». Il change tout seul avec la donnée.
+- L'icône peut venir du projet (`utiliser icones`). Si le fichier a aussi `<symbol id="…-plein">`,
+  ce dessin-là est celui de la page ouverte.
+- Sur iPhone, c'est la barre du système, avec ses animations. Dans une application dessinée,
+  Android a une barre qui flotte sur la page, et sa pastille glisse d'un onglet à l'autre ; `env(safe-area-inset-bottom)`
+  compte cette barre dans les deux.
+- Des onglets tous `sur ios et android` ne sont que pour le téléphone : aucun menu ne s'ajoute
+  au site ni au Mac, et une tablette garde la navigation de ses pages.
 
 Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbeille" :` fait
 suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les

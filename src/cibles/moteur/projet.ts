@@ -2,6 +2,7 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
@@ -153,7 +154,7 @@ function produireProjetMoteur(application: Application, options: OptionsMoteur):
 }
 
 function produire(application: Application, options: OptionsMoteur): Map<string, string> {
-  application = avecRefusDits(application);
+  application = avecRefusDits(separerOngletsLus(application).application);
   const fichiers = new Map<string, string>();
   const chemins = cheminsDesPages(application);
   const externes: ContexteMoteur['externes'] = new Map();

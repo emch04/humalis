@@ -955,6 +955,10 @@ to the finger, and `-apple-system-glass-material-subdued` for a bar, which stays
 takes the shape of the element and replaces its background, border and shadow; elsewhere,
 and on earlier versions, those are what people see. So write both.
 
+`appearance: auto` gives a button with `enfonce` the system's own switch: Apple's on iPhone,
+iPad and Mac, Android's on Android, in the color of `accent-color`. The site keeps the
+drawing of the CSS. Write it in a stylesheet `sur ios`, for example.
+
 An animation without scrolling plays when the element arrives, on iPhone, iPad, Mac and
 Android:
 
@@ -1593,6 +1597,34 @@ equivalent.
 | `page "x" en pleine fenetre :` | page up to the edges | page up to the edges | page | page (no effect) |
 | `page "x" dessinee pour 1440 par 900 :` | its CSS to the point, at the screen width | its CSS to the point, scaled to the window | page (no effect) | page (its CSS) |
 | `barre d'outils :` | top bar | toolbar | row | row |
+
+A tab can have its name in every language, and a number on its icon:
+
+```humalis
+langues : francais, anglais
+
+variable non_lus = 0 avec partagee
+
+onglets de l'application avec barre seulement sur les onglets :
+    onglet "Accueil" en anglais "Home" vers "accueil" avec icone "maison"
+    onglet "Messages" en anglais "Inbox" vers "messages" avec icone "message" et badge non_lus
+
+page "accueil" :
+    titre "Accueil" en anglais "Home"
+
+page "messages" :
+    titre "Messages" en anglais "Inbox"
+```
+
+- `et badge …` shows a number or a short word. Nothing, 0 and an empty text show nothing;
+  above 99, it reads "99+". It changes by itself with the data.
+- The icon can come from the project (`utiliser icones`). If the file also has
+  `<symbol id="…-plein">`, that drawing is the one of the open page.
+- On iPhone, this is the system's bar, with its animations. In a drawn app, Android has a
+  bar that floats over the page, and its pill slides from one tab to the next;
+  `env(safe-area-inset-bottom)` counts this bar on both.
+- Tabs that are all `sur ios et android` are for the phone only: no menu is added to the
+  site or the Mac, and a tablet keeps the navigation of its pages.
 
 In a `dessinee pour` page, `action en glissant "Delete" avec icone "corbeille" :` makes the row
 follow the finger, on iPhone, iPad and Android: its action appears underneath, within the

@@ -22,6 +22,8 @@ const CAS: Record<string, { css: string; cases: number }> = {
   'en haut, sans étirer': { css: 'align-content:start;align-items:center', cases: 2 },
   'colonnes au contenu, au milieu': { css: 'grid-template-columns:auto auto;justify-content:center;gap:4px', cases: 2 },
   'colonnes au contenu, étirées': { css: 'grid-template-columns:auto auto', cases: 2 },
+  // La même forme que le journal d'aide-cas-de-placement.ts.
+  '« grid-area », et un élément sur deux colonnes « auto »': { css: 'grid-template-columns:minmax(0,1fr) auto auto;gap:3px 4px}.k:nth-child(1){grid-area:1 / 1 / 2 / 3}.k:nth-child(2){grid-column:2 / -1;width:60px}.k:nth-child(3){grid-area:1 / 3}.zz{color:red', cases: 3 },
   'colonnes fixes à droite': { css: 'grid-template-columns:20px 20px;justify-content:end;place-items:center', cases: 2 },
 };
 const css = (c: { css: string }) => `.g{display:grid;width:100px;height:50px;${c.css}}.k{width:10px;height:10px}`;
@@ -41,9 +43,9 @@ it.skipIf(!module || process.platform !== 'darwin' || spawnSync('swiftc', ['--ve
   const { fichiers } = genererProjetApple(application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', 'p{margin:0}']]) });
   const bloc = (classes: string[], ...corps: NoeudVue[]) => ({ type: 'bloc', genre: 'bloc', options: [], classes, corps, ligne: 1 }) as unknown as NoeudVue;
   const vues = Object.entries(CAS).map(([nom, c]) => {
-    const k = bloc(['k']), g = bloc(['g'], k), exact = new CssExact([{ css: `*{box-sizing:border-box}${css(c)}` }], new Set()), lu = exact.resoudre([g], { largeur: 390, hauteur: 800 });
+    const ks = Array.from({ length: c.cases }, () => bloc(['k'])), g = bloc(['g'], ...ks), exact = new CssExact([{ css: `*{box-sizing:border-box}${css(c)}` }], new Set()), lu = exact.resoudre([g], { largeur: 390, hauteur: 800 });
     const json = (n: NoeudVue) => JSON.stringify(exact.table.find((t) => lu.de(n)!.code.endsWith(`.${t.nom}`))!.json);
-    return `(${JSON.stringify(nom)}, ${json(g)}, ${json(k)}, ${c.cases})`;
+    return `(${JSON.stringify(nom)}, ${json(g)}, [${ks.map(json).join(', ')}], ${c.cases})`;
   });
   const d = mkdtempSync(join(tmpdir(), 'humalis-milieu-'));
   try {
@@ -59,8 +61,8 @@ struct Temoin: Layout {
 MainActor.assumeIsolated {
     for (nom, g, k, n) in [${vues.join(', ')}] {
         places = [:]
-        let boite = StyleHumalis.lire(g), une = StyleHumalis.lire(k)
-        let v = NSHostingView(rootView: Temoin(rang: -1) { BoiteHumalis(boite) { ForEach(0..<n, id: \\.self) { i in Temoin(rang: i) { BoiteHumalis(une) { EmptyView() } }.itemHumalis(une) } } }.frame(width: 100, height: 50))
+        let boite = StyleHumalis.lire(g), unes = k.map { StyleHumalis.lire($0) }
+        let v = NSHostingView(rootView: Temoin(rang: -1) { BoiteHumalis(boite) { ForEach(0..<n, id: \\.self) { i in Temoin(rang: i) { BoiteHumalis(unes[i]) { EmptyView() } }.itemHumalis(unes[i]) } } }.frame(width: 100, height: 50))
         v.frame = NSRect(x: 0, y: 0, width: 100, height: 50); v.layoutSubtreeIfNeeded()
         let o = places[-1]!
         func t(_ x: CGFloat) -> String { x == x.rounded() ? String(Int(x)) : String(Double(x)) }

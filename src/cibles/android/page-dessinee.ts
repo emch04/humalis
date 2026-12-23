@@ -44,6 +44,8 @@ export interface HoteDessin {
   avertir(message: string, ligne: number): void;
   nomUnique(base: string): string;
   texteDe(n: Element): string;
+  /** Le CSS donne l'allure du système à un élément (« appearance: auto »). */
+  allureDuSysteme: boolean;
   auClic(id: string): string | undefined;
   survol(id: string): string | undefined;
   actionDuBouton(n: Element): string | undefined;
@@ -334,7 +336,12 @@ export class EcrivainDessin {
             ...(n.desactive === undefined ? [] : [`actif = ${n.desactive === true ? 'false' : `!(${this.h.valeurs.b(n.desactive)})`}`]),
             ...(n.enfonce === undefined ? [] : [`enfonce = ${n.enfonce === true ? 'true' : this.h.valeurs.b(n.enfonce)}`]),
           ];
-          e.bloc(`BoutonDessine(${args.join(', ')}${this.modificateur(autour)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style)));
+          const dessiner = () => e.bloc(`BoutonDessine(${args.join(', ')}${this.modificateur(autour)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style)));
+          // « appearance: auto » sur un bouton « enfonce » : la glissière d'Android.
+          if (n.enfonce !== undefined && action && this.h.allureDuSysteme) {
+            e.ligne(`if (${style}.systeme) InterrupteurBoutonDessine(${style}, ${n.enfonce === true ? 'true' : this.h.valeurs.b(n.enfonce)}, ${nom ?? this.h.texteDe(n)}, ${n.desactive === undefined ? 'true' : n.desactive === true ? 'false' : `!(${this.h.valeurs.b(n.desactive)})`}${this.modificateur(autour)}) { ${action} }`);
+            e.bloc('else {', dessiner);
+          } else dessiner();
           return;
         }
         default: this.ordinaire(e, n);

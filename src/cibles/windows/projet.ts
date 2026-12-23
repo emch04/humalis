@@ -1,3 +1,4 @@
+import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { reposDuBord } from '../commun/largeur-native.js';
 import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
@@ -721,7 +722,7 @@ export function genererProjetWindows(complete: Application, options: OptionsWind
 }
 
 function produireProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
-  const application = avecRefusDits(sansCalculsFragiles(complete));
+  const application = avecRefusDits(sansCalculsFragiles(separerOngletsLus(complete).application));
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
