@@ -19,12 +19,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.draw.drawWithContent
 import android.os.Build
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalFocusManager
@@ -103,6 +106,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -137,7 +141,10 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -175,6 +182,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -242,6 +250,8 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
     var contexte = ContexteDessin(1.0, 360.0, 640.0)
     /** Le défilement de cette boîte, si le CSS le demande. */
     var defilement: ScrollState? = null
+    /** Les éléments accrochés d'une rangée qui défile, à leur place dans son contenu (« scroll-snap-align »). */
+    var accroches: List<PlaceAccrochee> = emptyList()
     private var enfants: List<ElementDessin>? = null
     private val tailles = HashMap<Pair<Double?, Double?>, TailleDessin>()
     private val minimums = HashMap<Pair<Boolean, Double?>, Double>()
@@ -325,6 +335,9 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
             // Un trait plus fin qu'un pixel en garde un, comme dans un navigateur.
             fun cote(de: Double, long: Double) = if (long <= 0) 0 else max(1, entier(de + long) - entier(de))
             measurables[p.rang].measure(Constraints.fixed(cote(k.x, k.l), cote(k.y, k.h)))
+        }
+        if (allure.accroche) accroches = places.places.mapNotNull { p ->
+            (lus[p.rang] as? NoeudDessin)?.allure?.accrochePar?.let { PlaceAccrochee(entier(p.cadre.x).toDouble(), (entier(p.cadre.x + p.cadre.l) - entier(p.cadre.x)).toDouble(), it) }
         }
         val placees = places.places.mapTo(HashSet()) { it.rang }
         for (i in measurables.indices) if (i !in placees) { (lus[i] as? NoeudDessin)?.cadre = CadreDessin(0.0, 0.0, 0.0, 0.0); measurables[i].measure(Constraints.fixed(0, 0)) }
@@ -615,6 +628,51 @@ private object PlacesDesMenus { val places = HashMap<String, Int>() }
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
 
+// ─── « scroll-snap-align » : une rangée qui défile s'ouvre sur l'élément accroché ───
+
+/** La place d'un élément dans le contenu de sa rangée, sa largeur, et par où il s'accroche : « s », « c » ou « e ». */
+internal data class PlaceAccrochee(val x: Double, val l: Double, val par: String)
+/** Où la rangée se met pour montrer l'élément accroché ; de plusieurs, le plus proche de la place actuelle. */
+internal fun placeAccrochee(elements: Collection<PlaceAccrochee>, vue: Double, tout: Double, ici: Double): Double? = elements.map { e ->
+    (when (e.par) { "c" -> e.x + e.l / 2 - vue / 2; "e" -> e.x + e.l - vue; else -> e.x }).coerceIn(0.0, max(0.0, tout - vue))
+}.minByOrNull { abs(it - ici) }
+
+private class RangeeAccrochee {
+    var contenu: LayoutCoordinates? = null
+    val places = mutableStateMapOf<Any, PlaceAccrochee>()
+    private var ouverte = false
+    /** Avant le premier dessin, avec les places que la rangée vient de calculer : elle ne se montre jamais au début pour sauter ensuite. */
+    fun ouvrir(etat: ScrollState, elements: List<PlaceAccrochee>) {
+        if (ouverte || elements.isEmpty() || etat.viewportSize <= 0 || etat.maxValue == Int.MAX_VALUE) return
+        ouverte = true
+        val ou = placeAccrochee(elements, etat.viewportSize.toDouble(), (etat.maxValue + etat.viewportSize).toDouble(), etat.value.toDouble())?.toInt() ?: return
+        etat.dispatchRawDelta((ou - etat.value).toFloat())
+    }
+    fun poser(cle: Any, element: LayoutCoordinates, par: String) {
+        val dans = contenu?.takeIf { it.isAttached && element.isAttached } ?: return
+        val lue = PlaceAccrochee(dans.localPositionOf(element, Offset.Zero).x.toDouble(), element.size.width.toDouble(), par)
+        if (places[cle] != lue) places[cle] = lue
+    }
+}
+private val LocalRangeeAccrochee = compositionLocalOf<RangeeAccrochee?> { null }
+
+/** À l'ouverture, puis quand un autre élément est accroché ; entre les deux, la personne défile librement. */
+@Composable
+private fun SuivreLAccroche(rangee: RangeeAccrochee, etat: ScrollState) = LaunchedEffect(rangee, etat) {
+    var choisis: Set<Any>? = null
+    var touche = false
+    launch { etat.interactionSource.interactions.collect { if (it is DragInteraction.Start) touche = true } }
+    snapshotFlow { Triple(rangee.places.toMap(), etat.viewportSize, etat.maxValue) }.collectLatest { (places, vue, fin) ->
+        if (places.isEmpty() || vue <= 0 || fin == Int.MAX_VALUE) return@collectLatest
+        val autre = choisis != null && places.keys != choisis
+        if (touche && !autre) return@collectLatest
+        val ou = placeAccrochee(places.values, vue.toDouble(), (fin + vue).toDouble(), etat.value.toDouble())?.toInt() ?: return@collectLatest
+        choisis = places.keys.toSet()
+        touche = false
+        if (autre) etat.animateScrollTo(ou) else etat.scrollTo(ou)
+    }
+}
+
 /** « animation » : l'élément à cette image. Jouée une fois : revenir sur la page ne la rejoue pas ; sans animations dans le système, il est arrivé. */
 @Composable
 private fun enAnimation(cible: StyleDessine): StyleDessine {
@@ -799,8 +857,12 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     noeud.contexte = x
     noeud.photo = photo
     val trajet = LocalTrajetDessin.current
-    var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    val autour = LocalRangeeAccrochee.current
+    val par = style.accrochePar
+    if (autour != null && par != null) DisposableEffect(autour, par) { onDispose { autour.places.remove(noeud) } }
+    var m = (if (autour != null && par != null) Modifier.onGloballyPositioned { autour.poser(noeud, it, par) } else Modifier).then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
+    val rangee = if (style.defileCote && style.accroche) remember { RangeeAccrochee() } else null
     if (style.defile || style.defileCote) {
         val etat = if (menu != null) remember(menu) { ScrollState(PlacesDesMenus.places[menu] ?: 0) } else rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
         // Seul un geste déplace la place gardée : un menu encore vide, plus court que sa place, ne l'efface pas.
@@ -814,12 +876,17 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
             }
         }
         noeud.defilement = etat
+        if (rangee != null) m = m.layout { rang, c ->
+            val mesure = rang.measure(c)
+            layout(mesure.width, mesure.height) { Snapshot.withoutReadObservation { rangee.ouvrir(etat, noeud.accroches) }; mesure.place(0, 0) }
+        }
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
+        if (rangee != null) { m = m.onPlaced { rangee.contenu = it }; SuivreLAccroche(rangee, etat) }
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x, photo?.l, photo?.h)
-    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement) { Layout(contenu, m, noeud) }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(contenu, m, noeud) }
     else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(contenu, m, noeud) }
 }
 
