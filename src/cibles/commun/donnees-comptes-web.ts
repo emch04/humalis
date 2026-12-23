@@ -779,7 +779,7 @@ export function creerCompteSecurise(o) {
     const agent = navigator.userAgent;
     const navigateur = /Electron/.test(agent) ? 'Application' : /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Navigateur';
     const systeme = /iPhone|iPad/.test(agent) ? 'iPhone ou iPad' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : '';
-    return systeme ? navigateur + ' sur ' + systeme : navigateur;
+    return systeme ? navigateur + ' · ' + systeme : navigateur;
   }
 
   function motDePasse(titre) {

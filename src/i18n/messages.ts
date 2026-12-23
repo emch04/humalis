@@ -263,7 +263,7 @@ export const MESSAGES: Versions[] = [
   { fr: "Cette clé d'accès n'est pas reconnue.", en: 'This passkey is not recognised.' },
   { fr: 'Activer', en: 'Turn on' },
   { fr: 'Désactiver', en: 'Turn off' },
-  { fr: 'Vérifier', en: 'Check' },
+  { fr: 'Vérifier', en: 'Verify' },
   { fr: 'La signature a été annulée.', en: 'The signature was cancelled.' },
   { fr: 'Ce défi ne se signe pas : il lui manque « challenge ».', en: 'This challenge cannot be signed: it has no “challenge”.' },
   { fr: "La connexion avec Apple n'est pas proposée sur Android par ce serveur.", en: 'Apple sign-in is not offered on Android by this server.' },

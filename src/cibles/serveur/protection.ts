@@ -327,7 +327,7 @@ export function creerProtection({ magasin, cle, nom, permis, jours, emails, sms,
       const pourquoi = but === 'mot-de-passe' ? 'changer votre mot de passe' : but === 'connexion' ? 'vous connecter' : 'confirmer ce réglage';
       const parti = moyen === 'sms'
         ? await sms!.envoyer(cible, code + ' est votre code ' + nom.slice(0, 40) + '. Ne le donnez à personne.')
-        : await emails!.envoyer({ a: cible, sujet: 'Votre code ' + nom + ' : ' + code, texte: 'Bonjour,\n\nVotre code pour ' + pourquoi + ' : ' + code + '\n\nIl est valable dix minutes et ne sert qu\'une fois. Ne le donnez à personne.\nSi vous n\'avez rien demandé, changez votre mot de passe.\n' });
+        : await emails!.envoyer({ a: cible, sujet: 'Votre code ' + nom + ' : ' + code, texte: 'Bonjour,\n\n' + 'Votre code pour ' + pourquoi + ' : ' + code + '\n\nIl est valable dix minutes et ne sert qu\'une fois. Ne le donnez à personne.\n' + 'Si vous n\'avez rien demandé, changez votre mot de passe.\n' });
       if (!parti) throw new RefusProtection(502, "le code n'a pas pu partir : réessayez, ou prenez un autre moyen");
       return masquer(moyen, cible);
     },

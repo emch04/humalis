@@ -843,7 +843,7 @@ export function creerSecurite({
     /** Le mot de passe a changé : les appareils de confiance s'oublient, et la personne est prévenue. Un envoi manqué ne change rien. */
     apresChangementMotDePasse: async (compte: Compte, prevenir: boolean): Promise<void> => {
       await protection.retirerAppareil(String(compte.id));
-      if (prevenir && typeof compte.email === 'string') void emails?.envoyer({ a: compte.email, sujet: 'Votre mot de passe ' + nom + ' a changé', texte: 'Bonjour,\n\nVotre mot de passe vient de changer. Si c\'est vous, il n\'y a rien à faire.\nSinon, demandez tout de suite un nouveau mot de passe depuis la page de connexion.\n' }).catch(() => false);
+      if (prevenir && typeof compte.email === 'string') void emails?.envoyer({ a: compte.email, sujet: 'Votre mot de passe ' + nom + ' a changé', texte: 'Bonjour,\n\n' + 'Votre mot de passe vient de changer. Si c\'est vous, il n\'y a rien à faire.\n' + 'Sinon, demandez tout de suite un nouveau mot de passe depuis la page de connexion.\n' }).catch(() => false);
     },
 
     etatDouble: route(async (req, res) => {
