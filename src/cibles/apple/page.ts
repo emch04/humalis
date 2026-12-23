@@ -1243,6 +1243,20 @@ export class GenerateurPage implements HotePage {
     return this.ecran.vue.flatMap((n) => (n.type === 'bloc' && n.plateforme ? n.corps : [n]));
   }
 
+  /** Le style du bloc qui fait la ligne d'une boucle, même écrit dans un « si » : ses coins et sa couleur servent à ses actions. */
+  private styleDeLaLigne(corps: NoeudVue[]): string | undefined {
+    for (const n of corps) {
+      if (n.type === 'bloc' && n.plateforme !== undefined) { const lu = n.plateforme === this.osExact ? this.styleDeLaLigne(n.corps) : undefined; if (lu) return lu; }
+      else if (n.type === 'bloc' && !n.natif) { const entree = this.exact!.de(n); return entree && this.codeExact(entree); }
+      else if (n.type === 'condition') {
+        const alors = this.styleDeLaLigne(n.alors), sinon = this.styleDeLaLigne(n.sinon);
+        if (alors && sinon && alors !== sinon) return `(${this.valeurs.condition(n.test)} ? ${alors} : ${sinon})`;
+        if (alors ?? sinon) return alors ?? sinon;
+      }
+    }
+    return undefined;
+  }
+
   /** Les actions d'un côté d'une ligne dessinée ; celles d'un « si » suivent l'état de la ligne. */
   private actionsGlissees(noeuds: NoeudVue[]): string {
     const listes: string[] = [];
@@ -1269,9 +1283,8 @@ export class GenerateurPage implements HotePage {
     if (actions.length === 0) return this.ecrireCorps(e, noeud.corps);
     if (this.exact) {
       e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
-      const ligne = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = ligne && this.exact.de(ligne);
       const couleurs = (this.app.couleursActions ?? []).map((nom) => `, ${nom}: (Couleurs.${nom}, Couleurs.encre${majuscule(nom)})`).join('');
-      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, ${this.actionsGlissees(du())}${du('droite').length ? `, droite: ${this.actionsGlissees(du('droite'))}` : ''}${couleurs}))`));
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${this.styleDeLaLigne(noeud.corps) ?? 'StyleHumalis.racine'}, ${this.actionsGlissees(du())}${du('droite').length ? `, droite: ${this.actionsGlissees(du('droite'))}` : ''}${couleurs}))`));
       return;
     }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");

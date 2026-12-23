@@ -764,6 +764,18 @@ export class GenerateurPage implements HoteActions {
     });
   }
 
+  /** Le style du bloc qui fait la ligne d'une boucle, même écrit dans un « si » : ses coins et sa couleur servent à ses actions. */
+  private styleDeLaLigne(corps: NoeudVue[]): string | undefined {
+    for (const n of corps) {
+      if (n.type === 'bloc' && !n.natif) return this.dessin!.styleDe(n);
+      if (n.type !== 'condition') continue;
+      const alors = this.styleDeLaLigne(n.alors), sinon = this.styleDeLaLigne(n.sinon);
+      if (alors && sinon && alors !== sinon) return `(if (${this.valeurs.b(n.test)}) ${alors} else ${sinon})`;
+      if (alors ?? sinon) return alors ?? sinon;
+    }
+    return undefined;
+  }
+
   /** Les boutons d'un composant natif (glisser, options) : leur titre et ce que leur clic fait. */
   private actionsSysteme(noeuds: NoeudVue[], avecIcones = false): string {
     const listes: string[] = [];
@@ -877,7 +889,7 @@ export class GenerateurPage implements HoteActions {
             const avant = this.dansGlisser;
             const siennes = this.actionsSysteme(du(), this.dessine) + (du('droite').length ? `, ${this.actionsSysteme(du('droite'), this.dessine)}` : '')
               + (this.dessine ? (this.app.couleursActions ?? []).map((nom) => `, ${nom} = Couleurs.${nom} to Couleurs.encre${majuscule(nom)}`).join('') : '');
-            const bloc = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = this.dessine && bloc ? this.dessin!.styleDe(bloc) : undefined;
+            const entree = this.dessine ? this.styleDeLaLigne(noeud.corps) : undefined;
             e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;
               this.ecrireCorps(e, noeud.corps);
