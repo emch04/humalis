@@ -10330,6 +10330,58 @@ fichier ouvert pendant que l'application tourne va à la fenêtre déjà ouverte
 s'exécutent, puis l'application revient à la page où l'on était (sauf si elles changent de page).
 Le fichier et le menu clic droit demandent le moteur Humalis (le défaut).
 
+### Les pages gardées sur l'appareil
+
+Une application paraît instantanée quand ses pages s'affichent sans attendre le serveur. Une
+seule phrase, en haut du programme, suffit :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil :
+    preparer "accueil", "commandes"
+    jamais "codes"
+
+page "accueil" :
+    titre "Accueil"
+
+page "commandes" :
+    titre "Commandes"
+    variable commandes = []
+    quand la page se charge :
+        envoyer requete vers "commandes" de la source "atelier" dans commandes
+    pour chaque c dans commandes :
+        texte c.numero
+
+page "codes" :
+    titre "Codes"
+```
+
+- Ce qu'une page a lu à son ouverture reste sur l'appareil. À la visite suivante, il s'affiche
+  tout de suite, sans rond d'attente ; le serveur répond derrière, et l'écran ne change que si
+  la réponse a changé.
+- `preparer` donne les pages à charger d'avance, même jamais ouvertes, dans cet ordre : une
+  lecture à la fois, quand l'application est calme. Rien ne part en économie de données, ni
+  quand la batterie est presque vide. Une page `avec parametre` ne se prépare pas : elle est
+  gardée dès sa première ouverture.
+- `jamais` cite les pages dont rien ne reste. Seule, sans deux-points, la phrase garde toutes
+  les pages et n'en prépare aucune.
+- Hors ligne, ou quand le serveur est en panne, les pages montrent ce qu'elles ont gardé, et un
+  message dit de quand il date.
+- Après un envoi (une fiche supprimée, un formulaire), la page laisse au serveur le temps de
+  répondre avant de montrer ce qu'elle avait gardé.
+- Un bouton qui lit le serveur, et `recharger`, demandent toujours une réponse neuve.
+
+Les lectures sont chiffrées, rangées par compte, et effacées à la déconnexion ou au changement
+de compte. Un droit retiré ou une fiche supprimée efface ce qui était gardé. Une réponse
+`Cache-Control: no-store`, les routes de connexion et les lectures d'une API sans session ne
+sont jamais gardées. Il reste au plus 400 lectures et 40 Mo, pendant 30 jours.
+
+La phrase vaut dans les applications iPhone, iPad, Mac, Android et Windows. Sur le site, une page
+montre déjà la dernière réponse connue d'une source, tant que l'onglet est ouvert.
+
 ### Les données sur l'appareil
 
 Une donnée locale vit dans une vraie base sur l'appareil (SQLite dans les applications,

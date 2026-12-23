@@ -13,4 +13,8 @@ describe('un élément fixe d’un seul côté d’un « @media », sur Windows'
     expect(composer.indexOf('SetValue(Dessin.HoteProperty, this)')).toBeGreaterThan(0);
     expect(composer.indexOf('SetValue(Dessin.HoteProperty, this)')).toBeLessThan(composer.indexOf('page!.Fixes.Children.Add(e)'));
   });
+  it('une zone qui ne défile plus rend son contenu et ne le suit plus : sinon, deux boîtes se le disputent', () => {
+    expect(DESSIN_CS).toMatch(/deroule\.Lacher\(\);\s+Children\.Clear\(\);\s+\(deroule, zone\) = \(null, null\);/);
+    expect(DESSIN_CS).toMatch(/private void Lacher\(\)\s+\{\s+foreach \(var f in suivis\) f\.Change -= Composer;/);
+  });
 });

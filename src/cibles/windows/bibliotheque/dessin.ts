@@ -859,6 +859,16 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return t;
     }
 
+    /// <summary>Cette boîte ne sert plus : elle rend son contenu, et n'entend plus ce qui y change.</summary>
+    private void Lacher()
+    {
+        foreach (var f in suivis) f.Change -= Composer;
+        suivis.Clear();
+        foreach (var e in fixes) page?.Fixes.Children.Remove(e);
+        fixes.Clear();
+        Children.Clear();
+    }
+
     internal void Composer()
     {
         if (style.Defile || style.DefileCote)
@@ -876,8 +886,8 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         }
         if (deroule is not null)
         {
-            // Une condition a rendu la zone fixe : son contenu revient dans la boîte.
-            deroule.Children.Clear();
+            // Une condition a rendu la zone fixe : son contenu revient dans la boîte, et l'ancienne zone ne le suit plus.
+            deroule.Lacher();
             Children.Clear();
             (deroule, zone) = (null, null);
         }

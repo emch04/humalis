@@ -10217,6 +10217,58 @@ running goes to the window already open; its actions run, then the app goes back
 were on (unless they change page). Opening files and the right-click menu need the Humalis engine
 (the default).
 
+### Pages kept on the device
+
+An application feels instant when its pages appear without waiting for the server. One
+sentence, at the top of the program, is enough:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil :
+    preparer "accueil", "commandes"
+    jamais "codes"
+
+page "accueil" :
+    titre "Accueil"
+
+page "commandes" :
+    titre "Commandes"
+    variable commandes = []
+    quand la page se charge :
+        envoyer requete vers "commandes" de la source "atelier" dans commandes
+    pour chaque c dans commandes :
+        texte c.numero
+
+page "codes" :
+    titre "Codes"
+```
+
+- What a page read when it opened stays on the device. On the next visit it appears at once,
+  with no waiting indicator; the server answers behind, and the screen only changes if the
+  answer has changed.
+- `preparer` lists the pages to load ahead of time, even ones never opened, in that order: one
+  read at a time, when the application is quiet. Nothing is sent in data saver mode, or when
+  the battery is almost empty. A page `avec parametre` is not prepared: it is kept from its
+  first opening.
+- `jamais` lists the pages of which nothing stays. Alone, without a colon, the sentence keeps
+  every page and prepares none.
+- Offline, or when the server is down, pages show what they have kept, and a message says when
+  it dates from.
+- After something is sent (a deleted record, a form), the page gives the server time to answer
+  before showing what it had kept.
+- A button that reads the server, and `recharger`, always ask for a fresh answer.
+
+What was read is encrypted, stored per account, and erased on sign-out or when the account
+changes. A withdrawn right or a deleted record erases what was kept. A `Cache-Control: no-store`
+answer, the sign-in routes and reads from an API without a session are never kept. At most 400
+reads and 40 MB remain, for 30 days.
+
+The sentence applies to iPhone, iPad, Mac, Android and Windows applications. On the website, a
+page already shows the last known answer of a source while the tab is open.
+
 ### Data on the device
 
 Local data lives in a real database on the device (SQLite in apps, IndexedDB in the browser):
