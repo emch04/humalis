@@ -25,16 +25,17 @@ page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
 }
 
 describe('un bloc réservé à un appareil, dans une page dessinée', () => {
-  for (const appareil of ['telephone', 'tablette', 'ordinateur']) {
+  for (const appareil of ['telephone', 'tablette', 'ordinateur', 'tablette ou ordinateur']) {
     it(`sur ${appareil} : le bouton garde son dessin, et rien ne dit le contraire`, () => {
+      const noms = appareil.split(' ou ');
       const android = page(genererProjetAndroid, 'PageAccueil.kt', appareil);
-      expect(android.code).toMatch(new RegExp(`BoiteDessinee\\([^\\n]*\\) \\{\\s+SurAppareilHumalis\\(listOf\\("${appareil}"\\)\\) \\{[\\s\\S]*?BoiteDessinee\\([\\s\\S]*?BoutonDessine\\(`));
+      expect(android.code).toMatch(new RegExp(`BoiteDessinee\\([^\\n]*\\) \\{\\s+SurAppareilHumalis\\(listOf\\(${noms.map((n) => `"${n}"`).join(', ')}\\)\\) \\{[\\s\\S]*?BoiteDessinee\\([\\s\\S]*?BoutonDessine\\(`));
       expect(android.code).not.toMatch(/OrdinaireDessine|[^e]Button\(/);
       const apple = page(genererProjetApple, 'PageAccueil.swift', appareil);
-      expect(apple.code).toMatch(new RegExp(`BoiteHumalis\\([^\\n]*\\) \\{\\s+SurAppareilHumalis\\(\\[\\.${appareil}\\]\\) \\{\\s+BoiteHumalis\\(`));
+      expect(apple.code).toMatch(new RegExp(`BoiteHumalis\\([^\\n]*\\) \\{\\s+SurAppareilHumalis\\(\\[${noms.map((n) => `\\.${n}`).join(', ')}\\]\\) \\{\\s+BoiteHumalis\\(`));
       const windows = page(genererProjetWindows, 'PageAccueil.cs', appareil);
       expect(windows.code).not.toContain('Dessin.Ordinaire');
-      if (appareil === 'ordinateur') expect(windows.code).toMatch(/Dessin\.Bouton\([\s\S]*?"Ajouter"/);
+      if (noms.includes('ordinateur')) expect(windows.code).toMatch(/Dessin\.Bouton\([\s\S]*?"Ajouter"/);
       else expect(windows.code).not.toContain('"Ici"');
       for (const { dits } of [android, apple, windows]) expect(dits).not.toMatch(/bloc « appareil »/);
     });
