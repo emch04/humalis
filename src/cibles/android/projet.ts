@@ -406,34 +406,44 @@ object Routes {
     var ancre: String? = null
 }
 
-/** L'adresse d'une page de l'historique, avec ses paramètres et ses filtres. */
-private fun adresseDe(e: androidx.navigation.NavBackStackEntry): String =
+/** L'adresse d'une page de l'historique, avec ses paramètres et ses filtres du moment. */
+private fun adresseDe(e: androidx.navigation.NavBackStackEntry): String = entreeDe(e).adresse.value ?:
     Regex("\\{([^}]+)\\}").replace(e.destination.route ?: "") { m -> android.net.Uri.encode(e.arguments?.getString(m.groupValues[1]) ?: "") }
 
 private fun entreeDe(e: androidx.navigation.NavBackStackEntry): EntreeHumalis = androidx.lifecycle.ViewModelProvider(e)[EntreeHumalis::class.java]
 
+/** Un filtre de la page : celui du dernier lien vers elle, sinon celui de l'adresse qui l'a ouverte. */
+private fun filtreDe(e: androidx.navigation.NavBackStackEntry, nom: String): String =
+    entreeDe(e).adresse.value?.let { android.net.Uri.parse("humalis://page/$it").getQueryParameter(nom) ?: "" } ?: e.arguments?.getString(nom) ?: ""
+
+/** La même page, avec un autre filtre ou le même : elle reste à l'écran, son filtre change et son chargement se refait. */
+private fun surPlace(ici: androidx.navigation.NavBackStackEntry?, route: String): Boolean {
+    val avant = ici?.let { adresseDe(it) } ?: return false
+    if (avant.substringBefore('?') != route.substringBefore('?')) return false
+    val garde = entreeDe(ici)
+    if (avant != route) garde.filtres.apply { addLast(avant); if (size > 50) removeFirst() }
+    garde.montrer(route)
+    return true
+}
+
 /**
- * Une page se pose sur la précédente. La même page avec un autre filtre (un onglet, un tri) la remplace : cent changements n'en gardent
- * qu'une, et « revenir » retrouve le filtre d'avant (les cinquante derniers).
+ * Une page se pose sur la précédente. La même page avec un autre filtre (un onglet, un tri) change sur place, sans se redessiner en
+ * entier : cent changements n'en gardent qu'une, et « revenir » retrouve le filtre d'avant (les cinquante derniers).
  */
 fun allerVers(nav: NavHostController, route: String) {
-    val ici = nav.currentBackStackEntry
-    val avant = ici?.let { adresseDe(it) }
-    if (ici != null && avant != null && avant.substringBefore('?') == route.substringBefore('?')) {
-        if (avant != route) entreeDe(ici).filtres.apply { addLast(avant); if (size > 50) removeFirst() }
-        nav.navigate(route) { launchSingleTop = true }
-    } else nav.navigate(route)
+    if (!surPlace(nav.currentBackStackEntry, route)) nav.navigate(route)
 }
 
 /** « revenir » : le filtre d'avant de cette page, sinon la page d'avant ; faux s'il n'y a rien. */
 fun revenirHumalis(nav: NavHostController): Boolean {
-    val filtre = nav.currentBackStackEntry?.let { entreeDe(it).filtres.removeLastOrNull() } ?: return nav.popBackStack()
-    nav.navigate(filtre) { launchSingleTop = true }
+    val garde = nav.currentBackStackEntry?.let { entreeDe(it) } ?: return nav.popBackStack()
+    garde.montrer(garde.filtres.removeLastOrNull() ?: return nav.popBackStack())
     return true
 }
 
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
 fun allerAuMenu(nav: NavHostController, route: String) {
+    if (surPlace(nav.currentBackStackEntry, route)) return
     nav.navigate(route) { popUpTo(nav.graph.startDestinationId); launchSingleTop = true }
 }
 
@@ -648,12 +658,12 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
           e.bloc('Column(Modifier.fillMaxSize()) {', () => {
             if (avecMenus) e.ligne('BarreMenusHumalis(menus) { c -> portee.launch { c() } }');
             if (disposition.entete) e.ligne(`if (actuelle !in listOf<String?>(${disposition.sansEntete.map((r) => chaineKotlin(r)).join(', ')})) ${disposition.entete}(nav)`);
-            e.bloc(`NavHost(nav, startDestination = ${chaineKotlin(routes.get(entree.nom)!.motif)}, modifier = Modifier.weight(1f)) {`, () => {
+            e.bloc(`NavHost(nav, startDestination = ${chaineKotlin(routes.get(entree.nom)!.motif)}, modifier = Modifier.weight(1f)${dessinees.length ? ', enterTransition = { androidx.compose.animation.EnterTransition.None }, exitTransition = { androidx.compose.animation.ExitTransition.None }' : ''}) {`, () => {
               for (const [, r] of routes) {
                 const args = r.filtres.length ? `, arguments = listOf(${r.filtres.map((f) => `navArgument(${chaineKotlin(f)}) { type = NavType.StringType; defaultValue = "" }`).join(', ')})` : '';
                 const liens = liensProfonds.get(r.ecran.nom) ?? [];
                 const profonds = liens.length ? `, deepLinks = listOf(${liens.map((l) => `navDeepLink { uriPattern = ${chaineKotlin(l)} }`).join(', ')})` : '';
-                const lus = [...r.parametres.map((p) => `${p} = e.arguments?.getString(${chaineKotlin(p)}) ?: ""`), ...r.filtres.map((f) => `${f}Lu = e.arguments?.getString(${chaineKotlin(f)}) ?: ""`)];
+                const lus = [...r.parametres.map((p) => `${p} = e.arguments?.getString(${chaineKotlin(p)}) ?: ""`), ...r.filtres.map((f) => `${f}Lu = filtreDe(e, ${chaineKotlin(f)})`)];
                 let appel = `Page${nomApplication(simplifier(r.ecran.nom) || 'page')}(${['nav', ...lus, ...(r.ecran.parent !== undefined ? ['imbriquee = true'] : [])].join(', ')})`;
                 // Une sous-page se montre dans sa page parente, à l'endroit de « sous page » (et ainsi de suite).
                 for (let parent = parentDe(r.ecran), vus = 0; parent && vus < 8; parent = parentDe(parent), vus++) {

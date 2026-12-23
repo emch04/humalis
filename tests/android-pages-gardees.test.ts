@@ -44,8 +44,17 @@ describe('les pages de l’historique, sur Android', () => {
 
 describe('la même page avec un autre filtre, sur Android', () => {
   const m = String(new Map(fichiers('page "accueil" :\n    titre "A"\n    lien "R" vers "reglages" avec vue "x"\n\npage "reglages" avec filtre vue :\n    titre "R"\n    bouton "Revenir"\n    quand l\'utilisateur clique sur "Revenir" :\n        revenir\n')).get('MainActivity.kt'));
-  it('elle remplace la précédente ; un autre paramètre d’adresse se pose dessus', () => {
-    expect(m).toMatch(/if \(ici != null && avant != null && avant\.substringBefore\('\?'\) == route\.substringBefore\('\?'\)\) \{[\s\S]+?launchSingleTop = true[\s\S]+?\} else nav\.navigate\(route\)/);
+  it('elle reste à l’écran et change de filtre ; un autre paramètre d’adresse se pose dessus', () => {
+    // « navigate » referait la page entière : l'écran serait vide un instant.
+    expect(m).toMatch(/fun allerVers\([^)]*\) \{\s*if \(!surPlace\(nav\.currentBackStackEntry, route\)\) nav\.navigate\(route\)\s*\}/);
+    expect(m).toMatch(/if \(avant\.substringBefore\('\?'\) != route\.substringBefore\('\?'\)\) return false/);
+    expect(m).toContain('vueLu = filtreDe(e, "vue")');
+    expect(garde).toMatch(/fun montrer\(route: String\) \{ adresse\.value = route; tours\.intValue\+\+ \}/);
+  });
+  it('montrée de nouveau, elle refait son chargement ; un composant garde le sien', () => {
+    const f = new Map(fichiers('page "a" avec filtre vue :\n    variable n = 0\n    quand la page se charge :\n        changer n par 1\n    titre "A {n}"\n    Bloc\n\ncomposant "Bloc" :\n    variable k = 0\n    quand la page se charge :\n        changer k par 1\n    texte "{k}"\n'));
+    expect(String(f.get('PageA.kt'))).toContain('LaunchedEffect(vueLu, toursDePageHumalis())');
+    expect([...f].filter(([c]) => /Composant/.test(c)).map(([, t]) => String(t)).join()).toContain('LaunchedEffect(Unit) { auChargement() }');
   });
   it('« revenir » retrouve le filtre d’avant ; cinquante au plus sont retenus', () => {
     expect(String(new Map(fichiers('page "a" :\n    titre "A"\n    bouton "Revenir"\n    quand l\'utilisateur clique sur "Revenir" :\n        revenir\n')).get('PageA.kt'))).toContain('revenirHumalis(nav)');

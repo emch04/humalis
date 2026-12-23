@@ -257,7 +257,7 @@ page "catalogue" :
     // « la dernière requête gagne » : une réponse en retard n'écrase pas la plus récente.
     expect(c).toContain('Serveur.lire("/api/produits")?.let { if (jetons.estDernier("produits", jeton1)) produits = it }');
     expect(c).toContain('relances["produits"] = charger');
-    expect(c).toContain('LaunchedEffect(Unit) { auChargement() }');
+    expect(c).toContain('LaunchedEffect(toursDePageHumalis()) { auChargement() }');
   });
 
   it('une source : son adresse, son enveloppe, et l\'état de la requête lu par la page', () => {

@@ -52,7 +52,7 @@ it('Apple : la page d’entrée empilée par un lien avec un filtre lance son ch
 
 it('Android : le chargement repart quand le filtre reçu par l’adresse change', () => {
   const kt = tout(genererProjetAndroid(compiler(PROGRAMME).application!, options).fichiers, /PageAccueil\.kt$/);
-  expect(kt).toContain('LaunchedEffect(fiche_Lu) { auChargement() }');
+  expect(kt).toContain('LaunchedEffect(fiche_Lu, toursDePageHumalis()) { auChargement() }');
 });
 
 describe.skipIf(SANS_NAVIGATEUR)('un lien vers la même page avec un autre filtre : dans un navigateur', () => {
