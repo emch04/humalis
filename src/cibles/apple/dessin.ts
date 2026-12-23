@@ -125,10 +125,10 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, ka: AnimationDuCssHumalis?
-    var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
+    var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -250,6 +250,8 @@ struct StyleHumalis: Codable, Hashable {
     var el: Bool? { get { stockage.v.el } set { ecrire { $0.el = newValue } } }
     var it: Bool? { get { stockage.v.it } set { ecrire { $0.it = newValue } } }
     var nb: Bool? { get { stockage.v.nb } set { ecrire { $0.nb = newValue } } }
+    /** « overflow-wrap » : « a », un mot trop long se coupe n'importe où ; « m », sans changer la plus petite largeur ; rien, il reste entier. */
+    var cm: String? { get { stockage.v.cm } set { ecrire { $0.cm = newValue } } }
 
     static func lire(_ json: String) -> StyleHumalis {
         (try? JSONDecoder().decode(StyleHumalis.self, from: Data(json.utf8))) ?? StyleHumalis()
@@ -2226,6 +2228,51 @@ func hauteurLigneHumalis(_ s: StyleHumalis, _ z: CGFloat) -> CGFloat {
 }
 
 /**
+ * Comme dans un navigateur : un mot plus long que sa place reste entier et dépasse, et la plus petite largeur d'un texte est celle de son
+ * plus long mot. SwiftUI, lui, coupe un mot n'importe où. Le mot n'est mesuré que si la place proposée peut lui manquer.
+ */
+private struct MotsEntiersHumalis: Layout {
+    let texte: String
+    let s: StyleHumalis
+    let z: CGFloat
+
+    final class Memoire { var mot: CGFloat? }
+    func makeCache(subviews: Subviews) -> Memoire { Memoire() }
+    func updateCache(_ cache: inout Memoire, subviews: Subviews) { cache = Memoire() }
+
+    private func largeurDuMot(_ cache: Memoire) -> CGFloat {
+        if let mot = cache.mot { return mot }
+        let t = (s.t ?? 16) * z
+        #if os(macOS)
+        let base = s.f == "monospace" ? NSFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? NSFont.systemFont(ofSize: t, weight: NSFont.Weight(poidsHumalis(s.g ?? 400)))
+        #else
+        let base = s.f == "monospace" ? UIFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? UIFont.systemFont(ofSize: t, weight: UIFont.Weight(poidsHumalis(s.g ?? 400)))
+        #endif
+        let reglages: [NSAttributedString.Key: Any] = [.font: base, .kern: (s.tr ?? 0) * z]
+        // Le trait d'union et la barre laissent passer à la ligne, comme dans un navigateur.
+        let mots = texte.split(whereSeparator: { $0.isWhitespace && $0 != "\u{00A0}" && $0 != "\u{202F}" }).flatMap { mot in mot.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { i, p in i < mot.split(separator: "-", omittingEmptySubsequences: false).count - 1 ? p + "-" : p } }
+        let large = mots.map { (String($0) as NSString).size(withAttributes: reglages).width }.max() ?? 0
+        cache.mot = large.rounded(.up)
+        return large.rounded(.up)
+    }
+    private func place(_ p: ProposedViewSize, _ cache: Memoire) -> ProposedViewSize {
+        guard let l = p.width, l.isFinite, l < CGFloat(texte.utf16.count) * (s.t ?? 16) * z * 1.2 else { return p }
+        return ProposedViewSize(width: max(l, largeurDuMot(cache)), height: p.height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGSize { subviews.first?.sizeThatFits(place(proposal, cache)) ?? .zero }
+    /** La ligne de base du texte, pour l'aligner avec ses voisins (« align-items: baseline »). */
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline, let texte = subviews.first else { return nil }
+        return bounds.minY + texte.dimensions(in: place(ProposedViewSize(width: bounds.width, height: proposal.height), cache))[guide]
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: place(ProposedViewSize(width: bounds.width, height: proposal.height), cache))
+    }
+}
+/** La graisse du CSS, sur l'échelle des polices du système. */
+private func poidsHumalis(_ g: Double) -> CGFloat { g < 450 ? 0 : g < 550 ? 0.23 : g < 650 ? 0.3 : g < 750 ? 0.4 : 0.56 }
+
+/**
  * La taille du texte choisie dans les réglages de l'iPhone ou de l'iPad (toujours 1 sur Mac) : les lettres et leurs lignes la suivent,
  * les boîtes gardent leurs mesures. Les mêmes rapports que le texte courant du système, deux fois plus grand au plus.
  */
@@ -2249,13 +2296,15 @@ extension DynamicTypeSize {
 /** Le texte : police, graisse, couleur, interligne, à l'échelle et à la taille choisie par la personne. */
 struct StyleTexteHumalis: ViewModifier {
     let s: StyleHumalis
+    /** Le texte écrit, quand la page le connaît : un mot plus long que sa place reste entier. */
+    let mots: String?
     @Environment(\.echelleHumalis) private var echelle
     @Environment(\.dynamicTypeSize) private var reglage
     private var z: CGFloat { echelle * reglage.lettresHumalis }
     @Environment(\.displayScale) private var pixels
     /** Une ligne de ce texte, mesurée telle que SwiftUI la dessine : la référence de l'interligne. */
     @State private var mesuree: CGFloat?
-    init(_ s: StyleHumalis) { self.s = s }
+    init(_ s: StyleHumalis, mots: String? = nil) { self.s = s; self.mots = mots }
 
     /**
      * La hauteur d'une ligne telle que SwiftUI la dessine. Mesurée sur une ligne témoin, invisible ;
@@ -2269,7 +2318,9 @@ struct StyleTexteHumalis: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         // « font-size: 0 » : le texte reste pour le lecteur d'écran, mais ne prend aucune place.
-        if (s.t ?? 16) <= 0 { content.frame(width: 0, height: 0).opacity(0) } else { texte(content) }
+        if (s.t ?? 16) <= 0 { content.frame(width: 0, height: 0).opacity(0) }
+        else if let mots, s.cm != "a", s.nw != true, s.el != true, s.lc == nil, mots.contains(where: { !$0.isWhitespace }) { MotsEntiersHumalis(texte: s.cas == "u" ? mots.uppercased() : mots, s: s, z: z) { texte(content) } }
+        else { texte(content) }
     }
 
     private func texte(_ content: Content) -> some View {
