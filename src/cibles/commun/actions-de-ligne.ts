@@ -1,8 +1,19 @@
-import type { NoeudVue } from '../../ri/types.js';
+import type { NoeudVue, ThemeRI } from '../../ri/types.js';
 
-type Bloc = Extract<NoeudVue, { type: 'bloc' }>;
+/**
+ * Les boutons des « action en glissant » d'une ligne de boucle, d'un côté. Un « si » est gardé autour des siens : l'action suit alors
+ * l'état de la ligne. Dans une page dessinée, celles écrites dans le bloc de la ligne comptent aussi.
+ */
+export function actionsDeLaLigne(corps: NoeudVue[], dessinee: boolean, sens?: 'droite'): NoeudVue[] {
+  return corps.flatMap((n): NoeudVue[] => {
+    if (n.type === 'bloc') return n.natif?.genre === 'glisser' ? (n.natif.sens === sens ? n.corps : []) : dessinee && !n.natif ? actionsDeLaLigne(n.corps, false, sens) : [];
+    if (n.type !== 'condition') return [];
+    const alors = actionsDeLaLigne(n.alors, dessinee, sens), sinon = actionsDeLaLigne(n.sinon, dessinee, sens);
+    return alors.length || sinon.length ? [{ ...n, alors, sinon }] : [];
+  });
+}
 
-/** Les « action en glissant » d'une ligne de boucle ; dans une page dessinée, aussi celles écrites dans le bloc de la ligne. */
-export function actionsDeLaLigne(corps: NoeudVue[], dessinee: boolean): Bloc[] {
-  return corps.flatMap((n) => (n.type !== 'bloc' ? [] : n.natif?.genre === 'glisser' ? [n] : dessinee && !n.natif ? n.corps.filter((d): d is Bloc => d.type === 'bloc' && d.natif?.genre === 'glisser') : []));
+/** « couleur rouge » et « couleur marque » du thème : ce que montrent les actions d'une page dessinée, à gauche et à droite. */
+export function couleursDesActions(theme: ThemeRI | undefined): ('rouge' | 'marque')[] {
+  return (['rouge', 'marque'] as const).filter((nom) => theme?.couleurs.some((c) => c.nom === nom));
 }

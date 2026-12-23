@@ -85,7 +85,7 @@ export interface StyleJ {
   or?: number; td?: string; pe?: boolean;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
-  /** « accent-color » : la couleur d'une case cochée. */
+  /** « accent-color » : la couleur d'une case cochée, ou de l'action vers la droite d'une ligne qui glisse. */
   aa?: CouleurJ;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
   st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
@@ -2427,7 +2427,8 @@ export class CssExact {
     const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
     if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
-    if (b.tag === 'input' && b.parent?.classes.has('humalis-case') && r.herite.aa) r.style.aa = r.herite.aa;
+    // Une ligne qui glisse aussi : c'est la couleur de son action vers la droite.
+    if (r.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')))) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;

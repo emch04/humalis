@@ -71,6 +71,8 @@ export interface ContexteAndroid {
   css: CssAndroid;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
+  /** Les couleurs du thème que prennent les actions en glissant. */
+  couleursActions?: ('rouge' | 'marque')[];
   /** La clé sous laquelle une variable « avec memorisee » est gardée. */
   cle: string;
   /** Un fichier image recopié dans l'application : son nom dans assets/. */
@@ -764,14 +766,23 @@ export class GenerateurPage implements HoteActions {
 
   /** Les boutons d'un composant natif (glisser, options) : leur titre et ce que leur clic fait. */
   private actionsSysteme(noeuds: NoeudVue[], avecIcones = false): string {
-    const actions = noeuds.flatMap((n) => {
-      if (n.type !== 'element' || n.genre !== 'bouton') return [];
+    const listes: string[] = [];
+    let actions: string[] = [];
+    const finir = () => { if (actions.length) listes.push(`listOf(${actions.join(', ')})`); actions = []; };
+    for (const n of noeuds) {
+      // Un « si » : l'action suit l'état de la ligne.
+      if (n.type === 'condition') {
+        finir();
+        listes.push(`(if (${this.valeurs.b(n.test)}) ${this.actionsSysteme(n.alors, avecIcones)} else ${this.actionsSysteme(n.sinon, avecIcones)})`);
+      }
+      if (n.type !== 'element' || n.genre !== 'bouton') continue;
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appelFonction(f)).join('; ');
       const icone = avecIcones ? n.reglages?.icone : undefined;
       if (icone) this.app.icones.add(icone);
-      return [`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
-    });
-    return actions.length ? `listOf(${actions.join(', ')})` : 'emptyList()';
+      actions.push(`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`);
+    }
+    finir();
+    return listes.length ? listes.join(' + ') : 'emptyList()';
   }
 
   /** « actualiser en tirant : » écrit directement dans la page : ce que fait le geste, ou rien. */
@@ -859,13 +870,13 @@ export class GenerateurPage implements HoteActions {
           return;
         }
         if (noeud.deplacement) this.app.avertir(noeud.ligne, "« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.");
-        const glisser = actionsDeLaLigne(noeud.corps, this.dessine);
+        const du = (sens?: 'droite') => actionsDeLaLigne(noeud.corps, this.dessine, sens);
         const contenu = () => {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
-          if (glisser.length) {
+          if (du().length || du('droite').length) {
             const avant = this.dansGlisser;
-            const du = (sens?: 'droite') => glisser.filter((g) => g.natif?.sens === sens).flatMap((g) => g.corps);
-            const siennes = this.actionsSysteme(du(), this.dessine) + (du('droite').length ? `, ${this.actionsSysteme(du('droite'), this.dessine)}` : '');
+            const siennes = this.actionsSysteme(du(), this.dessine) + (du('droite').length ? `, ${this.actionsSysteme(du('droite'), this.dessine)}` : '')
+              + (this.dessine ? (this.app.couleursActions ?? []).map((nom) => `, ${nom} = Couleurs.${nom} to Couleurs.encre${majuscule(nom)}`).join('') : '');
             const bloc = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = this.dessine && bloc ? this.dessin!.styleDe(bloc) : undefined;
             e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;

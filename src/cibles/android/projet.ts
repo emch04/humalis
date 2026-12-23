@@ -1,3 +1,4 @@
+import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
@@ -1035,6 +1036,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     entrees: entreesDuMenu(application),
     css,
     filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
+    couleursActions: couleursDesActions(application.theme),
     paquet,
     pages: new Map(application.ecrans.map((e) => [e.nom, { parametres: e.parametresAdresse ?? [], filtres: e.filtres ?? [] }])),
     route: (page, parametres, filtres) => routeKotlin(routes.get(page)!, parametres, filtres),
