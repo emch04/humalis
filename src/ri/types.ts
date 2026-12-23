@@ -121,6 +121,10 @@ export interface Application {
   misesAJour?: { adresse: string; ligne: number };
   /** « mises a jour par le magasin » : Google Play, sur Android. */
   misesAJourMagasin?: { ligne: number };
+  /** « pages gardees sur l'appareil » : les pages chargées d'avance (dans l'ordre) et celles dont rien ne reste. */
+  pagesGardees?: { preparer: string[]; jamais: string[]; ligne: number };
+  /** Les pages de « preparer », sans écran : leurs seules lectures, sur des copies des variables (src/ri/lectures-gardees.ts). */
+  preparations?: { page: string; actions: Action[] }[];
   /** Les composants écrits en Humalis : des écrans qui reçoivent des paramètres. */
   composants: ComposantHumalis[];
   /** Les serveurs : données, routes et droits. */
@@ -1442,6 +1446,8 @@ type ActionSeule =
       resultat?: string;
       /** « … en direct » : relue quand le serveur annonce un changement sur cette route. */
       direct?: boolean;
+      /** « pages gardees sur l'appareil » : comment la réponse gardée sert (src/ri/lectures-gardees.ts). */
+      garde?: 'montrer' | 'rejouer' | 'peindre' | 'noter' | 'preparer';
       /** Le temps réel : ce qui se passe après chaque lecture réussie. */
       suite?: Action[];
       /** « de la source "boutique" » : l'API visée. */

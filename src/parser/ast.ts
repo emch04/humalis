@@ -58,6 +58,8 @@ export interface Programme {
   misesAJour?: { adresse: string; ligne: number };
   /** « mises a jour par le magasin » : sur Android, Google Play télécharge la nouvelle version pendant l'emploi. */
   misesAJourMagasin?: { ligne: number };
+  /** « pages gardees sur l'appareil » : ce que les pages ont lu s'affiche dès l'ouverture, même hors ligne. */
+  pagesGardees?: PagesGardees;
   /** Les « composant "Fiche" : » écrits en Humalis. */
   composants: DefinitionComposant[];
   /** Les « serveur "…" : » : données, routes et règles d'accès. */
@@ -1191,6 +1193,15 @@ export interface FichierStyle {
   chemin: string;
   /** « utiliser style "…" sur apple » : pour cette plateforme seulement. */
   plateforme?: string;
+  ligne: number;
+}
+
+/** « pages gardees sur l'appareil : », ses lignes « preparer » et « jamais ». */
+export interface PagesGardees {
+  /** Les pages chargées d'avance, dans l'ordre écrit. */
+  preparer: { nom: string; ligne: number }[];
+  /** Les pages dont rien ne reste sur l'appareil. */
+  jamais: { nom: string; ligne: number }[];
   ligne: number;
 }
 

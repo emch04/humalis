@@ -179,9 +179,10 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ${STRATE_HUMALIS}`;
 }
 
-export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
+export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { etatReseau?: boolean; photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
   const permissions = [...new Set([
     ...(reseau ? ['android.permission.INTERNET'] : []),
+    ...(besoins.etatReseau ? ['android.permission.ACCESS_NETWORK_STATE'] : []),
     ...(besoins.vibration ? ['android.permission.VIBRATE'] : []),
     ...(besoins.position ? ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'] : []),
     ...(besoins.notifications ? ['android.permission.POST_NOTIFICATIONS'] : []),

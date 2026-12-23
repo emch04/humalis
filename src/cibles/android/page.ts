@@ -598,10 +598,16 @@ export class GenerateurPage implements HoteActions {
         // Une page qui lit la session attend de savoir qui est connecté.
         const session = /\bSession\.(connecte|admin|aRole)\b/.test(texte);
         const f = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
+        if (/\bchargementHumalis\./.test(texte)) e.ligne(`val chargementGarde${i + 1} = remember { LecturesGardees.Chargement(portee) }`);
         e.ligne(`suspend fun ${f}() {`);
         if (minuterie) e.ligne(`    if (!vieHumalis.premiere(${chaineKotlin(f)})) return`);
         else if (texte !== brut) e.ligne('    val departHumalis = vieHumalis.departs()');
         if (session) e.ligne('    Session.attendre()');
+        // « pages gardees sur l'appareil » : ses lectures montrent d'abord ce qui est gardé ; il se rejoue si la suite en dépend.
+        if (/\bchargementHumalis\./.test(texte)) {
+          e.ligne(`    val chargementHumalis = chargementGarde${i + 1}`);
+          e.ligne(`    chargementHumalis.commencer { ${f}() }`);
+        }
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
         // Les filtres reçus par l'adresse : un lien vers la même page avec un autre filtre relance le chargement.

@@ -86,6 +86,7 @@ import { FIL_KT } from './fil.js';
 import { LARGEUR_KT } from './largeur.js';
 import { PAGES_GARDEES_KT } from './pages-gardees.js';
 import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
+import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './lectures-gardees.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
@@ -1349,7 +1350,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
   const avecRendSource = emploieRendSource(application);
-  ecrireCode('Serveur.kt', kotlin(paquet, serveurKotlin(avecRendSource)));
+  const avecLectures = !!application.pagesGardees;
+  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurAvecLectures(serveurKotlin(avecRendSource)) : serveurKotlin(avecRendSource)));
+  if (avecLectures) ecrireCode('LecturesGardees.kt', kotlin(paquet, LECTURES_GARDEES_KT));
   if (emploieSonValeur(application)) ecrireCode('LecteurMedia.kt', kotlin(paquet, avecSonsSuivisKotlin(lecteurMediaSourceKotlin(avecRendSource), sonsSuivis)));
   // Les expériences : le seau recopié, la clé dans les préférences, les mesures par le client réseau (experiences-natif.ts).
   if (application.experiences?.length) ecrireCode('Experiences.kt', experiencesKotlin(application, paquet));
@@ -1601,6 +1604,17 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     if (/\b(portee|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
     ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte)));
   }
+  // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
+  if (application.preparations?.length) {
+    let page = '';
+    const portee: Portee = { variables: new Map(partages), champs: new Map(), fonctions, etatsRequetes: new Set(), horsLigne: new Set() };
+    const refus = (m: string) => refuser(application.pagesGardees!.ligne, `« preparer "${page}" » : ${m}`);
+    const valeurs = new Valeurs(portee, refus);
+    const actions = new EcrivainActions({ valeurs, visibilite: () => '', texteChange: () => '', route: () => undefined, allerAncre: () => undefined, clesChamps: new Map(), refuser: refus });
+    ecrireCode('Preparations.kt', preparationsKotlin(application, paquet, partages, (corps, faites, nom) => { page = nom; actions.ecrire(corps, faites); }));
+    const activitePrincipale = `${dossierCode}/MainActivity.kt`;
+    fichiers.set(activitePrincipale, fichiers.get(activitePrincipale)!.replace('        setContent { ApplicationHumalis() }', '        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)\n        setContent { ApplicationHumalis() }'));
+  }
   const avecGardes = avecEnvois || [...fichiers.values()].some((f) => /\bappel(Reussi)?OuGarder\(/.test(f));
   if (avecGardes) ecrireCode('Envois.kt', kotlin(paquet, ENVOIS_KT));
   if (/\becouterDirect\(/.test(codePages)) ecrireCode('Direct.kt', kotlin(paquet, DIRECT_KT));
@@ -1715,7 +1729,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(application.preparations?.length ? { etatReseau: true } : {}), ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

@@ -1,0 +1,72 @@
+/** « pages gardees sur l'appareil », sur Android : ce que le projet produit porte, et ce qui ne reste jamais sur l'appareil. */
+import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { compiler } from '../src/compilateur.js';
+import { pourLaCible } from '../src/ri/plateforme.js';
+import { programme } from './analyse/aide.js';
+
+const produire = (...lignes: string[]) => {
+  const r = compiler(programme('source "api" :', '>adresse "https://api.exemple.fr"', '>session astratra', '', ...lignes));
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} ${d.message}`)).toEqual([]);
+  const { fichiers } = genererProjetAndroid(pourLaCible(r.application!, 'android'), { nom: 'Essai', source: 'a.humalis' } as never);
+  return new Map([...(fichiers as Map<string, unknown>)].map(([n, c]) => [n.split('/').pop()!, String(c)]));
+};
+const PAGE = ['variable espace = "" avec partagee', '', 'page "accueil" :', '>titre "A"', '>variable lignes = []', '>variable combien = 0', '>bouton "Relire"',
+  '>quand la page se charge :', '>>envoyer requete vers "espaces/{espace}/clients" de la source "api" dans lignes', '>>changer combien par nombre de lignes',
+  '>quand l\'utilisateur clique sur "Relire" :', '>>recharger lignes', '>texte "{combien}"'];
+const f = produire("pages gardees sur l'appareil :", '>preparer "accueil"', ...PAGE);
+const moteur = f.get('LecturesGardees.kt')!, serveur = f.get('Serveur.kt')!, page = f.get('PageAccueil.kt')!;
+
+describe('les lectures gardées, sur Android', () => {
+  it('sans la phrase, le projet ne change pas', () => {
+    const sans = produire(...PAGE);
+    expect(sans.has('LecturesGardees.kt')).toBe(false);
+    expect([...sans.values()].join('\n')).not.toMatch(/LecturesGardees|chargementHumalis/);
+    expect(sans.get('AndroidManifest.xml')).not.toContain('ACCESS_NETWORK_STATE');
+  });
+  it('au chargement, ce qui est gardé d’abord ; « recharger » demande au serveur', () => {
+    expect(page).toMatch(/chargementHumalis\.commencer \{ auChargement\(\) \}/);
+    expect(page).toMatch(/relances\["lignes"\] = charger1\s+val jeton2[^\n]*\s+chargementHumalis\.lire\("rejouer", /);
+    expect(page).toMatch(/val charger1: suspend \(\) -> Unit = charge1@\{[\s\S]*?LecturesGardees\.lire\(/);
+  });
+  it('une page préparée ne lit que des copies : aucune variable de l’application ne change', () => {
+    const p = f.get('Preparations.kt')!;
+    expect(p).toContain('LecturesGardees.preparer(');
+    expect(p).toContain('fun reperes(): List<Any?> = listOf(Partage.espace)');
+    expect(p).not.toMatch(/Partage\.\w+ = /);
+    expect(f.get('MainActivity.kt')).toContain('LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)');
+    expect(f.get('AndroidManifest.xml')).toContain('android.permission.ACCESS_NETWORK_STATE');
+  });
+  it('sans « preparer », rien ne part en arrière-plan', () => {
+    const seule = produire("pages gardees sur l'appareil", ...PAGE);
+    expect(seule.has('Preparations.kt')).toBe(false);
+    expect(seule.get('MainActivity.kt')).not.toContain('LecturesGardees');
+  });
+});
+
+describe('ce qui ne reste pas sur l’appareil', () => {
+  it('une réponse « no-store » n’est jamais gardée, et retire celle d’avant', () => {
+    expect(serveur).toMatch(/it\.prive = \(connexion\.getHeaderField\("Cache-Control"\) \?: ""\)\.contains\("no-store", ignoreCase = true\)/);
+    expect(moteur).toMatch(/if \(prive \|\| etat\.statut == "introuvable"\) oublier\(cle\) else garder/);
+    expect(moteur).toMatch(/if \(!prive\) garder\(cle, it, partie\)/);
+  });
+  it('la clé porte le compte : sans personne connectée, rien ne se garde', () => {
+    expect(moteur).toMatch(/val compte = identifiant\(Session\.personne\?\.get\("id"\)\)\.ifEmpty \{ return null \}/);
+  });
+  it('la session fermée efface la clé puis les fichiers ; une réponse arrivée après ne s’écrit pas', () => {
+    expect(moteur).toMatch(/Session\.quandSessionFermee\.add \{ toutOublier\(\) \}/);
+    expect(moteur).toMatch(/epoque\+\+\s+memoire\.clear\(\)[\s\S]*?Coffre\.effacer\(CLE\)[\s\S]*?deleteRecursively\(\)/);
+    expect(moteur).toMatch(/if \(partie != epoque \|\| !neuf\.renameTo\(fichier\)\) neuf\.delete\(\)/);
+  });
+  it('un droit retiré ou une fiche supprimée efface ce qui était gardé, et la page ne le montre plus', () => {
+    expect(moteur).toMatch(/e\.statut in listOf\(401, 403, 404, 410\)\) oublier\(cle\)/);
+    expect(moteur).toMatch(/poser\(if \(gardee\.valeur is List<\*>\) emptyList<Any\?>\(\) else null\)/);
+  });
+  it('les fichiers sont chiffrés, hors des sauvegardes de l’appareil', () => {
+    expect(moteur).toContain('noBackupFilesDir');
+    expect(moteur).toMatch(/updateAAD\(cle\.toByteArray/);
+  });
+  it('un envoi réussi rend à vérifier ce qui a été lu avant', () => {
+    expect(serveur).toMatch(/if \(methode != "GET" && r\.code in 200\.\.299\) LecturesGardees\.envoiReussi\(\)/);
+  });
+});

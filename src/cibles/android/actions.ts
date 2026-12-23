@@ -902,12 +902,26 @@ export class EcrivainActions {
       return;
     }
     const n = ++this.numero;
-    const appel = c.essai ? `Serveur.appel(${adresse}${fin})` : `Serveur.lire(${adresse}${fin})`;
+    // « pages gardees sur l'appareil » : la réponse se garde (LecturesGardees.kt) ; dans une page préparée d'avance, elle ne sert qu'à garder.
+    if (a.garde === 'preparer') {
+      e.ligne(`LecturesGardees.preparer(${adresse}${fin})?.let { ${resultat} = it }`);
+      return;
+    }
+    const lecteur = a.garde ? 'LecturesGardees' : 'Serveur';
+    const appel = c.essai ? `${lecteur}.appel(${adresse}${fin})` : `${lecteur}.lire(${adresse}${fin})`;
     // « en direct » : tant que la page est ouverte, une annonce du serveur la fait relire. Une écoute par route ; la dernière lecture écrite gagne.
     const ecouter = (relire: string): void => {
       if (!a.direct || a.source !== undefined) return;
       const cle = chaineKotlin(`direct:${a.adresse}`);
       e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { vieHumalis.relireDevant(${cle}) { relances[${cle}]?.invoke() } } }`);
+    };
+    // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
+    const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
+    const lireGardee = (): void => {
+      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${chaineKotlin(a.resultat!)}, ${jetonGarde})`;
+      const options = fin.replaceAll(derniere, () => dernier);
+      e.ligne(`val ${jetonGarde} = ${registre}.nouveau(${chaineKotlin(a.resultat!)})`);
+      e.ligne(`chargementHumalis.lire(${chaineKotlin(a.garde!)}, ${adresse}${options}${c.essai ? ', essai = true' : ''}) { if (${dernier}) ${resultat} = it }`);
     };
     // Une lecture sait se rejouer : « recharger » s'en sert.
     if (a.mode !== 'envoyer' && !c.essai) {
@@ -921,8 +935,17 @@ export class EcrivainActions {
         this.branche(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined, etiquette: `charge${n}` });
       });
       e.ligne(`${relancesDe(a.resultat!)}[${chaineKotlin(a.resultat!)}] = charger${n}`);
-      e.ligne(`charger${n}()`);
+      if (gardeeDAbord) lireGardee();
+      else e.ligne(`charger${n}()`);
       ecouter(`charger${n}`);
+      return;
+    }
+    if (gardeeDAbord) {
+      lireGardee();
+      if (a.direct) {
+        e.bloc(`val relire${n}: suspend () -> Unit = {`, () => e.ligne(`LecturesGardees.lire(${adresse}${fin})?.let { ${resultat} = it }`));
+        ecouter(`relire${n}`);
+      }
       return;
     }
     numeroter();

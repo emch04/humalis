@@ -3,6 +3,7 @@
  * chaque cible que ce qui la concerne : « utiliser style "…" sur apple » (ou « sur windows »), « et sur apple style "…" »,
  * « sur application : », « sur site : ».
  */
+import { garderLesLectures } from './lectures-gardees.js';
 import type { Application } from './types.js';
 
 const VISEES: Record<string, string[]> = {
@@ -101,5 +102,6 @@ export function pourLaCible(application: Application, cible: string): Applicatio
     adaptee.disposition = reste.entete ? reste : { ...reste, entete: { ...barre, classes: ['humalis-barre-laterale', ...barre.classes] } };
     if (!adaptee.disposition.entete && !adaptee.disposition.pied) delete adaptee.disposition;
   }
-  return adaptee;
+  // « pages gardees sur l'appareil » : sur ce qui reste pour cette cible, les lectures gardées et les pages préparées.
+  return garderLesLectures(adaptee);
 }

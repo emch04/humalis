@@ -262,6 +262,7 @@ export function construireRepresentation(
     ...(programme.liensProfonds ? { liensProfonds: programme.liensProfonds } : {}),
     ...(programme.misesAJour ? { misesAJour: programme.misesAJour } : {}),
     ...(programme.misesAJourMagasin ? { misesAJourMagasin: programme.misesAJourMagasin } : {}),
+    ...(programme.pagesGardees ? { pagesGardees: { preparer: programme.pagesGardees.preparer.map((p) => p.nom), jamais: programme.pagesGardees.jamais.map((p) => p.nom), ligne: programme.pagesGardees.ligne } } : {}),
     ...(programme.ongletsApplication?.length ? { ongletsApplication: programme.ongletsApplication } : {}),
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),

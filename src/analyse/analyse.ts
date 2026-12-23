@@ -124,6 +124,7 @@ import { avecServices } from './logique.js';
 import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
+import { verifierPagesGardees } from './pages-gardees.js';
 import { verifierRoles } from './roles.js';
 import { nomDansLaPage, nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
@@ -686,6 +687,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   languesActives.clear();
   for (const langue of resultat.langues.langues) languesActives.set(langue.mot, langue.code);
   const nomsPages = new Set(programme.pages.map((p) => p.nom));
+  if (programme.pagesGardees) verifierPagesGardees(programme.pagesGardees, programme.pages, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   parametresDesPages.clear();
   for (const p of programme.pages) parametresDesPages.set(p.nom, p.parametres);
   filtresDesPages.clear();
