@@ -289,6 +289,8 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
     e.ligne(`val encreAccent = CouleurHumalis(${hex(marque.encreClair)}, ${hex(marque.encreSombre)})`);
+    e.ligne('/** Vrai si le thème écrit « couleur marque … ». */');
+    e.ligne(`const val MARQUE_CHOISIE = ${theme?.couleurs.some((c) => c.nom === 'marque') ?? false}`);
     // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages.
     if (theme?.page) e.ligne(`val page = CouleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})`);
     if (theme?.encre) e.ligne(`val encre = CouleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})`);

@@ -76,6 +76,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -914,12 +916,16 @@ fun JaugeDessinee(style: StyleDessine, part: Double, nom: String?, modifier: Mod
 }
 
 /** « chargement » : l'anneau du site, qui tourne ; immobile quand la personne a coupé les animations. */
+/** « couleur marque … » du thème ; sans elle, la couleur du texte à cet endroit. */
+@Composable
+private fun teinteDuProjet(style: StyleDessine): Color = if (Couleurs.MARQUE_CHOISIE) Couleurs.accent.lue() else style.encre
+
 @Composable
 fun ChargementDessine(style: StyleDessine, nom: String, ecrit: Boolean = false, modifier: Modifier = Modifier) {
     val x = LocalContexteDessin.current
     val animees = remember { android.provider.Settings.Global.getFloat(Appli.contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     val tour = if (animees) rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing))) else null
-    val accent = Couleurs.accent.lue()
+    val accent = teinteDuProjet(style)
     val cote = 1.25 * style.taille
     BoiteDessinee(style, modifier.semantics(mergeDescendants = true) { contentDescription = nom; liveRegion = LiveRegionMode.Polite; progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }) {
         BoiteDessinee(remember(cote) { StyleDessine.lire("{\"d\":\"block\",\"ix\":true,\"la\":{\"p\":" + cote + "},\"ha\":{\"p\":" + cote + "}}") }, Modifier.drawBehind {
@@ -958,9 +964,11 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
         // Une ligne garde sa hauteur, au milieu d'un champ plus haut ; une zone de texte remplit la sienne.
         NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else haute * lignes, plafond, if (lignes > 1) StyleDessine.plein else StyleDessine.ligne) {
             Box {
-                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                // Le repère du curseur et le fond d'un texte choisi : la couleur du projet, jamais celle d'Android.
+                val repere = teinteDuProjet(style)
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalTextSelectionColors provides TextSelectionColors(repere, repere.copy(alpha = 0.3f))) {
                     BasicTextField(
-                        valeur, changer, Modifier.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.semantics { contentDescription = nom },
+                        valeur, changer, Modifier.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
                         enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
                         keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
                         // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.

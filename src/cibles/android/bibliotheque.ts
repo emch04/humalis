@@ -1331,6 +1331,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -1369,6 +1370,14 @@ object SecretsHumalis {
     var tour by mutableIntStateOf(0)
         private set
     fun cacher() { tour += 1 }
+}
+
+/** « Entrée » d'un clavier branché, dans un champ d'une ligne : envoie le formulaire, comme la touche ✓ de l'écran. Tenue, une seule fois. */
+fun Modifier.entreeEnvoie(envoyer: () -> Unit): Modifier = onPreviewKeyEvent { touche ->
+    val code = touche.nativeKeyEvent.keyCode
+    if (code != android.view.KeyEvent.KEYCODE_ENTER && code != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
+    if (touche.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && touche.nativeKeyEvent.repeatCount == 0) envoyer()
+    true
 }
 
 /** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */
