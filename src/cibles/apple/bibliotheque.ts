@@ -22,13 +22,25 @@ protocol AffichableHumalis {
 }
 
 /** Une donnée du serveur ou une fiche. */
-protocol FicheHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+protocol FicheHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
     init()
 }
 
 extension FicheHumalis {
     var enTexteHumalis: String { "" }
+    static var videHumalis: Self { Self() }
 }
+
+/** La valeur vide de chaque type : ce qui s'affiche quand une valeur ne se calcule pas. */
+protocol VideHumalis { static var videHumalis: Self { get } }
+extension String: VideHumalis { static var videHumalis: String { "" } }
+extension Double: VideHumalis { static var videHumalis: Double { 0 } }
+extension Int: VideHumalis { static var videHumalis: Int { 0 } }
+extension UInt32: VideHumalis { static var videHumalis: UInt32 { 0 } }
+extension Bool: VideHumalis { static var videHumalis: Bool { false } }
+extension Array: VideHumalis { static var videHumalis: [Element] { [] } }
+extension Dictionary: VideHumalis { static var videHumalis: [Key: Value] { [:] } }
+extension Optional: VideHumalis { static var videHumalis: Wrapped? { nil } }
 
 extension String: AffichableHumalis { var enTexteHumalis: String { self } }
 extension Double: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
@@ -54,7 +66,8 @@ func estUnNombre(_ texte: String) -> Bool {
 }
 
 /** Une valeur reçue dont la forme n'est pas déclarée dans le programme. */
-enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
+    static var videHumalis: ValeurHumalis { .rien }
     case rien
     case booleen(Bool)
     case nombre(Double)
@@ -689,10 +702,7 @@ func dateEtHeureHumalis(_ texte: String, _ nom: String) -> String {
     fuseauSansErreurHumalis { try dateEtHeureHumalisEssai(texte, nom) }
 }
 
-private func fuseauSansErreurHumalis(_ lire: () throws -> String) -> String {
-    do { return try lire() }
-    catch { fatalError(raisonDe(error)) }
-}
+private func fuseauSansErreurHumalis(_ lire: () throws -> String) -> String { sansArretHumalis("", lire) }
 
 /** « jour de la semaine de d » : « lundi »… « dimanche ». */
 func jourDeLaSemaineHumalis(_ date: String) -> String {
@@ -1290,6 +1300,37 @@ func raisonDe(_ erreur: Error) -> String {
     }
 }
 
+/**
+ * Une valeur lue hors d'une action (un texte de la page, un calcul) ne ferme jamais l'application. Une fiche vidée pendant que
+ * l'écran la montre encore, une date vide, une position hors de la liste : la valeur est vide, et le journal dit pourquoi. Dans
+ * une action, la même erreur arrive à « essayer », ou s'affiche.
+ */
+func valeurOuVideHumalis<T>(_ lire: () throws -> T) -> T {
+    sansArretHumalis(viensDuVideHumalis(T.self), lire)
+}
+func sansArretHumalis<T>(_ vide: @autoclosure () -> T, _ lire: () throws -> T) -> T {
+    do { return try lire() } catch {
+        noterAuJournalHumalis(raisonDe(error))
+        return vide()
+    }
+}
+private func viensDuVideHumalis<T>(_ type: T.Type) -> T {
+    if let vide = (type as? any VideHumalis.Type)?.videHumalis as? T { return vide }
+    fatalError("Humalis : aucune valeur vide pour \(type).")
+}
+func videDeHumalis<T>() -> T { viensDuVideHumalis(T.self) }
+
+/** Une ligne dans la console de Xcode et le journal de l'appareil ; la même ne s'écrit qu'une fois. */
+func noterAuJournalHumalis(_ raison: String) {
+    guard JournalHumalis.nouvelle(raison) else { return }
+    NSLog("Humalis : %@", raison)
+}
+private enum JournalHumalis {
+    private static let verrou = NSLock()
+    nonisolated(unsafe) private static var dites: Set<String> = []
+    static func nouvelle(_ raison: String) -> Bool { verrou.withLock { dites.count < 200 && dites.insert(raison).inserted } }
+}
+
 /** « erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur. */
 func statutDe(_ erreur: Error) -> Double? {
     if case ErreurHumalis.refusDuServeur(_, let statut) = erreur { return Double(statut) }
@@ -1352,10 +1393,15 @@ func trierAvecHumalis<T>(_ liste: [T], decroissant: Bool, par cle: (T) throws ->
         switch valeur {
         case .nombre(let n): nombres.append(n)
         case .texte(let t): textes.append(t)
-        default: fatalError("« trier … avec » trie selon des nombres ou des textes ; la fonction a rendu \(extraitHumalis(valeur.brutHumalis)).")
+        default:
+            noterAuJournalHumalis("« trier … avec » trie selon des nombres ou des textes ; la fonction a rendu \(extraitHumalis(valeur.brutHumalis)).")
+            return liste
         }
     }
-    if !nombres.isEmpty && !textes.isEmpty { fatalError("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu des nombres et des textes mêlés.") }
+    if !nombres.isEmpty && !textes.isEmpty {
+        noterAuJournalHumalis("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu des nombres et des textes mêlés.")
+        return liste
+    }
     let indices = Array(liste.indices)
     if textes.isEmpty { return trierAvecHumalis(indices, decroissant: decroissant) { nombres[$0] }.map { liste[$0] } }
     return trierAvecHumalis(indices, decroissant: decroissant) { textes[$0] }.map { liste[$0] }
@@ -1380,19 +1426,47 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
 
 /**
  * Les outils qui peuvent échouer (une position hors de la liste, une division par zéro, un texte qui n'est pas un
- * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
- * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
+ * nombre…). Écrits avec « fatalError » dans la bibliothèque, ils n'arrêtent pas l'application : « sansArret » leur fait rendre une
+ * valeur vide et le dire au journal ; leur variante « …Essai », produite depuis le même texte, lève l'erreur : là où « essayer » la
+ * rattrape, ou dans une fonction qui la transmet (« throws »).
  */
 export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'varianceHumalis', 'ecartTypeEchantillonHumalis', 'quantileListeHumalis', 'covarianceHumalis', 'correlationHumalis', 'regressionLineaireHumalis', 'testStudentHumalis', 'transformeeFourierHumalis', 'spectreHumalis', 'transformeeInverseFourierHumalis', 'resoudreEdoHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'quotientEntierHumalis', 'resteEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'resoudreSystemeHumalis', 'resoudreSystemeMatriceHumalis', 'valeursPropresHumalis', 'vecteursPropresHumalis', 'decompositionLuHumalis', 'decompositionQrHumalis', 'decompositionCholeskyHumalis', 'decompositionSvdHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
+
+const quiLeve = (corps: string): string => corps
+  .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')
+  .replace(new RegExp(`\\b(${OUTILS_QUI_ECHOUENT.join('|')})\\(`, 'g'), 'try $1Essai(');
+
+/** Ce que rend un outil qui n'a pas pu répondre, d'après son type Swift : la valeur vide de chaque partie. */
+function videSwift(type: string): string {
+  if (type === '') return '()';
+  if (type === 'NSRegularExpression') return '(try! NSRegularExpression(pattern: "(?!)"))';
+  const parties = /^\((.*)\)$/.exec(type)?.[1];
+  if (parties === undefined) return 'videDeHumalis()';
+  let niveau = 0, partie = '';
+  const lues: string[] = [];
+  for (const c of `${parties},`) {
+    if (c === ',' && niveau === 0) { lues.push(partie.trim()); partie = ''; continue; }
+    niveau += '([<'.includes(c) ? 1 : ')]>'.includes(c) ? -1 : 0;
+    partie += c;
+  }
+  return `(${lues.map((p) => { const nom = /^(\w+):\s/.exec(p)?.[1]; return `${nom ? `${nom}: ` : ''}videDeHumalis()`; }).join(', ')})`;
+}
+
+/** Les mêmes outils, sans jamais arrêter l'application : chaque « fatalError » d'une fonction devient une valeur vide, dite au journal. */
+export function sansArret(source: string): string {
+  return source.replace(/^((?:private |fileprivate )?func \w+(?:<[^>]*>)?\([^\n]*?\) (?:-> ([^\n]*?) )?\{)\n([\s\S]*?)^\}$/gm, (tout, entete: string, retour: string | undefined, corps: string) => {
+    if (!corps.includes('fatalError(') || /aucune valeur vide pour/.test(corps)) return tout;
+    const type = (retour ?? '').trim();
+    return `${entete}\n    sansArretHumalis(${videSwift(type)}) { () throws -> ${type || 'Void'} in\n${quiLeve(corps).replace(/^(?=.)/gm, '    ')}    }\n}`;
+  });
+}
 
 export function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
   const variantes: string[] = [];
   for (const m of source.matchAll(new RegExp(`^func (${noms})(<[^>]*>)?\\(([^\\n]*?)\\) (-> [^\\n]*?)?\\{\\n([\\s\\S]*?)^\\}$`, 'gm'))) {
     const [, nom, generiques = '', parametres, retour = '', corps] = m;
-    const leve = corps!
-      .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')
-      .replace(new RegExp(`\\b(${noms})\\(`, 'g'), 'try $1Essai(');
+    const leve = quiLeve(corps!);
     variantes.push(`func ${nom}Essai${generiques}(${parametres}) throws ${retour}{\n${leve}}`);
   }
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
@@ -1449,7 +1523,7 @@ final class ReponseBorneeHumalis: NSObject, URLSessionDataDelegate, @unchecked S
 }
 `;
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + MATHS_EXACTES_SWIFT + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + REPONSE_BORNEE_SWIFT;
+export const VALEURS_SWIFT = sansArret(VALEURS_SWIFT_BASE) + MATHS_EXACTES_SWIFT + sansArret(DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + REPONSE_BORNEE_SWIFT;
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

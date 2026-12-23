@@ -198,14 +198,14 @@ describe('le programme en ligne de commande', () => {
 describe('niveau 1 — les autres cibles', () => {
   const exemple = () => application(readFileSync(new URL('../exemples/fonctions-et-types.humalis', import.meta.url), 'utf8'));
 
-  it('Apple : une fonction qui peut refuser est « throws » ; « try » dans « essayer », « try! » dans un calcul', () => {
+  it('Apple : une fonction qui peut refuser est « throws » ; « try » dans « essayer », une valeur vide dans un calcul', () => {
     const { fichiers, diagnostics } = genererProjetApple(exemple(), { nom: 'a', source: 'a.humalis' });
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const code = [...fichiers.values()].join('\n');
     expect(code).toContain('@MainActor func retirer(solde: Double, montant: Double) throws -> Double {');
     expect(code).toContain('throw ErreurHumalis.refus("Solde insuffisant : il manque \\(formaterNombre((montant - solde))) €")');
     expect(code).toContain('solde = (try retirer(solde: solde, montant: total))');
-    expect(code).toContain('(try! appliquer(regle: FonctionHumalis(nombre: 1) {');
+    expect(code).toContain('valeurOuVideHumalis({ try appliquer(regle: FonctionHumalis(nombre: 1) {');
     expect(code).toContain('trierAvecHumalis(panier, decroissant: true, par: { (l: Fiche1) -> Double in totalLigne(ligne: l) })');
     expect(code).toContain('struct FonctionHumalis: Hashable, @unchecked Sendable {');
   });

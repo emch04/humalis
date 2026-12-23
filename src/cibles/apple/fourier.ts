@@ -3,7 +3,7 @@
  * Utilise vDSP_fft_zopD (Accelerate) pour les puissances de 2 >= 8, et Bluestein O(N log N) sinon.
  * Fonctions en colonne 0 pour la génération automatique des variantes `...Essai` via `variantesQuiLevent`.
  */
-import { variantesQuiLevent } from './bibliotheque.js';
+import { sansArret, variantesQuiLevent } from './bibliotheque.js';
 
 const FOURIER_SWIFT_BASE = String.raw`// Produit par Humalis : transformée de Fourier, avec Accelerate (vDSP) sur Apple.
 import Foundation
@@ -200,4 +200,4 @@ func transformeeInverseFourierHumalis(_ points: [(reelle: Double, imaginaire: Do
 }
 `;
 
-export const FOURIER_SWIFT = FOURIER_SWIFT_BASE + variantesQuiLevent(FOURIER_SWIFT_BASE);
+export const FOURIER_SWIFT = sansArret(FOURIER_SWIFT_BASE) + variantesQuiLevent(FOURIER_SWIFT_BASE);
