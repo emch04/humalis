@@ -1247,7 +1247,7 @@ export class GenerateurPage implements HotePage {
   private styleDeLaLigne(corps: NoeudVue[]): string | undefined {
     for (const n of corps) {
       if (n.type === 'bloc' && n.plateforme !== undefined) { const lu = n.plateforme === this.osExact ? this.styleDeLaLigne(n.corps) : undefined; if (lu) return lu; }
-      else if (n.type === 'bloc' && !n.natif) { const entree = this.exact!.de(n); return entree && this.codeExact(entree); }
+      else if (n.type === 'bloc' && !n.natif) { const entree = this.exact!.de(n); return entree && this.codeExact(entree, this.exact!.etats.get(n)); }
       else if (n.type === 'condition') {
         const alors = this.styleDeLaLigne(n.alors), sinon = this.styleDeLaLigne(n.sinon);
         if (alors && sinon && alors !== sinon) return `(${this.valeurs.condition(n.test)} ? ${alors} : ${sinon})`;
@@ -1417,7 +1417,8 @@ export class GenerateurPage implements HotePage {
     return pris ? `${nom}Humalis` : nom;
   }
 
-  private codeExact(entree: EntreeStyle): string {
+  /** Le style d'un élément. `horsDe` : le numéro d'un état (survol, focus) qui n'existe pas là où ce style s'écrit ; il y est au repos. */
+  private codeExact(entree: EntreeStyle, horsDe?: number): string {
     const anime = this.enAnimation.get(entree);
     if (anime) return anime.nom;
     const rang = (code: string) => code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
@@ -1429,8 +1430,10 @@ export class GenerateurPage implements HotePage {
       if (si.some((s, j) => (k >> j) & 1 && seExcluent(s, si[i]!))) return choix(i + 1, k);
       const alors = choix(i + 1, k | (1 << i));
       const sinon = choix(i + 1, k);
-      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
-      return alors === sinon ? sinon : `(${conditionDEtat(si[i]!) ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
+      const etat = conditionDEtat(si[i]!);
+      if (etat === TOUJOURS) return alors;
+      if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
+      return alors === sinon ? sinon : `(${etat ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
     };
     return choix(0, 0);
   }

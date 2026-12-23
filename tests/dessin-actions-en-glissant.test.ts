@@ -150,6 +150,31 @@ ${autre ? '        sinon :\n            bloc avec style "calme" :\n             
     expect(page(genererProjetApple, 'PageAccueil.swift', true)).toMatch(/ActionsEnGlissantHumalis\(\([^\n]*lue[^\n]* \? (varianteHumalis\([^)]*\)|StylesDessines\.s\d+) : (varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
     expect(page(genererProjetAndroid, 'PageAccueil.kt', true)).toMatch(/GlisserDessine\(\(if \([^\n]*lue[^\n]*\) (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+) else (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
   });
+  it('une ligne qui change au survol : le geste prend son style au repos, l’état n’existe que dans la ligne', () => {
+    const page = (g: unknown, fichier: string) => {
+      const { application, diagnostics } = compiler(`utiliser style "./p.css"
+
+page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
+    variable lignes = ["Un", "Deux"]
+    variable choisie = "Un"
+    pour chaque nom dans lignes :
+        bloc avec style "ligne" et style "choisie" si choisie est egal a nom :
+            texte nom
+            action en glissant "Choisir" :
+                changer choisie par nom
+`);
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      const css = '.ligne { padding:14px; background:#fff; }\n.ligne.choisie { background:#eee; }\n.ligne:hover { background:#ddd; }';
+      return String([...(g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) }).fichiers].find(([c]) => c.endsWith(fichier))![1]);
+    };
+    for (const [g, fichier, geste] of [[genererProjetApple, 'PageAccueil.swift', 'ActionsEnGlissantHumalis('], [genererProjetAndroid, 'PageAccueil.kt', 'GlisserDessine(']] as const) {
+      const code = page(g, fichier), ligne = code.split('\n').find((l) => l.includes(geste))!;
+      expect(ligne).not.toMatch(/\betat\d/);
+      // Les autres conditions restent : la ligne choisie garde sa couleur pendant le geste.
+      expect(ligne).toContain('choisie');
+      expect(code).toMatch(/etat\d+\.survol/);
+    }
+  });
   it('dans un bloc « sur … » de la ligne : seuls ces appareils ont l’action', () => {
     const page = (g: unknown, dessinee: boolean, sur: string, fichier: string) => {
       const { application, diagnostics } = compiler(`${dessinee ? 'utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :' : 'page "accueil" :'}
