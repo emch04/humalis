@@ -1212,7 +1212,12 @@ struct ${nom}App: App {${notifications || fonds.formes?.delegue ? `
     #else
     @UIApplicationDelegateAdaptor(${fonds.formes?.delegue ? 'DelegueFormesHumalis' : 'DelegueNotifications'}.self) private var delegue
     #endif
-` : ''}${phase ? `    @Environment(\\.scenePhase) private var phase\n` : ''}${inscrire}
+` : ''}${phase ? `    @Environment(\\.scenePhase) private var phase\n` : ''}
+    #if os(macOS)
+    /** Une fenêtre gardée par une version d'avant porte un nom que celle-ci ne connaît pas : macOS l'attendrait, et rien ne s'ouvrirait. */
+    private let fenetreNeuve: Void = UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+    #endif
+${inscrire}
     var body: some Scene {
         WindowGroup {
             ${racineScene}
