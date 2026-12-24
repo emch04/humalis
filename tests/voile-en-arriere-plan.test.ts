@@ -19,11 +19,11 @@ const lire = (f: Map<string, unknown>, fin: string) => String([...f].find(([n]) 
 
 describe('l’application se couvre quand elle passe derrière', () => {
   it('iPhone et iPad : une fenêtre par-dessus tout, posée au lancement ; rien sur Mac, rien sans connexion', () => {
-    expect(lire(apple(AVEC), 'EssaiApp.swift')).toContain('VoileHumalis.installer()');
+    expect(lire(apple(AVEC), 'EssaiApp.swift')).toContain('VoileSessionHumalis.installer()');
     const voile = lire(apple(AVEC), 'Voile.swift');
     expect(voile).toMatch(/willDeactivateNotification, UIScene\.didEnterBackgroundNotification/);
     expect(voile).toMatch(/#else\s+static func installer\(\) \{\}\s+#endif/);
-    expect([...apple(SANS).values()].join('\n')).not.toContain('VoileHumalis');
+    expect([...apple(SANS).values()].join('\n')).not.toContain('VoileSessionHumalis');
   });
   it('Android : pas d’image parmi les applications récentes ; une capture d’écran de la personne marche toujours', () => {
     const m = lire(android(AVEC), 'MainActivity.kt');

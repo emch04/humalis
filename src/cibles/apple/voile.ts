@@ -5,7 +5,7 @@
 export const VOILE_SWIFT = String.raw`// Produit par Humalis : l'écran couvert quand l'application n'est plus devant.
 import SwiftUI
 
-@MainActor enum VoileHumalis {
+@MainActor enum VoileSessionHumalis {
     #if os(iOS)
     private static var voiles: [ObjectIdentifier: UIWindow] = [:]
     private static var installe = false

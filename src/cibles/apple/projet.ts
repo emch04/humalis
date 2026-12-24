@@ -1163,7 +1163,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
         }` : '        pile';
   const inscrire = inscrirePolices(polices);
   const phase = fonds.envois || fonds.arrierePlan;
-  const auLancement = [...(fonds.domaine ? ['if let lien = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_LIEN"], let url = URL(string: lien) { Routeur.commun.ouvrirLien(url) }'] : []), ...(fonds.envois ? ['EnvoisGardes.commun.demarrer()'] : []), ...(fonds.arrierePlan ? ['ArrierePlanHumalis.lancerSiEssai()'] : []), ...(fonds.voile ? ['VoileHumalis.installer()'] : []), ...(fonds.compteSecurise ? ['CompteSecuriseHumalis.brancher()'] : []), ...(fonds.locales ? ['LocalesHumalis.demarrerHumalis()'] : []), ...(fonds.preparations ? ['LecturesGardees.commun.demarrer(Preparations.pages, reperes: Preparations.reperes)'] : [])];
+  const auLancement = [...(fonds.domaine ? ['if let lien = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_LIEN"], let url = URL(string: lien) { Routeur.commun.ouvrirLien(url) }'] : []), ...(fonds.envois ? ['EnvoisGardes.commun.demarrer()'] : []), ...(fonds.arrierePlan ? ['ArrierePlanHumalis.lancerSiEssai()'] : []), ...(fonds.voile ? ['VoileSessionHumalis.installer()'] : []), ...(fonds.compteSecurise ? ['CompteSecuriseHumalis.brancher()'] : []), ...(fonds.locales ? ['LocalesHumalis.demarrerHumalis()'] : []), ...(fonds.preparations ? ['LecturesGardees.commun.demarrer(Preparations.pages, reperes: Preparations.reperes)'] : [])];
   // Les formes reçoivent les adresses (widget, fichier, partage) et rendent les autres aux liens profonds.
   const ouvrir = fonds.formes?.url ? 'FormesHumalis.ouvrir($0)' : 'Routeur.commun.ouvrirLien($0)';
   const racineScene = `RacineHumalis()${fonds.liens || fonds.formes?.url ? `
