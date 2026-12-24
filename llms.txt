@@ -1331,10 +1331,14 @@ serveur "boutique" :
 - HUM-3918 Des pages à garder sans guillemets : le nom des pages entre guillemets
 - HUM-3919 Deux pages à garder sans virgule : entre deux pages, on écrit une virgule
 - HUM-3920 Deux fois « pages gardees sur l’appareil » : ne s’écrit qu’une fois : réunissez
+- HUM-3924 « vibration legere » sans sa fin : se lit en entier : vibration legere au toucher
+- HUM-3792 Un mot de trop après « vibration legere au toucher » : s’écrit seul sur sa ligne
+- HUM-3925 Deux fois « vibration legere au toucher » : ne s’écrit qu’une fois par application
 - HUM-3921 Une page à garder qui n’existe pas : cite le nom d’une page de l’application
 - HUM-3922 Une page à garder citée deux fois : est citée deux fois sous
 - HUM-3923 Préparer une page qui attend un paramètre : on ne peut pas la préparer d’avance
 - HUM-0541 Des onglets sans onglet : attend au moins un onglet
+- HUM-3926 Un badge d’onglet sans valeur : attend ce qu’il montre
 - HUM-0542 Une ligne inattendue sous un composant : on écrit ici
 - HUM-0543 Un menu sans page : demande au moins une page
 - HUM-0544 Une table sans colonne lisible : attend des colonnes

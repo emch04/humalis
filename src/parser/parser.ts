@@ -497,7 +497,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         if ((flux.verifier('MOT_CLE', 'et') || flux.verifier('MOT_CLE', 'avec')) && estLeMot(flux.regarder(1), 'badge')) {
           flux.avancer();
           const mot = flux.avancer();
-          if (flux.verifier('MOT_CLE', 'sur') || flux.actuel().ligne !== mot.ligne) throw new ErreurSyntaxique('« badge » attend ce qu’il montre : onglet "Messages" vers "messages" avec icone "message" et badge non_lus', mot.ligne);
+          if (flux.verifier('MOT_CLE', 'sur') || flux.verifier('FIN_LIGNE') || flux.actuel().ligne !== mot.ligne) throw new ErreurSyntaxique('« badge » attend ce qu’il montre : onglet "Messages" vers "messages" avec icone "message" et badge non_lus', mot.ligne);
           badge = analyserExpression(flux);
         }
         const versions = nomLu.type === 'Chaine' ? nomLu.versions : undefined;

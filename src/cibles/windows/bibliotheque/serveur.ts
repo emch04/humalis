@@ -937,12 +937,28 @@ public static class Session
     public static async Task<bool> SeConnecter(string email, string motDePasse)
     {
         var envoi = V.FicheDe(("email", email), ("password", motDePasse));
-        if (Coffre.Lire(CleAppareil) is { } appareil) envoi["appareil"] = appareil;
+        AvecAppareil(envoi);
         var (reponse, corps) = await Envoyer("/auth/login", envoi);
         if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429);
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.", statut: (int)reponse.StatusCode);
-        var donnees = V.Champ(corps, "data");
+        return await Entrer(V.Champ(corps, "data"));
+    }
+
+    private static void AvecAppareil(Fiche envoi) { if (Coffre.Lire(CleAppareil) is { } appareil) envoi["appareil"] = appareil; }
+
+    /// <summary>Un envoi de Google : l'application y dit qu'elle sait montrer l'étape du code, et donne l'appareil de confiance qui la remplace.</summary>
+    internal static Fiche AvecEtape(Fiche envoi)
+    {
+        if (DemanderCode is null) return envoi;
+        envoi["etapeCode"] = true;
+        AvecAppareil(envoi);
+        return envoi;
+    }
+
+    /// <summary>La première preuve est faite (mot de passe, Google) : la session, ou l'étape du code d'abord. Faux si la personne a fermé l'écran du code.</summary>
+    internal static async Task<bool> Entrer(object? donnees)
+    {
         if (V.T(V.Champ(donnees, "etape")) == "code")
         {
             if (DemanderCode is null) throw new ErreurHumalis(Serveur.PasDeReponse);

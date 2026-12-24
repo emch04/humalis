@@ -609,10 +609,7 @@ export class EcrivainActions {
       case 'envoiFichier':
         return this.envoiFichier(e, a, c);
       case 'connexion':
-        // Abandonnée à l'écran du code : la suite ne s'exécute pas, sans message.
-        if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
-        else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
-        return;
+        return this.entree(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
       case 'retraitJetons':
         return this.ecrireAffectation(e, a.nom, (actuel) => `Session.SansJetons(${actuel})`);
       case 'ouvertureSession':
@@ -620,12 +617,12 @@ export class EcrivainActions {
         return this.compte(e, c, `Session.OuvrirAvecReponse(${this.x.expr(a.reponse)})`);
       case 'connexionGoogle':
       case 'connexionApple': {
-        if (!a.externe && a.type === 'connexionGoogle') return this.compte(e, c, 'ConnexionGoogleHumalis.SeConnecter()');
+        if (!a.externe && a.type === 'connexionGoogle') return this.entree(e, c, 'ConnexionGoogleHumalis.SeConnecter()');
         if (!a.externe) return this.hote.refuser(`« ${NOMS_ACTIONS[a.type]} »`);
         // Google : la connexion d'une application installée, navigateur du système et retour local (ConnexionGoogle.cs).
         if (a.type === 'connexionGoogle') {
           const code = a.externe.code ? this.x.enTexte(a.externe.code) : 'null';
-          this.compte(e, c, `ConnexionGoogleHumalis.SeConnecterParAPI(${chaineCs(a.externe.prefixe)}, ${code})`);
+          this.entree(e, c, `ConnexionGoogleHumalis.SeConnecterParAPI(${chaineCs(a.externe.prefixe)}, ${code})`);
           return;
         }
         // Apple : l'échange demande une adresse de retour en https, que ces routes n'ont pas pour Windows.
@@ -787,6 +784,12 @@ export class EcrivainActions {
   }
 
   /** Une action sur le compte : refusée, le message s'affiche et la suite ne s'exécute pas. */
+  /** Une connexion. Abandonnée à l'écran du code : la suite ne s'exécute pas, sans message. */
+  private entree(e: Ecrivain, c: Cadre, appel: string): void {
+    if (c.essai) e.ligne(`if (!await ${appel}) return;`);
+    else this.compte(e, c, appel);
+  }
+
   private compte(e: Ecrivain, c: Cadre, appel: string): void {
     if (c.essai) e.ligne(`await ${appel};`);
     else e.ligne(`if (!await Session.AfficherSiRefus(() => ${appel})) ${sortie(c)}`);

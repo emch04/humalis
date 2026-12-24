@@ -78,12 +78,12 @@ describe('le web : le vrai transport, exécuté', () => {
     const { ok, appels } = await lancer({ 'GET /auth/externe/fournisseurs': FOURNISSEURS, 'POST /auth/externe/nonce': NONCE, 'POST /auth/externe/google': () => new Response(JSON.stringify({ success: true, data: { token: 't', user: {} } }), { status: 200 }) }, 'INV-123');
     expect(ok).toBe(true);
     const jeton = appels.find((a) => a.url === '/auth/externe/google');
-    expect(jeton?.corps).toEqual({ idToken: 'jeton-google', nonce: 'n-serveur', code: 'INV-123' });
+    expect(jeton?.corps).toEqual({ idToken: 'jeton-google', nonce: 'n-serveur', code: 'INV-123', etapeCode: true });
     expect(appels.map((a) => `${a.methode} ${a.url}`).slice(0, 2)).toEqual(['GET /auth/externe/fournisseurs', 'POST /auth/externe/nonce']);
   });
   it('sans code : le corps n’en porte pas', async () => {
     const { appels } = await lancer({ 'GET /auth/externe/fournisseurs': FOURNISSEURS, 'POST /auth/externe/nonce': NONCE });
-    expect(appels.find((a) => a.url === '/auth/externe/google')?.corps).toEqual({ idToken: 'jeton-google', nonce: 'n-serveur' });
+    expect(appels.find((a) => a.url === '/auth/externe/google')?.corps).toEqual({ idToken: 'jeton-google', nonce: 'n-serveur', etapeCode: true });
   });
   it('un refus de l’API est dit tel quel (403 non_invite)', async () => {
     const { ok, dits } = await lancer({ 'GET /auth/externe/fournisseurs': FOURNISSEURS, 'POST /auth/externe/nonce': NONCE, 'POST /auth/externe/google': () => new Response(JSON.stringify({ code: 'non_invite', message: 'Ce compte n’a pas d’invitation.' }), { status: 403 }) });

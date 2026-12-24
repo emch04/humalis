@@ -2881,11 +2881,20 @@ object Session {
     }
 
     suspend fun seConnecter(email: String, motDePasse: String) {
-        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse) + (Coffre.lire(CLE_APPAREIL)?.let { mapOf("appareil" to it) } ?: emptyMap())) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+        val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse) + appareilDeConfiance()) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.", statut = r.first)
-        val donnees = champ(r.second, "data")
+        entrer(champ(r.second, "data"))
+    }
+
+    private fun appareilDeConfiance(): Map<String, Any?> = Coffre.lire(CLE_APPAREIL)?.let { mapOf("appareil" to it) } ?: emptyMap()
+
+    /** Un envoi de Google ou d'Apple : l'application y dit qu'elle sait montrer l'étape du code, et donne l'appareil de confiance qui la remplace. */
+    fun avecEtape(envoi: Map<String, Any?>): Map<String, Any?> = if (demanderCode == null) envoi else envoi + mapOf("etapeCode" to true) + appareilDeConfiance()
+
+    /** La première preuve est faite (mot de passe, Google, Apple) : la session, ou l'étape du code d'abord. */
+    suspend fun entrer(donnees: Any?) {
         // Le compte a le code à six chiffres : pas encore de session, l'écran du code l'ouvrira.
         if (texte(champ(donnees, "etape")) == "code") {
             val demander = demanderCode ?: throw ErreurHumalis("Ce compte demande un code à six chiffres, que cette application ne sait pas saisir.")
@@ -2921,7 +2930,11 @@ object Session {
         if (champ(donnees, "appareil") is String) compteGarde?.let { Coffre.ecrire(CLE_COMPTE_APPAREIL, it) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant != null && compteGarde != avant) { quandSessionFermee.forEach { it() }; personnePartie() }
+        if (compteGarde != null) quandOuverte?.let { portee.launch { it() } }
     }
+
+    /** Quelqu'un vient d'ouvrir sa session : cet appareil reprend ses notifications, s'il les avait. */
+    var quandOuverte: (suspend () -> Unit)? = null
 
     /** Une réponse de forme inconnue, sans les jetons de la session. */
     fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
@@ -2995,8 +3008,8 @@ object Session {
 
     /** Un jeton d'identité (Google, Apple) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
     suspend fun ouvrirAvecJeton(chemin: String, jeton: String, nonce: String) {
-        val corps = Serveur.appel(chemin, "POST", fiche("idToken" to jeton, "nonce" to nonce))
-        ouvrir(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
+        val corps = Serveur.appel(chemin, "POST", avecEtape(fiche("idToken" to jeton, "nonce" to nonce)))
+        entrer(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
     }
 
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */

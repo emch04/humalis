@@ -89,6 +89,7 @@ enum GenreMessage { case info, erreur, avertissement, reussite }
 @MainActor enum Messages { static let commun = MessagesImpl() }
 @MainActor final class MessagesImpl { func afficher(_ t: String, _ g: GenreMessage) {} }
 func prendrePhoto(camera: Bool) async -> FichierChoisi? { nil }
+enum DossierDePassage { static var ouvert: URL { FileManager.default.temporaryDirectory } }
 `);
       writeFileSync(join(dossier, 'Parole.swift'), paroleSwift);
       writeFileSync(join(dossier, 'Captures.swift'), capturesTestable);

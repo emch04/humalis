@@ -47,9 +47,9 @@ public static class UI { public static void Lancer(Func<Task>? a) => Effet.APart
 public static class Messages { public static void Afficher(string t, string g) => Console.WriteLine("§" + t); }
 public static class Session
 {
-    public static readonly Signal Qui = new("a"); public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
+    public static readonly Signal Qui = new("a"); public static int Fins; public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
     public static event Action? SessionFermee;
-    public static void Fermer() { SessionFermee?.Invoke(); Qui.Ecrire(null); }
+    public static void Fermer() { Fins++; SessionFermee?.Invoke(); Qui.Ecrire(null); }
     public static bool Autorise(string q) => Qui.Lire() is string;
 }
 public sealed class Direct(string adresse, Func<Task> relire) : IDisposable { public string Adresse => adresse; public Func<Task> Relire { get; set; } = relire; public void Dispose() { } }

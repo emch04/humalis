@@ -40,7 +40,7 @@ describe('« case a cocher … avec interrupteur »', () => {
   });
   it('les applications : l’interrupteur du système, page dessinée comprise', () => {
     expect(lire(apple(S), PAGES.apple).match(/\.toggleStyle\(\.switch\)/g)).toHaveLength(1);
-    expect(lire(apple(S.replace('page "accueil" :', 'page "accueil" dessinee pour 900 par 700 :')), /\.swift$/)).toMatch(/InterrupteurDessineHumalis\(s: [^,]+, coche:/);
+    expect(lire(apple(S.replace('page "accueil" :', 'page "accueil" dessinee pour 900 par 700 :')), /\.swift$/)).toMatch(/InterrupteurDessineHumalis\(s: [^\n]+, coche: \$champNotifications\)/);
     expect(lire(android(S), PAGES.android)).toMatch(/role = Role\.Switch[\s\S]*Switch\(checked =[\s\S]*Checkbox\(checked =/);
     expect(lire(windows(S), PAGES.windows)).toMatch(/"Notifications"[^\n]*interrupteur: true/);
     expect(lire(windows(S), PAGES.windows)).not.toMatch(/"Simple"[^\n]*interrupteur/);

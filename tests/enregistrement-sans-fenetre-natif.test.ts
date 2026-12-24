@@ -102,6 +102,7 @@ describe('l’enregistreur, avec un faux micro', () => {
       writeFileSync(join(dossier, 'main.swift'), `import Foundation
 struct FichierChoisi: Sendable { var nom: String; var taille: Double; var type: String; var apercu: String?; var mime: String; var url: URL }
 enum GenreMessage { case erreur }
+enum DossierDePassage { static var ouvert: URL { FileManager.default.temporaryDirectory } }
 @MainActor final class Messages { static let commun = Messages(); var dits: [String] = []; func afficher(_ t: String, _ g: GenreMessage) { dits.append(t) } }
 @MainActor enum Faux {
     static var duree = 60_000, refuse = false, lent = false, vide = false, micros = 0

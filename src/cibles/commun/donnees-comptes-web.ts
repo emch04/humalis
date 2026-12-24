@@ -27,6 +27,8 @@ export const proposeUneCle = (application: Application): boolean => {
 const parleDUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
 /** Une application native sait signer pour une API existante quand une page propose une clé : c'est elle qui la relie au domaine. */
 export const avecClesDeLApi = (application: Application) => sourceDeSession(application) !== undefined && proposeUneCle(application);
+/** « se connecter avec google par … » (ou apple) d'une API existante : elle peut répondre l'étape du code, comme à un mot de passe. */
+export const avecEtapeDeLApi = (application: Application) => sourceDeSession(application) !== undefined && /"type":"connexion(Google|Apple)"/.test(JSON.stringify([application.ecrans, application.composants]));
 export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
 export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification);
 export const avecLocalesSynchro = (application: Application) => application.partages.some((p) => p.locale?.synchronisee !== undefined);

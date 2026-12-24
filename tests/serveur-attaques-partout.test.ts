@@ -72,6 +72,18 @@ r.vol = { statut: vol.statut, corps: { session: Boolean(vol.corps.data?.token) }
 const encore = await entrer('awa@exemple.cd');
 r.apres = { statut: encore.statut, corps: { etape: encore.corps.data?.etape ?? 'aucune' } };
 
+// ─── L'étape ouverte, puis le mot de passe changé, ou le compte d'un autre ───
+const ouverte = (await entrer('awa@exemple.cd')).corps.data.jeton, sonCode = code();
+const autrui = await q('POST', '/auth/double/verifier', { jeton: ouverte, code: sonCode === '000000' ? '000001' : '000000' }, MOBILE);
+const id = String((await usersStore.findByEmail('awa@exemple.cd')).id), avant = (await usersStore.findById(id)).passwordHash;
+await usersStore.update(id, { passwordHash: await hashPassword('Autre-Solide-2026!') });
+const tardive = await q('POST', '/auth/double/verifier', { jeton: ouverte, code: sonCode }, MOBILE);
+const renvoi = await q('POST', '/auth/double/envoyer', { jeton: ouverte, moyen: 'email' }, MOBILE);
+await usersStore.update(id, { passwordHash: avant });
+const bonne = await q('POST', '/auth/double/verifier', { jeton: ouverte, code: sonCode }, MOBILE);
+const rejouee = await q('POST', '/auth/double/verifier', { jeton: ouverte, code: sonCode }, MOBILE);
+r.pendant = { statut: 0, corps: { statuts: [autrui, tardive, renvoi, bonne, rejouee].map((x) => x.statut + (x.corps?.data?.token ? ' ouverte' : '')) } };
+
 // ─── Les noms que JavaScript connaît ───
 const ben = { authorization: 'Bearer ' + (await entrer('ben@exemple.cd')).corps.data.token }, chef = { authorization: 'Bearer ' + (await entrer('chef@exemple.cd')).corps.data.token };
 const note = (await q('POST', '/api/notes', { titre: 'a', etat: 'neuve' }, ben)).corps.id;
@@ -128,6 +140,9 @@ describe('un vrai serveur produit, attaqué avec les défauts d’autres serveur
     expect([r.sessionApres!.statut, r.renouvellementApres!.statut]).toEqual([401, 401]);
     expect(r.vol).toEqual({ statut: 401, corps: { session: false } });
     expect(r.apres!.corps.etape).toBe('code');
+  });
+  it('une étape ouverte avant un changement de mot de passe ne finit plus ; finie, elle ne se rejoue pas', () => {
+    expect(r.pendant!.corps.statuts).toEqual(['401', '401', '401', '200 ouverte', '401']);
   });
   it('« constructor » et « __proto__ » ne sont ni une valeur permise, ni un champ, ni un rôle, et ne font jamais une erreur du serveur', () => {
     for (const [nom, statuts] of Object.entries(r.noms!.corps as Record<string, number[]>)) {

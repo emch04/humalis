@@ -5,12 +5,12 @@
  * synchronisation, l'écran du code à six chiffres et les clés d'accès du système.
  */
 import type { Application, Etat } from '../../ri/types.js';
-import { avecClesDeLApi, sourceDeSession } from '../commun/donnees-comptes-web.js';
+import { avecClesDeLApi, avecEtapeDeLApi, sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { chaineSwift, cleJson, nomSwift } from './noms.js';
 import type { Types } from './valeurs.js';
 
 export const avecDonneesLocales = (application: Application): boolean => application.partages.some((p) => p.locale);
-export const avecCompteSecurise = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
+export const avecCompteSecurise = (application: Application): boolean => avecClesDeLApi(application) || avecEtapeDeLApi(application) || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
 export const avecClesAcces = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.connexionCleAcces);
 
 /** Une fiche d'une donnée locale porte son identifiant, comme toute ligne de la base. */

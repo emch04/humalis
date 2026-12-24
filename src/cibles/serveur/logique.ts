@@ -284,7 +284,43 @@ import { connect } from 'node:http2';
 import type { UsersStore } from '@astratra/saas-kit';
 import type { RequestHandler } from 'express';
 import { sendWebPush, type WebPushSubscription } from '@astratra/notify';
+import type { MagasinRenouvellements } from './renouvellements.js';
 import type { Enregistrement, Stockage } from './stockage.js';
+
+/**
+ * Un appareil part avec la session qui l'a inscrit, par toutes les portes : sortie, « se déconnecter partout », mot de passe changé, jeton
+ * volé rejoué, compte retiré. Sans cela, le téléphone d'une personne partie recevait encore ses notifications.
+ */
+export function sessionsAvecAppareils(magasin: MagasinRenouvellements, appareils: Stockage): MagasinRenouvellements {
+  const oublier = async (egal: Record<string, string>): Promise<void> => {
+    for (const appareil of await appareils.lister({ egal })) await appareils.supprimer(appareil.id);
+  };
+  return {
+    ...magasin,
+    async revokeFamily(famille, quand) {
+      await magasin.revokeFamily(famille, quand);
+      await oublier({ session: famille });
+    },
+    async revokeAllForUser(compte, quand) {
+      await magasin.revokeAllForUser(compte, quand);
+      await oublier({ compte });
+    },
+  };
+}
+
+/** La session d'un jeton d'accès que ce serveur vient de signer (sa famille de renouvellement). */
+const sessionDuJeton = (jeton: unknown): string | undefined => {
+  try {
+    const lue = (JSON.parse(Buffer.from(String(jeton).split('.')[1] ?? '', 'base64url').toString()) as { rfid?: unknown }).rfid;
+    return typeof lue === 'string' ? lue : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const sessionDe = (req: unknown): string | undefined => {
+  const lue = (req as { user?: { rfid?: unknown } }).user?.rfid;
+  return typeof lue === 'string' ? lue : undefined;
+};
 
 /**
  * Produit par Humalis : les notifications web (VAPID), Apple (APNs) et Android (Firebase). Les clés viennent de
@@ -545,7 +581,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
         }
         for (const ancien of await appareils.lister({ egal: { cle: corps.apple } })) await appareils.supprimer(ancien.id);
         if (corps.fin !== true) {
-          await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now() });
+          await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now(), ...(sessionDe(req) ? { session: sessionDe(req) } : {}) });
           await garderLesDerniers(compte);
         }
         res.status(corps.fin === true ? 200 : 201).json({ inscrit: corps.fin !== true });
@@ -556,6 +592,19 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
     /** Tous les comptes de ces rôles ; avec un groupe, seulement ceux de ce groupe. */
     async aDesRoles(roles: string[], n: Notification, groupe?: { champ: string; valeur: unknown }): Promise<void> {
       await Promise.all((await comptesDesRoles(roles, groupe)).map((c) => aUnCompte(c, n)));
+    },
+
+    /**
+     * Le mot de passe change : toutes les sessions se ferment, et leurs appareils avec elles, sauf celui d'où la personne le change.
+     * Rend ce qui l'inscrit de nouveau, avec sa nouvelle session.
+     */
+    async garderCetAppareil(req: unknown, compte: string): Promise<(reponse: object) => Promise<void>> {
+      const session = sessionDe(req);
+      const miens = session ? await appareils.lister({ egal: { compte, session } }) : [];
+      return async (reponse) => {
+        const neuve = sessionDuJeton((reponse as { token?: unknown }).token);
+        for (const { id: _ancien, ...appareil } of miens) await appareils.creer({ ...appareil, ...(neuve ? { session: neuve } : {}) });
+      };
     },
 
     /** POST /auth/appareils : { web: abonnement }, { apple: jeton } ou { android: jeton }. Un appareil n'appartient qu'à un compte. */
@@ -575,7 +624,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
           return;
         }
         for (const ancien of await appareils.lister({ egal: { cle: fiche.cle as string } })) await appareils.supprimer(ancien.id);
-        await appareils.creer({ ...fiche, compte, le: Date.now() });
+        await appareils.creer({ ...fiche, compte, le: Date.now(), ...(sessionDe(req) ? { session: sessionDe(req) } : {}) });
         await garderLesDerniers(compte);
         res.status(201).json({ inscrit: true });
       } catch (erreur) {

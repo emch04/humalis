@@ -41,6 +41,12 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
     sw: 'Seva haikujibu. Jaribu tena baada ya muda mfupi.',
     ln: 'Serveur eyanoli te. Meka lisusu mwa moke.',
   },
+  "La déconnexion n'est pas finie : le serveur ne répond pas. Elle se terminera toute seule dès qu'il répondra.": {
+    es: 'El cierre de sesión no ha terminado: el servidor no responde. Se completará solo en cuanto responda.',
+    pt: 'O fim de sessão não terminou: o servidor não responde. Será concluído sozinho assim que ele responder.',
+    sw: 'Kutoka hakujakamilika: seva haijibu. Kutakamilika kwenyewe mara tu itakapojibu.',
+    ln: 'Kobima esili naino te: serveur ezali koyanola te. Ekosila yango moko ntango ekoyanola.',
+  },
   'Email ou mot de passe incorrect.': {
     es: 'Correo electrónico o contraseña incorrectos.',
     pt: 'Email ou palavra-passe incorretos.',

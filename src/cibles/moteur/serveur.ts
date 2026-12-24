@@ -61,7 +61,9 @@ ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeu
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {
   return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : '') + (source ? SUIVRE_SESSION_JS : ''))
-    .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton, etape.data);" : '')
+    .replaceAll('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton, etape.data);" : '')
+    // Le serveur ne répond cette étape à Google ou Apple qu'à qui sait la montrer.
+    .replaceAll('DIT_ETAPE', securite ? ', etapeCode: true' : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
     .replace('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
@@ -804,7 +806,7 @@ function connecter(faire) {
   };
 }
 /** Le serveur vient d'ouvrir une session : une sortie encore en attente parlait de celle d'avant. */
-async function sessionNeuve() { noterSortie(false); await relireSession(); }
+async function sessionNeuve() { noterSortie(false); await relireSession(); void reprendreNotifications(); }
 
 /** Les autres onglets de ce site : ils partagent le cookie, ils suivent la sortie et le changement de compte. */
 const canalDeSession = globalThis.document && typeof BroadcastChannel === 'function' ? new BroadcastChannel('humalis:session') : null;
@@ -957,10 +959,11 @@ async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   if (!jeton) return refuser('La connexion avec Google a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {})DIT_ETAPE }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai, reponse.status);
+  ETAPE_CODE
   await sessionNeuve(); return true;
 }
 function chargerApple() {
@@ -995,10 +998,11 @@ async function seConnecterAvecApple(dansUnEssai = false, externe) {
   if (!jeton) return refuser('La connexion avec Apple a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {})DIT_ETAPE }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai, reponse.status);
+  ETAPE_CODE
   await sessionNeuve(); return true;
 }
 async function envoyerAuCompte(chemin, donnees, dansUnEssai, sansRaison) {
@@ -1104,7 +1108,18 @@ async function activerNotifications(dansUnEssai = false) {
   } catch {
     return refuser("Cet appareil n'a pas pu s'abonner aux notifications.", dansUnEssai);
   }
-  return envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
+  const inscrit = await envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
+  if (inscrit === true) try { localStorage.setItem(NOTIFIE, String(personne.v?.id ?? '')); } catch { /* Le stockage peut être interdit. */ }
+  return inscrit;
+}
+const NOTIFIE = 'humalis:notifications';
+/** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+async function reprendreNotifications() {
+  try {
+    if (!personne.v?.id || localStorage.getItem(NOTIFIE) !== String(personne.v.id) || globalThis.Notification?.permission !== 'granted') return;
+    const abonnement = await (await navigator.serviceWorker.getRegistration('/humalis/notifications.js'))?.pushManager.getSubscription();
+    if (abonnement) await envoyerAvecJeton(BASE_AUTH + '/auth/appareils', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ web: abonnement.toJSON() }) });
+  } catch { /* La personne peut toujours les activer elle-même. */ }
 }
 function changerRole(id, role, dansUnEssai = false) { return envoyerAuCompte('/auth/comptes/' + encodeURIComponent(id) + '/role', { role }, dansUnEssai, "Le rôle n'a pas changé."); }
 function demanderLienMotDePasse(email, dansUnEssai = false) { return envoyerAuCompte('/auth/forgot-password', { email }, dansUnEssai, "Cette adresse e-mail n'est pas valable."); }

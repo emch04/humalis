@@ -48,14 +48,14 @@ suspend fun seConnecterParAPI(fournisseur: String, prefixe: String, code: String
     if (lu.first !in 200..299 || nonce.isEmpty()) throw ErreurHumalis(texte(champ(lu.second, "message")).ifEmpty { nonRegle })
     val jeton = jetonGoogle(identifiant, nonce)
     val envoi = if (code.isNullOrEmpty()) fiche("idToken" to jeton, "nonce" to nonce) else fiche("idToken" to jeton, "nonce" to nonce, "code" to code)
-    val r = Session.brut(base + "/google", "POST", envoi) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+    val r = Session.brut(base + "/google", "POST", Session.avecEtape(envoi)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
     if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
     if (r.first !in 200..299) {
         // Un refus de l'API (« non_invite », « autre_adresse ») est dit tel qu'elle l'écrit.
         val raison = texte(champ(r.second, "message")).ifEmpty { texte(champ(r.second, "erreur")) }.ifEmpty { "la connexion avec Google a été refusée" }
         throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
     }
-    Session.ouvrir(champ(r.second, "data"))
+    Session.entrer(champ(r.second, "data"))
 }
 
 /** Le jeton d'identité Google du compte que la personne choisit, pour cet ID client Web (l'audience) et ce nonce. */
@@ -197,6 +197,7 @@ object NotificationsHumalis {
 
     /** Au lancement : le canal des notifications, et Firebase avec les identifiants du projet. */
     fun configurer(contexte: Context) {
+        Session.quandOuverte = { reprendre() }
         if (Build.VERSION.SDK_INT >= 26) {
             val canal = NotificationChannel(CANAL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT)
             (contexte.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(canal)
@@ -228,8 +229,20 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
     }
 
     suspend fun inscrire(jeton: String) {
-        Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))
+        if (Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))) Session.compteGarde?.let { Coffre.ecrire(CLE_NOTIFIE, it) }
         LienDeNotification.inscrire()
+    }
+
+    /** Le compte pour qui cet appareil a activé les notifications. */
+    private const val CLE_NOTIFIE = "humalis.notifications"
+
+    /** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+    private suspend fun reprendre() {
+        if (!REGLEE || Session.compteGarde == null || Coffre.lire(CLE_NOTIFIE) != Session.compteGarde) return
+        val jeton: String? = suspendCancellableCoroutine { suite ->
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { tache -> suite.resume(if (tache.isSuccessful) tache.result else null) }
+        }
+        if (jeton != null) try { Serveur.appel("/auth/appareils", "POST", fiche("android" to jeton)) } catch (_: ErreurHumalis) { /* La personne peut toujours les activer elle-même. */ }
     }
 }
 

@@ -33,7 +33,7 @@ import { AGENTS, avecAgents, codeAgents, demarrerAgents, verifDemarrageAgents } 
 import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpServeur, codeMcp, demarrerMcp, envMcp, lisezmoiMcp, mcpTs, verifDemarrageMcp } from './mcp.js';
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
 import { ENVOIS } from './envois.js';
-import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
+import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE, TROUVER_CODE } from './pare-feu.js';
 import { avecChemins, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
@@ -2442,7 +2442,7 @@ const personneDuCache = (req: unknown): string => {
 };` : ''}
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser, jsonDUnSeulEnvoi } from './humalis/compresser.js';
-import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
+import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications, sessionsAvecAppareils${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${utiliseSymbolique(serveur) ? `import { ${NOMS_SYMBOLIQUE_SERVEUR.join(', ')} } from './humalis/symbolique.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne" + (employe(serveur, (i) => i.type === 'requeteExterne' && i.depuis !== undefined) ? ', nommerApiExterne' : '') + " } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/separation.js';\n` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
@@ -2594,35 +2594,47 @@ function lire(cibles: string): { adresse: string; corps: string } {
   return derniereLecture;
 }
 
+${TROUVER_CODE}
 export class MotifDuPareFeu extends RegExp {
   /** Le même motif sans « g » : il lit depuis le début à chaque fois. */
   private readonly seul: RegExp;
-  /** « affichage » : ce motif ne vise qu'un texte affiché ou exécuté tel quel ; « corpsLibre » : HUMALIS_PARE_FEU=adresses. */
-  constructor(source: string, flags: string, private readonly affichage = false, private readonly corpsLibre = false) {
-    super(source, flags);
-    this.seul = new RegExp(source, flags.replace('g', ''));
+  /**
+   * Un motif du pack, interrogé par sa propre lecture (en un seul passage), ou une suite de motifs d'ici.
+   * « affichage » : ce motif ne vise qu'un texte affiché ou exécuté tel quel ; « corpsLibre » : HUMALIS_PARE_FEU=adresses.
+   */
+  constructor(private readonly motif: RegExp | readonly RegExp[], private readonly affichage = false, private readonly corpsLibre = false) {
+    const premier = motif instanceof RegExp ? motif : motif[0]!;
+    super(premier.source, premier.flags);
+    this.seul = new RegExp(premier.source, premier.flags.replace('g', ''));
+  }
+
+  /** Le texte reconnu, ou null. Le coût suit la longueur du texte : tout ceci se lit avant la connexion. */
+  private trouver(texte: string): string | null {
+    const { motif } = this;
+    if (!(motif instanceof RegExp)) return trouverSuite(texte, motif) ?? (texte.includes('/*') ? trouverSuite(sansCommentaires(texte), motif) : null);
+    motif.lastIndex = 0;
+    return motif.test(texte) ? (this.seul.exec(texte)?.[0] ?? '') : null;
   }
 
   override test(cibles: string): boolean {
     const { adresse, corps } = lire(cibles);
-    const seul = this.seul;
-    const dansLAdresse = seul.exec(adresse);
-    if (dansLAdresse) {
-      dernierRefus.erreur = 'cette adresse est refusée par sécurité : elle contient « ' + extrait(dansLAdresse[0]) + ' »';
+    const dansLAdresse = this.trouver(adresse);
+    if (dansLAdresse !== null) {
+      dernierRefus.erreur = 'cette adresse est refusée par sécurité : elle contient « ' + extrait(dansLAdresse) + ' »';
       return true;
     }
     if (this.affichage && this.corpsLibre) return false;
-    const dansLeCorps = seul.exec(corps);
-    if (!dansLeCorps) return false;
+    const dansLeCorps = this.trouver(corps);
+    if (dansLeCorps === null) return false;
     // Le champ en cause, pour que la personne sache quoi changer.
     let champ: string | undefined;
     try {
       const envoi: unknown = JSON.parse(corps);
-      if (envoi !== null && typeof envoi === 'object') champ = Object.entries(envoi).find(([cle, valeur]) => seul.test(JSON.stringify({ [cle]: valeur })))?.[0];
+      if (envoi !== null && typeof envoi === 'object') champ = Object.entries(envoi).find(([cle, valeur]) => this.trouver(JSON.stringify({ [cle]: valeur })) !== null)?.[0];
     } catch {
       // Un corps qui n'est pas du JSON : le refus reste, sans nom de champ.
     }
-    dernierRefus.erreur = (champ === undefined ? 'cet envoi' : 'le champ « ' + champ + ' »') + ' contient « ' + extrait(dansLeCorps[0]) + ' », que le serveur refuse par sécurité';
+    dernierRefus.erreur = (champ === undefined ? 'cet envoi' : 'le champ « ' + champ + ' »') + ' contient « ' + extrait(dansLeCorps) + ' », que le serveur refuse par sécurité';
     return true;
   }
 }
@@ -2631,7 +2643,7 @@ export class MotifDuPareFeu extends RegExp {
  * Les motifs SQL, plus étroits que celui du pack : « Please select a size from the list » passe,
  * « ' UNION SELECT … », « '; DROP TABLE … » et « 1 UNION SELECT … » restent refusés (src/cibles/serveur/pare-feu.ts du compilateur).
  */
-const MOTIFS_SQL: RegExp[] = ${MOTIFS_SQL_CODE};
+const MOTIFS_SQL: RegExp[][] = ${MOTIFS_SQL_CODE};
 
 /** Une erreur ou un « introuvable » ne se garde pas, même sur une route publique. */
 const sansCache = (res: Response) => res.set('Cache-Control', 'no-store');
@@ -2706,15 +2718,15 @@ ${(() => {
 })()}
 ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
-  const renouvellement = creerRenouvellement(session);
+  const renouvellement = creerRenouvellement(${avecNotifications(serveur) ? '{ ...session, magasin: sessionsAvecAppareils(session.magasin, appareils) }' : 'session'});
   // Le pare-feu : « strict » (par défaut) lit aussi les textes envoyés ; « adresses » ne lit que l'adresse pour les motifs d'affichage.
   // Vide (le .env.exemple copié tel quel) : le réglage par défaut, sans avertissement.
   const reglagePareFeu = (process.env.HUMALIS_PARE_FEU?.trim() || 'strict').toLowerCase();
   if (reglagePareFeu !== 'strict' && reglagePareFeu !== 'adresses') console.warn('HUMALIS_PARE_FEU vaut « ' + reglagePareFeu + ' » : seuls « strict » et « adresses » sont connus ; le pare-feu reste strict.');
   const corpsLibre = reglagePareFeu === 'adresses';
   const motifsDuPareFeu: RegExp[] = [
-    ...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('${MOTIF_SQL_DU_PACK}')).map((motif) => new MotifDuPareFeu(motif.source, motif.flags, !motif.source.includes('(or|and)'), corpsLibre)),
-    ...MOTIFS_SQL.map((motif) => new MotifDuPareFeu(motif.source, motif.flags)),
+    ...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('${MOTIF_SQL_DU_PACK}')).map((motif) => new MotifDuPareFeu(motif, !motif.source.includes('(or|and)'), corpsLibre)),
+    ...MOTIFS_SQL.map((suite) => new MotifDuPareFeu(suite)),
   ];${avecFichiers(serveur) ? `
   // Un formulaire de fichier n'est pas lu par le pare-feu du pack (il ne lit que le JSON) : ses champs repassent par les mêmes motifs.
   const pareFeuDesFormulaires = (chemin: string, requete: unknown, champs: Record<string, unknown>): string | undefined => {
@@ -3802,8 +3814,12 @@ ${serveur.codeMotDePasse ? `          // « code avant de changer le mot de pass
 ` : ''}          await usersStore.update(String(compte.id), { passwordHash: await hashPassword(nouveau) });
 ${avecSecurite(serveur) ? `          await securite.apresChangementMotDePasse(compte as never, ${serveur.codeMotDePasse ? 'true' : 'false'});
 ` : ''}          // Celui qui change son mot de passe ferme peut-être la porte à un voleur : toutes les sessions de ce compte s'arrêtent, celle-ci repart.
+${avecNotifications(serveur) ? `          const garder = await notifications.garderCetAppareil(req, String(compte.id));
           await renouvellement.revokeAllForUser(String(compte.id));
-          res.json({ change: true, ...(await issueSession(res, compte)) });
+          const neuve = await issueSession(res, compte);
+          await garder(neuve);
+          res.json({ change: true, ...neuve });` : `          await renouvellement.revokeAllForUser(String(compte.id));
+          res.json({ change: true, ...(await issueSession(res, compte)) });`}
         } catch (erreur) {
           next(erreur);
         }

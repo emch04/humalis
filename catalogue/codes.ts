@@ -716,6 +716,7 @@ export const CODES: Record<string, string> = {
   "pages-gardees-page-citee-deux-fois": "HUM-3922",
   "pages-gardees-page-a-parametre": "HUM-3923",
   "onglets-sans-onglet": "HUM-0541",
+  "onglet-badge-vide": "HUM-3926",
   "phrase-native-mal-ecrite": "HUM-0542",
   "menu-application-sans-page": "HUM-0543",
   "table-sans-colonne": "HUM-0544",

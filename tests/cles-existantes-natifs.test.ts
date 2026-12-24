@@ -81,7 +81,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 namespace Humalis;
 public static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }
-public static class Configuration { public static string Serveur = ${JSON.stringify(api.base)}; public static string? ErreurDeLApi = "message"; }
+public static class Configuration { public static string Serveur = ${JSON.stringify(api.base)}; public static string? ErreurDeLApi = "message"; public static string Identifiant = "essai"; }
 public static class Coffre { static readonly Dictionary<string, string> d = new(); public static string? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, string v) => d[c] = v; public static void Effacer(string c) => d.Remove(c); }
 public static class Messages { public static readonly List<string> Recus = new(); public static void Afficher(string t, string g = "info") => Recus.Add(t); }
 public static class UI { public static Task OuvrirExterne(string u) => Task.CompletedTask; }

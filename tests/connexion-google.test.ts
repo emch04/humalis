@@ -55,7 +55,7 @@ describe('connexion avec Google', () => {
     expect(serveur).toContain("import { createGoogleIdTokenVerifier, IdTokenError, createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';");
     expect(serveur).toContain("routeGoogle.post('/', createLoginLimiter() as unknown as RequestHandler, csrfMiddleware, async (req, res, next) => {");
     // Le pare-feu du pack, sans le motif des commentaires SQL : « avenue #12 » et « -- » sont de vrais textes.
-    expect(serveur).toContain("...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('union|select|insert')).map((motif) => new MotifDuPareFeu(");
+    expect(serveur).toContain("...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('union|select|insert')).map((motif) => new MotifDuPareFeu(motif, ");
     // Le compte est lié au « sub » de Google ; un autre compte Google est refusé.
     expect(serveur).toContain("compte.googleSubject !== profil.subject");
     expect(serveur).toContain("usersStore.update(String(compte.id), { googleSubject: profil.subject })");
