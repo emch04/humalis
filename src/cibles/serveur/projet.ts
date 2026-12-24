@@ -2500,7 +2500,7 @@ function decrireDroits(droits: Record<Action, QuiPeut | null>, conditions?: Reco
 
 function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTempsReel = '', hybride = false): string {
   const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.journauxScelles ?? []).map((j) => `\n    /** « journal scelle ${j.nom} » ; par défaut, en mémoire. */\n    ${camel(j.nom)}?: MagasinScelle;`).join('') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
-  const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
+  const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || avecScelles(serveur) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
   const routesOrdonnees = avecCheminExact
     ? [...serveur.routes].sort((a, b) => {
         const segA = cheminDeRoute(a).split('/').filter(Boolean);
