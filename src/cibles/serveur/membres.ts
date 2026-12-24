@@ -176,10 +176,11 @@ export function garderLesMembres(membres: Stockage, regles: ReglesMembres, enTra
     if (!vue) return;
     // Toutes les places du groupe, retenues dans le même ordre par tous : deux départs simultanés se suivent.
     const place = (await membres.lister({ egal: { [regles.groupe]: String(vue[regles.groupe]) }, retenir: true }));
-    const fiche = place.find((m) => m.id === id);
+    // La fiche se reconnaît à l'identifiant que la base lui donne : la requête a pu l'écrire autrement (majuscules, « %61 »).
+    const fiche = place.find((m) => m.id === vue.id);
     if (!fiche || fiche.role !== premier) return;
     const garde = apres && (apres.role === undefined || apres.role === premier) && (apres[regles.groupe] === undefined || apres[regles.groupe] === fiche[regles.groupe]);
-    if (garde || place.some((m) => m.id !== id && m.role === premier)) return;
+    if (garde || place.some((m) => m.id !== vue.id && m.role === premier)) return;
     throw refus('il faut au moins un « ' + premier + ' » : nommez quelqu\'un d\'autre avant', 409);
   };
   if (enTransaction) {
