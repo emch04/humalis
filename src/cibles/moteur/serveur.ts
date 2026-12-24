@@ -806,7 +806,7 @@ function connecter(faire) {
   };
 }
 /** Le serveur vient d'ouvrir une session : une sortie encore en attente parlait de celle d'avant. */
-async function sessionNeuve() { noterSortie(false); await relireSession(); }
+async function sessionNeuve() { noterSortie(false); await relireSession(); void reprendreNotifications(); }
 
 /** Les autres onglets de ce site : ils partagent le cookie, ils suivent la sortie et le changement de compte. */
 const canalDeSession = globalThis.document && typeof BroadcastChannel === 'function' ? new BroadcastChannel('humalis:session') : null;
@@ -1108,7 +1108,18 @@ async function activerNotifications(dansUnEssai = false) {
   } catch {
     return refuser("Cet appareil n'a pas pu s'abonner aux notifications.", dansUnEssai);
   }
-  return envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
+  const inscrit = await envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
+  if (inscrit === true) try { localStorage.setItem(NOTIFIE, String(personne.v?.id ?? '')); } catch { /* Le stockage peut être interdit. */ }
+  return inscrit;
+}
+const NOTIFIE = 'humalis:notifications';
+/** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+async function reprendreNotifications() {
+  try {
+    if (!personne.v?.id || localStorage.getItem(NOTIFIE) !== String(personne.v.id) || globalThis.Notification?.permission !== 'granted') return;
+    const abonnement = await (await navigator.serviceWorker.getRegistration('/humalis/notifications.js'))?.pushManager.getSubscription();
+    if (abonnement) await envoyerAvecJeton(BASE_AUTH + '/auth/appareils', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ web: abonnement.toJSON() }) });
+  } catch { /* La personne peut toujours les activer elle-même. */ }
 }
 function changerRole(id, role, dansUnEssai = false) { return envoyerAuCompte('/auth/comptes/' + encodeURIComponent(id) + '/role', { role }, dansUnEssai, "Le rôle n'a pas changé."); }
 function demanderLienMotDePasse(email, dansUnEssai = false) { return envoyerAuCompte('/auth/forgot-password', { email }, dansUnEssai, "Cette adresse e-mail n'est pas valable."); }

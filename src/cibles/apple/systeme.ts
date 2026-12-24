@@ -1449,6 +1449,9 @@ ${ADRESSES_SWIFT.trim()}
         for try await ligne in flux.lines where ligne == "data: change" { await changement() }
     }
 
+    /** Le compte pour qui cet appareil a activé les notifications. */
+    static let cleNotifie = "humalis.notifications"
+
     /** Un appareil qui reçoit les notifications du compte. */
     func enregistrerAppareil(_ jeton: String) async {
         #if os(macOS)
@@ -1456,7 +1459,9 @@ ${ADRESSES_SWIFT.trim()}
         #else
         let plateforme = "ios"
         #endif
-        _ = await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton), "plateforme": .texte(plateforme)])
+        if await appelReussi("/auth/appareils", methode: "POST", envoi: ["apple": .texte(jeton), "plateforme": .texte(plateforme)]), let compte = Session.commun.compteGarde {
+            Coffre.ecrire(Serveur.cleNotifie, Data(compte.utf8))
+        }
     }
 
     /** « telecharger bon de … » : le PDF arrive avec la session, puis se montre. */
@@ -2108,8 +2113,12 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
                 for fermee in quandSessionFermee { fermee() }
                 personnePartie()
             }
+            if compteGarde != nil, let quandOuverte { Task { await quandOuverte() } }
         }.value
     }
+
+    /** Quelqu'un vient d'ouvrir sa session : cet appareil reprend ses notifications, s'il les avait. */
+    var quandOuverte: (@MainActor () async -> Void)?
 
     /** Une réponse de forme inconnue, sans les jetons de la session. */
     static func sansJetons(_ reponse: ValeurHumalis) -> ValeurHumalis {
@@ -2714,6 +2723,17 @@ import UserNotifications
     #endif
 }
 
+/** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+@MainActor private func reprendreNotifications() async {
+    guard let compte = Session.commun.compteGarde, Coffre.lire(Serveur.cleNotifie) == Data(compte.utf8), await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized else { return }
+    #if HUMALIS_SANS_FENETRE
+    #elseif os(macOS)
+    NSApplication.shared.registerForRemoteNotifications()
+    #else
+    UIApplication.shared.registerForRemoteNotifications()
+    #endif
+}
+
 #if os(macOS)
 typealias DelegueSysteme = NSApplicationDelegate
 typealias ApplicationSysteme = NSApplication
@@ -2726,10 +2746,14 @@ typealias ApplicationSysteme = UIApplication
 final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCenterDelegate {
     // Posé avant la fin du lancement : la notification qui a ouvert l'application arrive aussitôt après.
     #if os(macOS)
-    func applicationDidFinishLaunching(_ notification: Notification) { UNUserNotificationCenter.current().delegate = self }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        Session.commun.quandOuverte = { await reprendreNotifications() }
+    }
     #else
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Session.commun.quandOuverte = { await reprendreNotifications() }
         return true
     }
     #endif

@@ -197,6 +197,7 @@ object NotificationsHumalis {
 
     /** Au lancement : le canal des notifications, et Firebase avec les identifiants du projet. */
     fun configurer(contexte: Context) {
+        Session.quandOuverte = { reprendre() }
         if (Build.VERSION.SDK_INT >= 26) {
             val canal = NotificationChannel(CANAL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT)
             (contexte.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(canal)
@@ -228,8 +229,20 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
     }
 
     suspend fun inscrire(jeton: String) {
-        Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))
+        if (Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))) Session.compteGarde?.let { Coffre.ecrire(CLE_NOTIFIE, it) }
         LienDeNotification.inscrire()
+    }
+
+    /** Le compte pour qui cet appareil a activé les notifications. */
+    private const val CLE_NOTIFIE = "humalis.notifications"
+
+    /** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+    private suspend fun reprendre() {
+        if (!REGLEE || Session.compteGarde == null || Coffre.lire(CLE_NOTIFIE) != Session.compteGarde) return
+        val jeton: String? = suspendCancellableCoroutine { suite ->
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { tache -> suite.resume(if (tache.isSuccessful) tache.result else null) }
+        }
+        if (jeton != null) try { Serveur.appel("/auth/appareils", "POST", fiche("android" to jeton)) } catch (_: ErreurHumalis) { /* La personne peut toujours les activer elle-même. */ }
     }
 }
 

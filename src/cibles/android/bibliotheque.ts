@@ -2930,7 +2930,11 @@ object Session {
         if (champ(donnees, "appareil") is String) compteGarde?.let { Coffre.ecrire(CLE_COMPTE_APPAREIL, it) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant != null && compteGarde != avant) { quandSessionFermee.forEach { it() }; personnePartie() }
+        if (compteGarde != null) quandOuverte?.let { portee.launch { it() } }
     }
+
+    /** Quelqu'un vient d'ouvrir sa session : cet appareil reprend ses notifications, s'il les avait. */
+    var quandOuverte: (suspend () -> Unit)? = null
 
     /** Une réponse de forme inconnue, sans les jetons de la session. */
     fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
