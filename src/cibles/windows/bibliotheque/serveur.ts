@@ -568,6 +568,7 @@ public static class Session
 
     private static async Task Premiere()
     {
+        if (Coffre.Lire(CleAdieux) is not null) _ = FinirLesAdieux(tout: true);
         var lecture = Relire();
         // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
         if (PersonneConnue() is not null)
@@ -682,7 +683,16 @@ public static class Session
     public static int Fins { get; private set; }
     /// <summary>Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte.</summary>
     public static event Action? PersonnePartie;
-    private static void SignalerDepart() { Fins++; ValeursReservees.Oublier(); PersonnePartie?.Invoke(); }
+    private static void SignalerDepart()
+    {
+        Fins++;
+        ValeursReservees.Oublier();
+        // Ses photos, ses enregistrements et ses médias de passage ; un fichier encore lu par Windows part à la prochaine sortie.
+        var passage = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "humalis-" + Configuration.Identifiant);
+        try { if (System.IO.Directory.Exists(passage)) foreach (var f in System.IO.Directory.GetFiles(passage, "*", System.IO.SearchOption.AllDirectories)) try { System.IO.File.Delete(f); } catch (Exception) { } }
+        catch (Exception) { }
+        PersonnePartie?.Invoke();
+    }
     /// <summary>Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer.</summary>
     internal static void VerifierEncoreLa(int depart) { if (depart != Fins) throw new OperationCanceledException("La session est finie."); }
 
@@ -751,8 +761,11 @@ public static class Session
                     personne.Ecrire(lue);
                     break;
                 case Lecture.Visiteur:
+                    var etaitLa = personne.Valeur is Fiche || Coffre.Lire(ClePersonne) is not null;
                     Coffre.Effacer(ClePersonne);
                     personne.Ecrire(null);
+                    // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : ce qui était à lui s'en va. Seul un refus efface le jeton.
+                    if (etaitLa) { SessionFermee?.Invoke(); SignalerDepart(); }
                     break;
                 case Lecture.Refus:
                     var etaitConnecte = personne.Valeur is Fiche;
@@ -997,30 +1010,66 @@ public static class Session
     /// <summary>Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte.</summary>
     public static readonly List<Func<string, Task>> QuandCompteSupprime = new();
 
-    public static async Task SeDeconnecter()
+    // ─── Une sortie que le serveur n'a pas entendue ───
+
+    /// <summary>Ferme cette session sur le serveur. Rien : c'est fait, ou elle n'existe plus ; sinon, les jetons avec lesquels réessayer.</summary>
+    private static async Task<string[]?> DireAdieu(string[] jetons)
     {
-        // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
-        using var adieu = Requete("/auth/logout", HttpMethod.Post, new Fiche());
-        var suite = Coffre.Lire(CleRenouvellement);
-        Oublier();
+        async Task<(int code, object? corps)?> Partir(string chemin, Fiche corps, string avec)
+        {
+            try
+            {
+                using var r = Requete(chemin, HttpMethod.Post, corps);
+                r.Headers.Remove("Authorization");
+                if (avec.Length > 0) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + avec);
+                using var reponse = await http.SendAsync(r);
+                var code = (int)reponse.StatusCode;
+                return code >= 500 || code is 408 or 429 ? null : (code, V.LireJson(await reponse.Content.ReadAsStringAsync()));
+            }
+            catch (Exception) { return null; }
+        }
+        if (await Partir("/auth/logout", new Fiche(), jetons[0]) is not { } sortie) return jetons;
+        if (sortie.code != 401 || jetons[1].Length == 0) return null;
+        // Le jeton court avait expiré : un dernier renouvellement, jamais donné à l'application, pour fermer aussi la session du serveur.
+        if (await Partir("/auth/refresh", V.FicheDe(("refreshToken", jetons[1])), "") is not { } neufs) return jetons;
+        var donnees = V.Champ(neufs.corps, "data");
+        if (neufs.code is < 200 or >= 300 || V.Champ(donnees, "token") is not string { Length: > 0 } dernier) return null;
+        return await Partir("/auth/logout", new Fiche(), dernier) is null ? new[] { dernier, V.Champ(donnees, "refreshToken") as string ?? jetons[1] } : null;
+    }
+
+    /// <summary>Au coffre, seulement de quoi finir cette sortie : jamais relu pour ouvrir une session.</summary>
+    private const string CleAdieux = "humalis.adieux";
+    private static List<string[]> Adieux() => Coffre.Lire(CleAdieux) is { Length: > 0 } t ? t.Split('\n').Select(l => l.Split(' ')).Where(l => l.Length == 2).ToList() : new();
+    private static void EcrireAdieux(IEnumerable<string[]> l) { var t = string.Join("\n", l.Select(a => string.Join(" ", a))); if (t.Length == 0) Coffre.Effacer(CleAdieux); else Coffre.Ecrire(CleAdieux, t); }
+    private static void GarderAdieu(string[] jetons) { EcrireAdieux(Adieux().Append(jetons).TakeLast(5)); _ = FinirLesAdieux(); }
+
+    private static bool adieuxEnCours;
+    /// <summary>Le serveur est redemandé, de moins en moins souvent, et au prochain lancement.</summary>
+    private static async Task FinirLesAdieux(bool tout = false)
+    {
+        if (adieuxEnCours) return;
+        adieuxEnCours = true;
         try
         {
-            using var reponse = await http.SendAsync(adieu);
-            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
-            if ((int)reponse.StatusCode == 401 && suite is not null)
+            for (var delai = tout ? 0.0 : 3.0; Adieux().Count > 0; delai = Math.Min(Math.Max(delai, 1.5) * 2, 60))
             {
-                using var renouveler = Requete("/auth/refresh", HttpMethod.Post, V.FicheDe(("refreshToken", suite)));
-                using var neuf = await http.SendAsync(renouveler);
-                if (neuf.IsSuccessStatusCode && V.Champ(V.Champ(V.LireJson(await neuf.Content.ReadAsStringAsync()), "data"), "token") is string dernier)
+                await Task.Delay(TimeSpan.FromSeconds(delai));
+                foreach (var a in Adieux())
                 {
-                    using var encore = Requete("/auth/logout", HttpMethod.Post, new Fiche());
-                    encore.Headers.Remove("Authorization");
-                    encore.Headers.TryAddWithoutValidation("Authorization", "Bearer " + dernier);
-                    using var _ = await http.SendAsync(encore);
+                    var reste = await DireAdieu(a);
+                    EcrireAdieux(Adieux().Select(x => x.SequenceEqual(a) ? reste : x).OfType<string[]>());
                 }
             }
         }
-        catch (Exception) { }
+        finally { adieuxEnCours = false; }
+    }
+
+    public static async Task SeDeconnecter()
+    {
+        // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
+        var fini = new[] { Coffre.Lire(CleJeton) ?? "", Coffre.Lire(CleRenouvellement) ?? "" };
+        Oublier();
+        if (fini.Any(j => j.Length > 0) && await DireAdieu(fini) is { } reste) GarderAdieu(reste);
         demande = Relire(voulue: true);
         await demande;
     }
@@ -1112,7 +1161,9 @@ public static partial class MediasSources
             throw new ErreurHumalis(${pasUneImage});
         var type = image ?? (string.IsNullOrWhiteSpace(typeContenu) ? (rend == "son" ? "audio/wav" : "application/octet-stream") : typeContenu);
         var ext = ExtensionPour(type, rend);
-        var chemin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"humalis-media-{Guid.NewGuid():N}.{ext}");
+        var passage = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "humalis-" + Configuration.Identifiant);
+        System.IO.Directory.CreateDirectory(passage);
+        var chemin = System.IO.Path.Combine(passage, $"humalis-media-{Guid.NewGuid():N}.{ext}");
         System.IO.File.WriteAllBytes(chemin, octets);
         var uri = new Uri(chemin).AbsoluteUri;
         donneesParAdresse[uri] = (octets, type);

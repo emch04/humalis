@@ -18,6 +18,7 @@ const SOURCE = () => programme(
   '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"',
   '>bouton "Noter"', '>quand l\'utilisateur clique sur "Noter" :', '>>changer brouillon par "a moi"', '>>changer allure par "sombre"',
   '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter', '>>rediriger vers "entree"', '',
+  'page "libre" :', '>titre "Libre"', '>quand la page se charge :', '>>envoyer requete vers "secret" de la source "s" dans fiche_lue', '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '',
   'page "entree" :', '>titre "Entrée"', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"', '>champ email "Adresse"', '>champ mot de passe "Mot de passe"',
   '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', '>>se connecter avec champ "Adresse" et champ "Mot de passe"', '>>rediriger vers "accueil"',
   '>bouton "Choisir"', '>quand l\'utilisateur clique sur "Choisir" :', '>>changer formule par "pro"',
@@ -77,6 +78,11 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     expect(await texte(p)).not.toContain('secret de a');
     expect(await dehors(p)).toBe(true);
     expect(sessions.size).toBe(1);
+    // Une page ouverte à tous lit avec le même cookie : il vit encore, mais plus rien ne part avec lui.
+    await p.goto(`${base}/libre`);
+    await pause(1200);
+    expect(await texte(p)).toContain('Libre');
+    expect(await texte(p) + await garde(p)).not.toContain('secret de a');
     sortieCoupee = false;
     await p.evaluate(() => window.dispatchEvent(new Event('online')));
     expect(await jusqua(() => sessions.size === 0)).toBe(true);
@@ -147,6 +153,28 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     await dehors(p);
     await pause(2200);
     expect(await garde(p)).not.toContain('secret de a');
+    await c.close();
+  }, 60_000);
+
+  it('S7 : derrière une autre fenêtre, la page d’une personne connectée ne montre rien ; au retour, tout est là, saisie comprise', async () => {
+    const { c, p } = await ouvrir();
+    const passer = (etat: string) => p.evaluate((e: string) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => e }); document.dispatchEvent(new Event('visibilitychange')); }, etat);
+    const opacite = () => p.evaluate(() => getComputedStyle(document.documentElement).opacity);
+    await p.goto(`${base}/entree`);
+    await p.getByLabel('Adresse').fill('en cours');
+    // Personne n'est connecté : rien à cacher.
+    await passer('hidden');
+    expect(await opacite()).toBe('1');
+    await passer('visible');
+    await entrer(p, 'a');
+    await chez(p, 'a');
+    await p.evaluate(() => { const d = document.createElement('dialog'); d.id = 'f'; d.textContent = 'code secret'; const s = document.createElement('input'); d.append(s); document.body.append(d); d.showModal(); s.focus(); });
+    await passer('hidden');
+    expect(await opacite()).toBe('0');
+    expect(await p.evaluate(() => getComputedStyle(document.querySelector('#f')!).opacity)).toBe('0');
+    await passer('visible');
+    expect([await opacite(), await p.evaluate(() => getComputedStyle(document.querySelector('#f')!).opacity), await p.evaluate(() => document.activeElement?.tagName)]).toEqual(['1', '1', 'INPUT']);
+    expect(await texte(p)).toContain('secret de a');
     await c.close();
   }, 60_000);
 

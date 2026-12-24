@@ -38,7 +38,13 @@ ${serveur.doubleAuthentification ? `    moyens: ${JSON.stringify(moyensDe(serveu
       await revocations.revokeAllForUser?.(id, Date.now());
     },
   });
-`;
+${serveur.appareilsConfiance ? `  // « Se déconnecter partout » ferme toutes les sessions : un appareil de confiance, volé peut-être, en rouvrirait une. Il s'oublie avec elles.
+  const fermerLesRenouvellements = renouvellement.revokeAllForUser.bind(renouvellement);
+  renouvellement.revokeAllForUser = async (id: string) => {
+    await fermerLesRenouvellements(id);
+    await magasinSecurite.protection.retirerAppareil(id);
+  };
+` : ''}`;
 }
 
 /** Les routes, dans extendRoutes. */

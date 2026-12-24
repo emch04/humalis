@@ -91,7 +91,7 @@ import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
-import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
+import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
@@ -594,6 +594,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
       e.ligne('enableEdgeToEdge()');
+      // Une application où l'on se connecte ne laisse pas d'image de son écran parmi les applications récentes.
+      if (aUneConnexion(application)) e.ligne('if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)');
       if (ecransDessines) e.ligne('BarreDEtat.suivre(this)');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       // Les fenêtres dessinées sont posées à part de la page : elles écoutent aussi.
@@ -601,6 +603,22 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       const racine = ouverture ? `${ouverture} { ApplicationHumalis() }` : 'ApplicationHumalis()';
       e.ligne(application.vibrationAuToucher ? `setContent { VibrationHumalis { ${racine} } }` : `setContent { ${racine} }`);
     });
+    if (aUneConnexion(application)) {
+      e.ligne();
+      e.ligne("/** Avant Android 13, l'image des applications récentes se prend en quittant l'écran : elle est refusée à ce moment-là seulement, une capture d'écran de la personne marche toujours. */");
+      e.bloc('override fun onPause() {', () => {
+        e.ligne('if (android.os.Build.VERSION.SDK_INT < 33) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)');
+        e.ligne('super.onPause()');
+      });
+    }
+    const reprise = [...(aUneConnexion(application) ? ['if (android.os.Build.VERSION.SDK_INT < 33) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)'] : []), ...(application.liensProfonds && avecApple ? ['ConnexionApple.reprise()'] : [])];
+    if (reprise.length) {
+      e.ligne();
+      e.bloc('override fun onResume() {', () => {
+        e.ligne('super.onResume()');
+        for (const l of reprise) e.ligne(l);
+      });
+    }
     e.ligne();
     e.bloc('override fun onDestroy() {', () => {
       e.ligne('if (Activite.courante === this) Activite.courante = null');
@@ -623,13 +641,6 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
         e.ligne('adresse.encodedFragment?.takeIf { it.startsWith("jeton=") }?.let { Session.jetonDeLien = android.net.Uri.decode(it.removePrefix("jeton=")) }');
         e.ligne('return true');
       });
-      if (avecApple) {
-        e.ligne();
-        e.bloc('override fun onResume() {', () => {
-          e.ligne('super.onResume()');
-          e.ligne('ConnexionApple.reprise()');
-        });
-      }
     }
   });
   if (application.liensProfonds) {
@@ -669,7 +680,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
         e.ligne('Scaffold { marges ->');
       } else if (onglets.length) {
         // « et badge … » : le nombre au coin de l'icône.
-        const iconeOnglet = (icone: string, i: number) => (ongletsLus ? `BadgedBox({ if (lus[${i}].second.isNotEmpty() && lus[${i}].second != "0") Badge { Text(lus[${i}].second) } }) { Icon(Icones.${nomKotlin(icone)}, null) }` : `Icon(Icones.${nomKotlin(icone)}, null)`);
+        const iconeOnglet = (icone: string, i: number) => (ongletsLus ? `BadgedBox({ badgeHumalis(lus[${i}].second)?.let { Badge { Text(it) } } }) { Icon(Icones.${nomKotlin(icone)}, null) }` : `Icon(Icones.${nomKotlin(icone)}, null)`);
         e.bloc('Scaffold(bottomBar = {', () => {
           const barre = () => e.bloc(ongletsLus ? 'OngletsLus(nav) { lus -> NavigationBar {' : 'NavigationBar {', () => {
             for (const o of onglets) {
@@ -1855,8 +1866,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('app/src/main/res/xml/network_security_config.xml', SECURITE_RESEAU);
   // Le rapport d'un arrêt fatal n'existe que dans une application qui capture ses erreurs : les autres gardent les mêmes règles qu'avant.
   const regles = (xml: string): string => (application.formes?.erreurArrive ? xml : xml.replace(/^.*humalis_capture_erreurs\.xml.*\n/gm, ''));
-  fichiers.set('app/src/main/res/xml/sauvegarde.xml', regles(SAUVEGARDE));
-  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', regles(EXTRACTION_DONNEES));
+  const auNuage = (xml: string): string => (aUneConnexion(application) ? sansMemoireDansLeNuage(xml) : xml);
+  fichiers.set('app/src/main/res/xml/sauvegarde.xml', auNuage(regles(SAUVEGARDE)));
+  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', auNuage(regles(EXTRACTION_DONNEES)));
   const logo = application.site?.logo;
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
   if (octetsLogo !== undefined) fichiers.set('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', contenuBinaire(octetsLogo));

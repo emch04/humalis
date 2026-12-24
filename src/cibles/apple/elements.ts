@@ -901,7 +901,7 @@ struct ChoixFichierHumalis: View {
             return
         }
         let nom = "photo.jpg"
-        let copie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + nom)
+        let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + nom)
         guard (try? jpeg.write(to: copie)) != nil else { erreur = "Cette photo n'a pas pu s'ouvrir. Réessayez."; return }
         erreur = ""
         fichier?.wrappedValue = FichierChoisi(nom: nom, taille: taille, type: "image", apercu: apercu ? copie.absoluteString : nil, mime: "image/jpeg", url: copie)
@@ -937,7 +937,7 @@ struct ChoixFichierHumalis: View {
             let acces = source.startAccessingSecurityScopedResource()
             defer { if acces { source.stopAccessingSecurityScopedResource() } }
             let sujet = urls.count == 1 ? "Ce fichier" : source.lastPathComponent
-            let copie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
+            let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
             guard (try? FileManager.default.copyItem(at: source, to: copie)) != nil else { refus.append("\(sujet) n'a pas pu être lu."); continue }
             let taille = Double((try? copie.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             if let maximum, taille > maximum {
@@ -1387,7 +1387,7 @@ import VisionKit
 
 /** Une photo prise ou choisie, rangée comme un fichier choisi. */
 private func fichierPhoto(_ donnees: Data) -> FichierChoisi? {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-\(UUID().uuidString).jpg")
+    let url = DossierDePassage.ouvert.appendingPathComponent("photo-\(UUID().uuidString).jpg")
     guard (try? donnees.write(to: url)) != nil else { return nil }
     return FichierChoisi(nom: url.lastPathComponent, taille: Double(donnees.count), type: "image", apercu: url.absoluteString, mime: "image/jpeg", url: url)
 }

@@ -96,7 +96,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 namespace Humalis;
 public static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }
-public static class Configuration { public static string Serveur = "http://127.0.0.1:9"; public static string? ErreurDeLApi; }
+public static class Configuration { public static string Serveur = "http://127.0.0.1:9"; public static string? ErreurDeLApi; public static string Identifiant = "essai-" + Environment.ProcessId; }
 public static class Coffre { static readonly Dictionary<string, string> d = new(); public static string? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, string v) => d[c] = v; public static void Effacer(string c) => d.Remove(c); }
 public static class Messages { public static readonly List<string> Dits = new(); static readonly HashSet<string> restent = new(); public static bool EstMontre(string t, string g) => restent.Contains(t); public static void Retirer(string t, string g) => restent.Remove(t); public static void Afficher(string t, string g = "info", bool persistant = false) { Dits.Add(t); if (persistant) restent.Add(t); Console.WriteLine("message : " + t); } }
 public static class UI { public static Task OuvrirExterne(string u) => Task.CompletedTask; public static void Lancer(Func<Task> f) => _ = f(); }

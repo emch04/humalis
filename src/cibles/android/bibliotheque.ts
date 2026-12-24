@@ -1485,6 +1485,9 @@ fun ConfirmationHumalis() {
 
 // ─── Le système ────────────────────────────────────────────────────────────
 
+/** Ce qu'un badge montre : rien pour un texte vide ou 0 ; « 99+ » au-delà de 99. */
+fun badgeHumalis(t: String): String? { val n = t.trim().toBigDecimalOrNull()?.toDouble(); return if (t.isBlank() || n == 0.0) null else if ((n ?: 0.0) > 99) "99+" else t }
+
 /** « secret » : la bulle d'Android ne montre pas ce qui vient d'être copié ; une valeur réservée par le serveur se reconnaît seule. */
 fun copier(texte: String, message: String?, secret: Boolean = false) {
     val presse = Appli.contexte.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -2659,7 +2662,13 @@ object Session {
         private set
     /** Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte. */
     val quandPersonnePartie = mutableListOf<() -> Unit>()
-    private fun personnePartie() { fins++; ValeursReservees.oublier(); quandPersonnePartie.forEach { it() } }
+    private fun personnePartie() {
+        fins++
+        ValeursReservees.oublier()
+        // Ses photos, ses enregistrements et ses téléchargements de passage.
+        for (nom in listOf("humalis", "humalis-recus")) java.io.File(Appli.contexte.cacheDir, nom).deleteRecursively()
+        quandPersonnePartie.forEach { it() }
+    }
     /** Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer. */
     fun verifierEncoreLa(depart: Int) { if (depart != fins) throw java.util.concurrent.CancellationException("La session est finie.") }
 
@@ -2681,6 +2690,7 @@ object Session {
 
     private fun demander() {
         if (demande != null) return
+        if (Coffre.lire(CLE_ADIEUX) != null) finirLesAdieux(tout = true)
         demande = portee.async {
             val lecture = portee.async { relire() }
             // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
@@ -2780,11 +2790,12 @@ object Session {
                 Coffre.ecrire(CLE_PERSONNE, versJson(lue))
             }
             Lecture.VISITEUR -> {
-                // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : sa session est finie, comme après un refus.
-                if (personne != null || compteGarde != null) oublier()
+                val quelquUn = personne != null || compteGarde != null
                 personne = null
                 Coffre.effacer(CLE_COMPTE)
                 Coffre.effacer(CLE_PERSONNE)
+                // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : ce qui était à lui s'en va. Seul un refus efface le jeton.
+                if (quelquUn) { quandSessionFermee.forEach { it() }; personnePartie() }
             }
             Lecture.REFUS -> {
                 val etaitConnecte = personne != null
@@ -3011,17 +3022,52 @@ object Session {
     suspend fun seDeconnecter(): Unit = withContext(NonCancellable) {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
-        val fini = jeton
-        val suite = Coffre.lire(CLE_RENOUVELLEMENT)
+        val fini = listOf(jeton ?: "", Coffre.lire(CLE_RENOUVELLEMENT) ?: "")
         oublier()
-        fun avec(j: String?) = if (j == null) emptyMap() else mapOf("Authorization" to "Bearer " + j)
-        val adieu = brut("/auth/logout", "POST", fiche(), avec(fini))
-        // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
-        if (adieu?.first == 401 && suite != null) {
-            val dernier = brut("/auth/refresh", "POST", fiche("refreshToken" to suite))?.takeIf { it.first in 200..299 }?.let { champ(champ(it.second, "data"), "token") as? String }
-            if (dernier != null) brut("/auth/logout", "POST", fiche(), avec(dernier))
-        }
+        if (fini.any { it.isNotEmpty() }) direAdieu(fini)?.let { garderAdieu(it) }
         relire(voulue = true)
+    }
+
+    // ─── Une sortie que le serveur n'a pas entendue ───
+
+    /** Ferme cette session sur le serveur. Rien : c'est fait, ou elle n'existe plus ; sinon, les jetons avec lesquels réessayer. */
+    private suspend fun direAdieu(jetons: List<String>): List<String>? {
+        val (court, suite) = jetons
+        fun muet(r: Pair<Int, Any?>?) = r == null || r.first >= 500 || r.first == 408 || r.first == 429
+        fun avec(j: String) = mapOf("Authorization" to if (j.isEmpty()) "" else "Bearer " + j)
+        val r = brut("/auth/logout", "POST", fiche(), avec(court))
+        if (muet(r)) return jetons
+        if (r?.first != 401 || suite.isEmpty()) return null
+        // Le jeton court avait expiré : un dernier renouvellement, jamais donné à l'application, pour fermer aussi la session du serveur.
+        val n = brut("/auth/refresh", "POST", fiche("refreshToken" to suite), avec(""))
+        if (muet(n)) return jetons
+        val neufs = champ(n?.second, "data")
+        val dernier = listOf(texte(champ(neufs, "token")), texte(champ(neufs, "refreshToken")).ifEmpty { suite })
+        if (n?.first !in 200..299 || dernier[0].isEmpty()) return null
+        return if (muet(brut("/auth/logout", "POST", fiche(), avec(dernier[0])))) dernier else null
+    }
+
+    /** Au coffre, seulement de quoi finir cette sortie : jamais relu pour ouvrir une session. */
+    private const val CLE_ADIEUX = "humalis.adieux"
+    private fun adieux(): List<List<String>> = (Coffre.lire(CLE_ADIEUX)?.let { lireJson(it) } as? List<*>)?.map { a -> (a as? List<*>)?.map { texte(it) } ?: emptyList() }?.filter { it.size == 2 } ?: emptyList()
+    private fun ecrireAdieux(l: List<List<String>>) { if (l.isEmpty()) Coffre.effacer(CLE_ADIEUX) else Coffre.ecrire(CLE_ADIEUX, versJson(l)) }
+    private fun garderAdieu(jetons: List<String>) { ecrireAdieux((adieux() + listOf(jetons)).takeLast(5)); finirLesAdieux() }
+
+    private var adieuxEnCours: Job? = null
+    /** Le serveur est redemandé, de moins en moins souvent, et au prochain lancement. */
+    private fun finirLesAdieux(tout: Boolean = false) {
+        if (adieuxEnCours?.isActive == true) return
+        adieuxEnCours = portee.launch {
+            var delai = if (tout) 0L else 3000L
+            while (adieux().isNotEmpty()) {
+                delay(delai)
+                delai = minOf(maxOf(delai, 1500L) * 2, 60_000L)
+                for (a in adieux()) {
+                    val reste = direAdieu(a)
+                    ecrireAdieux(adieux().mapNotNull { if (it == a) reste else it })
+                }
+            }
+        }
     }
 
     /** Une action sur le compte : refusée, le message s'affiche ; vrai si elle a réussi. */

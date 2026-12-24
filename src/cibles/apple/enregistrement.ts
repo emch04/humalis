@@ -44,7 +44,7 @@ import UIKit
         guard voulu else { Self.rendreSession(); return renoncer(nil) }
         guard ouvert else { return renoncer("Le micro n'a pas pu être ouvert.") }
         #endif
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audio-\(UUID().uuidString).m4a")
+        let url = DossierDePassage.ouvert.appendingPathComponent("audio-\(UUID().uuidString).m4a")
         let reglages: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000]
         guard let nouveau = try? AVAudioRecorder(url: url, settings: reglages) else {
             #if os(iOS)

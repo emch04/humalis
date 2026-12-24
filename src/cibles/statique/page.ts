@@ -64,6 +64,8 @@ export interface ContexteSite {
   partages: Etat[];
   /** Les variables partagées remplies par une réponse du serveur : effacées à la fin de la session (commun/partages-serveur.ts). */
   privees?: Set<string>;
+  /** Celles que la personne a remplies : elles partent avec elle, jamais avec un visiteur. */
+  personnelles?: Set<string>;
   /** Les fenêtres écrites dans le HTML de départ de la page en cours : chaque exemplaire a ses identifiants. */
   fenetresEcrites?: Map<string, number>;
   /** Le code de fonctions.js : chaque page prend aussi dans humalis.js les outils que ces fonctions appellent. */
@@ -750,11 +752,13 @@ ${prise}${code}}
       for (const g of gardees) e.ligne(`${g.garder}(${chaine(g.cle)}, ${g.nom});`);
     });
     const privees = partages.filter((p) => this.site.privees?.has(p.nom) && !p.lectureSeule);
-    if (privees.length) {
+    const personnelles = partages.filter((p) => this.site.personnelles?.has(p.nom));
+    if (privees.length || personnelles.length) {
       e.ligne();
       e.ligne("// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.");
-      e.bloc("addEventListener('humalis:deconnexion', () => {", () => {
+      e.bloc(`addEventListener('humalis:deconnexion', (${personnelles.length ? 'evenement' : ''}) => {`, () => {
         for (const p of privees) e.ligne(`${nomJs(p.nom)} = ${expressionJs(p.initiale, this.contexte)};`);
+        if (personnelles.length) e.bloc('if (evenement.detail?.partie) {', () => { for (const p of personnelles) e.ligne(`${nomJs(p.nom)} = ${expressionJs(p.initiale, this.contexte)};`); });
         e.ligne('garder();');
         e.ligne('dessiner();');
       }, '});');
