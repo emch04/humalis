@@ -1241,7 +1241,7 @@ ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVi
         }` : contenu}${fonds.ouverture ? '\n        } }' : ''}
 ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}, racineVisible: $racineVisible) { OuvertureApp() } }
 ` : ''}        ${fonds.dessin ? '.overlay { if StylesSysteme.actifs { PileMessagesDessineeHumalis() } }\n        .overlay(alignment: .top) { if !StylesSysteme.actifs { PileMessagesHumalis(' : '.overlay(alignment: .top) { PileMessagesHumalis('}${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''})${fonds.dessin ? ' }' : ''} }
-        .modifier(QuestionHumalis())${notifications ? '\n        .modifier(SuivreLeLienHumalis())' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
+        .modifier(QuestionHumalis())${notifications ? '\n        #if !HUMALIS_SANS_FENETRE\n        .modifier(SuivreLeLienHumalis())\n        #endif' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
         #if os(macOS)${fonds.dessin ? '' : '\n        .modifier(AgrandirVueHumalis())'}
