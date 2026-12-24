@@ -1008,7 +1008,7 @@ export class CssExact {
     for (const { css, os, projet, navigateur } of [{ css: BASE_DU_NAVIGATEUR, navigateur: true }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean; navigateur?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
-        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
+        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os !== undefined && media.os !== os ? { jamais: true } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
         const declarations = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
           const deux = d.indexOf(':');
           if (deux <= 0) return [];
@@ -1055,7 +1055,7 @@ export class CssExact {
           if (c.portrait !== undefined && condition.portrait !== undefined && c.portrait !== condition.portrait) continue;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), ...(condition.conteneurs ? { conteneurs: condition.conteneurs } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.os ? { os: condition.os } : {}), ...(condition.defile ? { defile: condition.defile } : {}), ...(condition.conteneurs ? { conteneurs: condition.conteneurs } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
@@ -1074,6 +1074,12 @@ export class CssExact {
         // « (backdrop-filter: blur(1px)) » : le dessin répond pour lui-même, pas pour un navigateur.
         const sait = (test: string) => { const p = /^\(\s*([\w-]+)\s*:/.exec(test.trim())?.[1]?.toLowerCase(); return p !== undefined && (LUES.test(p) || /^(animation-timeline|animation-range|container-type)$/.test(p)); };
         const demande = selecteur.slice('@supports'.length).trim(), contraire = /^not\s+/.test(demande);
+        // Le verre d'Apple : oui sur iPhone, iPad et Mac, non sur Android et Windows, comme un navigateur qui ne le connaît pas.
+        if (/^\(\s*-apple-visual-effect\s*:[^()]*\)$/i.test(demande.replace(/^not\s+/, ''))) {
+          for (const os of (contraire ? ['android', 'windows'] : ['ios', 'macos']) as Appareil[]) if (condition.os === undefined || condition.os === os) sortie.push(...this.blocs(corps, { ...condition, os }));
+          i = j;
+          continue;
+        }
         const vrai = demande.replace(/^not\s+/, '').split(/\s+or\s+/).some((ou) => ou.split(/\s+and\s+/).every(sait));
         if (vrai !== contraire) sortie.push(...this.blocs(corps, condition));
       } else if (/^@(-webkit-)?keyframes\s/.test(selecteur)) {

@@ -3003,6 +3003,36 @@ private struct HoteDesFenetresHumalis: ViewModifier {
 }
 #endif
 
+#if os(iOS)
+/**
+ * Un lien ou une redirection depuis une fenêtre : elle part d'abord, la page s'ouvre ensuite. Les deux ensemble, la fenêtre restait figée
+ * à l'écran le temps de préparer la page : le doigt sentait son appui et rien ne bougeait.
+ */
+@MainActor enum FenetresOuvertesHumalis {
+    private static var ouvertes: [UUID: () -> Void] = [:]
+    private static var suite: (() -> Void)?
+    static func ouverte(_ id: UUID, fermer: @escaping () -> Void) { ouvertes[id] = fermer }
+    static func partie(_ id: UUID) {
+        ouvertes[id] = nil
+        if ouvertes.isEmpty { continuer() }
+    }
+    /** Vrai si une fenêtre était là : elle se ferme, puis la suite se fait. */
+    static func fermerPuis(_ ensuite: @escaping () -> Void) -> Bool {
+        if ouvertes.isEmpty { return false }
+        suite = ensuite
+        for fermer in ouvertes.values { fermer() }
+        // Une fenêtre qui ne dirait jamais son départ ne retient pas la page.
+        Task { try? await Task.sleep(for: .milliseconds(400)); if suite != nil { ouvertes = [:]; continuer() } }
+        return true
+    }
+    private static func continuer() {
+        guard let ensuite = suite else { return }
+        suite = nil
+        ensuite()
+    }
+}
+#endif
+
 /** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
 struct FenetreDessineeHumalis<Contenu: View>: View {
     @Binding var ouverte: Bool
@@ -3022,6 +3052,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     @Environment(\.zoneHautHumalis) private var zoneHaut
     @Environment(\.jusquEnBasHumalis) private var jusquEnBas
     @State private var barre: CGFloat?
+    @State private var id = UUID()
     #endif
 
     /** « position: fixed » avec un bord choisi (« inset: auto auto 82px 14px ») : la fenêtre se pose là, sinon au milieu. */
@@ -3103,7 +3134,11 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             #if os(iOS)
-            .fullScreenCover(isPresented: $ouverte) { dialogue.presentationBackground(.clear) }
+            .fullScreenCover(isPresented: $ouverte) {
+                dialogue.presentationBackground(.clear)
+                    .onAppear { FenetresOuvertesHumalis.ouverte(id) { ouverte = false } }
+                    .onDisappear { FenetresOuvertesHumalis.partie(id) }
+            }
             .transaction { $0.disablesAnimations = true }
             #else
             // Comme le <dialog> du site : par-dessus la page entière, dans la même fenêtre, à la taille de son CSS.

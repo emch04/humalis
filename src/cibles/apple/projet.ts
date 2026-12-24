@@ -782,7 +782,15 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne('/** L\'entrée ouverte par un lien de la navigation commune : seule sur la pile, elle n\'a pas de bouton retour. */');
     e.ligne('private(set) var entreeOuverte: Route?');
     e.ligne();
+    // Depuis une fenêtre dessinée, sur iPhone et iPad : elle part, puis la page s'ouvre.
+    const apresLaFenetre = (suite: string): void => {
+      if (!application.ecrans.some((x) => x.dessin)) return;
+      e.ligne('#if os(iOS)');
+      e.ligne(`if FenetresOuvertesHumalis.fermerPuis({ self.${suite} }) { return }`);
+      e.ligne('#endif');
+    };
     e.bloc('func aller(_ route: Route, ancre: String? = nil) {', () => {
+      apresLaFenetre('aller(route, ancre: ancre)');
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); self.ancre = ancre; return }');
       e.ligne('if route == .accueilHumalis { chemin = []; self.ancre = ancre; return }');
       // Une page de plus reste vivante dans la pile : sur Mac, un onglet ou un tri remplace la page au lieu de s'y ajouter.
@@ -800,6 +808,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     });
     e.ligne();
     e.bloc('/** Un lien du menu, ou venu d\'une autre application : la pile repart de cette page. Un onglet s\'ouvre à sa place. */\n  func allerAuMenu(_ route: Route) {', () => {
+      apresLaFenetre('allerAuMenu(route)');
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); return }');
       e.ligne('avant = [:]');
       e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
