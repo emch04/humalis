@@ -3236,3 +3236,98 @@ serveur "boutique" :
 - HUM-4564 Échec d’export glTF par Blender : Blender n'a pas pu exporter
 - HUM-3723 Un « \n » écrit dans un texte : écrivez {saut de ligne}
 - HUM-3724 Un « \t » écrit dans un texte : avec la touche Tab
+- HUM-3927 Un nom de table impossible : ne peut pas nommer une table
+- HUM-3928 Un nom de colonne impossible : ne peut pas nommer une colonne : 
+- HUM-3929 Un champ qui ne peut pas servir de colonne : écrivez où il est rangé
+- HUM-3930 Deux champs dans la même colonne : chaque champ a sa colonne
+- HUM-3931 La même colonne deux fois dans l’identifiant : est citée deux fois dans l'identifiant composé
+- HUM-3932 Un identifiant composé d’une seule colonne : demande au moins deux colonnes
+- HUM-3933 L’identifiant écrit deux fois : est déjà écrit (ligne
+- HUM-3934 Une ligne « identifiant » mal écrite : on écrit : identifiant dans la colonne
+- HUM-3935 Un identifiant sans table existante : « identifiant dans la colonne » vaut pour une table qui existe déjà
+- HUM-3935 Un identifiant composé sans table existante : « identifiant dans les colonnes » vaut pour une table qui existe déjà
+- HUM-3936 Une colonne sans table existante : « dans la colonne » range un champ dans une table qui existe déjà
+- HUM-3937 Deux colonnes pour un seul champ : est déjà dans la colonne
+- HUM-3938 Un index sur une table existante : Humalis ne change pas la table existante
+- HUM-3939 Un champ qu’une table existante ne sait pas ranger : n'y a pas de colonne
+- HUM-3940 Un type inconnu dans une table existante : n'est ni un type de champ ni une donnée de ce serveur
+- HUM-3941 « unique » dans une table existante : l'unicité est gardée par la base
+- HUM-3942 « en secret » dans une table existante : une table existante garde ses valeurs telles que les autres programmes les lisent
+- HUM-3943 Un champ renommé dans une table existante : Humalis ne change jamais d'un coup les lignes
+- HUM-3944 La recherche par le sens dans une table existante : ce n'est pas encore possible dans une table existante
+- HUM-3945 Des fiches de départ dans une table existante : n'y écrit jamais de fiches de départ
+- HUM-3946 Une donnée locale synchronisée avec une table existante : n'y pose pas les déclencheurs de la synchronisation
+- HUM-3947 On ne sait pas où chaque rôle est gardé : dites quelle donnée garde le rôle de chacun
+- HUM-3948 Aucun rôle nommé : nommez au moins un rôle
+- HUM-3949 « ses membres » sans rôles par groupe : « ses membres » demande des rôles par groupe
+- HUM-3950 La donnée des membres n’existe pas : n'existe pas dans ce serveur : elle garde le compte
+- HUM-3951 La donnée des membres n’est pas rangée par groupe : dit qui est dans chaque boutique
+- HUM-3952 Il manque le compte ou le rôle : a besoin d'un champ « compte : texte »
+- HUM-3953 Le compte ou le rôle en secret : il ne peut pas être « en secret »
+- HUM-3954 Un rôle de boutique sur une donnée sans boutique : n'est pas rangée par boutique
+- HUM-3955 Une donnée de boutique ouverte à toute personne connectée : dites qui, dans cette boutique («
+- HUM-3956 Une donnée de boutique ouverte à tout le monde : l'ouvrirait à toutes
+- HUM-3957 Une condition avec un rôle par groupe : ne se combinent pas encore avec un rôle par boutique
+- HUM-3958 Une action de boutique sans rôle : agit dans une boutique
+- HUM-3959 Des données de boutique gardées en cache : garderait une réponse après un changement de rôle
+- HUM-3960 Un agent extérieur dans une donnée de boutique : un agent externe ne sait pas encore dans quelle boutique
+- HUM-3961 Un rôle de boutique sur une adresse sans boutique : l'adresse doit dire laquelle
+- HUM-3962 Une notification à un rôle de boutique : prévenez chaque personne
+- HUM-3963 Un agent dans un serveur à rôles par groupe : les agents ne savent pas encore dans quelle boutique
+- HUM-3964 S’inscrire avec un rôle de boutique : l'inscription donne un compte simple
+- HUM-3965 Une discussion dans un serveur à rôles par groupe : ne sait pas encore dans quelle boutique parle chacun
+- HUM-3966 Des données de boutique « en direct » : ne sait pas encore à qui annoncer
+- HUM-3967 Un rôle de boutique dans une page : la page ne sait pas laquelle
+- HUM-3968 Une adresse exacte sans barre au début : doit commencer par /
+- HUM-3969 L’adresse « / » pour une route : ne peut pas servir de route
+- HUM-3970 Une adresse qui finit par une barre : ne doit pas finir par /
+- HUM-3971 Un caractère interdit dans une adresse : contient un caractère interdit
+- HUM-3972 Deux barres qui se suivent : contient un morceau vide
+- HUM-3973 Un « .. » dans une adresse : ne peut pas contenir
+- HUM-3974 Un morceau variable mal nommé : n'est pas un nom valide
+- HUM-3975 Un morceau nommé « :id » : est déjà utilisé pour l'identifiant de la fiche
+- HUM-3976 Le même morceau variable deux fois : est écrit deux fois : chaque morceau variable
+- HUM-3977 Un signe qui ne va pas dans une adresse : contient un caractère non autorisé
+- HUM-3978 Une adresse qui commence par un morceau variable : commence par un morceau variable
+- HUM-3979 Une adresse que le serveur emploie déjà : est déjà prise par le serveur (/auth/…)
+- HUM-3980 L’adresse de la documentation : est déjà prise par le serveur : choisissez
+- HUM-3981 L’adresse des sources à clé : (/api/passerelle/…)
+- HUM-3982 L’adresse des expériences : (/api/experiences/…)
+- HUM-3983 L’adresse de la carte de fidélité : est déjà prise par le bloc « fidelite »
+- HUM-3984 Un morceau d’adresse qui ne correspond à rien : ne correspond ni au groupe ni à un champ
+- HUM-3985 Deux routes qui se recouvrent : recouvre celle de route
+- HUM-3986 Une méthode inconnue : méthode HTTP inconnue
+- HUM-3987 On ne comprend pas qui peut appeler : qui peut appeler cette adresse ?
+- HUM-3988 Deux règles pour la même adresse : qui peut appeler cette adresse est déjà écrit
+- HUM-3989 Une adresse que personne ne peut appeler : cette adresse sera refusée à tout le monde
+- HUM-3990 La même valeur attendue deux fois : est déjà déclaré dans « quand on recoit
+- HUM-3991 Une adresse déjà servie : l'adresse de POST "/v1/:action" recouvre
+- HUM-3992 Une réponse mal écrite : on écrit : repondre 202 avec
+- HUM-1705 Un numéro de réponse impossible : doit être un entier entre 200 et 599
+- HUM-1708 « repondre » hors d’un « quand on recoit » : « repondre » ne s’écrit que dans
+- HUM-0790 « repondre dans » écrit deux fois : « repondre dans » est déjà écrit
+- HUM-3993 Une réponse sans nom : « repondre dans » demande un nom de clé non vide
+- HUM-3994 Un nom réservé par JavaScript : ne peut pas servir de clé dans « repondre dans »
+- HUM-3995 « avec le role » sans rôles par groupe : « avec le role » demande
+- HUM-3996 Un champ « role » et « avec le role » : « avec le role » ferait doublon
+- HUM-3997 Un message sans fiche à côté : demande d'envelopper aussi la fiche
+- HUM-3998 Un message vide : le message de réponse (français) ne doit pas être vide
+- HUM-3999 Un champ inconnu dans un message : dans le message de réponse, « {nom} »
+- HUM-4200 Un message sans « repondre dans » : un message de réponse demande
+- HUM-0051 On ne sait pas quand montrer ce message : après « message », écrivez
+- HUM-4201 Deux messages pour la création : « message a la creation » est déjà écrit
+- HUM-4202 Deux messages pour la modification : « message a la modification » est déjà écrit
+- HUM-4203 « refus dans » écrit deux fois : « refus dans » est déjà écrit
+- HUM-4204 Un refus sans nom : « refus dans » demande un nom de clé non vide
+- HUM-3994 Un nom réservé pour les refus : ne peut pas servir de clé dans « refus dans »
+- HUM-4205 Une sorte de refus inconnue : après « texte du refus », écrivez
+- HUM-4206 Deux textes pour le même refus : « texte du refus interdit » est déjà écrit
+- HUM-4207 Un texte de refus vide : ne doit pas être vide.
+- HUM-4208 Une accolade inconnue dans le refus des données : seul « {champs} » est remplacé
+- HUM-4209 Une accolade dans un refus sans valeur : ne remplace aucun marqueur
+- HUM-4210 « personne ne » sans « peut » : on écrit : personne ne peut
+- HUM-0172 Une action inconnue après « personne ne peut » : « effacer » n'est pas une action
+- HUM-4211 « personne ne peut » sur une autre donnée : cette route sert « commande »
+- HUM-4212 Une action ouverte puis fermée : contredit la règle de la ligne
+- HUM-4213 « propre » sur autre chose qu’un texte : « propre » vaut pour un texte
+- HUM-0439 « propre » sur une valeur du serveur : « propre » ne sert à rien ici

@@ -7,6 +7,9 @@ import { ENTREES_ERREURS_UNREAL } from './erreurs-unreal';
 import { ENTREES_ERREURS_UNREAL_VIDEO } from './erreurs-unreal-video';
 import { ENTREES_ERREURS_PERSISTANCE } from './erreurs-persistance';
 import { ENTREES_ERREURS_SALONS } from './erreurs-salons';
+import { ENTREES_ERREURS_TABLES_EXISTANTES } from './erreurs-tables-existantes';
+import { ENTREES_ERREURS_ROLES_PAR_GROUPE } from './erreurs-roles-par-groupe';
+import { ENTREES_ERREURS_ADRESSES_SERVEUR } from './erreurs-adresses-serveur';
 /**
  * Le catalogue des messages d'erreur de Humalis.
  *
@@ -6991,4 +6994,7 @@ page "entree" :
   ...ENTREES_ERREURS_UNREAL,
   ...ENTREES_ERREURS_UNREAL_VIDEO,
   ...ENTREES_ERREURS_BARRES,
+  ...ENTREES_ERREURS_TABLES_EXISTANTES,
+  ...ENTREES_ERREURS_ROLES_PAR_GROUPE,
+  ...ENTREES_ERREURS_ADRESSES_SERVEUR,
 ];
