@@ -60,7 +60,7 @@ function chemin(v: Valeur): { nom: string; champs: string[] } | undefined {
 }
 
 export function garderLesEnvois(application: Application): Application {
-  if (application.sources.length === 0) return application;
+  if (!application.sources?.length) return application;
   const vues = [...application.ecrans, ...application.composants, application.disposition?.entete, application.disposition?.pied, application.disposition?.barre].filter((e) => e !== undefined) as { nom?: string; vue?: NoeudVue[]; etat?: { nom: string; type: TypeValeur }[] }[];
 
   // Tous les corps qui se jouent d'un bloc : un événement, une fonction, une minuterie, le bouton d'un message.
