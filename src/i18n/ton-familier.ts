@@ -59,6 +59,7 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   // ─── La session et la connexion ───
   ['Votre session a expiré. Connectez-vous de nouveau.', 'Ta session a expiré. Connecte-toi de nouveau.'],
   ['Connectez-vous pour continuer', 'Connecte-toi pour continuer'],
+  ["ce compte demande un code : connectez-vous avec votre mot de passe, ou mettez l'application à jour", "ce compte demande un code : connecte-toi avec ton mot de passe, ou mets l'application à jour"],
   ['connectez-vous pour continuer', 'connecte-toi pour continuer'],
   ["erreur: 'connectez-vous'", "erreur: 'connecte-toi'"],
   ["nommez quelqu'un d'autre avant", "nomme quelqu'un d'autre avant"],
