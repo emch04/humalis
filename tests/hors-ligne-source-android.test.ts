@@ -5,6 +5,7 @@ import { pourLaCible } from '../src/ri/plateforme.js';
 import { formeKotlin } from '../src/cibles/android/envois-sources.js';
 import { jouerKotlin, jvm } from './aide-serveur-natif.js';
 import { atelier, serveurCoupe, type ServeurCoupe } from './aide-serveur-coupe.js';
+import { PAGE_KOTLIN } from './aide-page-kotlin.js';
 
 /** « … hors ligne » vers une source, sur Android : le vrai transport et la vraie file, devant un serveur qu'on coupe. */
 const { formes, cas } = JSON.parse(readFileSync(new URL('./donnees/retouches.json', import.meta.url), 'utf8')) as { formes: Record<string, Record<string, string | [string]>>; cas: unknown[] };
@@ -14,43 +15,7 @@ afterAll(async () => { await s.couper().catch(() => {}); });
 beforeEach(() => { s.neuf(); s.comptes.clear(); s.perimes.clear(); Object.assign(s.suite, { perdre: 0, refuser: undefined, lenteur: 0 }); });
 const app = () => pourLaCible(compiler(atelier(s.base)).application!, 'android');
 
-/** La page de l'essai : les lectures et les envois tels que le compilateur les écrit. */
-const PAGE = String.raw`
-    fun ecrit(t: String) = println("§" + t)
-    suspend fun attendre(ms: Long) = kotlinx.coroutines.delay(ms)
-    suspend fun demander(quoi: String) { println("§§" + quoi); System.out.flush(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readLine() } }
-    suspend fun ouvrirCompte(x: String) { Session.ouvrir(fiche("token" to "jeton-" + x, "refreshToken" to "suite-" + x)) }
-    val vie = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined)
-    class Page {
-        var compte: Any? = null; var compteur: Any? = null; var lignes: Any? = emptyList<Any?>(); val vues = ArrayList<String>()
-        val c = LecturesGardees.Chargement(vie)
-        suspend fun charger() {
-            c.commencer { charger() }
-            c.lire("montrer", "/profil", source = Sources.atelier, pose = PoseHumalis(FormeHumalis("dossier"), "compte" to listOf())) { compte = it; vues.add(texte(champ(champ(it, "profil"), "nom"))) }
-            c.lire("montrer", "/non-lues", source = Sources.atelier, pose = PoseHumalis(FormeHumalis("compteur"), "compteur" to listOf())) { compteur = it }
-            c.lire("rejouer", "/avis", source = Sources.atelier, pose = PoseHumalis(FormeHumalis("lot"), "accueil.lot" to listOf(), "lignes" to listOf("avis"))) { lignes = champ(it, "avis") }
-        }
-        suspend fun changer(nom: String): String {
-            val ecran1 = HashMap<String, Any?>(); ecran1["compte"] = compte
-            compte = avecChamp(compte, listOf("profil", "nom"), nom)
-            return try { EnvoisDesSources.envoyer(Sources.atelier, "PATCH", "profil", envoi = fiche("nom" to nom), ecran = listOf(ChangementHumalis(FormeHumalis("dossier"), "compte", ecran1["compte"], compte))); "fait" } catch (e: ErreurHumalis) { "refus : " + e.raison }
-        }
-        suspend fun lireAvis(id: String) {
-            val ecran2 = HashMap<String, Any?>(); ecran2["lignes"] = lignes; ecran2["compteur"] = compteur
-            lignes = liste(lignes).map { if (champ(it, "id") == id) avecChamp(it, listOf("lue"), true) else it }
-            compteur = avecChamp(compteur, listOf("nonlues"), nombre(champ(compteur, "nonlues")) - 1)
-            EnvoisDesSources.envoyerReussi(Sources.atelier, "POST", adresseAvec(listOf("avis/", "/lue"), id), envoi = fiche(), ecran = listOf(ChangementHumalis(FormeHumalis("avis", true), "lignes", ecran2["lignes"], lignes), ChangementHumalis(FormeHumalis("compteur"), "compteur", ecran2["compteur"], compteur)))
-        }
-        suspend fun retirer(id: String) {
-            val ecran3 = HashMap<String, Any?>(); ecran3["lignes"] = lignes
-            lignes = liste(lignes).filter { champ(it, "id") != id }
-            EnvoisDesSources.envoyerReussi(Sources.atelier, "DELETE", "avis/:id", id = id, ecran = listOf(ChangementHumalis(FormeHumalis("avis", true), "lignes", ecran3["lignes"], lignes)))
-        }
-        val vue get() = texte(champ(champ(compte, "profil"), "nom")) + ", " + nombre(champ(compteur, "nonlues")).toInt() + " non lues, " + liste(lignes).joinToString(" ") { texte(champ(it, "id")) + if (champ(it, "lue") == true) " lue" else "" }
-    }
-    EnvoisDesSources.demarrer()
-`;
-const jouer = (programme: string, commandes: Record<string, () => unknown> = {}) => jouerKotlin(app(), s.base, PAGE + programme, { couper: s.couper, rallumer: s.rallumer, ...commandes });
+const jouer = (programme: string, commandes: Record<string, () => unknown> = {}) => jouerKotlin(app(), s.base, PAGE_KOTLIN + programme, { couper: s.couper, rallumer: s.rallumer, ...commandes });
 const envois = () => s.recus.filter((r) => r.methode !== 'GET').map((r) => `${r.compte} ${r.methode} ${r.adresse}`);
 
 describe.skipIf('raison' in jvm)('sur Android', () => {

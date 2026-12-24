@@ -79,6 +79,12 @@ const POUR_ESSAI_KOTLIN = `    val attendent: Int get() = file(compte).size
 `;
 
 const ANDROID_DES_LECTURES = `package android.app
+import android.os.Bundle
+class Activity
+open class Application {
+    interface ActivityLifecycleCallbacks { fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?); fun onActivityStarted(activity: Activity); fun onActivityResumed(activity: Activity); fun onActivityPaused(activity: Activity); fun onActivityStopped(activity: Activity); fun onActivitySaveInstanceState(activity: Activity, outState: Bundle); fun onActivityDestroyed(activity: Activity) }
+    fun registerActivityLifecycleCallbacks(c: ActivityLifecycleCallbacks) {}
+}
 class ActivityManager {
     class RunningAppProcessInfo { var importance = 100; companion object { const val IMPORTANCE_VISIBLE = 200 } }
     companion object { fun getMyMemoryState(i: RunningAppProcessInfo) {} }
@@ -116,11 +122,12 @@ operator fun <T> State<T>.setValue(ici: Any?, prop: kotlin.reflect.KProperty<*>,
       ecrire('LecturesGardees.kt', fichier('LecturesGardees.kt').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
       ecrire('Appareil.kt', ANDROID_DES_LECTURES);
       ecrire('Android.kt', 'package android.content\nobject Context { const val CONNECTIVITY_SERVICE = "reseau"; const val BATTERY_SERVICE = "batterie" }\n');
-      ecrire('Reseau.kt', 'package android.net\nclass Network\nclass ConnectivityManager { val isActiveNetworkMetered = false; val restrictBackgroundStatus = 1; val activeNetwork: Network? = Network(); open class NetworkCallback { open fun onAvailable(network: Network) {} }; fun registerDefaultNetworkCallback(c: NetworkCallback) {}; companion object { const val RESTRICT_BACKGROUND_STATUS_ENABLED = 3 } }\n');
+      ecrire('Reseau.kt', 'package android.net\nclass Network\nclass ConnectivityManager { val isActiveNetworkMetered = false; val restrictBackgroundStatus = 1; val activeNetwork: Network? = Network(); open class NetworkCallback { open fun onAvailable(network: Network) {}; open fun onLost(network: Network) {} }; fun registerDefaultNetworkCallback(c: NetworkCallback) {}; companion object { const val RESTRICT_BACKGROUND_STATUS_ENABLED = 3 } }\n');
       ecrire('Base64.kt', 'package android.util\nobject Base64 { const val NO_WRAP = 2; fun decode(t: String, m: Int): ByteArray = java.util.Base64.getDecoder().decode(t); fun encodeToString(o: ByteArray, m: Int): String = java.util.Base64.getEncoder().encodeToString(o) }\n');
-      ecrire('Batterie.kt', 'package android.os\nclass BatteryManager { val isCharging = true; fun getIntProperty(n: Int) = 90; companion object { const val BATTERY_PROPERTY_CAPACITY = 4 } }\n');
+      ecrire('Batterie.kt', 'package android.os\nclass Bundle\nclass BatteryManager { val isCharging = true; fun getIntProperty(n: Int) = 90; companion object { const val BATTERY_PROPERTY_CAPACITY = 4 } }\n');
       ecrire('Suivi.kt', 'package androidx.compose.runtime\nfun <T> snapshotFlow(lire: () -> T): kotlinx.coroutines.flow.Flow<T> = kotlinx.coroutines.flow.flow { while (true) { emit(lire()); kotlinx.coroutines.delay(50) } }\n');
     }
+    if (lectures) ecrire('EtatServeur.kt', fichier('EtatServeur.kt').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
     const jetons = /\/\*\* « La dernière requête gagne »[\s\S]*?\nclass JetonsRequetes \{[\s\S]*?\n\}\n/.exec(fichier('Interface.kt'))![0];
     ecrire('Essai.kt', `package ${paquet}
 import java.io.File
@@ -130,7 +137,8 @@ import kotlinx.coroutines.runBlocking
 object Appli { val contexte = Contexte() }
 class Contexte {
     val cacheDir = File(${JSON.stringify(join(dossier, 'fichiers'))})
-    val noBackupFilesDir = cacheDir${lectures ? '\n    fun getSystemService(nom: String): Any = if (nom == "reseau") android.net.ConnectivityManager() else android.os.BatteryManager()' : ''}
+    val noBackupFilesDir = cacheDir
+    val applicationContext: Any = this${lectures ? '\n    fun getSystemService(nom: String): Any = if (nom == "reseau") android.net.ConnectivityManager() else android.os.BatteryManager()' : ''}
 }
 object FichiersGardes { fun ouvrir(chemin: String): File? = File(chemin) }
 object Coffre {
@@ -160,7 +168,7 @@ ${programme}
     Runtime.getRuntime().halt(0)
 }
 `);
-    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', ...(envois ? ['EnvoisSources.kt'] : []), ...(lectures ? ['LecturesGardees.kt', 'Appareil.kt', 'Android.kt', 'Reseau.kt', 'Base64.kt', 'Batterie.kt', 'Suivi.kt'] : []), 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
+    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', ...(envois ? ['EnvoisSources.kt'] : []), ...(lectures ? ['LecturesGardees.kt', 'EtatServeur.kt', 'Appareil.kt', 'Android.kt', 'Reseau.kt', 'Base64.kt', 'Batterie.kt', 'Suivi.kt'] : []), 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
     return await lancer(jvm.java, ['--add-opens', 'java.base/java.net=ALL-UNNAMED', '-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier, process.env, commandes);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
