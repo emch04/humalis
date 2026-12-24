@@ -50,6 +50,7 @@ describe('Apple : un composant sans rien à montrer vit quand même', () => {
     try {
       writeFileSync(join(d, 'Vues.swift'), `import SwiftUI
 @MainActor @Observable final class Partage { static let commun = Partage(); var journal = ""; var plein = false; var tours: Double = 0 }
+enum ErreurHumalis: Error { case annulee }
 extension EnvironmentValues { @Entry var ecartHumalis: CGFloat = 12 }
 ${lire(/\/Minuteries\.swift$/).replace('import SwiftUI', '')}
 ${ancre}

@@ -59,8 +59,8 @@ describe('le retour du serveur', () => {
 describe('ce qui ne reste pas sur l’appareil', () => {
   it('une réponse « no-store » n’est jamais gardée, et retire celle d’avant', () => {
     expect(serveur).toMatch(/it\.prive = \(connexion\.getHeaderField\("Cache-Control"\) \?: ""\)\.contains\("no-store", ignoreCase = true\)/);
-    expect(moteur).toMatch(/if \(prive \|\| etat\.statut == "introuvable"\) oublier\(cle\) else garder/);
-    expect(moteur).toMatch(/if \(prive\) vaines\[cle\] = System\.currentTimeMillis\(\) else garder\(cle, it, partie\)/);
+    expect(moteur).toMatch(/if \(prive \|\| lue == null \|\| etat\.statut == "introuvable"\) oublier\(cle\) else garder/);
+    expect(moteur).toMatch(/if \(prive \|\| it == null\) \{ oublier\(cle\); vaines\[cle\] = System\.currentTimeMillis\(\) \} else garder\(cle, it, partie\)/);
     // Une page préparée ne la redemande pas à chaque fois, sauf après un envoi ou un quart d'heure.
     expect(moteur).toMatch(/vaine >= dernierEnvoi && System\.currentTimeMillis\(\) - vaine < FRAICHE\) return gardee\?\.valeur/);
   });
