@@ -69,6 +69,8 @@ describe('catalogue des erreurs', () => {
       // Un message rendu à l'appelant (« return { erreur: … } », « return `…` »), qui le signale à la ligne.
       compter(lire('src/analyse/adresses-serveur.ts'), /\{ erreur: `|\breturn `/g) +
       compter(lire('src/analyse/roles-par-groupe.ts'), /\berreur\(\s*[`'"]/g) +
+      compter(lire('src/parser/journal-scelle.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/journal-scelle.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/analyse/tables-existantes.ts'), /\berreur\(\s*[`'"]|\breturn `|[?:] `« \$\{(?:champ\.nom|colonne)\} » ne peut pas nommer/g) +
       compter(lire('src/parser/source.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/sources.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +

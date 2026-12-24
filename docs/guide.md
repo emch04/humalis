@@ -5816,6 +5816,60 @@ serveur "commerce" :
   renommés, les fiches de départ et les données synchronisées demandent une donnée que Humalis
   range lui-même.
 
+#### Un journal scellé des actions
+
+Pour savoir qui a fait quoi, et être sûr que personne n'a retouché la liste après coup :
+`journal scelle`. Chaque inscription porte l'empreinte de la précédente (le journal chaîné
+d'Astratra). Une ligne changée, ajoutée ou retirée au milieu se voit à la lecture.
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    journal scelle action par boutique a l'adresse "/boutiques/:boutique/journal" :
+        "boutique.creation" donne "Boutique {nom} créée" en anglais "Shop {nom} created"
+        "boutique.renommage" donne "Boutique renommée en {nom}" en anglais "Shop renamed to {nom}"
+        seul gerant peut lire action
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        quand boutique est cree :
+            creer action avec type = "boutique.creation" et nom = boutique.nom
+        quand boutique est modifiee :
+            creer action avec type = "boutique.renommage" et nom = boutique.nom
+    route "membres" :
+        seul gerant peut lire et modifier membre
+
+page "accueil" :
+    titre "Commerce"
+```
+
+- On y écrit avec `creer`, depuis `quand … est cree`, `quand … est modifie`, une action, une tâche
+  ou `quand on recoit`. L'inscription et l'action réussissent ou échouent ensemble.
+- Le serveur ajoute l'instant et l'auteur : l'identifiant du compte connecté, `serveur` pour une
+  tâche, `visiteur` sans compte. Ce n'est jamais une valeur envoyée.
+- `cible = …` nomme ce qui est visé (sinon, la fiche en cours). `niveau = "avertissement"` ou
+  `"critique"` le distingue (sinon `info`). Les autres valeurs sont gardées dans `meta`.
+- La lecture vérifie toute la chaîne et rend `{ intact, verifiees, rupture, entrees }` : les
+  cinquante dernières inscriptions, la plus récente d'abord, dans la langue de la personne.
+  `rupture` dit où la chaîne casse : `altered` (une ligne changée) ou `broken` (une ligne retirée
+  ou ajoutée). Sans `a l'adresse`, elle est à `/api/journaux/action/:boutique`.
+- Sans `par boutique`, il y a un seul journal pour tout le serveur.
+- Rien ne change ni n'efface une inscription par le serveur. Dans PostgreSQL et SQLite, la base le
+  refuse aussi.
+- `dans la table "audit"` emploie une table PostgreSQL qui existe déjà, avec les colonnes `seq`,
+  `type`, `actor`, `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at`
+  (un texte) et `hash`. `boutique dans la colonne "shop_id"` dit où est le groupe.
+
+Un journal scellé montre une retouche, il ne l'empêche pas. Qui peut écrire dans la base peut
+refaire toute la chaîne, ou retirer les dernières lignes : garde de temps en temps la dernière
+empreinte (`hash`) ailleurs, et compare.
+
 #### Un droit sur certaines fiches seulement
 
 `si` limite une règle aux fiches concernées :

@@ -8,7 +8,7 @@ import type { Diagnostic } from './analyse/erreurs.js';
 import { completerServeur, QUI_PEUT_AGIR } from './parser/parser.js';
 
 /** Ce qui s'additionne, d'un fichier à l'autre. */
-const LISTES = ['donnees', 'routes', 'taches', 'websockets', 'salons', 'blocsSalons', 'tables', 'documents', 'champsCompte', 'agents', 'iasNommees', 'departs', 'discussions', 'salles', 'receveurs', 'avantRequetes', 'rolesAttendus'] as const;
+const LISTES = ['donnees', 'routes', 'taches', 'websockets', 'salons', 'blocsSalons', 'tables', 'documents', 'champsCompte', 'agents', 'iasNommees', 'departs', 'discussions', 'salles', 'receveurs', 'avantRequetes', 'journauxScelles', 'rolesAttendus'] as const;
 
 /** Ce qui ne s'écrit qu'une fois dans un serveur, et la phrase qui le dit. */
 const UNIQUES: [cle: 'captureErreurs' | 'documentationApi' | 'comptesDu' | 'ia' | 'droitIa' | 'invitations' | 'motDePasseOublie' | 'inscriptionLibre' | 'fidelite', phrase: string][] = [

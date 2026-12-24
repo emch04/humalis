@@ -62,6 +62,7 @@ import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserCo
 import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, estEvenementFenetre, lireEvenementFenetre, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import { analyserJournal, estJournal } from './journal.js';
+import { analyserJournalScelle, estJournalScelle } from './journal-scelle.js';
 import type {
   ChampEnvoye,
   Programme,
@@ -1454,6 +1455,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const receveurs: NonNullable<Serveur['receveurs']> = [];
   const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
   const requetesLibres: NonNullable<Serveur['requetesLibres']> = [];
+  const journauxScelles: NonNullable<Serveur['journauxScelles']> = [];
   // « directeur peut lire eleve » : les rôles sont peut-être déclarés dans un autre fichier (voir reunirServeurs).
   const rolesAttendus: { ligne: number }[] = [];
   const avecRoles = (): boolean | { ligne: number }[] => roles !== undefined || comptesDu !== undefined || (dansUnProjet && rolesAttendus);
@@ -1662,6 +1664,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
       }
       if (documentationApi) throw new ErreurSyntaxique(`« documentation de l'api » est déjà écrit ligne ${documentationApi.ligne}.`, token.ligne);
       documentationApi = { pour, ligne: token.ligne };
+    } else if (estJournalScelle(flux)) {
+      journauxScelles.push(analyserJournalScelle(flux, { chaqueLigne, regle: (f) => analyserRegle(f, avecRoles()) }));
     } else if (estJournal(flux)) {
       // « journal a partir de avertissement », « journal en json » : une fois, sous « serveur … : ».
       const lu = analyserJournal(flux, analyserExpression);
@@ -1766,6 +1770,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
 
   completerServeur({ donnees, routes, champsCompte });
   remplacerSesMembres(routes, rolesDans ? roles : undefined);
+  remplacerSesMembres(journauxScelles, rolesDans ? roles : undefined);
 
   return {
     type: 'Serveur',
@@ -1779,6 +1784,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(receveurs.length ? { receveurs } : {}),
     ...(avantRequetes.length ? { avantRequetes } : {}),
     ...(requetesLibres.length ? { requetesLibres } : {}),
+    ...(journauxScelles.length ? { journauxScelles } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),

@@ -8,6 +8,7 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
+import { lireInscription, verifierJournauxScelles } from './journal-scelle.js';
 import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 import { verifierTableExistante } from './tables-existantes.js';
@@ -672,6 +673,13 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     for (const motif of motifs) motifsVus.push({ clef, route: route.adresse, motif });
   }
 
+  // « journal scelle action … : » : sa propre adresse de lecture, qui ne recouvre celle d'aucune route.
+  for (const motif of verifierJournauxScelles(serveur, erreur, avertissement)) {
+    const autre = motifsVus.find((a) => motifsSeRecouvrent(motif, a.motif));
+    if (autre) erreur(`l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`, motif.ligne);
+    motifsVus.push({ clef: `scelle:${motif.ligne}`, motif });
+  }
+
   // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : validation, droits et conflits.
   for (const rl of serveur.requetesLibres ?? []) {
     let paramsChemin: string[] = [];
@@ -936,6 +944,11 @@ function verifierConditionRegle(regle: Regle, donnee: Donnee | undefined, serveu
 function verifierCreationLiee(creation: CreationLiee, parent: string, serveur: Serveur, erreur: (message: string, ligne: number) => void): void {
   const { donnee, valeurs, dans, ligne } = creation;
   const liee = serveur.donnees.find((d) => d.nom === donnee);
+  const scelle = serveur.journauxScelles?.find((j) => j.nom === donnee);
+  if (scelle) {
+    lireInscription(scelle, creation, ligne, erreur);
+    return;
+  }
   if (!liee || liee.comptes) {
     erreur(`« creer ${donnee} » : cette donnée n'existe pas. Données : ${serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, ligne);
     return;

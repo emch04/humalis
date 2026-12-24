@@ -509,6 +509,8 @@ type InstructionServeurSeule =
   | { type: 'repondre'; statut: number; valeur?: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
+  /** « creer action avec type = "…" » : une inscription au journal scellé. `groupe` : la fiche qui dit à quel groupe il est. */
+  | { type: 'sceller'; journal: string; inscription: string; niveau: string; acteur: ValeurServeurRI; cible: ValeurServeurRI; details: { nom: string; valeur: ValeurServeurRI }[]; groupe?: { fiche: string; champ: string } }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; /** La fiche « groupeDe » est le groupe lui-même : son identifiant. */ groupeCle?: 'id'; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
   | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** « et lien vers "probleme" avec id … » : la page que son toucher ouvre, et les valeurs de son adresse et de ses filtres. */ lien?: { page: string; valeurs: { nom: string; valeur: ValeurServeurRI }[] }; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
@@ -584,6 +586,8 @@ export interface ServeurRI {
   /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
   avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
   /** « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" avec … : ». */
+  /** « journal scelle action par boutique : ». `parametre` : le morceau de l'adresse qui nomme le groupe. */
+  journauxScelles?: { nom: string; par?: string; table?: { nom: string; colonne?: string }; chemin: string; parametre?: string; qui?: QuiPeut; textes: { type: string; fr: string; en?: string }[]; ligne: number }[];
   requetesLibres?: {
     methode: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     chemin: string;

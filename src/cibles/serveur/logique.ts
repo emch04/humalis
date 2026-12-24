@@ -27,7 +27,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.apresModification !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.journauxScelles?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.apresModification !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -828,6 +828,11 @@ class Ecriture {
         );
         return lignes.join('\n');
       }
+      // Une inscription au journal scellé : dans la même transaction, elle reste ou part avec le reste.
+      case 'sceller': {
+        const details = i.details.map((d) => `${chaine(d.nom)}: ${valeur(d.valeur)} ?? null`).join(', ');
+        return `${r}await inscrire(s.${camel(i.journal)}!, SCELLES.${camel(i.journal)}!, ${i.groupe ? `enTexte(${valeur({ genre: 'champ', fiche: i.groupe.fiche, champ: i.groupe.champ })})` : "''"}, { type: ${chaine(i.inscription)}, acteur: enTexte(${valeur(i.acteur)}), cible: enTexte(${valeur(i.cible)}), niveau: ${chaine(i.niveau)}, details: { ${details} } });`;
+      }
       // « envoyer … au client », « envoyer … a tous » : parti après la transaction, seulement si tout a réussi.
       case 'websocket':
         return `${r}{\n${r}  const texte = enTexte(${valeur(i.valeur)});\n${r}  travail.apres.push(async () => envoisWs.${i.a}(texte));\n${r}}`;
@@ -995,7 +1000,7 @@ function contientAppelIa(liste: InstructionServeurRI[]): boolean {
 function contientEcriture(liste: InstructionServeurRI[]): boolean {
   let trouve = false;
   parcourir(liste, (i) => {
-    if (i.type === 'changer' || i.type === 'creer' || i.type === 'supprimer' || i.type === 'email' || i.type === 'notification' || i.type === 'activite' || i.type === 'fileAttente' || i.type === 'signaler' || i.type === 'faireService' || i.type === 'viderCache') trouve = true;
+    if (i.type === 'changer' || i.type === 'creer' || i.type === 'sceller' || i.type === 'supprimer' || i.type === 'email' || i.type === 'notification' || i.type === 'activite' || i.type === 'fileAttente' || i.type === 'signaler' || i.type === 'faireService' || i.type === 'viderCache') trouve = true;
   });
   return trouve;
 }
@@ -1930,7 +1935,7 @@ export type Transaction<S> = <T>(corps: (s: S) => Promise<T>, cle?: string) => P
  * Sans base : une transaction à la fois. Annulée, elle défait seulement ses propres écritures (journalMemoire),
  * jamais celles qu'une autre requête a faites pendant ce temps.
  */
-export function transactionMemoire<S extends Record<string, Stockage>>(stockages: S): Transaction<S> {
+export function transactionMemoire<S>(stockages: S): Transaction<S> {
   let file: Promise<unknown> = Promise.resolve();
   return <T>(corps: (s: S) => Promise<T>) => {
     const suite = file.then(async () => {

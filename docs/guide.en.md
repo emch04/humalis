@@ -5821,6 +5821,60 @@ serveur "commerce" :
 - `DATABASE_URL` must point to a PostgreSQL database. `unique`, `index sur`, `en secret`, renamed
   fields, starting records and synchronised data need data that Humalis stores itself.
 
+#### A sealed log of actions
+
+To know who did what, and to be sure nobody edited the list afterwards: `journal scelle`. Each entry
+carries the hash of the previous one (Astratra's chained log). A line changed, added or removed in
+the middle shows when the log is read.
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    journal scelle action par boutique a l'adresse "/boutiques/:boutique/journal" :
+        "boutique.creation" donne "Boutique {nom} créée" en anglais "Shop {nom} created"
+        "boutique.renommage" donne "Boutique renommée en {nom}" en anglais "Shop renamed to {nom}"
+        seul gerant peut lire action
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        quand boutique est cree :
+            creer action avec type = "boutique.creation" et nom = boutique.nom
+        quand boutique est modifiee :
+            creer action avec type = "boutique.renommage" et nom = boutique.nom
+    route "membres" :
+        seul gerant peut lire et modifier membre
+
+page "accueil" :
+    titre "Shop"
+```
+
+- Write to it with `creer`, from `quand … est cree`, `quand … est modifie`, an action, a task or
+  `quand on recoit`. The entry and the action succeed or fail together.
+- The server adds the time and the author: the identifier of the signed-in account, `serveur` for a
+  task, `visiteur` without an account. It is never a value sent by the client.
+- `cible = …` names the target (otherwise, the current record). `niveau = "avertissement"` or
+  `"critique"` marks it (otherwise `info`). Other values are kept in `meta`.
+- Reading checks the whole chain and returns `{ intact, verifiees, rupture, entrees }`: the last
+  fifty entries, newest first, in the person's language. `rupture` says where the chain breaks:
+  `altered` (a changed line) or `broken` (a removed or added line). Without `a l'adresse`, it is at
+  `/api/journaux/action/:boutique`.
+- Without `par boutique`, there is a single log for the whole server.
+- Nothing in the server changes or deletes an entry. In PostgreSQL and SQLite, the database refuses
+  it too.
+- `dans la table "audit"` uses an existing PostgreSQL table, with the columns `seq`, `type`, `actor`,
+  `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at` (a text) and
+  `hash`. `boutique dans la colonne "shop_id"` says where the group is.
+
+A sealed log shows an edit, it does not prevent it. Whoever can write to the database can redo the
+whole chain, or remove the last lines: from time to time, keep the last hash (`hash`) elsewhere and
+compare.
+
 #### A right on some records only
 
 `si` limits a rule to the records concerned:

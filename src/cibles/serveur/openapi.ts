@@ -292,6 +292,32 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
     }
   }
 
+  for (const j of serveur.journauxScelles ?? []) {
+    if (!j.qui) continue;
+    const a = acces(j.qui);
+    const texte = { type: 'string' };
+    ajouter(cheminOpenApi(j.chemin), 'get', {
+      tags: ['serveur'],
+      operationId: `journal_${slug(j.nom)}`,
+      summary: `Le journal scellé « ${j.nom} » : sa chaîne vérifiée et ses cinquante dernières inscriptions`,
+      description: [description(j.ligne), `Qui peut : ${a.texte}`].filter(Boolean).join('\n\n'),
+      security: a.security,
+      ...(j.parametre !== undefined ? { parameters: [{ name: j.parametre, in: 'path', required: true, schema: texte }] } : {}),
+      responses: {
+        '200': json('Réponse.', {
+          type: 'object',
+          required: ['intact', 'verifiees', 'rupture', 'entrees'],
+          properties: {
+            intact: { type: 'boolean' }, verifiees: { type: 'integer' },
+            rupture: { type: ['object', 'null'], properties: { raison: { type: 'string', enum: ['altered', 'broken'] }, position: { type: 'integer' } } },
+            entrees: { type: 'array', items: { type: 'object', properties: { seq: { type: 'integer' }, type: texte, acteur: texte, cible: texte, niveau: texte, message: texte, meta: { type: 'object' }, le: texte, hash: texte } } },
+          },
+        }),
+        ...ERREURS,
+      },
+    });
+  }
+
   for (const rl of serveur.requetesLibres ?? []) {
     if (!rl.qui) continue;
     const a = acces(rl.qui);

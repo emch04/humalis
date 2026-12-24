@@ -22,6 +22,7 @@ import { proposerNom } from './suggestions.js';
 import { cheminTexte } from './physique.js';
 import { accepteUnSon } from '../cibles/commun/parole.js';
 import { serviceDesComptes } from './services.js';
+import { lireInscription } from './journal-scelle.js';
 import { formeIa, refusDonneeProches, refusEtiquettes, refusNombreProches } from './ia-outils.js';
 
 type Portee = Map<string, Donnee>;
@@ -856,6 +857,24 @@ class Traduction {
     return depuisType(this.typeChampServeur(expression, portee));
   }
 
+  /** « creer action avec type = "boutique.creation" et nom = boutique.nom » : l'inscription part avec l'action, ou pas du tout. */
+  private sceller(journal: NonNullable<Serveur['journauxScelles']>[number], creation: Extract<InstructionServeur, { type: 'CreerFiche' }>['creation'], portee: Portee, ligne: number): InstructionServeurRI {
+    if (this.dansFileAttente || this.dansAvantRequete || this.dansWebsocket || this.dansSalon) this.erreur('une inscription au journal scellé va avec une action qui réussit ou échoue en entier : « quand … est cree : », « quand … est modifie : », une action, une tâche ou « quand on recoit … : ».', ligne);
+    const { type, niveau, cible, details } = lireInscription(journal, creation, ligne, this.erreur);
+    const fiches = [...portee.entries()].reverse();
+    const groupe = journal.par === undefined ? undefined
+      : fiches.find(([, d]) => d.par === journal.par)?.[0] !== undefined ? { fiche: fiches.find(([, d]) => d.par === journal.par)![0], champ: journal.par }
+        : fiches.find(([, d]) => d.nom === journal.par)?.[0] !== undefined ? { fiche: fiches.find(([, d]) => d.nom === journal.par)![0], champ: 'id' } : undefined;
+    if (journal.par !== undefined && !groupe) this.erreur(`le journal scellé « ${journal.nom} » est tenu par ${journal.par}, et aucune fiche ici n'indique laquelle.`, ligne);
+    const acteur: ValeurServeurRI = this.avecUtilisateur && !this.creationSansPersonne ? { genre: 'utilisateur', champ: 'id' } : { genre: 'valeur', valeur: this.dansRequeteLibre || this.creationSansPersonne?.par === 'tous' ? 'visiteur' : 'serveur' };
+    const [premiere] = portee.keys();
+    return {
+      type: 'sceller', journal: journal.nom, inscription: type, niveau, acteur,
+      cible: cible ? this.valeur(cible, portee) : premiere !== undefined ? { genre: 'champ', fiche: premiere, champ: 'id' } : { genre: 'valeur', valeur: '' },
+      details: details.map((d) => ({ nom: d.nom, valeur: this.valeur(d.valeur, portee) })), ...(groupe ? { groupe } : {}),
+    };
+  }
+
   /** Une notification : si une fiche séparée est là, seuls les comptes de son groupe la reçoivent. */
   notification(envoi: EnvoiNotification, portee: Portee): Extract<InstructionServeurRI, { type: 'notification' }> {
     const { destinataire: d, ligne } = envoi;
@@ -1461,6 +1480,8 @@ class Traduction {
         };
       case 'CreerFiche': {
         const { creation } = i;
+        const scelle = this.serveur.journauxScelles?.find((j) => j.nom === creation.donnee);
+        if (scelle) return this.sceller(scelle, creation, portee, i.ligne);
         const liee = this.serveur.donnees.find((d) => d.nom === creation.donnee && !d.comptes);
         if (!liee) {
           this.erreur(`« creer ${creation.donnee} » : cette donnée n'existe pas. Données : ${this.serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, i.ligne);

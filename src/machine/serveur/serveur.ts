@@ -732,6 +732,8 @@ export class ServeurMemoire {
         throw new Refus(IA_INDISPONIBLE);
       case 'proches':
         throw new Refus(SENS_INDISPONIBLE);
+      // Le journal scellé vit dans le vrai serveur (@astratra/security) : ici, l'action se fait sans sa trace (voir limites.ts).
+      case 'sceller': return;
       case 'creer': {
         const liee = this.donnee(i.donnee);
         const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[i.groupeCle ?? camel(liee.par)] } : {};

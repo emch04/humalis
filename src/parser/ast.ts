@@ -545,6 +545,8 @@ export interface Serveur {
   avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
   /** « quand on recoit POST "/v1/envoi" avec … : » : une adresse libre sur le serveur. */
   requetesLibres?: RequeteLibre[];
+  /** « journal scelle action par boutique : ». */
+  journauxScelles?: JournalScelle[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -599,6 +601,22 @@ export interface Serveur {
   fidelite?: Fidelite;
   /** Les lignes « directeur peut … » lues avant que des rôles soient connus : une erreur si aucun fichier n'en déclare. */
   rolesAttendus?: { ligne: number }[];
+  ligne: number;
+}
+
+/** « journal scelle action par boutique dans la table "audit" a l'adresse "/boutiques/:boutique/journal" : ». */
+export interface JournalScelle {
+  nom: string;
+  /** Un journal par groupe (« roles … dans chaque boutique »). */
+  par?: string;
+  /** Une table qui existe déjà. */
+  table?: { nom: string; ligne: number };
+  colonne?: { groupe: string; nom: string; ligne: number };
+  chemin?: string;
+  /** « "boutique.creation" donne "Boutique {nom} créée" en anglais "…" ». */
+  textes: { type: string; fr: string; en?: string; ligne: number }[];
+  /** « seul gerant peut lire action ». */
+  lecture?: Regle;
   ligne: number;
 }
 

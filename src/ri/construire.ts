@@ -48,6 +48,7 @@ import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
 import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { parametresDuChemin } from '../analyse/adresses-serveur.js';
+import { cheminDuJournal } from '../analyse/journal-scelle.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
@@ -543,6 +544,17 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(captureErreurs ? { captureErreurs } : {}),
     ...(avantRequetes?.length ? { avantRequetes } : {}),
     ...(requetesLibres?.length ? { requetesLibres } : {}),
+    ...(serveur.journauxScelles?.length ? {
+      journauxScelles: serveur.journauxScelles.map((j) => {
+        const chemin = cheminDuJournal(j);
+        const [parametre] = parametresDuChemin(chemin);
+        return {
+          nom: j.nom, ...(j.par !== undefined ? { par: j.par } : {}), chemin, ...(parametre !== undefined ? { parametre } : {}),
+          ...(j.table ? { table: { nom: j.table.nom, ...(j.par !== undefined ? { colonne: j.colonne?.nom ?? j.par } : {}) } } : {}),
+          ...(j.lecture ? { qui: j.lecture.qui } : {}), textes: j.textes.map(({ type, fr, en }) => ({ type, fr, ...(en !== undefined ? { en } : {}) })), ligne: j.ligne,
+        };
+      }),
+    } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     nom: serveur.nom,

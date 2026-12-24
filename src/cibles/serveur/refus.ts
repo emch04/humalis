@@ -11,7 +11,7 @@ export const avecRefusPersonnalises = (serveur: ServeurRI): boolean =>
 export const avecReponseEnrichie = (serveur: ServeurRI): boolean =>
   serveur.routes.some((r) => Boolean(r.enveloppe?.avecRole || r.enveloppe?.message || r.enveloppe?.messageCreation || r.enveloppe?.messageModification));
 
-export const avecModuleRefus = (serveur: ServeurRI): boolean => avecRefusPersonnalises(serveur) || avecReponseEnrichie(serveur);
+export const avecModuleRefus = (serveur: ServeurRI): boolean => avecRefusPersonnalises(serveur) || avecReponseEnrichie(serveur) || Boolean(serveur.journauxScelles?.length);
 
 /** src/humalis/refus.ts */
 export const REFUS_TS = String.raw`import type { Request, RequestHandler, Response } from 'express';

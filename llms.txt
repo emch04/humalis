@@ -3337,3 +3337,31 @@ serveur "boutique" :
 - HUM-4212 Une action ouverte puis fermée : contredit la règle de la ligne
 - HUM-4213 « propre » sur autre chose qu’un texte : « propre » vaut pour un texte
 - HUM-0439 « propre » sur une valeur du serveur : « propre » ne sert à rien ici
+- HUM-4220 Un type d’inscription sans son texte : on écrit ce que chaque type donne à lire
+- HUM-4221 La colonne du groupe écrite deux fois : la colonne du groupe est déjà écrite
+- HUM-4222 Une action écrite dans un journal scellé : un journal scellé ne fait que se lire
+- HUM-4223 Deux lignes pour dire qui lit le journal : qui lit ce journal est déjà écrit
+- HUM-4224 Un journal scellé du même nom qu’une donnée : donnez un autre nom à ce journal scellé
+- HUM-4225 Deux journaux scellés du même nom : est déjà déclaré ligne
+- HUM-4226 Un journal par groupe sans rôles par groupe : il demande des rôles par commande
+- HUM-4227 Un journal scellé sans type : ne dit pas ce qu'il garde
+- HUM-4228 Un nom de type qui ne convient pas : ne peut pas nommer un type d'inscription
+- HUM-4229 Un type écrit deux fois : est déjà écrit dans ce journal scellé
+- HUM-4230 Un nom de table qui ne convient pas au journal : ne peut pas nommer la table d'un journal scellé
+- HUM-4231 Une colonne sans table existante : dit où une table existante range le groupe du journal
+- HUM-4232 Un nom de colonne qui ne convient pas au journal : ne peut pas nommer la colonne d'un journal scellé
+- HUM-4233 Un journal scellé que personne ne lit : personne ne peut lire le journal scellé
+- HUM-4234 Un journal scellé qu’on voudrait changer : un journal scellé se lit, et rien d'autre
+- HUM-4235 Un journal scellé ouvert à tous : il ne s'ouvre pas à tout le monde
+- HUM-4236 Le journal d’une boutique lu sans rôle : dites quel rôle de cette boutique le lit
+- HUM-4237 Un journal commun lu par le rôle d’une boutique : et ce journal scellé est commun à toutes
+- HUM-4238 Une adresse qui ne dit pas de quelle boutique : l'adresse de ce journal scellé nomme sa boutique
+- HUM-4239 Une adresse variable pour un journal commun : commun à tous n'a pas de morceau variable
+- HUM-4240 Un journal scellé à l’adresse d’une route : l'adresse de « journal scelle trace » recouvre
+- HUM-4241 Une inscription sans « = » : dans un journal scellé, chaque valeur suit un « = »
+- HUM-4242 Une valeur donnée deux fois : est écrit deux fois dans cette inscription
+- HUM-4243 Une inscription d’un type inconnu : cette inscription demande l'un des types
+- HUM-4244 Un niveau qui n’existe pas : le niveau d'une inscription est
+- HUM-4245 Une inscription à laquelle il manque une valeur : lit « {total} »
+- HUM-4246 Une inscription dans un travail en file d’attente : va avec une action qui réussit ou échoue en entier
+- HUM-4247 Une inscription sans boutique : aucune fiche ici n'indique laquelle
