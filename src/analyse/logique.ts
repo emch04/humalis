@@ -12,7 +12,7 @@ import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
 import { enUniteDeBase, uniteDeMesure } from './unites.js';
-import type { Page, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, RequeteLibre, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
+import type { Page, Route, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, RequeteLibre, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
@@ -332,6 +332,10 @@ class Traduction {
   dansAvantRequete = false;
   /** Dans un bloc « quand on recoit » : « repondre », « refuser <statut> » et « requete.* » y sont permis. */
   dansRequeteLibre = false;
+  /** Dans « quand … est cree » : « refuser <statut> » y est permis, la création est annulée. */
+  dansCreation = false;
+  /** « quand … est cree » d'une route où l'on crée sans être connecté : qui peut le faire. */
+  creationSansPersonne: { par: 'tous' | 'service'; donnee: string } | undefined;
   /** Dans un bloc « en file d'attente » : l'imbrication est interdite. */
   dansFileAttente = false;
 
@@ -369,7 +373,10 @@ class Traduction {
       return { genre: 'acces', objet: { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: nom }, champ };
     }
     if (nom === 'utilisateur') {
-      if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
+      if (this.dansFileAttente) this.erreur('le travail « en file d’attente » se fait plus tard, sans personne connectée : notez d’abord la valeur, par exemple « calcul auteur = utilisateur.id », puis employez « auteur ».', ligne);
+      else if (this.creationSansPersonne?.par === 'tous') this.erreur(`tout le monde peut créer « ${this.creationSansPersonne.donnee} » sur cette route, même sans se connecter : « utilisateur » n’existe pas ici. Écrivez « connecte peut creer ${this.creationSansPersonne.donnee} ».`, ligne);
+      else if (this.creationSansPersonne) this.erreur(`un autre serveur du projet peut créer « ${this.creationSansPersonne.donnee} » sur cette route, sans personne connectée : « utilisateur » n’existe pas ici.`, ligne);
+      else if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
       return { genre: 'utilisateur', champ };
     }
     const donnee = portee.get(nom);
@@ -1427,7 +1434,7 @@ class Traduction {
       }
       case 'Refuser':
         if (i.statut !== undefined) {
-          if (!this.dansAvantRequete && !this.dansRequeteLibre) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : ».`, i.ligne);
+          if ((!this.dansAvantRequete && !this.dansRequeteLibre && !this.dansCreation) || this.dansFileAttente) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : », « quand on recoit … : » et « quand … est cree : ».`, i.ligne);
           else if (!Number.isInteger(i.statut) || i.statut < 400 || i.statut > 599) {
             this.erreur(`le statut de « refuser avec » doit être un entier entre 400 et 599 (ici : ${i.statut}).`, i.ligne);
           }
@@ -1551,8 +1558,17 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
   return new Traduction(serveur, erreur, true, new Set(parametres.keys()), parametres).corps(action.corps, new Map([[donnee.nom, donnee]]));
 }
 
-export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
-  return new Traduction(serveur, erreur, false).corps(corps, new Map([[donnee.nom, donnee]]));
+/**
+ * « quand commande est cree : » : la fiche créée est connue, et « utilisateur » est la personne connectée qui la crée.
+ * Sur une route où l'on crée sans se connecter, ou qu'un autre serveur du projet peut appeler seul, il n'y en a pas.
+ */
+export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur, route: Route): InstructionServeurRI[] {
+  const traduction = new Traduction(serveur, erreur, true);
+  traduction.dansCreation = true;
+  const quiCree = route.regles.filter((r) => r.actions.includes('creer') || (r.actions.includes('modifier') && !route.regles.some((x) => x.actions.includes('creer'))));
+  if (quiCree.some((r) => r.qui === 'tout_le_monde')) traduction.creationSansPersonne = { par: 'tous', donnee: donnee.nom };
+  else if (route.droitsServices?.some((d) => d.actions.includes('creer'))) traduction.creationSansPersonne = { par: 'service', donnee: donnee.nom };
+  return traduction.corps(corps, new Map([[donnee.nom, donnee]]));
 }
 
 /** Les lignes d'un document : chaque « {commande.total} » existe. */

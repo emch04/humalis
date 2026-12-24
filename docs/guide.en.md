@@ -6137,6 +6137,39 @@ page "accueil" :
     titre "Leave"
 ```
 
+There, `utilisateur` is the signed-in person who creates the record: `utilisateur.id`,
+`utilisateur.email`, `utilisateur.role` and the account fields. It comes from their session, never
+from what the application sends. `refuser 409 "…"` picks the response status, between 400 and 599;
+without a number, it is 400. A refusal undoes everything: the record, those the block created and
+its changes.
+
+```humalis
+serveur "ateliers" :
+    roles animateur
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+        auteur : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            creer trace avec auteur = utilisateur.email et quoi = "Workshop {atelier.nom}"
+            calcul meme_nom = nombre de atelier ou nom est atelier.nom
+            si meme_nom est superieur a 1 :
+                refuser 409 "A workshop already has this name"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+When everyone can create the record, or when another server of the project can, nobody is
+necessarily signed in: `utilisateur` does not exist, and the compiler says so. In an
+`en file d'attente` block, done later, store the value first: `calcul auteur = utilisateur.id`.
+
 Two dates compare with `est superieur a`, `est inferieur a` and their `ou egal a` forms, with
 each other or with `aujourd'hui`. `jours entre … et …` counts the days, and `plus 3 jours` or
 `moins 1 mois` shifts a date, as in a page. Calculations (`+`, `-`) are for numbers only.

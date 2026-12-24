@@ -12,6 +12,22 @@ const e = (id: string, groupe: GroupeErreur, titre: string, explication: string,
 
 const ACCUEIL = 'page "accueil" :\n    titre "Accueil"';
 
+/** Un serveur où `qui` peut créer une « serie » ; `lignes` est le corps de « quand serie est cree : ». */
+const creation = (lignes: string[], qui = 'connecte', plus: string[] = []) => [
+  'serveur "api" :',
+  '    donnee serie :',
+  '        titre : texte',
+  '    route "series" :',
+  '        connecte peut lire serie',
+  `        ${qui} peut creer serie`,
+  '        seul admin peut modifier serie',
+  '        seul admin peut supprimer serie',
+  ...plus,
+  '        quand serie est cree :',
+  ...lignes.map((l) => `            ${l}`),
+  ACCUEIL,
+].join('\n');
+
 /** Un serveur « catalogue » avec une table « statuts », une donnée « serie », et une tâche dont `lignes` sont le corps. */
 const tache = (lignes: string[], plus: string[] = []) => [
   'serveur "catalogue" :',
@@ -215,11 +231,11 @@ export const ENTREES_ERREURS_VALEURS_SERVEUR: EntreeErreur[] = [
     'serveur "api" :\n    avant chaque requete :\n        refuser avec 200 "ok"\npage "accueil" :\n    titre "Accueil"',
     'serveur "api" :\n    avant chaque requete :\n        refuser avec 503 "Maintenance"\npage "accueil" :\n    titre "Accueil"',
     'entre 400 et 599'),
-  e('avant-requete-hors-statut', 'sens', 'Un refus avec statut hors « avant chaque requete »',
-    '« refuser avec <statut> "…" » ne s’écrit que dans un bloc « avant chaque requete : ».',
-    'Écris « refuser "…" » sans statut dans une action, ou déplace le refus dans « avant chaque requete : ».',
-    'serveur "api" :\n    donnee serie :\n        titre : texte\n    route "series" :\n        tout le monde peut lire serie\n        seul admin peut creer serie\n        seul admin peut modifier serie\n        seul admin peut supprimer serie\n        quand serie est cree :\n            refuser avec 426 "Non"\npage "accueil" :\n    titre "Accueil"',
-    'serveur "api" :\n    donnee serie :\n        titre : texte\n    route "series" :\n        tout le monde peut lire serie\n        seul admin peut creer serie\n        seul admin peut modifier serie\n        seul admin peut supprimer serie\n        quand serie est cree :\n            refuser "Non"\npage "accueil" :\n    titre "Accueil"',
+  e('avant-requete-hors-statut', 'sens', 'Un refus avec statut dans une action',
+    '« refuser avec <statut> "…" » s’écrit dans « avant chaque requete : », « quand on recoit … : » et « quand … est cree : ».',
+    'Écris « refuser "…" » sans statut dans une action.',
+    creation(['refuser "Non"'], 'connecte', ['        seul admin peut faire "fermer" sur serie :', '            refuser avec 426 "Non"']),
+    creation(['refuser avec 426 "Non"'], 'connecte', ['        seul admin peut faire "fermer" sur serie :', '            refuser "Non"']),
     'ne s\'écrit que dans « avant chaque requete : »'),
   e('avant-requete-route-inconnue', 'sens', 'Une route inconnue dans « avant chaque requete vers »',
     '« avant chaque requete vers "…" : » vise une route déclarée dans le même serveur.',
@@ -257,6 +273,18 @@ export const ENTREES_ERREURS_VALEURS_SERVEUR: EntreeErreur[] = [
     'serveur "api" :\n    avant chaque requete :\n        en file d\'attente avec 2 essais :\n            noter "ok"\npage "accueil" :\n    titre "Accueil"',
     'serveur "api" :\n    donnee serie :\n        titre : texte\n    route "series" :\n        tout le monde peut lire serie\n        seul admin peut creer serie\n        seul admin peut modifier serie\n        seul admin peut supprimer serie\n        quand serie est cree :\n            en file d\'attente avec 2 essais :\n                noter "ok"\npage "accueil" :\n    titre "Accueil"',
     'ne s\'écrit pas dans « avant chaque requete »'),
+  e('file-attente-sans-personne', 'sens', 'La personne connectée dans un travail en file d’attente',
+    'Un travail « en file d’attente » se fait plus tard, parfois après un redémarrage : personne n’est connecté à ce moment-là.',
+    'Range la valeur dans un calcul avant le bloc, puis lis ce calcul dedans.',
+    creation(["en file d'attente avec 2 essais :", '    noter utilisateur.id']),
+    creation(['calcul auteur = utilisateur.id', "en file d'attente avec 2 essais :", '    noter auteur']),
+    'se fait plus tard, sans personne connectée'),
+  e('creation-sans-personne', 'sens', 'La personne connectée sur une création ouverte à tous',
+    'Dans « quand … est cree : », « utilisateur » est la personne qui crée la fiche. Si tout le monde peut créer, il n’y a pas toujours quelqu’un de connecté.',
+    'Écris « connecte peut creer … », ou n’emploie pas « utilisateur ».',
+    creation(['noter utilisateur.id'], 'tout le monde'),
+    creation(['noter utilisateur.id']),
+    'même sans se connecter : « utilisateur »'),
   e('donnee-unique-type', 'sens', 'Un champ fichier, liste ou fiche marqué « unique »',
     'Seuls les champs simples (texte, nombre, decimal, date…) peuvent être marqués « unique ».',
     'Retire « unique » sur ce champ ou mets-le sur un champ texte ou nombre.',

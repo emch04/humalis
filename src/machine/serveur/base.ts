@@ -220,7 +220,11 @@ export function lireFiltres(schema: Schema, requete: URLSearchParams): Filtres |
 
 // ─── Les calculs ────────────────────────────────────────────────────────────
 
-export class Refus extends Error {}
+export class Refus extends Error {
+  constructor(message: string, readonly statut = 400) {
+    super(message);
+  }
+}
 
 export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : String(valeur));
 export const estVide = (valeur: unknown): boolean => valeur === null || valeur === undefined || valeur === '' || (Array.isArray(valeur) && valeur.length === 0);

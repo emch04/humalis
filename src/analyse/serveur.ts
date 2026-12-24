@@ -516,7 +516,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
         const cible = serveur.donnees.find((d) => d.nom === donnee);
         if (cible) {
           for (const envoi of route.apresCreation.notifications ?? []) traduireNotification(envoi, cible, serveur, erreur);
-          if (route.apresCreation.corps) traduireApresCreation(route.apresCreation.corps, cible, serveur, erreur);
+          if (route.apresCreation.corps) traduireApresCreation(route.apresCreation.corps, cible, serveur, erreur, route);
         }
       }
     }

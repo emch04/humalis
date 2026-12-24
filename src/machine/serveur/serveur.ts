@@ -706,7 +706,7 @@ export class ServeurMemoire {
         return;
       }
       case 'refuser':
-        throw new Refus(enTexte(this.valeur(i.message, e)));
+        throw new Refus(enTexte(this.valeur(i.message, e)), i.statut);
       case 'fileAttente': {
         for (let essai = 0; essai < i.essais; essai++) {
           try {
@@ -935,7 +935,7 @@ export class ServeurMemoire {
     try {
       reponse = await this.aiguiller(contexte);
     } catch (erreur) {
-      if (erreur instanceof Refus) reponse = rep(400, { erreur: erreur.message });
+      if (erreur instanceof Refus) reponse = rep(erreur.statut, { erreur: erreur.message });
       else {
         const message = erreur instanceof Error ? erreur.message : String(erreur);
         this.options.journal?.(`Erreur du serveur : ${message}`);
@@ -1254,7 +1254,7 @@ export class ServeurMemoire {
         }
         const cree = stock.creer(recue);
         if (route.apresCreation) await this.jouer(route.apresCreation, {
-          fiches: new Map([[route.donnee, cree]]), locaux: new Map(), travail,
+          fiches: new Map([[route.donnee, cree]]), locaux: new Map(), travail, moi: c.moi,
           groupeImpose: donnee.par ? { champ: donnee.par, fiche: cree } : undefined,
         });
         return cree;

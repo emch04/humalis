@@ -909,12 +909,21 @@ ${new Ecriture(serveur).lignes(r.corps, '        ')}
 const slug = (nom: string) => simplifier(nom).replace(/_/g, '-');
 
 /** Les routes des actions d'une route : PATCH /faire/<action>/:id, le même chemin qu'une modification côté page. */
+/** Vrai si le bloc lit « utilisateur ». */
+function employeUtilisateur(noeud: unknown): boolean {
+  if (!noeud || typeof noeud !== 'object') return false;
+  if (!Array.isArray(noeud) && (noeud as { genre?: unknown }).genre === 'utilisateur') return true;
+  return Object.values(noeud).some(employeUtilisateur);
+}
+
 export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string): string {
   if (!route.apresCreation) return '';
   const nom = fiche(route.donnee);
   const groupe = par ? { champ: par, variable: nom } : undefined;
+  // « utilisateur » : la personne de la session vérifiée, jamais une valeur envoyée.
+  const moi = employeUtilisateur(route.apresCreation) ? `            const moi = (req as unknown as { user: Record<string, unknown> }).user;\n` : '';
   return `            const ${nom} = cree;
-${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
+${moi}${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
 }
 
 /** Vrai si un nœud RI serveur exécute un calcul d'optimisation (qui peut durer et sort de la transaction). */

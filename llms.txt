@@ -1676,6 +1676,7 @@ serveur "boutique" :
 - HUM-0732 Un droit de service sur une autre donnée : sert « produit », pas « commande »
 - HUM-0733 Un droit sur une action que la route n’a pas : n'a pas d'action « vendre ». Actions
 - HUM-0734 Un message que personne n’écoute : personne n'écoute « commande-validee »
+- HUM-4214 La personne connectée quand un autre serveur crée : un autre serveur du projet peut créer
 - HUM-0761 « avec animation » sur une cible qui ne l’anime pas : les lignes changent sans glisser
 - HUM-0806 « change d’adresse » sur une cible où la vue web est un cadre : un navigateur ne laisse pas lire l'adresse d'un autre site
 - HUM-0762 « en direct » sur le site statique : ici, la liste est lue une fois
@@ -1788,13 +1789,15 @@ serveur "boutique" :
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
 - HUM-1447 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
 - HUM-1705 Un statut de refus hors 400..599 : entre 400 et 599
-- HUM-1706 Un refus avec statut hors « avant chaque requete » : ne s'écrit que dans « avant chaque requete : »
+- HUM-1706 Un refus avec statut dans une action : ne s'écrit que dans « avant chaque requete : »
 - HUM-1707 Une route inconnue dans « avant chaque requete vers » : n'existe pas dans le serveur
 - HUM-1708 Lecture de « requete.* » hors « avant chaque requete » : ne s’écrit que dans « avant chaque requete : »
 - HUM-1709 Un champ inconnu sur « requete » : écris requete.entete
 - HUM-1710 Un nombre d’essais invalide dans « en file d’attente » : au moins 1
 - HUM-1711 Une file d’attente imbriquée : ne peut pas être imbriqué
 - HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
+- HUM-4215 La personne connectée dans un travail en file d’attente : se fait plus tard, sans personne connectée
+- HUM-4216 La personne connectée sur une création ouverte à tous : même sans se connecter : « utilisateur »
 - HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
 - HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
 - HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »

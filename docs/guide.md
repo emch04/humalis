@@ -6134,6 +6134,38 @@ page "accueil" :
     titre "Congés"
 ```
 
+`utilisateur` y est la personne connectée qui crée la fiche : `utilisateur.id`, `utilisateur.email`,
+`utilisateur.role` et les champs du compte. Il vient de sa session, jamais de ce que l'application
+envoie. `refuser 409 "…"` choisit le statut de la réponse, entre 400 et 599 ; sans nombre, c'est 400.
+Un refus annule tout : la fiche, celles que le bloc a créées et ses changements.
+
+```humalis
+serveur "ateliers" :
+    roles animateur
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+        auteur : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            creer trace avec auteur = utilisateur.email et quoi = "Atelier {atelier.nom}"
+            calcul meme_nom = nombre de atelier ou nom est atelier.nom
+            si meme_nom est superieur a 1 :
+                refuser 409 "Un atelier porte déjà ce nom"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+Quand tout le monde peut créer la fiche, ou qu'un autre serveur du projet peut le faire, personne
+n'est forcément connecté : `utilisateur` n'existe pas, et le compilateur le dit. Dans un bloc
+`en file d'attente`, fait plus tard, range d'abord la valeur : `calcul auteur = utilisateur.id`.
+
 Deux dates se comparent avec `est superieur a`, `est inferieur a` et leurs formes `ou egal a`,
 entre elles ou avec `aujourd'hui`. `jours entre … et …` compte les jours, et `plus 3 jours`
 ou `moins 1 mois` décale une date, comme dans une page. Les calculs (`+`, `-`) restent pour

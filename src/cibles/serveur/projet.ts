@@ -2639,7 +2639,7 @@ ${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, 
         try {
 ${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresCreation(serveur, route, donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps)}
         } catch (erreur) {
-${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreur instanceof Refus) { res.status(400).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
+${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreur instanceof Refus) { res.status(erreur.statut).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
         }
       });
       ${variable}.patch('/:id', ${garde('modifier')}${csrf('modifier')}, async (req, res, next) => {
