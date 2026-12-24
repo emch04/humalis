@@ -667,6 +667,8 @@ export interface ServeurRI {
     notifications?: Extract<InstructionServeurRI, { type: 'notification' }>[];
     /** Le corps transactionnel de « quand … est cree ». */
     apresCreation?: InstructionServeurRI[];
+    /** Le corps transactionnel de « quand … est modifie ». */
+    apresModification?: InstructionServeurRI[];
     /** « creer suivi avec … dans commande.suivi » : les fiches liées, créées avant la réponse. */
     creations?: { donnee: string; valeurs: { champ: string; valeur: ValeurLieeRI }[]; dans?: string }[];
     /** Une page écrit « telecharger bon de … » : la route sert aussi GET /:id/bon. */

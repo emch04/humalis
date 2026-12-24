@@ -26,7 +26,7 @@ function parcourir(liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 export function instructionsDuServeur(serveur: ServeurRI): InstructionServeurRI[] {
   const blocs: InstructionServeurRI[][] = [
     ...(serveur.taches ?? []).map((t) => t.corps),
-    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? [], r.apresCreation ?? []]),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? [], r.apresCreation ?? [], r.apresModification ?? []]),
     ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
   ];
   const toutes: InstructionServeurRI[] = [];

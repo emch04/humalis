@@ -375,7 +375,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
 
     if (route.droitAgent) {
       const da = route.droitAgent;
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresModification || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
       }
       if (da.qui === 'tout_le_monde') {
@@ -388,7 +388,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
 
     if (route.droitsMcp?.length) {
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresModification || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler « agent externe » et d’autres règles : écrivez une route dédiée pour les outils MCP.`, route.droitsMcp[0]!.ligne);
       }
       const mcpVus = new Set<string>();
@@ -519,6 +519,13 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
           if (route.apresCreation.corps) traduireApresCreation(route.apresCreation.corps, cible, serveur, erreur, route);
         }
       }
+    }
+
+    if (route.apresModification) {
+      const { donnee, corps, ligne } = route.apresModification;
+      const cible = serveur.donnees.find((d) => d.nom === donnee);
+      if (donnee !== servie || !cible) erreur(`la route « ${route.adresse} » sert « ${servie ?? 'aucune donnée'} » : elle ne voit pas la modification de « ${donnee} ».`, ligne);
+      else traduireApresCreation(corps, cible, serveur, erreur, route, 'modifier');
     }
 
     if (servie !== undefined && !serveur.donnees.find((d) => d.nom === servie)?.comptes) {

@@ -1177,6 +1177,8 @@ export const CODES: Record<string, string> = {
   "file-attente-sans-personne": "HUM-4215",
   "creation-sans-personne": "HUM-4216",
   "heures-dans-une-page": "HUM-4217",
+  "modification-double": "HUM-4218",
+  "modification-autre-donnee": "HUM-4219",
   "donnee-unique-type": "HUM-1713",
   "donnee-index-champ-inconnu": "HUM-1714",
   "donnee-index-champ-double": "HUM-1715",

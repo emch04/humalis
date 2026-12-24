@@ -27,7 +27,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.apresModification !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -38,7 +38,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
   let trouve = false;
-  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]), ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)])];
+  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresModification ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]), ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)])];
   for (const bloc of blocs) parcourir(bloc, (i) => { trouve ||= voir(i); });
   return trouve;
 }
@@ -929,29 +929,28 @@ function lecturesDe(noeud: unknown, trouvees: (FiltreServeurRI[] | null)[] = [])
 }
 
 /**
- * Une création qui peut être refusée d'après d'autres fiches (« au plus trois par personne », « ces dates sont déjà prises ») attend la
+ * Une écriture qui peut être refusée d'après d'autres fiches (« au plus trois par personne », « ces dates sont déjà prises ») attend la
  * fin de la précédente : sans cela, deux créations en même temps se liraient avant de s'écrire et passeraient toutes les deux. Quand
  * toutes ses lectures sont celles de la personne, seules ses propres créations s'attendent.
  */
-export function cleDeCreation(route: Route): string | undefined {
-  const corps = route.apresCreation;
+export function cleDEcriture(route: Route, corps: InstructionServeurRI[] | undefined): string | undefined {
   if (!corps) return undefined;
   let refuse = false;
   parcourir(corps, (i) => { if (i.type === 'refuser') refuse = true; });
   const lectures = refuse ? lecturesDe(corps) : [];
   if (lectures.length === 0) return undefined;
   const aLaPersonne = lectures.every((l) => l?.some((f) => f.operateur === 'egal' && f.valeur.genre === 'utilisateur' && f.valeur.champ === 'id'));
-  return aLaPersonne ? `${chaine(`creer ${route.donnee} par `)} + String((req as unknown as { user?: { id?: unknown } }).user?.id)` : chaine(`creer ${route.donnee}`);
+  return aLaPersonne ? `${chaine(`ecrire ${route.donnee} par `)} + String((req as unknown as { user?: { id?: unknown } }).user?.id)` : chaine(`ecrire ${route.donnee}`);
 }
 
-export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string): string {
-  if (!route.apresCreation) return '';
+export function codeApresEcriture(serveur: ServeurRI, route: Route, corps: InstructionServeurRI[] | undefined, ecrite: 'cree' | 'modifiee', par?: string): string {
+  if (!corps) return '';
   const nom = fiche(route.donnee);
   const groupe = par ? { champ: par, variable: nom } : undefined;
   // « utilisateur » : la personne de la session vérifiée, jamais une valeur envoyée.
-  const moi = employeUtilisateur(route.apresCreation) ? `            const moi = (req as unknown as { user: Record<string, unknown> }).user;\n` : '';
-  return `            const ${nom} = cree;
-${moi}${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
+  const moi = employeUtilisateur(corps) ? `            const moi = (req as unknown as { user: Record<string, unknown> }).user;\n` : '';
+  return `            const ${nom} = ${ecrite};
+${moi}${new Ecriture(serveur, groupe, false, undefined, true).lignes(corps, '            ')}`;
 }
 
 /** Vrai si un nœud RI serveur exécute un calcul d'optimisation (qui peut durer et sort de la transaction). */
@@ -1433,7 +1432,7 @@ export function codeGestionnairesFileAttente(serveur: ServeurRI): string {
   const tachesFile: Extract<InstructionServeurRI, { type: 'fileAttente' }>[] = [];
   const blocs = [
     ...(serveur.taches ?? []).map((t) => t.corps),
-    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresModification ?? [], r.apresPaiement ?? []]),
     ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
     ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]),
     ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)]),

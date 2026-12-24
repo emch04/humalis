@@ -360,6 +360,7 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
       for (const action of route.actions ?? []) parcourir(action.corps, routes);
       if (route.apresPaiement) parcourir(route.apresPaiement.corps, routes);
       if (route.apresCreation?.corps) parcourir(route.apresCreation.corps, routes);
+      if (route.apresModification) parcourir(route.apresModification.corps, routes);
     }
     for (const tache of serveur.taches ?? []) parcourir(tache.corps, routes);
     for (const receveur of serveur.receveurs ?? []) parcourir(receveur.corps, routes);

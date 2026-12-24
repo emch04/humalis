@@ -6199,6 +6199,30 @@ Quand le bloc ne lit que les fiches de la personne (`auteur est utilisateur.id`)
 que ses propres créations. Cela vaut pour cette route ; une action qui crée la même fiche a ses
 propres vérifications.
 
+`quand … est modifie :` fait de même pour une modification reçue par la route : la fiche a déjà ses
+nouvelles valeurs, `utilisateur` est la personne qui modifie, et `refuser` remet tout comme avant.
+
+```humalis
+serveur "ateliers" :
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut modifier atelier
+        quand atelier est modifie :
+            creer trace avec auteur = utilisateur.email et quoi = "Atelier renommé en {atelier.nom}"
+            si atelier.nom est "interdit" :
+                refuser "Ce nom est réservé"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+`changer` dans une action ou une tâche ne passe pas par ces deux blocs : ils gardent la route.
+
 Quand tout le monde peut créer la fiche, ou qu'un autre serveur du projet peut le faire, personne
 n'est forcément connecté : `utilisateur` n'existe pas, et le compilateur le dit. Dans un bloc
 `en file d'attente`, fait plus tard, range d'abord la valeur : `calcul auteur = utilisateur.id`.

@@ -2225,6 +2225,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
   const resumes: ResumeServeur[] = [];
   let apresCreation: ApresCreation | undefined;
   let apresPaiement: ApresPaiement | undefined;
+  let apresModification: Route['apresModification'];
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
   let enveloppe: Route['enveloppe'];
@@ -2256,6 +2257,14 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
       flux.attendre('PONCTUATION', ':', 'deux-points après « est payee »');
       if (apresPaiement) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est payee » : il est déjà écrit ligne ${apresPaiement.ligne}.`, debutQuand.ligne);
       apresPaiement = { donnee, corps: analyserCorpsServeur(flux), ligne: debutQuand.ligne };
+    } else if ((flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) && estLeMot(flux.regarder(2), 'est') && (estLeMot(flux.regarder(3), 'modifie') || estLeMot(flux.regarder(3), 'modifiee'))) {
+      const debutQuand = flux.avancer();
+      const { nom: donnee } = flux.attendreNom('le nom de la donnée');
+      flux.avancer();
+      flux.avancer();
+      flux.attendre('PONCTUATION', ':', 'deux-points après « est modifie »');
+      if (apresModification) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est modifie » : il est déjà écrit ligne ${apresModification.ligne}.`, debutQuand.ligne);
+      apresModification = { donnee, corps: analyserCorpsServeur(flux), ligne: debutQuand.ligne };
     } else if (flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) {
       if (apresCreation) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est cree » : il est déjà écrit ligne ${apresCreation.ligne}.`, flux.actuel().ligne);
       apresCreation = analyserApresCreation(flux);
@@ -2332,7 +2341,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
     if (messageCreation) enveloppe.messageCreation = messageCreation;
     if (messageModification) enveloppe.messageModification = messageModification;
   }
-  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), ...(!enveloppe && messageCreation ? { messageCreation } : {}), ...(!enveloppe && messageModification ? { messageModification } : {}), regles, ...(fermees.length ? { fermees } : {}), ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
+  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), ...(!enveloppe && messageCreation ? { messageCreation } : {}), ...(!enveloppe && messageModification ? { messageModification } : {}), regles, ...(fermees.length ? { fermees } : {}), ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresModification ? { apresModification } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
 }
 
 /** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord ». */

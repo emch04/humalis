@@ -93,6 +93,7 @@ const PHRASES: readonly { blocs: readonly GenreBloc[]; ligne: RegExp; mots: read
   { blocs: ['donnee'], ligne: /\bcalcul[eé]\b/, mots: ['calcule', 'somme', 'plus'], entree: 'calcule somme nombre' },
   { blocs: ['donnee'], ligne: /\bau\s+plus\b/, mots: ['au', 'plus', 'par'], entree: 'au plus par' },
   { blocs: ['route'], ligne: /\bpar\s+identifiant\b/, mots: ['par', 'identifiant'], entree: 'par identifiant' },
+  { blocs: ['route'], ligne: /^\s*quand\b.*\best\s+modifi[eé]e?\b/, mots: ['quand', 'est', 'modifie', 'modifiee'], entree: 'quand est modifie' },
   { blocs: ['route'], ligne: /^\s*quand\b/, mots: ['quand', 'est', 'cree'], entree: 'quand est cree envoyer email sujet admins' },
   { blocs: ['apresCreation'], ligne: /^\s*envoyer\s+email\b/, mots: ['envoyer', 'email', 'admins', 'aux', 'sujet'], entree: 'quand est cree envoyer email sujet admins' },
   { blocs: ['apresCreation'], ligne: /^\s*cr[eé]er\b/, mots: ['creer', 'avec', 'dans'], entree: 'creer avec dans' },

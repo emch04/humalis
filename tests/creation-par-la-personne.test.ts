@@ -121,6 +121,44 @@ r.place = statuts(await Promise.all(Array.from({ length: 8 }, (_, i) => q('POST'
 r.places = (await stockages.place.lister()).length;
 srv.close();`);
 
+/** « quand … est modifiee » : la même garde sur une modification, avec une trace et un nom qui reste unique. */
+const MODIFICATION = `serveur "ateliers" :
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+        auteur : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        connecte peut modifier atelier
+        quand atelier est modifie :
+            creer trace avec auteur = utilisateur.email et quoi = atelier.nom
+            changer atelier.auteur par utilisateur.id
+            calcul pareils = nombre de atelier ou nom est atelier.nom
+            si pareils est superieur a 1 :
+                refuser 409 "Un atelier porte déjà ce nom"
+    route "traces" :
+        connecte peut lire trace
+
+page "accueil" :
+    titre "Ateliers"
+`;
+
+const RENOMMER = (stockages: string[]) => SCENARIO(stockages).replace(/r\.un = [\s\S]*?srv\.close\(\);/, () => String.raw`
+const un = (await q('POST', '/api/ateliers', { nom: 'Bois', auteur: '' }, awa)).corps, deux = (await q('POST', '/api/ateliers', { nom: 'Fer', auteur: '' }, awa)).corps, trois = (await q('POST', '/api/ateliers', { nom: 'Cuir', auteur: '' }, awa)).corps;
+r.bon = await q('PATCH', '/api/ateliers/' + un.id, { nom: 'Chêne', auteur: ids.ben }, awa);
+r.pris = await q('PATCH', '/api/ateliers/' + deux.id, { nom: 'Chêne' }, ben);
+r.enPlus = (await q('PATCH', '/api/ateliers/' + deux.id, { nom: 'X', utilisateur: { id: ids.ben } }, awa)).statut;
+r.inconnu = (await q('PATCH', '/api/ateliers/nulle-part', { nom: 'X' }, awa)).statut;
+r.sans = (await q('PATCH', '/api/ateliers/' + deux.id, { nom: 'X' })).statut;
+// Deux ateliers renommés du même nom, en même temps : un seul l'obtient.
+r.ensemble = (await Promise.all([deux, trois, deux, trois].map((a) => q('PATCH', '/api/ateliers/' + a.id, { nom: 'Lin' }, ben)))).map((x) => x.statut).sort();
+r.noms = (await stockages.atelier.lister()).map((f) => f.nom).sort();
+r.traces = (await stockages.trace.lister()).map((f) => f.auteur + ' ' + f.quoi).sort();
+srv.close();`);
+
 const erreurs = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
 
 describe('à la création, la personne connectée et le refus avec statut', () => {
@@ -149,6 +187,42 @@ describe('à la création, la personne connectée et le refus avec statut', () =
     expect(r.place).toBe([201, ...Array(7).fill(409)].join(','));
     expect(r.places).toBe(1);
   }, 240_000);
+
+  it.each(BASES)('une modification a la même garde : %s', (_, base) => {
+    const r = jouer(MODIFICATION, `modification-personne-${base}`, RENOMMER, base) as Record<string, any>;
+    expect([r.bon.statut, r.bon.corps.nom, r.bon.corps.auteur]).toEqual([200, 'Chêne', r.ids.awa]);
+    expect(r.pris).toEqual({ statut: 409, corps: { erreur: 'Un atelier porte déjà ce nom' } });
+    expect(r.enPlus).toBe(400);
+    expect(r.inconnu).toBe(404);
+    expect([401, 403]).toContain(r.sans);
+    // Deux demandes sur le même atelier : renommer une seconde fois du même nom est permis ; sur l'autre, refusé.
+    expect(r.ensemble).toEqual([200, 200, 409, 409]);
+    expect(r.noms.filter((n: string) => n === 'Lin')).toHaveLength(1);
+    expect(r.traces).toEqual(['awa@essai.test Chêne', 'ben@essai.test Lin', 'ben@essai.test Lin']);
+  }, 240_000);
+
+  it('« humalis lancer » garde aussi les modifications', async () => {
+    const machine = new Machine({ adresse: () => 'http://localhost:5173', lireApiExterne, journal: () => undefined });
+    await machine.charger(MODIFICATION);
+    const essai = machine.serveur!.comptesDEssai[0]!;
+    const appeler = async (methode: string, chemin: string, corps?: unknown, jeton?: string) => {
+      const x = await machine.traiter({ methode, chemin, requete: new URLSearchParams(), entetes: { ...(jeton ? { authorization: `Bearer ${jeton}` } : {}), cookie: 'astratra_csrf=essai', 'x-csrf-token': 'essai' }, ...(corps ? { corps } : {}) } as never);
+      return { statut: x.statut, corps: typeof x.corps === 'string' && x.corps ? JSON.parse(x.corps) : x.corps } as { statut: number; corps: any };
+    };
+    try {
+      const jeton = (await appeler('POST', '/auth/login', { email: essai.email, password: essai.motDePasse })).corps.data.token;
+      const [a, b] = [(await appeler('POST', '/api/ateliers', { nom: 'Bois', auteur: '' }, jeton)).corps, (await appeler('POST', '/api/ateliers', { nom: 'Fer', auteur: '' }, jeton)).corps];
+      const traces = async () => (await appeler('GET', '/api/traces', undefined, jeton)).corps.length;
+      const avant = await traces();
+      expect((await appeler('PATCH', `/api/ateliers/${a.id}`, { nom: 'Chêne' }, jeton)).statut).toBe(200);
+      expect(await appeler('PATCH', `/api/ateliers/${b.id}`, { nom: 'Chêne' }, jeton)).toEqual({ statut: 409, corps: { erreur: 'Un atelier porte déjà ce nom' } });
+      expect((await appeler('GET', `/api/ateliers/${b.id}`, undefined, jeton)).corps.nom).toBe('Fer');
+      expect(await traces()).toBe(avant + 1);
+      expect((await appeler('PATCH', '/api/ateliers/nulle-part', { nom: 'X' }, jeton)).statut).toBe(404);
+    } finally {
+      await machine.arreter?.();
+    }
+  });
 
   it('« humalis lancer » répond pareil', async () => {
     const machine = new Machine({ adresse: () => 'http://localhost:5173', lireApiExterne, journal: () => undefined });

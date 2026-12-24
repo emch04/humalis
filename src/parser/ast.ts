@@ -812,6 +812,8 @@ export interface Route {
   regles: Regle[];
   /** « quand message est cree : … » : les e-mails que la création d'une fiche fait partir. */
   apresCreation?: ApresCreation;
+  /** « quand commande est modifiee : » : une modification reçue par cette route, vérifiée avant d'être gardée. */
+  apresModification?: { donnee: string; corps: InstructionServeur[]; ligne: number };
   /** « seul gerant peut faire "rembourser" sur commande : ». */
   actions?: ActionServeur[];
   apresPaiement?: ApresPaiement;

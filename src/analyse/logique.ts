@@ -112,6 +112,8 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
     const creation = route.apresCreation;
     const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
     if (creation?.corps && creee) parcourir(creation.corps, new Map([[creee.nom, creee]]));
+    const changee = serveur.donnees.find((d) => d.nom === route.apresModification?.donnee);
+    if (route.apresModification && changee) parcourir(route.apresModification.corps, new Map([[changee.nom, changee]]));
     for (const action of route.actions ?? []) {
       const d = serveur.donnees.find((x) => x.nom === action.donnee);
       parcourir(action.corps, d ? new Map([[d.nom, d]]) : new Map());
@@ -335,7 +337,7 @@ class Traduction {
   /** Dans « quand … est cree » : « refuser <statut> » y est permis, la création est annulée. */
   dansCreation = false;
   /** « quand … est cree » d'une route où l'on crée sans être connecté : qui peut le faire. */
-  creationSansPersonne: { par: 'tous' | 'service'; donnee: string } | undefined;
+  creationSansPersonne: { par: 'tous' | 'service'; donnee: string; action: 'creer' | 'modifier' } | undefined;
   /** Dans un bloc « en file d'attente » : l'imbrication est interdite. */
   dansFileAttente = false;
 
@@ -374,8 +376,8 @@ class Traduction {
     }
     if (nom === 'utilisateur') {
       if (this.dansFileAttente) this.erreur('le travail « en file d’attente » se fait plus tard, sans personne connectée : notez d’abord la valeur, par exemple « calcul auteur = utilisateur.id », puis employez « auteur ».', ligne);
-      else if (this.creationSansPersonne?.par === 'tous') this.erreur(`tout le monde peut créer « ${this.creationSansPersonne.donnee} » sur cette route, même sans se connecter : « utilisateur » n’existe pas ici. Écrivez « connecte peut creer ${this.creationSansPersonne.donnee} ».`, ligne);
-      else if (this.creationSansPersonne) this.erreur(`un autre serveur du projet peut créer « ${this.creationSansPersonne.donnee} » sur cette route, sans personne connectée : « utilisateur » n’existe pas ici.`, ligne);
+      else if (this.creationSansPersonne?.par === 'tous') this.erreur(`tout le monde peut ${this.creationSansPersonne.action === 'creer' ? 'créer' : 'modifier'} « ${this.creationSansPersonne.donnee} » sur cette route, même sans se connecter : « utilisateur » n’existe pas ici. Écrivez « connecte peut ${this.creationSansPersonne.action} ${this.creationSansPersonne.donnee} ».`, ligne);
+      else if (this.creationSansPersonne) this.erreur(`un autre serveur du projet peut ${this.creationSansPersonne.action === 'creer' ? 'créer' : 'modifier'} « ${this.creationSansPersonne.donnee} » sur cette route, sans personne connectée : « utilisateur » n’existe pas ici.`, ligne);
       else if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
       return { genre: 'utilisateur', champ };
     }
@@ -1562,15 +1564,15 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
 }
 
 /**
- * « quand commande est cree : » : la fiche créée est connue, et « utilisateur » est la personne connectée qui la crée.
- * Sur une route où l'on crée sans se connecter, ou qu'un autre serveur du projet peut appeler seul, il n'y en a pas.
+ * « quand commande est cree : », « quand commande est modifiee : » : la fiche écrite est connue, et « utilisateur » est la personne
+ * connectée qui l'écrit. Sur une route où l'on écrit sans se connecter, ou qu'un autre serveur du projet peut appeler seul, il n'y en a pas.
  */
-export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur, route: Route): InstructionServeurRI[] {
+export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur, route: Route, action: 'creer' | 'modifier' = 'creer'): InstructionServeurRI[] {
   const traduction = new Traduction(serveur, erreur, true);
   traduction.dansCreation = true;
-  const quiCree = route.regles.filter((r) => r.actions.includes('creer') || (r.actions.includes('modifier') && !route.regles.some((x) => x.actions.includes('creer'))));
-  if (quiCree.some((r) => r.qui === 'tout_le_monde')) traduction.creationSansPersonne = { par: 'tous', donnee: donnee.nom };
-  else if (route.droitsServices?.some((d) => d.actions.includes('creer'))) traduction.creationSansPersonne = { par: 'service', donnee: donnee.nom };
+  const quiEcrit = route.regles.filter((r) => r.actions.includes(action) || (r.actions.includes('modifier') && !route.regles.some((x) => x.actions.includes(action))));
+  if (quiEcrit.some((r) => r.qui === 'tout_le_monde')) traduction.creationSansPersonne = { par: 'tous', donnee: donnee.nom, action };
+  else if (route.droitsServices?.some((d) => d.actions.includes(action))) traduction.creationSansPersonne = { par: 'service', donnee: donnee.nom, action };
   return traduction.corps(corps, new Map([[donnee.nom, donnee]]));
 }
 

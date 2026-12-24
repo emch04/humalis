@@ -6202,6 +6202,30 @@ server instances: ten creations sent together do not get past the limit. When th
 the person's own records (`auteur est utilisateur.id`), each person only waits for their own
 creations. This holds for this route; an action that creates the same record has its own checks.
 
+`quand … est modifie :` does the same for a change received by the route: the record already has its
+new values, `utilisateur` is the person making the change, and `refuser` puts everything back.
+
+```humalis
+serveur "ateliers" :
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut modifier atelier
+        quand atelier est modifie :
+            creer trace avec auteur = utilisateur.email et quoi = "Workshop renamed to {atelier.nom}"
+            si atelier.nom est "interdit" :
+                refuser "This name is reserved"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+`changer` in an action or a task does not go through these two blocks: they guard the route.
+
 When everyone can create the record, or when another server of the project can, nobody is
 necessarily signed in: `utilisateur` does not exist, and the compiler says so. In an
 `en file d'attente` block, done later, store the value first: `calcul auteur = utilisateur.id`.

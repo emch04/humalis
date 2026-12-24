@@ -356,6 +356,7 @@ export function completer(index: Index, ligne: number, colonne: number): Complet
           ...mots(['connecte'], 'route', (e) => ({ libelle: `${e.accentue ?? e.mot} peut`, insertion: `${e.accentue ?? e.mot} peut `, filtre: 'connecte peut' })),
           ...mots(['seul'], 'route', () => ({ libelle: 'seul admin peut', insertion: 'seul admin peut ', filtre: 'seul admin peut' })),
           ...tournure('quand est cree envoyer email sujet admins', 'quand … est cree :', 'quand ${1:donnee} est cree :'),
+          ...tournure('quand est modifie', 'quand … est modifie :', 'quand ${1:donnee} est modifie :'),
         ]);
       case 'donnee':
       case 'style':

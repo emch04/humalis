@@ -1167,7 +1167,8 @@ export class ServeurMemoire {
       const action = methode === 'PATCH' ? 'modifier' : 'supprimer';
       const refus = gardeDe(action) ?? filtreCsrf(action);
       if (refus) return refus;
-      return this.transactions.enFile(() => {
+      const travail = nouveauTravail();
+      const faire = async (): Promise<Reponse> => {
         const v = visible(action, premier);
         if (!('fiche' in v)) return v;
         if (action === 'supprimer') {
@@ -1182,9 +1183,19 @@ export class ServeurMemoire {
         const calcul = this.calculsModifies(donnee, v.fiche, envoi.valeur, c.moi);
         if (calcul) return rep(calcul.statut, { erreur: calcul.erreur });
         const modifie = stock.modifier(premier, envoi.valeur)!;
-        this.annoncerEcriture(route.donnee, donnee, modifie);
+        if (!route.apresModification) {
+          this.annoncerEcriture(route.donnee, donnee, modifie);
+          return rep(200, modifie);
+        }
+        await this.jouer(route.apresModification, { fiches: new Map([[route.donnee, modifie]]), locaux: new Map(), travail, moi: c.moi, groupeImpose: donnee.par ? { champ: donnee.par, fiche: modifie } : undefined });
+        noter(travail, route.donnee, donnee.par ? modifie[camel(donnee.par)] : undefined);
         return rep(200, modifie);
-      });
+      };
+      // « quand … est modifie » : la modification et ce que le bloc écrit, tout ou rien.
+      if (action === 'supprimer' || !route.apresModification) return this.transactions.enFile(faire);
+      const reponse = await this.transactions.executer(faire);
+      if (reponse.statut === 200) this.terminer(travail);
+      return reponse;
     }
     return rep(404, { erreur: "cette adresse n'existe pas sur ce serveur" });
   }
