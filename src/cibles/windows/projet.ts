@@ -408,7 +408,7 @@ function sourcesCs(application: Application): string {
         args.push(`PlaceJeton: ${chaineCs(place.genre === 'autorisation' ? 'autorisation' : `${place.genre}:${place.nom}`)}`);
       }
       if (s.essais) args.push(`Essais: ${s.essais}`);
-      if (s.delai) args.push(`Delai: ${s.delai}`);
+      if (s.delai) args.push(`Delai: ${s.delai * 1000}`);
       const noms = nomsDeLaSource(application, s, cleJson);
       if (noms.length) args.push(`Noms: new NomsDeSource(${noms.map(([api, interne]) => `(${chaineCs(api)}, ${chaineCs(interne)})`).join(', ')})${champsLibres(s).length ? `.Libres(${champsLibres(s).map(chaineCs).join(', ')})` : ''}`);
       e.ligne(`public static readonly Source ${sourceCs(s.nom).slice('Sources.'.length)} = new(${args.join(', ')});`);
