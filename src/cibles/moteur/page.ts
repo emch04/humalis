@@ -1339,7 +1339,11 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       this.ecrireDepartsMoteur(corps);
       if (memoire.length > 0) corps.ligne('relire();');
       if (this.chargements.length > 0) {
-        corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
+        if (this.chargementRelisible) {
+          corps.bloc('const auChargement = async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '};');
+          corps.ligne('relireApresRefus(auChargement);');
+          corps.ligne('executer(auChargement);');
+        } else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
       }
     });
     const arbre = this.groupe(this.ecran.vue, null);

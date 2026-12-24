@@ -367,11 +367,13 @@ const changer = (texte: string, avant: string | RegExp, apres: string, ou: strin
 
 /** Serveur.kt : l'envoi gardé, classé sans rien demander à la personne ; une lecture passe après ce qui attend, et porte ses retouches. */
 export function serveurKotlinAvecEnvois(code: string): string {
-  const c = (t: string, a: string, b: string) => changer(t, a, b, 'Serveur.kt');
+  const c = (t: string, a: string | RegExp, b: string) => changer(t, a, b, 'Serveur.kt');
   let t = c(code, '        cleEnvoi: String? = null,\n        sansReponse: Boolean = false,\n', '        cleEnvoi: String? = null,\n        sansReponse: Boolean = false,\n        pose: PoseHumalis? = null,\n');
   t = c(t, "            // Une valeur hors de ses limites n'est pas envoyée", "            if (verbe == \"GET\") EnvoisDesSources.avantDeLire(source)\n            val demandeeA = System.currentTimeMillis()\n            // Une valeur hors de ses limites n'est pas envoyée");
   t = c(t, 'return if (source == null) recue else source.noms.recus(recue)', 'return if (source == null) recue else EnvoisDesSources.retoucher(source.noms.recus(recue), pose, adresseComplete(adresse, id, source, filtres) + (dans ?: ""), source, demandeeA)');
-  t = c(t, '        horsLigne: Boolean = false,\n    ): Any? = try {\n        appel(adresse, methode, envoi, id, source, filtres, dans, suivi)', '        horsLigne: Boolean = false,\n        pose: PoseHumalis? = null,\n    ): Any? = try {\n        appel(adresse, methode, envoi, id, source, filtres, dans, suivi, pose = pose)');
+  // Avec « et rend un son », la même lecture porte un paramètre de plus.
+  const lire = /        horsLigne: Boolean = false,\n    \): Any\? = try \{\n        appel\((adresse, methode, envoi, id, source, filtres, dans, (?:rend, )?suivi)\)/.exec(t);
+  t = c(t, lire?.[0] ?? 'la lecture', `        horsLigne: Boolean = false,\n        pose: PoseHumalis? = null,\n    ): Any? = try {\n        appel(${lire?.[1]}, pose = pose)`);
   t = c(t, '        if (cleEnvoi != null) entetes["X-Humalis-Envoi"] = cleEnvoi\n', '        if (cleEnvoi != null) entetes[if (source == null) "X-Humalis-Envoi" else "Idempotency-Key"] = cleEnvoi\n');
   return c(t, '    /** Une coupure ne prouve pas que la session est ouverte. */\n', String.raw`    /** Un envoi de la file : parti, refusé, ou à refaire. */
     suspend fun tenterEnvoi(e: Map<String, Any?>, source: SourceHumalis): IssueEnvoi {

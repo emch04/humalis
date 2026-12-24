@@ -122,6 +122,13 @@ describe('ce que l’envoi garde de l’écran', () => {
       { source: 'atelier', methode: 'PATCH', adresse: 'profil' },
     ]);
   });
+  it('sur le web, une page et un composant relisent leur chargement après un refus', async () => {
+    const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
+    const chargement = ['>quand la page se charge :', '>>envoyer requete vers "profil" de la source "atelier" dans compte'];
+    const f = genererProjetMoteur(pourLaCible(compiler(programme(...SOURCE, 'variable compte = rien avec partagee', '', 'composant "Fiche" :', ...chargement, '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', ">>si compte n'est pas rien :", '>>>calcul moi = compte.profil', '>>>changer compte.profil.nom par "x"', '>>>modifier moi dans "profil" de la source "atelier" avec nom = "x" hors ligne', '', 'page "accueil" :', '>titre "A"', ...chargement, '>Fiche')).application!, 'web'), { nom: 'e', adresse: 'http://localhost', source: 'a.humalis' });
+    expect(f.get('src/couches/accueil.js')).toMatch(/relireApresRefus\(auChargement\);/);
+    expect(f.get('src/humalis/composants.js')).toMatch(/relireApresRefus\(/);
+  });
   it('sans « hors ligne » vers une source, rien ne change', () => {
     const { application, actions } = actionsDe(page(), 'chargement');
     expect(application.envoisGardes).toBeUndefined();

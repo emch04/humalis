@@ -408,7 +408,8 @@ export function serveurCsAvecEnvois(code: string): string {
   const c = (t: string, a: string | RegExp, b: string | ((l: string) => string)) => changer(t, a, b, 'Serveur.cs');
   let t = c(code, /public static async Task<object\?> Appel\([^\n]*\)\n/, (l) => `${l.trimEnd().slice(0, -1)}, PoseHumalis? pose = null)\n`);
   t = c(t, /public static async Task<\(bool ok, object\? valeur\)> Lire\([^\n]*\)\n/, (l) => `${l.trimEnd().slice(0, -1)}, PoseHumalis? pose = null)\n`);
-  t = c(t, 'await Appel(adresse, null, envoi, id, source, filtres, dans, suivi);', 'await Appel(adresse, null, envoi, id, source, filtres, dans, suivi, pose: pose);');
+  // Avec « et rend un son », la même lecture porte un paramètre de plus.
+  t = c(t, /await Appel\(adresse, null, envoi, id, source, filtres, dans, (?:rend, )?suivi\);/, (l) => l.replace(');', ', pose: pose);'));
   t = c(t, "            // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.\n", (l) => `            if (verbe == "GET") await EnvoisDesSources.AvantDeLire(source);\n            var demandeeA = DateTime.UtcNow;\n${l}`);
   t = c(t, 'return source?.Noms is { } noms ? noms.Recus(recue) : recue;', 'return EnvoisDesSources.Retoucher(source?.Noms is { } noms ? noms.Recus(recue) : recue, pose, uri.AbsoluteUri + dans, source, demandeeA);');
   return c(t, '    /// <summary>Une coupure ne prouve pas que la session est ouverte.</summary>\n', String.raw`    /// <summary>Un envoi de la file : parti, refusé, ou à refaire.</summary>

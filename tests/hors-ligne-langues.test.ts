@@ -24,3 +24,13 @@ describe('les phrases de la file, dans chaque langue', () => {
     expect(lu).not.toMatch(/(static let|const val|const string) (attendra|ATTENDRA|Attendra)\b/);
   });
 });
+
+describe('avec une route qui rend un son', () => {
+  // Le transport produit n'est pas tout à fait le même : la file s'y ajoute aussi.
+  const sons = atelier('https://api.exemple.fr').replace("pages gardees sur l'appareil", `source "voix" :\n    adresse "https://voix.exemple.fr"\n    donnee phrase :\n        texte : texte\n    route "dire" :\n        creer phrase et rend un son\n\npages gardees sur l'appareil`)
+    .replace('    champ "Nom"\n', `    champ "Nom"\n    variable son = rien\n    bouton "Dire"\n    quand l'utilisateur clique sur "Dire" :\n        envoyer requete vers "dire" de la source "voix" avec texte = "bonjour" dans son\n        jouer le son son\n`);
+  it.each([['web', () => genererProjetMoteur(pourLaCible(compiler(sons).application!, 'web'), options)], ['apple', () => genererProjetApple(pourLaCible(compiler(sons).application!, 'apple'), options)], ['android', () => genererProjetAndroid(pourLaCible(compiler(sons).application!, 'android'), options)], ['windows', () => genererProjetWindows(pourLaCible(compiler(sons).application!, 'windows'), options)]])('%s', (_, produire) => {
+    expect(compiler(sons).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    expect(produire).not.toThrow();
+  });
+});
