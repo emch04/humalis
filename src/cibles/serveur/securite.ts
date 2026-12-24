@@ -560,19 +560,28 @@ export function creerSecurite({
   };
 
   const signer = (texte: string) => createHmac('sha256', cleEtape).update(texte).digest('base64url');
-  const creerJeton = (compte: string) => {
-    const corps = Buffer.from(JSON.stringify({ compte, fin: horloge() + DUREE_ETAPE, n: randomBytes(8).toString('hex') })).toString('base64url');
+  /** Le mot de passe du moment, en empreinte : changé pendant l'étape, celle-ci ne finit plus. */
+  const epoque = (compte: Compte) => signer('epoque:' + String(compte.id) + ':' + String(compte.passwordHash ?? '')).slice(0, 16);
+  const creerJeton = (compte: Compte) => {
+    const corps = Buffer.from(JSON.stringify({ compte: String(compte.id), fin: horloge() + DUREE_ETAPE, n: randomBytes(8).toString('hex'), e: epoque(compte) })).toString('base64url');
     return corps + '.' + signer(corps);
   };
-  const lireJeton = (jeton: unknown): string | null => {
+  const lireJeton = (jeton: unknown): { compte: string; e: string } | null => {
     if (typeof jeton !== 'string') return null;
     const [corps, signature] = jeton.split('.');
     if (!corps || !signature) return null;
     const attendue = Buffer.from(signer(corps));
     const recue = Buffer.from(signature);
     if (attendue.length !== recue.length || !timingSafeEqual(attendue, recue)) return null;
-    const { compte, fin } = JSON.parse(Buffer.from(corps, 'base64url').toString()) as { compte: string; fin: number };
-    return fin > horloge() ? compte : null;
+    const lu = JSON.parse(Buffer.from(corps, 'base64url').toString()) as { compte: string; fin: number; e: string };
+    return lu.fin > horloge() ? lu : null;
+  };
+  /** Le compte dont l'étape est ouverte, s'il n'a pas changé depuis. */
+  const compteDeLEtape = async (jeton: unknown): Promise<Compte> => {
+    const lu = lireJeton(jeton);
+    const compte = lu ? ((await usersStore.findById(lu.compte)) as Compte | null) : null;
+    if (!lu || !compte || epoque(compte) !== lu.e) throw new Refus(401, 'cette connexion a expiré : recommencez');
+    return compte;
   };
 
   const moiDe = (req: Request) => String((req as unknown as { user?: { id?: unknown } }).user?.id ?? '');
@@ -741,7 +750,7 @@ export function creerSecurite({
         // Sans application de codes, le premier code part tout seul ; s'il en reste un en route, il suffit.
         const premier = choix[0]?.moyen;
         if (premier === 'email' || premier === 'sms') await protection.envoyer(compte, 'connexion', premier).catch((erreur: unknown) => { if (!(erreur instanceof RefusProtection)) throw erreur; });
-        res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(id), moyens: choix, ...(joursConfiance > 0 ? { confiance: joursConfiance } : {}) } });
+        res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(compte), moyens: choix, ...(joursConfiance > 0 ? { confiance: joursConfiance } : {}) } });
       })().catch(next);
     }) as RequestHandler,
 
@@ -749,10 +758,8 @@ export function creerSecurite({
       ouvrirLaSession = issueSession;
       return route(async (req, res) => {
         const { jeton, code, moyen, confiance, nomAppareil } = (req.body ?? {}) as { jeton?: unknown; code?: unknown; moyen?: unknown; confiance?: unknown; nomAppareil?: unknown };
-        const id = lireJeton(jeton);
-        if (!id) throw new Refus(401, 'cette connexion a expiré : recommencez');
-        await verifierDeuxieme(id, 'connexion', { code, moyen });
-        const compte = await compteDe(id);
+        const compte = await compteDeLEtape(jeton);
+        await verifierDeuxieme(String(compte.id), 'connexion', { code, moyen });
         const appareil = confiance === true && joursConfiance > 0 ? rendreAppareil(req, res, await protection.nouvelAppareil(compte, nomAppareil)) : {};
         res.json({ message: 'Login successful', data: { ...(await issueSession(res, compte)), ...appareil } });
       });
@@ -767,9 +774,8 @@ export function creerSecurite({
         route(async (req, res) => {
           const { jeton, moyen } = req.body as { jeton?: unknown; moyen?: unknown };
           const etape = enEtape(req);
-          const id = etape ? lireJeton(jeton) : moiDe(req);
-          if (!id) throw new Refus(401, 'cette connexion a expiré : recommencez');
-          res.json({ indice: await protection.envoyer(await compteDe(id), etape ? 'connexion' : 'reglage', moyen) });
+          const compte = etape ? await compteDeLEtape(jeton) : await compteDe(moiDe(req));
+          res.json({ indice: await protection.envoyer(compte, etape ? 'connexion' : 'reglage', moyen) });
         }),
       ];
     },
