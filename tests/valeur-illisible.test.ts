@@ -92,6 +92,33 @@ describe.each([['ordinaire', false], ['dessinée', true]] as const)('une valeur 
   });
 });
 
+describe('un calcul qui lit tout ne se garde pas', () => {
+  // Un jeu refait ces calculs pour chaque forme, à chaque image : sous Windows, une garde y crée une fonction à chaque fois.
+  const page = (texte: string, avant = '') => {
+    const { application, diagnostics } = compiler(`${avant}page "accueil" :\n    titre "Accueil"\n    variable angle = 30\n    variable notes = [1, 2]\n    texte "Valeur {${texte}}"\n`);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const lire = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([c]) => motif.test(c)).map(([, t]) => String(t)).join('\n').split('\n').filter((l) => l.includes('Valeur ')).join('\n');
+    const o = { nom: 'Essai', source: 'a.humalis' };
+    const android = lire(genererProjetAndroid(application!, o).fichiers as Map<string, unknown>, /PageAccueil\.kt$/), windows = lire(genererProjetWindows(application!, o).fichiers as Map<string, unknown>, /PageAccueil\.cs$/);
+    expect(android).not.toBe('');
+    expect(windows).not.toBe('');
+    return { android, windows };
+  };
+  it.each(['cosinus de (angle * 2,5)', 'sinus de angle', 'valeur absolue de (angle - 40,5)', 'arrondi inferieur de (angle / 7)', 'arrondi superieur de (cosinus de angle)', 'pi'])('%s : aucune garde', (calcul) => {
+    const { android, windows } = page(calcul);
+    expect(android).not.toContain('valeurOuVide');
+    expect(windows).not.toContain('OuVide');
+  });
+  it('ce qu’il contient peut refuser : tout le calcul reste vide, jamais « cosinus de rien »', () => {
+    const { android, windows } = page('cosinus de (element 9 de notes)');
+    expect(android).toMatch(/valeurOuVide\(null\) \{ cosinusHumalis\(elementHumalis\(/);
+    expect(windows).toMatch(/V\.OuVide\(\(\) => V\.Cosinus\(V\.Element\(/);
+    const loin = page('valeur absolue de (1 + racine de (angle - 40))');
+    expect(loin.android).toMatch(/valeurOuVide\(null\) \{ valeurAbsolueHumalis\(/);
+    expect(loin.windows).toMatch(/V\.OuVide\(\(\) => V\.ValeurAbsolue\(/);
+  });
+});
+
 it.skipIf(manqueCompose())('le Kotlin produit se compile', () => {
   for (const dessinee of [true, false]) expect(compilerCompose(produire(genererProjetAndroid, dessinee))).toEqual([]);
 }, 300_000);

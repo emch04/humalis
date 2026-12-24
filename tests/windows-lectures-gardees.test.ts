@@ -49,13 +49,15 @@ static Liste L(params string[] l) => new(l);
 static string Dit(object? v) => v is Liste l ? string.Join("+", l) : "rien";
 void Dire(string q, object? v) => Console.WriteLine($"§{q} : {v}");
 async Task<string> Geste(string a) => Dit((await LecturesGardees.Lire(a)).valeur);
+// Sur une machine chargée, la réponse du serveur arrive plus tard : on l'attend, trois secondes au plus, au lieu d'une durée fixe.
+async Task Attendre(Func<bool> la) { for (var i = 0; i < 150 && !la(); i++) await Task.Delay(20); }
 Serveur.Reponses["/l"] = L("a");
 var p = new Page(); await p.Ouvrir("montrer"); Dire("première fois", p);
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("a", "b");
-p = new(); await p.Ouvrir("montrer"); Dire("déjà lue", p); await Task.Delay(80); Dire("puis le serveur", p);
+p = new(); await p.Ouvrir("montrer"); Dire("déjà lue", p); await Attendre(() => p.ToString()!.Contains("a+b")); await Task.Delay(80); Dire("puis le serveur", p);
 await Task.Delay(2100); p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("réponse pareille", p);
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("a", "b", "c");
-p = new(); await p.Ouvrir("rejouer"); Dire("la suite s'en sert", p.Combien); await Task.Delay(100); Dire("rejouée une fois", $"{p.Combien} en {p.Tours} tours");
+p = new(); await p.Ouvrir("rejouer"); Dire("la suite s'en sert", p.Combien); await Attendre(() => p.Tours == 2); await Task.Delay(100); Dire("rejouée une fois", $"{p.Combien} en {p.Tours} tours");
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("d");
 p = new(); await p.Ouvrir("peindre"); Dire("la suite attend le serveur", p);
 await Task.Delay(5); LecturesGardees.EnvoiReussi(); Serveur.Reponses["/l"] = L("e");
@@ -81,7 +83,7 @@ Serveur.Prives.Add("/p"); Serveur.Reponses["/p"] = L("secret"); await Geste("/p"
 Dire("réponse privée, hors ligne", await Geste("/p")); Serveur.Coupe = false;
 var avant = Serveur.Demandes; for (var i = 0; i < 3; i++) await LecturesGardees.Preparer("/p"); Dire("trois pages préparées lisent une réponse privée", $"{Serveur.Demandes - avant} demande");
 await Task.Delay(2100); Serveur.Refus["/l"] = 403;
-p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("droit retiré", $"{p} {p.Etat.Statut}"); Serveur.Coupe = true;
+p = new(); await p.Ouvrir("montrer"); await Attendre(() => p.Etat.Statut == "erreur"); await Task.Delay(80); Dire("droit retiré", $"{p} {p.Etat.Statut}"); Serveur.Coupe = true;
 Dire("puis hors ligne", await Geste("/l")); Serveur.Coupe = false; Serveur.Refus.Clear();
 await Geste("/l"); Session.IdCompte = "boris"; Serveur.Coupe = true; Dire("un autre compte", await Geste("/l")); Serveur.Coupe = false; Session.IdCompte = "anna"; await Task.Delay(60);
 var dossier = Path.Combine(args[0], "lectures"); var fichiers = Directory.GetFiles(dossier);

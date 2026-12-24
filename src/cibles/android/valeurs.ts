@@ -173,7 +173,7 @@ export class Valeurs {
 
   x(v: Valeur): string {
     // Entre entiers, un dépassement se refuse aussi.
-    if (!peutRefuser(v) && !(v.type === 'calcul' && this.entier(v))) return this.xNu(v);
+    if (!peutRefuser(v, (x) => this.entier(x))) return this.xNu(v);
     if (!this.affichage) { this.refus++; return this.xNu(v); }
     // Le calcul entier devient vide, jamais un morceau remplacé au milieu : ce qu'il contient n'est pas gardé à part.
     this.affichage = false;

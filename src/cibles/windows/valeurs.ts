@@ -215,7 +215,7 @@ export class ExpressionsCs {
 
   expr(v: Valeur): string {
     // Entre entiers, un dépassement se refuse aussi.
-    if (!this.affichage || (!peutRefuser(v) && !(v.type === 'calcul' && this.entier(v)))) return this.exprNue(v);
+    if (!this.affichage || !peutRefuser(v, (x) => this.entier(x))) return this.exprNue(v);
     // Le calcul entier devient vide, jamais un morceau remplacé au milieu : ce qu'il contient n'est pas gardé à part.
     this.affichage = false;
     const code = this.exprNue(v);
