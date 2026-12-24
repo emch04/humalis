@@ -5,6 +5,7 @@
  */
 import { actionsDeLaLigne, appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
+import { sousLaMemeCible } from './sous-la-cible.js';
 import { copieReservee, nomsSecrets } from '../commun/copie-reservee.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
@@ -476,6 +477,10 @@ export class GenerateurPage implements HotePage {
   // ─── La page ─────────────────────────────────────────────────────────────
 
   generer(): string {
+    return sousLaMemeCible(this.toutGenerer());
+  }
+
+  private toutGenerer(): string {
     this.ligne = this.ecran.ligne;
     this.declarerVariables();
     this.recenser(this.ecran.vue, []);

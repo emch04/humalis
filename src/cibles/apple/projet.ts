@@ -98,7 +98,7 @@ import { genererFormesApple, aDesFormes, type FormesProduites } from './formes.j
 import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
-import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
+import { confidentialite, type DonneeRecueillie, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
 import { dicteeSwift, usageDeLaDictee } from './dictee.js';
 import { PAQUET_WHISPER_APPLE, USAGE_RECONNAISSANCE, paquetWhisperApple, paroleSwift, utiliseParoleApple } from './parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
@@ -2037,7 +2037,16 @@ import TexturesHumalis
     avertir(application.liensProfonds!.ligne, `« domaine "${domaineLiens}" » : publiez a-publier-sur-le-site/.well-known/apple-app-site-association sur ${domaineLiens.split('/')[0]} pour que les liens https:// ouvrent l'application.`);
   }
   if (notifications) ecrire('Humalis/Notifications.swift', NOTIFICATIONS_SWIFT + LIEN_DE_NOTIFICATION_SWIFT);
-  ecrire('PrivacyInfo.xcprivacy', CONFIDENTIALITE);
+  // La fiche de confidentialité : ce que le programme envoie, lu dans son code ; l'auteur y ajoute ce que lui seul sait (un nom, une adresse postale…).
+  const envoieDesFichiers = /\bteleverser(?:OuEchouer)?\(/.test(codeAvecNatifs);
+  const recueillies: DonneeRecueillie[] = [
+    ...(aUneConnexion(application) ? (['EmailAddress', 'UserID'] as const) : []),
+    ...(envoieDesFichiers && /\b(?:prendrePhoto|ChoixFichierHumalis)\(/.test(codeAvecNatifs) ? (['PhotosorVideos'] as const) : []),
+    ...(enDirect || (envoieDesFichiers && /\bEnregistrementHumalis\b/.test(codeAvecNatifs)) ? (['AudioData'] as const) : []),
+    ...(notifications ? (['DeviceID'] as const) : []),
+    ...(application.formes?.erreurArrive ? (['CrashData'] as const) : []),
+  ];
+  ecrire('PrivacyInfo.xcprivacy', confidentialite(recueillies));
 
   const nomAffiche = application.site?.nom ?? options.nom;
   // Le système refuse http:// : seul le réseau local reste permis, pour essayer.

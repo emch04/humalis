@@ -701,7 +701,7 @@ export function associationSite(equipe: string, identifiant: string, domaine: st
 }
 
 /** Ce que l'App Store demande de déclarer : `UserDefaults` sert à garder les préférences de l'application. */
-export const CONFIDENTIALITE = `<?xml version="1.0" encoding="UTF-8"?>
+const CONFIDENTIALITE = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -709,9 +709,7 @@ export const CONFIDENTIALITE = `<?xml version="1.0" encoding="UTF-8"?>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
-	<key>NSPrivacyAccessedAPITypes</key>
+DONNEES_RECUEILLIES	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
@@ -725,6 +723,27 @@ export const CONFIDENTIALITE = `<?xml version="1.0" encoding="UTF-8"?>
 </dict>
 </plist>
 `;
+
+/** Ce que l'application envoie au serveur, dans les mots d'Apple. */
+export type DonneeRecueillie = 'EmailAddress' | 'UserID' | 'PhotosorVideos' | 'AudioData' | 'DeviceID' | 'CrashData';
+
+/** La fiche de confidentialité : ce que le programme envoie à coup sûr, lié à la personne, pour faire marcher l'application, jamais pour la suivre ailleurs. */
+export const confidentialite = (donnees: readonly DonneeRecueillie[]): string => CONFIDENTIALITE.replace('DONNEES_RECUEILLIES', donnees.length === 0 ? '	<key>NSPrivacyCollectedDataTypes</key>\n	<array/>\n' : `	<key>NSPrivacyCollectedDataTypes</key>
+	<array>
+${donnees.map((d) => `		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataType${d}</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>`).join('\n')}
+	</array>
+`);
 
 /** Le catalogue d'images : la couleur d'accent et, s'il y a un logo, l'icône de l'application. */
 export function assets(icone: boolean, accent: { clair: string; sombre: string } | undefined): Map<string, string> {

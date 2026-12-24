@@ -87,7 +87,7 @@ describe('des textes piégés, compilés et exécutés', () => {
   });
 
   it.skipIf(spawnSync('xmllint', ['--version']).status !== 0)('le XML d’Android et les réglages d’Apple sont bien formés', () => dans((d) => {
-    const xml = [...fichiersDe(genererProjetAndroid), ...fichiersDe(genererProjetApple)].filter(([n]) => /\.(xml|plist|entitlements)$/.test(n));
+    const xml = [...fichiersDe(genererProjetAndroid), ...fichiersDe(genererProjetApple)].filter(([n]) => /\.(xml|plist|entitlements|xcprivacy)$/.test(n));
     expect(xml.length).toBeGreaterThan(5);
     for (const [n, t] of xml) {
       const chemin = join(d, 'f.xml');
