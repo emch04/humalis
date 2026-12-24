@@ -37,7 +37,7 @@ describe('à la fin de la session, rien de privé ne reste', () => {
     // Avec un serveur Humalis, l'expiration passe par finDeSession ; avec une source, par la relecture de la session.
     if (serveur.includes('function finDeSession()')) expect(serveur).toMatch(/function finDeSession\(\) \{[\s\S]*?finirDonneesPrivees\(\);/);
     expect(serveur).toContain("addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });");
-    expect(serveur).toContain('if (avant !== null && (personne.v?.id ?? null) !== avant) finirDonneesPrivees();');
+    expect(serveur).toContain('if (avant !== null && String(apres) !== String(avant)) finirDonneesPrivees();');
   });
   it('site statique, Apple, Android et Windows', () => {
     const statique = tout(genererProjetStatique(r.application as never, options) as never, /\.js$/);

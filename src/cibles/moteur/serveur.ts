@@ -94,10 +94,18 @@ async function envoyerAvecJeton(url, options) {
   return fetch(url, { ...options, headers: ajouterCsrf(new Headers(options.headers)) });
 }
 const numeros = new Map();
+/** Combien de sessions se sont finies ici : une réponse demandée avant n'écrit plus rien après, une autre personne est peut-être là. */
+let finsDeSession = 0;
 export function derniereRequete(variable) {
-  const numero = (numeros.get(variable) ?? 0) + 1;
+  const numero = (numeros.get(variable) ?? 0) + 1, fins = finsDeSession;
   numeros.set(variable, numero);
-  return () => numeros.get(variable) === numero;
+  return () => fins === finsDeSession && numeros.get(variable) === numero;
+}
+/** Cette réponse arrive après la fin de la session qui l'a demandée : la suite s'arrête, sans message ; la variable a déjà repris son départ. */
+function depassee(appel, actuelle) {
+  if (appel?.temoin) appel.temoin.refuse = true;
+  appel?.suivi?.(REPOS);
+  return actuelle;
 }
 `;
 
@@ -116,8 +124,23 @@ function oublierSessionLectures() {
   try { sessionStorage.removeItem(CLE); } catch { /* Le stockage peut être interdit. */ }
   globalThis.dispatchEvent?.(new CustomEvent('humalis:cache-session-vide'));
 }
-/** La session est finie : les variables partagées lues sur le serveur reprennent leur valeur de départ (partages.js). */
-function finirDonneesPrivees() { globalThis.dispatchEvent?.(new CustomEvent('humalis:fin-de-session')); }
+/** Le compte à qui est ce que cet onglet montre et garde ; comme les variables partagées, il survit à un rechargement. */
+const COMPTE_VU = 'humalis:compte';
+let compteVu = null;
+try { compteVu = sessionStorage.getItem(COMPTE_VU); } catch { /* Le stockage peut être interdit. */ }
+function noterCompte(id) {
+  compteVu = id;
+  try { if (id === null) sessionStorage.removeItem(COMPTE_VU); else sessionStorage.setItem(COMPTE_VU, id); } catch { /* La mémoire suffit. */ }
+}
+/**
+ * La session est finie : les variables partagées lues sur le serveur reprennent leur valeur de départ (partages.js). « partie » : quelqu'un
+ * était là. Les autres variables partagées repartent alors de zéro aussi ; un visiteur qui se connecte garde ce qu'il avait choisi.
+ */
+function finirDonneesPrivees() {
+  const partie = compteVu !== null;
+  if (partie) { finsDeSession++; noterCompte(null); }
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:fin-de-session', { detail: { partie } }));
+}
 globalThis.addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });
 globalThis.addEventListener?.('humalis:compte-supprime', () => { oublierSessionLectures(); finirDonneesPrivees(); });
 try {
@@ -387,6 +410,7 @@ function appelPret(adresse, options, appel, source) {
 async function appelerSource(adresse, options, actuelle, appel) {
   const source = SOURCES[appel.source], lecture = options.method === 'GET';
   let montree = actuelle, cle = '';
+  const fins = finsDeSession;
   const aMontrer = appel.deja && !appel.contourner;
   if (!aMontrer) appel.suivi?.({ statut: 'chargement', message: '' });
   try {
@@ -415,12 +439,14 @@ async function appelerSource(adresse, options, actuelle, appel) {
       }
     }
     const brut = await attente;
+    if (fins !== finsDeSession) return depassee(appel, actuelle);
     if (!lecture) { cacheDesSources.vider(source.base); oublierReponses(source.base); }
     const lue = extraire(brut, source, appel, actuelle);
     if (lecture && (appel.deja || dernieresReponses.has(cle)) && epoque === epoqueLectures && ecritures === ecrituresDesSources) retenirReponse(cle, brut);
     appel.suivi?.(REPOS);
     return lue;
   } catch (erreur) {
+    if (fins !== finsDeSession) return depassee(appel, actuelle);
     const message = await messageDeLErreur(erreur, source);
     derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
     if (appel.temoin) appel.temoin.refuse = true;
@@ -442,7 +468,7 @@ function nomDeFichierSur(nom) {
  * coupure ne laisse aucun fichier ; une preuve récente demandée fait confirmer la personne, puis repartir une seule fois.
  */
 async function telechargerDeLaSource(adresse, nom, options) {
-  const source = SOURCES[options.source];
+  const source = SOURCES[options.source], fins = finsDeSession;
   try {
     const parametres = new URLSearchParams();
     if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
@@ -462,6 +488,7 @@ async function telechargerDeLaSource(adresse, nom, options) {
       finally { clearTimeout(minuteur); }
       if (reponse.ok) {
         const contenu = await reponse.blob();
+        if (fins !== finsDeSession) return depassee(options, false);
         const adresseFichier = URL.createObjectURL(contenu), lien = document.createElement('a');
         lien.href = adresseFichier; lien.download = nomDeFichierSur(nom); lien.rel = 'noopener';
         document.body.append(lien); lien.click(); lien.remove();
@@ -610,6 +637,7 @@ async function preparer(donnees) {
   return pret;
 }
 async function appeler(adresse, options, actuelle, temoin) {
+  const fins = finsDeSession;
   try {
     adresseSure(adresse);
     // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
@@ -630,12 +658,14 @@ async function appeler(adresse, options, actuelle, temoin) {
     }
     if (!lecture) oublier(adresse, options.method ?? 'POST');
     const texte = await reponse.text();
+    if (fins !== finsDeSession) return depassee({ temoin }, actuelle);
     if (texte === '') return actuelle;
     const valeur = JSON.parse(texte);
     if (Array.isArray(actuelle) && !Array.isArray(valeur)) return actuelle;
     if (lecture && seGarde(reponse) && epoque === epoqueLectures) garder(adresse, valeur, texte);
     return valeur;
   } catch (erreur) {
+    if (fins !== finsDeSession && !(erreur?.statut === 401)) return depassee({ temoin }, actuelle);
     echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
     // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
     if (temoin) temoin.refuse = true;
@@ -645,6 +675,7 @@ async function appeler(adresse, options, actuelle, temoin) {
   }
 }
 async function telecharger(adresse, id, options) {
+  const fins = finsDeSession;
   try {
     const lancer = () => fetch(BASE + adresseSure(avecId(adresse, id)) + '/bon', { method: 'GET', credentials: 'same-origin' });
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
@@ -654,7 +685,9 @@ async function telecharger(adresse, id, options) {
       throw refusDuServeur(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE, reponse.status);
     }
     const nom = /filename="([^"]+)"/.exec(reponse.headers.get('Content-Disposition') ?? '')?.[1] ?? 'document.pdf';
-    const adresseFichier = URL.createObjectURL(await reponse.blob());
+    const contenu = await reponse.blob();
+    if (fins !== finsDeSession) return depassee(options);
+    const adresseFichier = URL.createObjectURL(contenu);
     const lien = document.createElement('a'); lien.href = adresseFichier; lien.download = nom;
     document.body.append(lien); lien.click(); lien.remove();
     setTimeout(() => URL.revokeObjectURL(adresseFichier), 10000);
@@ -716,7 +749,7 @@ export const utilisateur = {
   get pret() { return pret.v; },
   get connecte() { return personne.v !== null; },
   get admin() { return personne.v?.role === 'admin'; },
-  seConnecter, ouvrirSession, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
+  seConnecter: connecter(seConnecter), ouvrirSession: connecter(ouvrirSession), seConnecterAvecGoogle: connecter(seConnecterAvecGoogle), seConnecterAvecApple: connecter(seConnecterAvecApple), changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
   demanderLienMotDePasse, choisirMotDePasse, seDeconnecter, supprimerMonCompte, creerMonCompte, confirmerMonAdresse,
 };
 function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json', 'Accept-Language': langueDesRequetes() })); }
@@ -724,23 +757,95 @@ function refuser(texte, dansUnEssai, statut) {
   if (dansUnEssai) throw refusDuServeur(texte, statut ?? null);
   dire(texte, 'erreur'); return false;
 }
-export async function relireSession() {
-  const avant = personne.v?.id ?? null;
-  try {
-    const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
-    const reponse = await LIRE_SESSION;
-    const corps = reponse.ok ? await reponse.json() : null;
-    personne.v = corps?.data?.id !== undefined ? corps.data : null;
-  } catch (erreur) {
-    personne.v = null;
-    if (MESSAGE_EXPIRATION) dire(erreur.message, 'avertissement');
+/**
+ * Une déconnexion que le serveur n'a pas entendue (sans réseau, en panne) : son cookie vit encore, et lui seul peut l'effacer. Ce repère,
+ * commun aux onglets, la fait rejouer dès qu'il répond ; en attendant, personne n'est connecté ici.
+ */
+const SORTIE = 'humalis:sortie-en-attente';
+let sortieNotee = false, sortieEnCours = null, essaisDeSortie = 0, minuterieDeSortie, connexions = 0;
+function sortieEnAttente() { try { return localStorage.getItem(SORTIE) === '1'; } catch { return sortieNotee; } }
+function noterSortie(oui) {
+  sortieNotee = oui;
+  if (!oui) { clearTimeout(minuterieDeSortie); essaisDeSortie = 0; }
+  try { if (oui) localStorage.setItem(SORTIE, '1'); else localStorage.removeItem(SORTIE); } catch { /* La mémoire suffit. */ }
+}
+/** Vrai quand le serveur a fermé la session, ou dit qu'il n'y en a plus. Sinon il est redemandé, de moins en moins souvent. */
+function finirLaSortie() {
+  sortieEnCours ??= (async () => {
+    clearTimeout(minuterieDeSortie);
+    let finie = false;
+    try {
+      const lancer = () => envoyerAvecJeton(BASE_AUTH + '/auth/logout', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH });
+      const reponse = await SORTIE_SESSION;
+      finie = reponse.status < 500 && reponse.status !== 408 && reponse.status !== 429;
+    } catch (erreur) { finie = !(ERREUR_SORTIE); }
+    if (finie) noterSortie(false);
+    else {
+      minuterieDeSortie = setTimeout(() => { if (sortieEnAttente() && connexions === 0) void relireSession(); }, Math.min(3000 * 2 ** essaisDeSortie++, 60000));
+      minuterieDeSortie?.unref?.();
+    }
+    return finie;
+  })().finally(() => { sortieEnCours = null; });
+  return sortieEnCours;
+}
+/** Une connexion passe après la sortie d'avant : rejouée ensuite, celle-ci fermerait la session neuve. */
+function connecter(faire) {
+  return async (...valeurs) => {
+    if (sortieEnAttente()) await finirLaSortie();
+    connexions++;
+    try { return await faire(...valeurs); } finally { connexions--; }
+  };
+}
+/** Le serveur vient d'ouvrir une session : une sortie encore en attente parlait de celle d'avant. */
+async function sessionNeuve() { noterSortie(false); await relireSession(); }
+
+/** Les autres onglets de ce site : ils partagent le cookie, ils suivent la sortie et le changement de compte. */
+const canalDeSession = globalThis.document && typeof BroadcastChannel === 'function' ? new BroadcastChannel('humalis:session') : null;
+canalDeSession?.unref?.();
+if (canalDeSession) canalDeSession.onmessage = ({ data }) => {
+  if (data !== 'sortie') { void relireSession({ doux: true, recue: true }); return; }
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
+  personne.v = null;
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: null }));
+  void relireSession({ recue: true });
+};
+let derniereLecture = 0;
+// Un onglet resté derrière a pu manquer une annonce (gelé par le navigateur) : au retour, il demande qui est là.
+globalThis.document?.addEventListener?.('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && pret.v && connexions === 0 && (personne.v || sortieEnAttente()) && Date.now() - derniereLecture > 5000) void relireSession({ doux: true });
+});
+globalThis.addEventListener?.('online', () => { if (sortieEnAttente() && connexions === 0) void relireSession(); });
+
+/** « doux » : la page est déjà montrée, une coupure n'en chasse personne. « recue » : un autre onglet l'a dit, il n'est pas prévenu à son tour. */
+export async function relireSession({ doux = false, recue = false, sortie = false } = {}) {
+  const ici = personne.v?.id ?? null, avant = ici ?? compteVu, connue = pret.v;
+  derniereLecture = Date.now();
+  let lue = null;
+  if (!sortieEnAttente() || (!sortie && connexions === 0 && await finirLaSortie())) {
+    try {
+      const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
+      const reponse = await LIRE_SESSION;
+      if (doux && reponse.status >= 500) return;
+      const corps = reponse.ok ? await reponse.json() : null;
+      lue = corps?.data?.id !== undefined ? corps.data : null;
+    } catch (erreur) {
+      if (doux && erreur?.statut !== 401) return;
+      if (MESSAGE_EXPIRATION) dire(erreur.message, 'avertissement');
+    }
+    // La personne est sortie pendant la lecture : cette réponse parle de la session d'avant.
+    if (sortieEnAttente()) lue = null;
   }
-  if ((personne.v?.id ?? null) !== avant) oublierSessionLectures();
-  // Un autre compte que celui d'avant (pas la première lecture) : ce qui était lu pour l'ancien s'efface.
-  if (avant !== null && (personne.v?.id ?? null) !== avant) finirDonneesPrivees();
-  globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: personne.v?.id ?? null }));
+  // La même personne : rien ne se redessine.
+  if (!doux || JSON.stringify(lue) !== JSON.stringify(personne.v)) personne.v = lue;
+  const apres = personne.v?.id ?? null;
+  if (apres !== ici) oublierSessionLectures();
+  // Un autre compte que celui d'avant, même avant un rechargement de la page : ce qui était à l'ancien s'efface.
+  if (avant !== null && String(apres) !== String(avant)) finirDonneesPrivees();
+  if (apres !== null) noterCompte(String(apres));
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: apres }));
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
+  if (connue && !recue && !sortie && apres !== ici) canalDeSession?.postMessage('compte');
 }
 /**
  * « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est relue. Quand le compte est encore
@@ -748,8 +853,8 @@ export async function relireSession() {
  * navigateur laisserait la session d'avant, et ce n'est pas un succès.
  */
 async function ouvrirSession(jeton, dansUnEssai = false) {
-  const avant = pret.v ? personne.v?.id ?? null : undefined;
-  await relireSession();
+  const avant = pret.v ? personne.v?.id ?? null : undefined, attendait = sortieEnAttente();
+  await sessionNeuve();
   const id = personne.v?.id ?? null;
   let ouverte = id !== null && avant !== undefined && String(id) !== String(avant);
   if (id !== null && !ouverte) {
@@ -757,6 +862,8 @@ async function ouvrirSession(jeton, dansUnEssai = false) {
     // Sans jeton lisible, seule une session d'avant connue fait douter.
     ouverte = compte === null ? avant === undefined : compte === String(id);
   }
+  // Le cookie d'avant est resté : la sortie attendue l'attend toujours, et cette personne n'est pas là.
+  if (!ouverte && attendait) { noterSortie(true); await relireSession({ sortie: true }); }
   return ouverte || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
 }
 async function compteDuJeton(jeton) {
@@ -775,7 +882,7 @@ async function seConnecter(email, motDePasse, dansUnEssai = false) {
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', dansUnEssai, reponse.status);
   ETAPE_CODE
-  await relireSession(); return true;
+  await sessionNeuve(); return true;
 }
 /**
  * « se connecter avec google par "auth/externe" de la source "…" » : les routes d'une API existante, sous ce préfixe. Les identifiants
@@ -832,7 +939,7 @@ async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai, reponse.status);
-  await relireSession(); return true;
+  await sessionNeuve(); return true;
 }
 function chargerApple() {
   if (window.AppleID) return Promise.resolve(true);
@@ -870,7 +977,7 @@ async function seConnecterAvecApple(dansUnEssai = false, externe) {
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai, reponse.status);
-  await relireSession(); return true;
+  await sessionNeuve(); return true;
 }
 async function envoyerAuCompte(chemin, donnees, dansUnEssai, sansRaison) {
   let reponse;
@@ -1020,15 +1127,17 @@ async function supprimerMonCompte(motDePasse, dansUnEssai = false) {
   // Les données locales de ce compte quittent l'appareil, puis la session se ferme.
   globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime', { detail: personne.v?.id ?? null }));
   globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
+  canalDeSession?.postMessage('sortie');
   await relireSession();
   return true;
 }
 async function seDeconnecter() {
   SORTIE_TRACE
+  noterSortie(true);
   globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
-  try { const lancer = () => envoyerAvecJeton(BASE_AUTH + '/auth/logout', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH }); await SORTIE_SESSION; }
-  catch (erreur) { if (ERREUR_SORTIE) dire(REESSAYER(), 'erreur'); }
-  await relireSession();
+  canalDeSession?.postMessage('sortie');
+  if (!(await finirLaSortie())) dire("La déconnexion n'est pas finie : le serveur ne répond pas. Elle se terminera toute seule dès qu'il répondra.", 'avertissement');
+  await relireSession({ sortie: true });
 }
 `;
 
@@ -1039,8 +1148,8 @@ const preuveJs = (attendue: boolean): string => attendue
 
 /** Les clés d'accès et le code à six chiffres : le module partagé, branché sur la session. */
 const securiteSession = (source: SourceRI | undefined): string => `
-const securite = creerCompteSecurise({ base: BASE_AUTH, credentials: CREDENTIALS_AUTH, entetes: entetesSession, relire: relireSession, dire${source ? `, existante: true, raison: (corps) => suivre(corps, ${JSON.stringify(source.erreurDans)})` : ''} });
-${source ? 'preuve = securite.preuve;\n' : ''}Object.assign(utilisateur, { seConnecterParCle: securite.seConnecterParCle, ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer, signerDefi: securite.signerDefi });
+const securite = creerCompteSecurise({ base: BASE_AUTH, credentials: CREDENTIALS_AUTH, entetes: entetesSession, relire: sessionNeuve, dire${source ? `, existante: true, raison: (corps) => suivre(corps, ${JSON.stringify(source.erreurDans)})` : ''} });
+${source ? 'preuve = securite.preuve;\n' : ''}Object.assign(utilisateur, { seConnecterParCle: connecter(securite.seConnecterParCle), ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer, signerDefi: securite.signerDefi });
 `;
 
 /** Ce que la synchronisation d'une donnée locale envoie : la même session que le reste, jamais un second renouvellement. */
@@ -1393,11 +1502,11 @@ export async function televerser(choisi, adresse, options, actuelle) {
     return actuelle;
   }
   options.suivi?.({ statut: 'chargement', message: '' }); options.progression?.(0);
-  const reponses = [];
+  const reponses = [], fins = finsDeSession;
   try {
     adresseSure(adresse);
     for (const [i, fichier] of fichiers.entries()) {
-      const avancer = (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100));
+      const avancer = (fraction) => fins === finsDeSession && options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100));
       const depuis = preuve?.combien() ?? 0;
       const brut = await envoyerUnFichier(fichier, adresse, options, avancer).catch(async (refus) => {
         // Une action sensible : la personne confirme avec sa clé d'accès, puis le fichier repart une seule fois.
@@ -1405,6 +1514,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
         await preuve.assurer(depuis).catch((erreur) => { throw { code: 403, message: erreur.message }; });
         return envoyerUnFichier(fichier, adresse, options, avancer);
       });
+      if (fins !== finsDeSession) return depassee(options, actuelle);
       const recue = options.source === undefined ? brut : lireReponse(brut, source.enveloppe, options.attendue === true), valeur = source.noms ? source.noms.recus(recue) : recue;
       // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
       reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);
@@ -1412,6 +1522,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     options.progression?.(100); options.suivi?.(REPOS);
     return Array.isArray(choisi) ? reponses : reponses[0];
   } catch (erreur) {
+    if (fins !== finsDeSession) return depassee(options, actuelle);
     const message = await messageDuFichier(erreur, source);
     refuser(message, erreur.code > 0 ? erreur.code : null);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
