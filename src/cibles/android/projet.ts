@@ -4,7 +4,7 @@ import { vibrationKt } from './vibration.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -1303,6 +1303,15 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       if (privees.length) {
         e.ligne('init { Session.quandSessionFermee += { oublierDonneesDuServeur() } }');
         e.bloc('fun oublierDonneesDuServeur() {', () => { for (const p of privees) e.ligne(`${nomKotlin(p.nom)} = ${valeurs.x(p.initiale)}`); });
+      }
+      // Quelqu'un est parti : ce qu'il avait rempli lui-même aussi, et l'état de ses demandes.
+      const personnelles = aUneConnexion(application) ? application.partages.filter((p) => partagesDeLaPersonne(application).has(p.nom)) : [];
+      if (personnelles.length || (privees.length && etatsPartages.size)) {
+        e.ligne('init { Session.quandPersonnePartie += { oublierLaPersonne() } }');
+        e.bloc('fun oublierLaPersonne() {', () => {
+          for (const p of personnelles) e.ligne(`${nomKotlin(p.nom)} = ${valeurs.x(p.initiale)}`);
+          for (const nom of etatsPartages) e.ligne(`${nomEtatRequete(nom)} = EtatRequete()`.replace('Partage.', ''));
+        });
       }
     });
     ecrireCode('Partage.kt', e.texte());

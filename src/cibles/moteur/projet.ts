@@ -6,7 +6,7 @@ import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesNavigateurJs } from '../commun/experiences-js.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
 import { MONDE_JS } from '../../robotique/monde-js.js';
@@ -773,6 +773,7 @@ function partagesJs(application: Application, contexte: ContexteMoteur): string 
   lignes.push(...suivies.map((p) => `export const ${nomJs(p.nom)}Req = signal(REPOS);`), 'export const relancesPartagees = {};');
   const cle = (nom: string) => chaine(`${contexte.cle}:partage:${nom}`);
   const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
+  const personnelles = aUneConnexion(application) ? application.partages.filter((p) => partagesDeLaPersonne(application).has(p.nom)) : [];
   void expressionJs;
   return `// Produit par Humalis : les variables partagées entre les pages. Elles restent vivantes d'une page à l'autre.
 import { signal, effet, sansSuivi } from './moteur.js';
@@ -780,10 +781,13 @@ ${suivies.length ? "import { REPOS } from './serveur.js';\n" : ''}
 import { lirePartage, garderPartage, lireMemoire, garderMemoire${secretes.length ? ', memoriserSecret' : ''}${locales.length ? ', afficherMessage' : ''} } from './outils.js';
 ${locales.length ? "import { creerDonneeLocale } from './donnees-locales.js';\n" : ''}${synchro ? "import { reseauLocal, utilisateur } from './serveur.js';\n" : ''}
 ${lignes.join('\n')}
-${privees.length ? `// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.
-globalThis.addEventListener?.('humalis:fin-de-session', () => {
-${privees.map((p) => `  ${nomJs(p.nom)}.v = ${g.expression(p.initiale)};`).join('\n')}
-});
+${privees.length || personnelles.length ? `// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.
+globalThis.addEventListener?.('humalis:fin-de-session', (${personnelles.length ? 'evenement' : ''}) => {
+${privees.map((p) => `  ${nomJs(p.nom)}.v = ${g.expression(p.initiale)};\n`).join('')}${personnelles.length ? `  // Quelqu'un est parti (ce n'est pas un visiteur qui arrive) : ce qu'il avait rempli aussi.
+  if (evenement.detail?.partie) {
+${personnelles.map((p) => `    ${nomJs(p.nom)}.v = ${g.expression(p.initiale)};`).join('\n')}
+  }
+` : ''}});
 ` : ''}${locales.map((p) => `const locale${pascal(p.nom)} = creerDonneeLocale(${reglagesLocale(application, camel(p.nom), p.locale!, contexte.cle)}, { lire: () => ${nomJs(p.nom)}.x, ecrire: (liste) => { ${nomJs(p.nom)}.v = liste; }, dire: afficherMessage${synchro ? ', transport: reseauLocal' : ''} });`).join('\n')}
 
 let surveille = false;

@@ -5,7 +5,7 @@ import { misesAJourNatives } from '../commun/mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
@@ -282,7 +282,7 @@ function donneesSwift(types: Types): string {
   return e.texte();
 }
 
-function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set()): string {
+function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set(), personnelles: Set<string> = new Set()): string {
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les variables partagées entre les pages.');
   e.ligne('import SwiftUI');
@@ -313,6 +313,7 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
     e.bloc('private init() {', () => {
       // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
       if (privees.size) e.ligne('Session.commun.quandSessionFermee.append { Partage.commun.oublierDonneesDuServeur() }');
+      if (personnelles.size || (privees.size && etats.size)) e.ligne('Session.commun.quandPersonnePartie.append { Partage.commun.oublierLaPersonne() }');
       for (const p of partages.filter((x) => x.memorisee || x.horsLigne)) e.ligne(`if let lue: ${types.swift(p.type, p.facultatif)} = Memoire.lire(${chaineSwift(`${cle}:partage:${simplifier(p.nom)}`)}${p.secret ? ', secret: true' : ''}${p.horsLigne ? ', fichier: true' : ''}) { ${nomSwift(p.nom)} = lue }`);
       if (groupe) e.ligne('relireDuGroupe()');
     });
@@ -324,6 +325,17 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
           const initiale = v.expr(p.initiale, p.type);
           e.ligne(`${nomSwift(p.nom)} = ${p.facultatif ? v.versOpt(initiale, p.type) : v.vers(initiale, p.type)}`);
         }
+      });
+    }
+    if (personnelles.size || (privees.size && etats.size)) {
+      e.ligne();
+      e.ligne('/** Quelqu\'un est parti : ce qu\'il avait rempli lui-même, et l\'état de ses demandes, repartent de zéro. */');
+      e.bloc('func oublierLaPersonne() {', () => {
+        for (const p of partages.filter((x) => personnelles.has(x.nom))) {
+          const initiale = v.expr(p.initiale, p.type);
+          e.ligne(`${nomSwift(p.nom)} = ${p.facultatif ? v.versOpt(initiale, p.type) : v.vers(initiale, p.type)}`);
+        }
+        for (const nom of etats) e.ligne(`etat${nomSwift(nom).charAt(0).toUpperCase()}${nomSwift(nom).slice(1)} = EtatRequete()`);
       });
     }
     if (groupe) {
@@ -1681,7 +1693,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
 
   // Les variables partagées peuvent citer des types de fiches : avant Donnees.swift.
   portee.variables.clear();
-  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom))))));
+  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom)))), aUneConnexion(application) ? partagesDeLaPersonne(application) : undefined));
 
   if (avecDonneesLocales(application)) {
     ecrire('Humalis/DonneesLocales.swift', DONNEES_LOCALES_SWIFT);
