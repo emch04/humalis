@@ -174,13 +174,13 @@ export const BORNES_JS = [
 ));
 
 /** Les limites de chaque route de données, par adresse (« /api/produits ») ; une route sans limite écrite garde celles par défaut. */
-export function limitesDesRoutes(serveurs: { donnees: { nom: string; champs: { nom: string; bornes?: Bornes }[] }[]; routes: { adresse: string; donnee: string; interne?: string }[] }[], camel: (nom: string) => string): Record<string, Record<string, Bornes>> {
+export function limitesDesRoutes(serveurs: { donnees: { nom: string; champs: { nom: string; bornes?: Bornes }[] }[]; routes: { adresse: string; chemin?: string; donnee: string; interne?: string }[] }[], camel: (nom: string) => string): Record<string, Record<string, Bornes>> {
   const limites: Record<string, Record<string, Bornes>> = {};
   for (const serveur of serveurs) {
     for (const route of serveur.routes) {
       const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
       if (!donnee || route.interne) continue;
-      limites[`/api/${route.adresse.replace(/^\/+/, '')}`] = Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : [])));
+      limites[route.chemin ?? `/api/${route.adresse.replace(/^\/+/, '')}`] = Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : [])));
     }
   }
   return limites;

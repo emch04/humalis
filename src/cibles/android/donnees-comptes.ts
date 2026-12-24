@@ -21,7 +21,7 @@ export const nomLocale = (nom: string): string => `locale_${nomKotlin(nom)}`;
 export function reglagesLocaleKotlin(application: Application, nom: string, locale: DonneeLocaleOptions): string {
   const synchro = locale.synchronisee?.replace(/^\/+/, '');
   const lue = application.serveurs.flatMap((s) => s.routes).find((r) => r.adresse.replace(/^\/+/, '') === synchro);
-  return `ReglagesLocale(${chaineKotlin(nomKotlin(nom))}, ${locale.chiffree}, listOf(${locale.champs.map((c) => chaineKotlin(cleJson(c.nom))).join(', ')}), ${synchro !== undefined ? chaineKotlin(`/api/${synchro}`) : 'null'}, ${lue?.droits.lire === 'tout_le_monde'})`;
+  return `ReglagesLocale(${chaineKotlin(nomKotlin(nom))}, ${locale.chiffree}, listOf(${locale.champs.map((c) => chaineKotlin(cleJson(c.nom))).join(', ')}), ${synchro !== undefined ? chaineKotlin(lue?.chemin ?? `/api/${synchro}`) : 'null'}, ${lue?.droits.lire === 'tout_le_monde'})`;
 }
 
 export const DONNEES_LOCALES_KT = String.raw`// Produit par Humalis : une donnée locale, une vraie base sur l'appareil, et sa synchronisation.

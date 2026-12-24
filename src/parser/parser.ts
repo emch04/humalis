@@ -1423,6 +1423,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let appareilsConfiance: Serveur['appareilsConfiance'];
   let codeMotDePasse: number | undefined;
   let roles: string[] | undefined;
+  let rolesDans: Serveur['rolesDans'];
+  let refusDans: Serveur['refusDans'];
+  let textesRefus: NonNullable<Serveur['textesRefus']> | undefined;
   let emails: Serveur['emails'];
   let invitations: Serveur['invitations'];
   let motDePasseOublie: Serveur['motDePasseOublie'];
@@ -1450,6 +1453,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let comptesDu: Serveur['comptesDu'];
   const receveurs: NonNullable<Serveur['receveurs']> = [];
   const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
+  const requetesLibres: NonNullable<Serveur['requetesLibres']> = [];
   // « directeur peut lire eleve » : les rôles sont peut-être déclarés dans un autre fichier (voir reunirServeurs).
   const rolesAttendus: { ligne: number }[] = [];
   const avecRoles = (): boolean | { ligne: number }[] => roles !== undefined || comptesDu !== undefined || (dansUnProjet && rolesAttendus);
@@ -1477,6 +1481,67 @@ function analyserServeur(flux: FluxTokens): Serveur {
       }
       flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
       avantRequetes.push({ ...(route !== undefined ? { route } : {}), corps: analyserCorpsServeur(flux), ligne: token.ligne });
+      return;
+    }
+    // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : une adresse libre.
+    if (estLeMot(token, 'quand') && estLeMot(flux.regarder(1), 'on') && estLeMot(flux.regarder(2), 'recoit')) {
+      const exemple = 'quand on recoit POST "/v1/envoi" avec titre : texte :';
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      const verbeJeton = flux.avancer();
+      const methode = (verbeJeton.original ?? verbeJeton.valeur).toUpperCase();
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(methode)) {
+        throw new ErreurSyntaxique(`méthode HTTP inconnue « ${verbeJeton.original ?? verbeJeton.valeur} » : écrivez GET, POST, PUT, PATCH ou DELETE. Par exemple : ${exemple}`, verbeJeton.ligne);
+      }
+      const chemin = flux.attendre('CHAINE', undefined, `l'adresse entre guillemets : ${exemple}`).valeur;
+      const parametres: { nom: string; type: TypeChamp; ligne: number }[] = [];
+      if (estLeMot(flux.actuel(), 'avec')) {
+        flux.avancer();
+        do {
+          const champ = flux.attendreNom('le nom de la valeur attendue');
+          flux.attendre('PONCTUATION', ':', 'deux-points entre le nom de la valeur et son type (titre : texte)');
+          parametres.push({ nom: champ.nom, type: analyserTypeChamp(flux), ligne: champ.ligne });
+        } while (flux.accepter('MOT_CLE', 'et'));
+      }
+      flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
+      let qui: Qui | undefined;
+      let ligneDroit: number | undefined;
+      const rolesOption = avecRoles();
+      const corps = analyserCorpsServeur(flux, (f) => {
+        let i = 0;
+        while (true) {
+          const t = f.regarder(i);
+          if (t.type === 'FIN_LIGNE' || t.type === 'FIN_FICHIER' || t.type === 'DEDENT') return false;
+          if ((estLeMot(t, 'peut') || estLeMot(t, 'peuvent')) && estLeMot(f.regarder(i + 1), 'appeler')) break;
+          i++;
+        }
+        const ligne = f.actuel().ligne;
+        const mots: string[] = [];
+        for (let k = 0; k < i; k++) mots.push(motDe(f.avancer()));
+        f.avancer(); // peut / peuvent
+        f.avancer(); // appeler
+        const seul = mots[0] === 'seul' || mots[0] === 'seuls';
+        const nommes = mots.slice(seul ? 1 : 0).filter((m) => m !== 'et' && m !== ',' && m !== 'admin');
+        const lu: Qui | undefined = (
+          { 'tout monde': 'tout_le_monde', connecte: 'connecte', 'utilisateur connecte': 'connecte', 'seul admin': 'admin', admin: 'admin' } as Record<string, Qui>
+        )[mots.join(' ')] ?? (nommes.length > 0 && (seul || rolesOption) ? (`role:${nommes.join(',')}` as Qui) : undefined);
+        if (!lu) throw new ErreurSyntaxique('qui peut appeler cette adresse ? Écrivez « tout le monde peut l\'appeler », « connecte peut l\'appeler » ou « seul … peut l\'appeler ».', ligne);
+        if (lu.startsWith('role:') && !seul && Array.isArray(rolesOption)) rolesOption.push({ ligne });
+        if (qui !== undefined) throw new ErreurSyntaxique(`qui peut appeler cette adresse est déjà écrit ligne ${ligneDroit}.`, ligne);
+        qui = lu;
+        ligneDroit = ligne;
+        return true;
+      });
+      requetesLibres.push({
+        type: 'RequeteLibre',
+        methode: methode as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+        chemin,
+        ...(parametres.length ? { parametres } : {}),
+        ...(qui !== undefined ? { qui, ligneDroit } : {}),
+        corps,
+        ligne: token.ligne,
+      });
       return;
     }
     // « quand le serveur "commandes" signale "commande-validee" avec c : » : un message d'un autre service.
@@ -1633,12 +1698,46 @@ function analyserServeur(flux: FluxTokens): Serveur {
       flux.avancer();
       if (motDe(fournisseur) === 'apple') connexionApple = token.ligne;
       else connexionGoogle = token.ligne;
+    } else if (estLeMot(token, 'refus') && estLeMot(flux.regarder(1), 'dans')) {
+      flux.avancer();
+      flux.avancer();
+      const cle = flux.attendre('CHAINE', undefined, 'le nom de la clé entre guillemets : refus dans "message"').valeur;
+      if (refusDans) throw new ErreurSyntaxique(`« refus dans » est déjà écrit ligne ${refusDans.ligne}.`, token.ligne);
+      refusDans = { cle, ligne: token.ligne };
+    } else if (estLeMot(token, 'texte') && estLeMot(flux.regarder(1), 'refus')) {
+      flux.avancer();
+      flux.avancer();
+      const sorteTok = flux.actuel();
+      const sorte = motDe(sorteTok);
+      if (sorte !== 'introuvable' && sorte !== 'interdit' && sorte !== 'donnees' && sorte !== 'session' && sorte !== 'csrf') {
+        throw new ErreurSyntaxique(`après « texte du refus », écrivez introuvable, interdit, donnees, session ou csrf (trouvé « ${sorteTok.original ?? sorteTok.valeur} »)`, token.ligne);
+      }
+      flux.avancer();
+      const fr = flux.attendre('CHAINE', undefined, `le texte entre guillemets : texte du refus ${sorte} "…"`).valeur;
+      let en: string | undefined;
+      if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'anglais')) {
+        flux.avancer();
+        flux.avancer();
+        en = flux.attendre('CHAINE', undefined, 'le texte en anglais entre guillemets : … en anglais "…"').valeur;
+      }
+      if (textesRefus?.[sorte]) throw new ErreurSyntaxique(`« texte du refus ${sorte} » est déjà écrit ligne ${textesRefus[sorte]!.ligne}.`, token.ligne);
+      textesRefus ??= {};
+      textesRefus[sorte] = { fr, ...(en !== undefined ? { en } : {}), ligne: token.ligne };
     } else if (estLeMot(token, 'roles')) {
       // « roles directeur, enseignant et parent ».
       flux.avancer();
       roles = [];
       while (!flux.verifier('FIN_LIGNE') && !flux.estFini()) {
         const mot = flux.avancer();
+        // « … dans chaque boutique selon membre » : le même compte est gérant ici, vendeur là.
+        if (motDe(mot) === 'dans' && estLeMot(flux.actuel(), 'chaque')) {
+          flux.avancer();
+          const groupe = flux.attendreNom('ce qui réunit les personnes : roles gerant et vendeur dans chaque boutique selon membre').nom;
+          if (!estLeMot(flux.actuel(), 'selon')) throw new ErreurSyntaxique(`dites quelle donnée garde le rôle de chacun : roles ${roles.join(', ')} dans chaque ${groupe} selon membre`, token.ligne);
+          flux.avancer();
+          rolesDans = { groupe, selon: flux.attendreNom('la donnée qui garde le rôle de chacun : … selon membre').nom, ligne: token.ligne };
+          break;
+        }
         if (motDe(mot) !== 'et' && mot.valeur !== ',') roles.push(motDe(mot));
       }
     } else if (estLeMot(token, 'emails')) {
@@ -1666,6 +1765,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   });
 
   completerServeur({ donnees, routes, champsCompte });
+  remplacerSesMembres(routes, rolesDans ? roles : undefined);
 
   return {
     type: 'Serveur',
@@ -1678,6 +1778,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
     ...(avantRequetes.length ? { avantRequetes } : {}),
+    ...(requetesLibres.length ? { requetesLibres } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),
@@ -1689,6 +1790,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(appareilsConfiance ? { appareilsConfiance } : {}),
     ...(codeMotDePasse !== undefined ? { codeMotDePasse } : {}),
     ...(roles?.length ? { roles } : {}),
+    ...(rolesDans ? { rolesDans } : {}),
+    ...(refusDans ? { refusDans } : {}),
+    ...(textesRefus ? { textesRefus } : {}),
     ...(taches.length ? { taches } : {}),
     ...(websockets.length ? { websockets } : {}),
     ...(salons.length ? { salons } : {}),
@@ -1829,6 +1933,13 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     flux.avancer();
     par = flux.attendreNom('ce qui sépare les fiches : donnee commande par boutique').nom;
   }
+  // « donnee commande dans la table "orders" : » (« la » est une liaison) : une table qui existe déjà.
+  let table: Donnee['table'];
+  if (!ouverte && estLeMot(flux.actuel(), 'dans') && estLeMot(flux.regarder(1), 'table')) {
+    const { ligne } = flux.avancer();
+    flux.avancer();
+    table = { nom: flux.attendre('CHAINE', undefined, `le nom de la table entre guillemets : donnee ${nom} dans la table "orders"`).valeur, ligne };
+  }
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la donnée');
   const champs: Donnee['champs'] = [];
   const index: NonNullable<Donnee['index']> = [];
@@ -1857,9 +1968,39 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       suppressionCompte = { choix, ligne };
       return;
     }
+    // « identifiant dans la colonne "order_id" » ou « identifiant dans les colonnes "a" et "b" » : la clé de la table existante.
+    if (!ouverte && estLeMot(flux.actuel(), 'identifiant') && estLeMot(flux.regarder(1), 'dans')) {
+      const { ligne } = flux.avancer();
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'colonnes')) {
+        flux.avancer();
+        const colonnes: string[] = [];
+        while (flux.actuel().type === 'CHAINE') {
+          colonnes.push(flux.avancer().valeur);
+          const suite = flux.actuel();
+          const separe = (suite.type === 'PONCTUATION' && suite.valeur === ',') || estLeMot(suite, 'et');
+          if (!separe || flux.regarder(1).type !== 'CHAINE') break;
+          flux.avancer();
+        }
+        if (colonnes.length < 2) throw new ErreurSyntaxique('une clé composée demande au moins deux colonnes : identifiant dans les colonnes "a" et "b"', ligne);
+        if (!table) throw new ErreurSyntaxique(`« identifiant dans les colonnes » vaut pour une table qui existe déjà : écrivez d'abord donnee ${nom} dans la table "…" :`, ligne);
+        if (table.identifiant !== undefined || table.identifiants !== undefined) throw new ErreurSyntaxique(`l'identifiant de « ${nom} » est déjà écrit (ligne ${table.ligneIdentifiant}).`, ligne);
+        table.identifiants = colonnes;
+        table.ligneIdentifiant = ligne;
+        return;
+      }
+      if (!estLeMot(flux.actuel(), 'colonne')) throw new ErreurSyntaxique('on écrit : identifiant dans la colonne "order_id" (ou identifiant dans les colonnes "a" et "b")', ligne);
+      flux.avancer();
+      const colonne = flux.attendre('CHAINE', undefined, 'le nom de la colonne entre guillemets : identifiant dans la colonne "order_id"').valeur;
+      if (!table) throw new ErreurSyntaxique(`« identifiant dans la colonne » vaut pour une table qui existe déjà : écrivez d'abord donnee ${nom} dans la table "…" :`, ligne);
+      if (table.identifiant !== undefined || table.identifiants !== undefined) throw new ErreurSyntaxique(`l'identifiant de « ${nom} » est déjà écrit (ligne ${table.ligneIdentifiant}).`, ligne);
+      table.identifiant = colonne;
+      table.ligneIdentifiant = ligne;
+      return;
+    }
     const champ = lireNomChampDonnee(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points entre le nom du champ et son type');
-    const type = analyserTypeChamp(flux, ouverte);
+    const type = analyserTypeChamp(flux, ouverte, table !== undefined);
     // « horodatage : texte depuis "le" » : les pages lisent « horodatage », l'API garde « le ».
     let depuis: string | undefined;
     if (estLeMot(flux.actuel(), 'depuis')) {
@@ -1871,14 +2012,30 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     // Après le type, dans l'ordre qu'on veut : « non vide », une limite (« entre 0 et 100 », « de 2 a 80 caracteres »…)
     // et une règle (« au depart », « du site », « calcule », « au plus … de … par … »).
     let nonVide = false;
+    let propre = false;
     let unique = false;
     let enSecret = false;
     let sens = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
+    let colonne: string | undefined;
     while (!ouverte) {
+      if (estLeMot(flux.actuel(), 'dans') && estLeMot(flux.regarder(1), 'colonne')) {
+        const { ligne } = flux.avancer();
+        flux.avancer();
+        const lue = flux.attendre('CHAINE', undefined, `le nom de la colonne entre guillemets : ${champ.nom} : … dans la colonne "${champ.nom}"`).valeur;
+        if (!table) throw new ErreurSyntaxique(`« dans la colonne » range un champ dans une table qui existe déjà : écrivez d'abord donnee ${nom} dans la table "…" :`, ligne);
+        if (colonne !== undefined) throw new ErreurSyntaxique(`« ${champ.nom} » est déjà dans la colonne « ${colonne} ».`, ligne);
+        colonne = lue;
+        continue;
+      }
       if (lireNonVide(flux)) {
         nonVide = true;
+        continue;
+      }
+      if (estLeMot(flux.actuel(), 'propre')) {
+        flux.avancer();
+        propre = true;
         continue;
       }
       if (estLeMot(flux.actuel(), 'unique')) {
@@ -1918,10 +2075,13 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ...(depuis !== undefined ? { depuis } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(propre ? { propre: true as const } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ...(depuis !== undefined ? { depuis } : {}), ...(colonne !== undefined ? { colonne } : {}), ligne: champ.ligne });
   });
-  if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
-  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
+  // Dans une table existante, « boutique : boutique dans la colonne "shop_id" » dit où est rangé le groupe de « par boutique ».
+  const groupeEcrit = par !== undefined && table ? champs.find((c) => c.nom === par && !c.regle) : undefined;
+  if (groupeEcrit) groupeEcrit.regle = { genre: 'groupe' };
+  else if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
+  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ...(table ? { table } : {}), ligne: debut.ligne };
 }
 
 /** « non vide » après le type d'un champ. */
@@ -1959,6 +2119,10 @@ function valeurFixe(flux: FluxTokens): ValeurFixe | undefined {
     flux.avancer();
     return { genre: 'aujourdhui' };
   }
+  if (estLeMot(jeton, 'maintenant')) {
+    flux.avancer();
+    return { genre: 'maintenant' };
+  }
   if (estLeMot(jeton, 'aujourd') && flux.regarder(1).valeur === "'" && estLeMot(flux.regarder(2), 'hui')) {
     flux.avancer();
     flux.avancer();
@@ -1978,7 +2142,7 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
   if (estLeMot(jeton, 'depart')) {
     flux.avancer();
     const valeur = valeurFixe(flux);
-    if (!valeur) throw new ErreurSyntaxique('« au depart » est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux ou aujourd\'hui.', jeton.ligne);
+    if (!valeur) throw new ErreurSyntaxique('« au depart » est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux, aujourd\'hui ou maintenant.', jeton.ligne);
     return { genre: 'depart', valeur };
   }
   // « par defaut "aucune" » : la valeur prise quand le client n'en envoie pas ; il peut en envoyer une autre.
@@ -2017,8 +2181,8 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
   return { genre: 'somme', prix, donnee, liste, plus: nomDansRegle(flux, exemple) };
 }
 
-/** « texte », « nombre », « booleen », « date », « liste de … ». */
-export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp {
+/** « texte », « nombre », « booleen », « date », « liste de … » ; avec `references`, un autre nom est l'identifiant d'une fiche. */
+export function analyserTypeChamp(flux: FluxTokens, ouverte = false, references = false): TypeChamp {
   if (flux.accepter('PONCTUATION', '(')) {
     const elements = lireVirgules(flux, () => analyserTypeChamp(flux, ouverte));
     return { genre: 'fiche', tuple: true, champs: elements.map((type, i) => ({ nom: `element_${i + 1}`, type })) };
@@ -2036,6 +2200,8 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
   if (ouverte && (mot === 'dictionnaire' || mot === 'dictionnaires')) return { genre: 'dictionnaire' };
   // Dans une source, un autre nom est une autre donnée de la même source (un objet imbriqué).
   if (ouverte && estUnNom(token)) return { genre: 'donnee', nom: token.original ?? token.valeur };
+  // Dans une table existante, « boutique : boutique » : l'analyse vérifie que la donnée (ou le groupe) existe.
+  if (references && estUnNom(token)) return { genre: 'texte', reference: token.original ?? token.valeur };
   throw new ErreurSyntaxique(
     `« ${token.original ?? token.valeur} » n'est pas un type de champ. Types possibles : texte, nombre, booleen, date, image, fichier, liste de …`,
     token.ligne,
@@ -2047,15 +2213,34 @@ const ACTIONS_DONNEE: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'
 function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[] = false): Route {
   const debut = flux.avancer();
   const adresse = flux.attendre('CHAINE', undefined, "l'adresse de la route entre guillemets").valeur;
+  let chemin: string | undefined;
+  if (estLeMot(flux.actuel(), 'adresse')) {
+    flux.avancer();
+    chemin = flux.attendre('CHAINE', undefined, 'l’adresse exacte entre guillemets : route "commandes" a l\'adresse "/shops/:boutique/orders" :').valeur;
+  }
   flux.attendre('PONCTUATION', ':', "deux-points après l'adresse de la route");
   const regles: Regle[] = [];
+  const fermees: NonNullable<Route['fermees']> = [];
   const actions: ActionServeur[] = [];
   const resumes: ResumeServeur[] = [];
   let apresCreation: ApresCreation | undefined;
   let apresPaiement: ApresPaiement | undefined;
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
+  let enveloppe: Route['enveloppe'];
+  let messageCreation: Route['messageCreation'];
+  let messageModification: Route['messageModification'];
   let droitAgent: DroitAgent | undefined;
+  const lireMessageRoute = (exemple: string, ligne: number) => {
+    const fr = flux.attendre('CHAINE', undefined, `le message entre guillemets : ${exemple}`).valeur;
+    let en: string | undefined;
+    if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'anglais')) {
+      flux.avancer();
+      flux.avancer();
+      en = flux.attendre('CHAINE', undefined, 'le message en anglais entre guillemets : … en anglais "…"').valeur;
+    }
+    return { fr, ...(en !== undefined ? { en } : {}), ligne };
+  };
   const droitsMcp: DroitAgentExterne[] = [];
   chaqueLigne(flux, () => {
     if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'cache')) {
@@ -2074,10 +2259,64 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
     } else if (flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) {
       if (apresCreation) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est cree » : il est déjà écrit ligne ${apresCreation.ligne}.`, flux.actuel().ligne);
       apresCreation = analyserApresCreation(flux);
+    } else if (estLeMot(flux.actuel(), 'repondre')) {
+      const ligne = flux.actuel().ligne;
+      flux.avancer();
+      flux.attendre('MOT_CLE', 'dans', 'on écrit : repondre dans "orders" (ou repondre dans "orders" et "order")');
+      const liste = flux.attendre('CHAINE', undefined, 'le nom de la clé entre guillemets : repondre dans "orders"').valeur;
+      let fiche: string | undefined;
+      if (flux.verifier('MOT_CLE', 'et') && flux.regarder(1).type === 'CHAINE') {
+        flux.avancer();
+        fiche = flux.attendre('CHAINE', undefined, 'le nom de la clé pour une fiche entre guillemets : repondre dans "orders" et "order"').valeur;
+      }
+      let avecRole = false;
+      let message: { fr: string; en?: string; ligne: number } | undefined;
+      if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'role')) {
+        flux.avancer();
+        flux.avancer();
+        avecRole = true;
+      }
+      if ((estLeMot(flux.actuel(), 'et') || estLeMot(flux.actuel(), 'avec')) && estLeMot(flux.regarder(1), 'message')) {
+        flux.avancer();
+        flux.avancer();
+        message = lireMessageRoute('… et message "Boutique renommée en {nom}."', ligne);
+      }
+      if (enveloppe) throw new ErreurSyntaxique(`« repondre dans » est déjà écrit pour cette route, ligne ${enveloppe.ligne}.`, ligne);
+      enveloppe = { liste, ...(fiche !== undefined ? { fiche } : {}), ...(avecRole ? { avecRole: true as const } : {}), ...(message ? { message } : {}), ligne };
+    } else if (estLeMot(flux.actuel(), 'message')) {
+      const ligne = flux.avancer().ligne;
+      const quand = motDe(flux.actuel());
+      if (quand !== 'creation' && quand !== 'modification') {
+        throw new ErreurSyntaxique('après « message », écrivez « a la creation "…" » ou « a la modification "…" »', ligne);
+      }
+      flux.avancer();
+      const lu = lireMessageRoute(`message a la ${quand} "…"`, ligne);
+      if (quand === 'creation') {
+        if (messageCreation) throw new ErreurSyntaxique(`« message a la creation » est déjà écrit ligne ${messageCreation.ligne}.`, ligne);
+        messageCreation = lu;
+      } else {
+        if (messageModification) throw new ErreurSyntaxique(`« message a la modification » est déjà écrit ligne ${messageModification.ligne}.`, ligne);
+        messageModification = lu;
+      }
     } else if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       droitsServices.push(analyserDroitService(flux));
     } else if (estLeMot(flux.actuel(), 'agent') && estLeMot(flux.regarder(1), 'externe')) {
       droitsMcp.push(analyserDroitAgentExterne(flux));
+    } else if (estLeMot(flux.actuel(), 'personne') && estLeMot(flux.regarder(1), 'ne')) {
+      // « personne ne peut supprimer boutique » : « modifier » ne l'ouvre plus.
+      const { ligne } = flux.avancer();
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'peut')) throw new ErreurSyntaxique('on écrit : personne ne peut supprimer boutique', ligne);
+      flux.avancer();
+      const interdites: ActionDonnee[] = [];
+      do {
+        const token = flux.avancer();
+        const action = motDe(token) as ActionDonnee;
+        if (!ACTIONS_DONNEE.includes(action)) throw new ErreurSyntaxique(`« ${token.original ?? token.valeur} » n'est pas une action. Actions possibles : ${ACTIONS_DONNEE.join(', ')}.`, ligne);
+        interdites.push(action);
+      } while (flux.accepter('MOT_CLE', 'et'));
+      const donnee = flux.attendreNom('la donnée concernée : personne ne peut supprimer boutique').nom;
+      fermees.push(...interdites.map((action) => ({ action, donnee, ligne })));
     } else {
       const lue = analyserRegle(flux, avecRoles);
       if (lue.type === 'Regle') regles.push(lue);
@@ -2089,7 +2328,11 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
       } else throw new ErreurSyntaxique('« … peut demander a ia » s’écrit directement dans le serveur, pas dans une route.', lue.ligne);
     }
   });
-  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
+  if (enveloppe) {
+    if (messageCreation) enveloppe.messageCreation = messageCreation;
+    if (messageModification) enveloppe.messageModification = messageModification;
+  }
+  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), ...(!enveloppe && messageCreation ? { messageCreation } : {}), ...(!enveloppe && messageModification ? { messageModification } : {}), regles, ...(fermees.length ? { fermees } : {}), ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
 }
 
 /** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord ». */
@@ -2519,6 +2762,19 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
   };
 }
 
+/** « ses membres », dans une règle : tous les rôles du groupe. */
+const SES_MEMBRES = '§membres';
+function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
+  if (Array.isArray(noeud)) return noeud.forEach((n) => remplacerSesMembres(n, roles));
+  if (!noeud || typeof noeud !== 'object') return;
+  const n = noeud as { qui?: unknown; ligne?: number };
+  if (n.qui === `role:${SES_MEMBRES}`) {
+    if (!roles?.length) throw new ErreurSyntaxique('« ses membres » demande des rôles par groupe : roles gerant et vendeur dans chaque boutique selon membre', n.ligne ?? 1);
+    n.qui = `role:${roles.join(',')}`;
+  }
+  Object.values(noeud).forEach((v) => remplacerSesMembres(v, roles));
+}
+
 /** La faute d'une règle qui ne dit pas qui agit. */
 export const QUI_PEUT_AGIR = 'qui peut agir ? Écrivez « tout le monde », « connecte » ou « seul admin », puis « peut … »';
 
@@ -2532,6 +2788,8 @@ function analyserRegle(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
   // « seul son auteur peut modifier note » : la personne qui a créé la fiche, et elle seule.
   const auteur = mots.join(' ') === 'seul son auteur';
   if (auteur) mots.splice(0, mots.length, 'connecte');
+  // « ses membres peuvent lire boutique » : chaque rôle de cette boutique (remplacé à la fin du serveur, une fois ses rôles connus).
+  if (mots.join(' ') === 'ses membres') mots.splice(0, mots.length, 'seuls', SES_MEMBRES);
   const seul = mots[0] === 'seul' || mots[0] === 'seuls';
   const nommes = mots.slice(seul ? 1 : 0).filter((m) => m !== 'et' && m !== ',' && m !== 'admin');
   const qui: Qui | undefined = (

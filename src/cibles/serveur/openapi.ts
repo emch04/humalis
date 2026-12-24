@@ -17,7 +17,8 @@
  */
 import { DECALAGE, ligneLocale } from '../../fichiers.js';
 import { simplifier } from '../../analyse/elements.js';
-import type { QuiPeut, ServeurRI, TypeChamp } from '../../ri/types.js';
+import { parametresDuChemin } from '../../analyse/adresses-serveur.js';
+import type { InstructionServeurRI, QuiPeut, ServeurRI, TypeChamp } from '../../ri/types.js';
 import { camel } from '../web/noms.js';
 
 export const CSP_DOCUMENTATION = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -76,6 +77,27 @@ type Champ = ServeurRI['donnees'][number]['champs'][number];
 
 const slug = (nom: string) => simplifier(nom).replace(/_/g, '-');
 const adresseApi = (adresse: string) => `/api/${adresse.replace(/^\/+/, '')}`;
+const cheminOpenApi = (chemin: string) => chemin.replace(/:([a-zA-Z_][a-zA-Z0-9_]*)/g, '{$1}');
+
+function statutsRequetesLibres(liste: InstructionServeurRI[]): { reponses: number[]; refus: number[] } {
+  const reponses = new Set<number>();
+  const refus = new Set<number>();
+  const parcourir = (corps: InstructionServeurRI[]) => {
+    for (const i of corps) {
+      if (i.type === 'repondre') reponses.add(i.statut);
+      else if (i.type === 'refuser') refus.add(i.statut ?? 400);
+      else if (i.type === 'si') {
+        parcourir(i.alors);
+        parcourir(i.sinon);
+      } else if (i.type === 'pourChaque' || i.type === 'fileAttente') {
+        parcourir(i.corps);
+      }
+    }
+  };
+  parcourir(liste);
+  if (reponses.size === 0) reponses.add(204);
+  return { reponses: [...reponses], refus: [...refus] };
+}
 const nomSchema = (donnee: string) => camel(donnee).replace(/^./, (c) => c.toUpperCase());
 
 /** Les commentaires `#` collés au-dessus d'une ligne du fichier (1 = la première), sans le `#`. */
@@ -190,8 +212,16 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
 
   for (const route of serveur.routes) {
     if (route.interne) continue;
-    const base = adresseApi(route.adresse);
+    const brutBase = route.chemin ?? adresseApi(route.adresse);
+    const base = cheminOpenApi(brutBase);
+    const paramsChemin = parametresDuChemin(route.chemin).map((nom) => ({ name: nom, in: 'path', required: true, schema: { type: 'string' } }));
     const ref = { $ref: `#/components/schemas/${nomSchema(route.donnee)}` };
+    const schemaListe: Schema = route.enveloppe
+      ? { type: 'object', properties: { [route.enveloppe.liste]: { type: 'array', items: ref } }, required: [route.enveloppe.liste] }
+      : { type: 'array', items: ref };
+    const schemaFiche: Schema = route.enveloppe?.fiche
+      ? { type: 'object', properties: { [route.enveloppe.fiche]: ref }, required: [route.enveloppe.fiche] }
+      : ref;
     const tag = route.adresse.replace(/^\/+/, '');
     const notre = description(route.ligne);
     const conditions = (quoi: 'lire' | 'creer' | 'modifier' | 'supprimer') => (route.conditions?.[quoi]?.length ? ' Sous condition, selon la fiche (règle « si … »).' : '');
@@ -202,15 +232,15 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
     };
     const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
     const filtres = (donnee?.champs ?? []).filter((c) => ['texte', 'nombre', 'booleen', 'date', 'decimal'].includes(c.type.genre)).map((c) => ({ name: camel(c.nom), in: 'query', required: false, schema: schemaType(c.type) }));
-    const lister = operation('lire', `lister_${slug(tag)}`, `La liste des fiches « ${route.donnee} »`, { parameters: filtres, responses: { '200': json('Les fiches visibles.', { type: 'array', items: ref }), ...ERREURS } });
+    const lister = operation('lire', `lister_${slug(tag)}`, `La liste des fiches « ${route.donnee} »`, { parameters: [...paramsChemin, ...filtres], responses: { '200': json('Les fiches visibles.', schemaListe), ...ERREURS } });
     if (lister) ajouter(base, 'get', lister);
-    const creer = operation('creer', `creer_${slug(tag)}`, `Créer une fiche « ${route.donnee} »`, { requestBody: corps(ref), responses: { '201': json('La fiche créée.', ref), ...ERREURS } });
+    const creer = operation('creer', `creer_${slug(tag)}`, `Créer une fiche « ${route.donnee} »`, { ...(paramsChemin.length ? { parameters: paramsChemin } : {}), requestBody: corps(ref), responses: { '201': json('La fiche créée.', schemaFiche), ...ERREURS } });
     if (creer) ajouter(base, 'post', creer);
-    const lireUn = operation('lire', `lire_${slug(tag)}`, `Une fiche « ${route.donnee} »`, { parameters: [parId], responses: { '200': json('La fiche.', ref), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } }, route.droits.lireUn ?? route.droits.lire);
+    const lireUn = operation('lire', `lire_${slug(tag)}`, `Une fiche « ${route.donnee} »`, { parameters: [...paramsChemin, parId], responses: { '200': json('La fiche.', schemaFiche), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } }, route.droits.lireUn ?? route.droits.lire);
     if (lireUn) ajouter(`${base}/{id}`, 'get', lireUn);
-    const modifier = operation('modifier', `modifier_${slug(tag)}`, `Modifier une fiche « ${route.donnee} »`, { parameters: [parId], requestBody: corps({ ...ref, description: 'Seuls les champs envoyés changent.' }), responses: { '200': json('La fiche modifiée.', ref), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } });
+    const modifier = operation('modifier', `modifier_${slug(tag)}`, `Modifier une fiche « ${route.donnee} »`, { parameters: [...paramsChemin, parId], requestBody: corps({ ...ref, description: 'Seuls les champs envoyés changent.' }), responses: { '200': json('La fiche modifiée.', schemaFiche), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } });
     if (modifier) ajouter(`${base}/{id}`, 'patch', modifier);
-    const supprimer = operation('supprimer', `supprimer_${slug(tag)}`, `Supprimer une fiche « ${route.donnee} »`, { parameters: [parId], responses: { '204': { description: 'Supprimée.' }, '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } });
+    const supprimer = operation('supprimer', `supprimer_${slug(tag)}`, `Supprimer une fiche « ${route.donnee} »`, { parameters: [...paramsChemin, parId], responses: { '204': { description: 'Supprimée.' }, '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS } });
     if (supprimer) ajouter(`${base}/{id}`, 'delete', supprimer);
 
     for (const action of route.actions ?? []) {
@@ -222,9 +252,9 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
         summary: `« ${action.nom} » sur une fiche « ${route.donnee} »`,
         description: [description(action.ligne), `Tout ou rien, dans une transaction. Qui peut : ${a.texte}`].filter(Boolean).join('\n\n'),
         security: a.security,
-        parameters: [parId],
+        parameters: [...paramsChemin, parId],
         ...(parametres.length ? { requestBody: corps({ type: 'object', properties: Object.fromEntries(parametres.map((p) => [camel(p.nom), schemaType(p.type)])), required: parametres.map((p) => camel(p.nom)) }) } : {}),
-        responses: { '200': json('La fiche après l’action.', ref), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS },
+        responses: { '200': json('La fiche après l’action.', schemaFiche), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS },
       });
     }
     for (const champ of route.payables ?? []) {
@@ -234,7 +264,7 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
         summary: `Payer « ${champ} » d’une fiche « ${route.donnee} »`,
         description: 'Ouvre le paiement chez le service choisi dans le .env ; la fiche passe payée quand le service le confirme.',
         security: acces('connecte').security,
-        parameters: [parId],
+        parameters: [...paramsChemin, parId],
         responses: { '200': json('Le paiement ouvert chez le service.', { type: 'object' }), '404': json('Introuvable.', { $ref: '#/components/schemas/Erreur' }), '409': json('Déjà payé.', { $ref: '#/components/schemas/Erreur' }), ...ERREURS },
       });
     }
@@ -246,6 +276,7 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
         summary: `Le résumé « ${resume.nom} » des fiches « ${route.donnee} »`,
         description: `Qui peut : ${a.texte}`,
         security: a.security,
+        ...(paramsChemin.length ? { parameters: paramsChemin } : {}),
         responses: { '200': json('Le résumé, calculé par le serveur.', { type: 'object' }), ...ERREURS },
       });
     }
@@ -255,10 +286,41 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
         operationId: `bon_${slug(tag)}`,
         summary: `Le bon en PDF d’une fiche « ${route.donnee} »`,
         security: acces(route.droits.lire).security,
-        parameters: [parId],
+        parameters: [...paramsChemin, parId],
         responses: { '200': { description: 'Le PDF.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } }, ...ERREURS },
       });
     }
+  }
+
+  for (const rl of serveur.requetesLibres ?? []) {
+    if (!rl.qui) continue;
+    const a = acces(rl.qui);
+    const chemin = cheminOpenApi(rl.chemin);
+    const paramsChemin = parametresDuChemin(rl.chemin).map((nom) => ({ name: nom, in: 'path', required: true, schema: { type: 'string' } }));
+    const parametres = rl.parametres ?? [];
+    const depuisQuery = rl.methode === 'GET' || rl.methode === 'DELETE';
+    const paramsQuery = depuisQuery ? parametres.map((p) => ({ name: camel(p.nom), in: 'query', required: true, schema: schemaType(p.type) })) : [];
+    const tousParams = [...paramsChemin, ...paramsQuery];
+    const { reponses, refus } = statutsRequetesLibres(rl.corps);
+    const responses: Record<string, Schema> = {};
+    for (const s of reponses) {
+      responses[String(s)] = s === 204 ? { description: 'Réussi sans contenu.' } : json('Réponse.', { type: 'object' });
+    }
+    for (const s of refus) {
+      responses[String(s)] = json('Requête refusée.', { $ref: '#/components/schemas/Erreur' });
+    }
+    ajouter(chemin, rl.methode.toLowerCase(), {
+      tags: ['serveur'],
+      operationId: `${rl.methode.toLowerCase()}_${slug(rl.chemin)}`,
+      summary: `${rl.methode} ${rl.chemin}`,
+      description: [description(rl.ligne), `Qui peut : ${a.texte}`].filter(Boolean).join('\n\n'),
+      security: a.security,
+      ...(tousParams.length ? { parameters: tousParams } : {}),
+      ...(!depuisQuery && parametres.length
+        ? { requestBody: corps({ type: 'object', properties: Object.fromEntries(parametres.map((p) => [camel(p.nom), schemaType(p.type)])), required: parametres.map((p) => camel(p.nom)) }) }
+        : {}),
+      responses: { ...responses, ...ERREURS },
+    });
   }
 
   ajouter('/sante', 'get', {

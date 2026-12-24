@@ -73,7 +73,7 @@ export function codeCreationSynchro(serveur: ServeurRI): string {
 
 /** Devant le pack, qui limite les corps à 100 ko : un lot d'envois peut peser plus. */
 export function codeAvantSynchro(serveur: ServeurRI, adresseApi: (adresse: string) => string): string {
-  return serveur.routes.filter((r) => r.synchronisee).map((r) => `\n  avant.post('${adresseApi(r.adresse)}/synchro', express.json({ limit: '4mb' }));`).join('');
+  return serveur.routes.filter((r) => r.synchronisee).map((r) => `\n  avant.post('${r.chemin ?? adresseApi(r.adresse)}/synchro', express.json({ limit: '4mb' }));`).join('');
 }
 
 /** Ce que demarrer.ts donne au journal : chaque table suivie, et ce que ses pierres tombales gardent. */

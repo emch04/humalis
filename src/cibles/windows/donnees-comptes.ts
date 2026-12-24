@@ -65,8 +65,8 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
       for (const p of locales) {
         const locale = p.locale!;
         const adresse = locale.synchronisee?.replace(/^\/+/, '');
-        const route = adresse !== undefined ? chaineCs(`/api/${adresse}`) : 'null';
         const lue = application.serveurs.flatMap((s) => s.routes).find((r) => r.adresse.replace(/^\/+/, '') === adresse);
+        const route = adresse !== undefined ? chaineCs(lue?.chemin ?? `/api/${adresse}`) : 'null';
         const champs = locale.champs.map((c) => chaineCs(cleJson(c.nom))).join(', ');
         e.ligne(`DonneeLocale.Creer(new ReglagesLocale(${chaineCs(p.nom)}, ${locale.chiffree}, new[] { ${champs} }, ${route}, ${lue?.droits.lire === 'tout_le_monde'}), Partage.${nomCs(p.nom)}, fenetre);`);
       }

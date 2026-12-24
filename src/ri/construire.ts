@@ -46,7 +46,8 @@ import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/
 import { formeIa, numeroEtiquettes } from '../analyse/ia-outils.js';
 import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { parametresDuChemin } from '../analyse/adresses-serveur.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
@@ -484,6 +485,16 @@ function outilsIaDuServeur(ri: ServeurRI, serveur: Serveur, programme: Programme
 function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   const captureErreurs = serveur.captureErreurs ? lireCapture('serveur', serveur.captureErreurs, () => undefined) : undefined;
   const avantRequetes = serveur.avantRequetes?.length ? serveur.avantRequetes.map((a) => traduireAvantRequete(a, serveur, () => undefined)) : undefined;
+  const requetesLibres = serveur.requetesLibres?.length
+    ? serveur.requetesLibres.map((rl) => ({
+        methode: rl.methode,
+        chemin: rl.chemin,
+        ...(rl.qui !== undefined ? { qui: rl.qui } : {}),
+        ...(rl.parametres?.length ? { parametres: rl.parametres.map((p) => ({ nom: p.nom, type: p.type })) } : {}),
+        corps: traduireRequeteLibre(rl, parametresDuChemin(rl.chemin), serveur, () => undefined),
+        ligne: rl.ligne,
+      }))
+    : undefined;
   const fidelite = serveur.fidelite;
   const donneesComptes = new Set(serveur.donnees.filter((d) => d.comptes).map((d) => d.nom));
   const routeComptes = serveur.routes.find((r) => donneesComptes.has(r.regles[0]?.donnee ?? '') && !r.regles[0].soi);
@@ -529,12 +540,13 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   return {
     ...(captureErreurs ? { captureErreurs } : {}),
     ...(avantRequetes?.length ? { avantRequetes } : {}),
+    ...(requetesLibres?.length ? { requetesLibres } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
-    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}) })) })),
+    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(serveur.rolesDans && d.par === serveur.rolesDans.groupe ? { membres: 'fiche' as const } : serveur.rolesDans && d.nom === serveur.rolesDans.groupe ? { membres: 'groupe' as const } : {}), ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.table ? { table: { nom: d.table.nom, ...(d.table.identifiant !== undefined ? { identifiant: d.table.identifiant } : {}), ...(d.table.identifiants !== undefined ? { identifiants: d.table.identifiants } : {}), ligne: d.table.ligne } } : {}), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.propre ? { propre: true as const } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}), ...(d.table ? { ...(c.colonne !== undefined ? { colonne: c.colonne } : {}), ligne: c.ligne } : {}) })) })),
     ...(serveur.departs?.length
       ? { departs: serveur.departs.map((d) => ({ donnee: d.donnee, fiches: d.fiches.map((f) => Object.fromEntries(f.champs.map((c) => [champDe(d.donnee, c.champ), c.valeur]))) })) }
       : {}),
@@ -546,6 +558,19 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
         const direct = analyse.directs.has(adresseNormalisee(route.adresse));
         return {
           adresse: route.adresse,
+          ...(route.chemin !== undefined ? { chemin: route.chemin } : {}),
+          ...(route.enveloppe
+            ? {
+                enveloppe: {
+                  liste: route.enveloppe.liste,
+                  ...(route.enveloppe.fiche !== undefined ? { fiche: route.enveloppe.fiche } : {}),
+                  ...(route.enveloppe.avecRole ? { avecRole: true as const } : {}),
+                  ...(route.enveloppe.message ? { message: { fr: route.enveloppe.message.fr, ...(route.enveloppe.message.en !== undefined ? { en: route.enveloppe.message.en } : {}) } } : {}),
+                  ...(route.enveloppe.messageCreation ? { messageCreation: { fr: route.enveloppe.messageCreation.fr, ...(route.enveloppe.messageCreation.en !== undefined ? { en: route.enveloppe.messageCreation.en } : {}) } } : {}),
+                  ...(route.enveloppe.messageModification ? { messageModification: { fr: route.enveloppe.messageModification.fr, ...(route.enveloppe.messageModification.en !== undefined ? { en: route.enveloppe.messageModification.en } : {}) } } : {}),
+                },
+              }
+            : {}),
           donnee: route.regles[0].donnee,
           droits,
           ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}),
@@ -565,8 +590,8 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           ligne: route.ligne,
         };
       }),
-    ...(routeComptes ? { routeComptes: { adresse: routeComptes.adresse, droits: droitsDeRoute(routeComptes), ligne: routeComptes.ligne } } : {}),
-    ...(routeMonCompte ? { routeMonCompte: { adresse: routeMonCompte.adresse, ligne: routeMonCompte.ligne, lire: actionsSurSoi.has('lire'), supprimer: actionsSurSoi.has('supprimer') } } : {}),
+    ...(routeComptes ? { routeComptes: { adresse: routeComptes.adresse, ...(routeComptes.chemin !== undefined ? { chemin: routeComptes.chemin } : {}), droits: droitsDeRoute(routeComptes), ligne: routeComptes.ligne } } : {}),
+    ...(routeMonCompte ? { routeMonCompte: { adresse: routeMonCompte.adresse, ...(routeMonCompte.chemin !== undefined ? { chemin: routeMonCompte.chemin } : {}), ligne: routeMonCompte.ligne, lire: actionsSurSoi.has('lire'), supprimer: actionsSurSoi.has('supprimer') } } : {}),
     ...(serveur.emails ? { emails: true } : {}),
     ...(serveur.invitations ? { invitations: serveur.invitations.page } : {}),
     ...(serveur.inscriptionLibre ? { inscriptionLibre: serveur.inscriptionLibre } : {}),
@@ -579,6 +604,17 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(serveur.appareilsConfiance ? { appareilsConfiance: serveur.appareilsConfiance.jours } : {}),
     ...(serveur.codeMotDePasse !== undefined ? { codeMotDePasse: true } : {}),
     ...(serveur.roles?.length ? { roles: serveur.roles } : {}),
+    ...(serveur.rolesDans ? { rolesDans: { groupe: serveur.rolesDans.groupe, selon: serveur.rolesDans.selon } } : {}),
+    ...(serveur.refusDans ? { refusDans: serveur.refusDans.cle } : {}),
+    ...(serveur.textesRefus
+      ? {
+          textesRefus: Object.fromEntries(
+            Object.entries(serveur.textesRefus)
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => [k, { fr: v!.fr, ...(v!.en !== undefined ? { en: v!.en } : {}) }]),
+          ),
+        }
+      : {}),
     ...(analyse.changeDeRole ? { changeDeRole: true } : {}),
     ...(analyse.changeDeCompte ? { changeDeCompte: true } : {}),
     ...(serveur.champsCompte?.length ? { champsCompte: serveur.champsCompte.map((c) => ({ nom: c.nom, type: c.type })) } : {}),
@@ -748,7 +784,8 @@ class Construction {
       if (instruction.type === 'Variable' && instruction.calcul && instruction.valeur.type === 'PlusProches') {
         const p = instruction.valeur;
         etat.push({ nom: instruction.nom, type: this.analyse.types.get(instruction) ?? INCONNU, initiale: { type: 'liste', elements: [] }, ligne: instruction.ligne });
-        recherchesSens.push({ variable: instruction.nom, adresse: adresseNormalisee(this.analyse.recherchesSens.get(p) ?? p.donnee), donnee: p.donnee, nombre: p.nombre, texte: this.valeur(p.texte), ligne: instruction.ligne });
+        const brute = this.analyse.recherchesSens.get(p) ?? p.donnee;
+        recherchesSens.push({ variable: instruction.nom, adresse: brute.startsWith('/') ? brute : adresseNormalisee(brute), donnee: p.donnee, nombre: p.nombre, texte: this.valeur(p.texte), ligne: instruction.ligne });
         continue;
       }
       if (instruction.type === 'Variable' && instruction.calcul) {
@@ -2446,6 +2483,8 @@ function depuisLaRacine(adresse: string): string {
 
 /** « a la suppression du compte : … », ou la règle par défaut : rien quand la donnée ne retient pas qui l'a écrite. */
 function suppressionCompteRI(donnee: Serveur['donnees'][number], serveur: Serveur): Pick<ServeurRI['donnees'][number], 'suppressionCompte' | 'champsDeLaPersonne'> {
+  // Une table qui existe déjà n'est touchée à la suppression d'un compte que si le programme le dit.
+  if (donnee.table && !donnee.suppressionCompte) return {};
   const choix = choixSuppressionCompte(donnee, serveur);
   return choix ? { suppressionCompte: choix, champsDeLaPersonne: champsDeLaPersonne(donnee, serveur) } : {};
 }

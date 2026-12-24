@@ -131,7 +131,7 @@ ${serveur.changeDeRole ? "      routeRoles.post('/:id/role', ...acces.seulAdmin,
       // « ${serveur.routeMonCompte.adresse} » : la personne connectée lit son propre compte, sans aucun secret.
       const ${nom} = express.Router();
       ${nom}.get('/', lecturePrivee, ...acces.connecte, comptes.monCompte);
-      app.use('${adresseApi(serveur.routeMonCompte.adresse)}', ${nom});
+      app.use('${serveur.routeMonCompte.chemin ?? adresseApi(serveur.routeMonCompte.adresse)}', ${nom});
 `);
   }
   const route = serveur.routeComptes;
@@ -145,7 +145,7 @@ ${serveur.changeDeRole ? "      routeRoles.post('/:id/role', ...acces.seulAdmin,
       ${nom}.post('/', refuse);
       ${nom}.patch('/:id', refuse);
       ${nom}.delete('/:id', ${garde('supprimer')}${route.droits.supprimer === null ? '' : ', csrfMiddleware'}, comptes.retirer);
-      app.use('${adresseApi(route.adresse)}', ${nom});
+      app.use('${route.chemin ?? adresseApi(route.adresse)}', ${nom});
 `);
   }
   return parties.join('');

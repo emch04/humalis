@@ -295,8 +295,8 @@ export interface EnvoiEmailRI {
   sujet: MorceauEmail[];
   texte: MorceauEmail[];
 }
-/** Une valeur écrite dans le serveur, ou la date du jour au moment de la création. */
-export type ValeurFixeRI = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' };
+/** Une valeur écrite dans le serveur, ou la date du jour (l'instant, avec « maintenant ») au moment de la création. */
+export type ValeurFixeRI = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' } | { genre: 'maintenant' };
 export type ValeurLieeRI = ValeurFixeRI | { genre: 'champ'; champ: string };
 
 /** Ce que le serveur décide d'un champ ; les noms sont ceux du programme. */
@@ -505,6 +505,7 @@ type InstructionServeurSeule =
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'fileAttente'; nom: string; essais: number; fiches: string[]; locaux: string[]; corps: InstructionServeurRI[] }
   | { type: 'refuser'; message: ValeurServeurRI; statut?: number }
+  | { type: 'repondre'; statut: number; valeur?: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
@@ -581,6 +582,15 @@ export interface ServeurRI {
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
   /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
   avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
+  /** « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" avec … : ». */
+  requetesLibres?: {
+    methode: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    chemin: string;
+    qui?: QuiPeut;
+    parametres?: { nom: string; type: TypeChamp }[];
+    corps: InstructionServeurRI[];
+    ligne: number;
+  }[];
   captureErreurs?: CaptureRI;
   /** Version du projet (site.version), pour erreur.version sur le serveur. */
   version?: string;
@@ -600,8 +610,10 @@ export interface ServeurRI {
    * `suppressionCompte` : ce que deviennent les fiches d'une personne qui supprime son compte (la ligne écrite, sinon la
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
+   * `table` : « dans la table "orders" », une table qui existe déjà (tables-existantes.ts) ; ses champs ont alors leur
+   * `colonne` (« dans la colonne "name" », sinon leur nom) et leur `ligne`, que nomment les refus du démarrage.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true }[]; index?: string[][] }[];
+  donnees: { nom: string; /** « dans chaque boutique » : une fiche de ce groupe (« fiche »), ou le groupe lui-même (« groupe »). */ membres?: 'fiche' | 'groupe'; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; identifiants?: string[]; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; propre?: true; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
   /** « comme demande » : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
   iaSchemas?: { nom: string; schema: SchemaIa }[];
   /** « classer … parmi […] » : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
@@ -619,6 +631,17 @@ export interface ServeurRI {
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {
     adresse: string;
+    /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
+    chemin?: string;
+    /** « repondre dans "orders" » ou « repondre dans "orders" et "order" [avec le role] [et message "…"] » : enveloppe JSON des listes et des fiches. */
+    enveloppe?: {
+      liste: string;
+      fiche?: string;
+      avecRole?: true;
+      message?: { fr: string; en?: string };
+      messageCreation?: { fr: string; en?: string };
+      messageModification?: { fr: string; en?: string };
+    };
     donnee: string;
     /** Une route du temps réel : servie par src/cibles/serveur/temps-reel.ts, pas par le code ordinaire des routes. */
     interne?: string;
@@ -660,12 +683,12 @@ export interface ServeurRI {
     ligne: number;
   }[];
   /** « seul admin peut lire comptes » : la route des comptes de la connexion, servie par les packs et non par une table. */
-  routeComptes?: { adresse: string; droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; ligne: number };
+  routeComptes?: { adresse: string; chemin?: string; droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; ligne: number };
   /**
    * « connecte peut lire son compte » : une liste d'une seule fiche, celle de la personne connectée (`lire`).
    * « connecte peut supprimer son compte » : la personne supprime son propre compte (`supprimer`).
    */
-  routeMonCompte?: { adresse: string; ligne: number; lire: boolean; supprimer: boolean };
+  routeMonCompte?: { adresse: string; chemin?: string; ligne: number; lire: boolean; supprimer: boolean };
   /** « emails ». */
   emails?: boolean;
   /** « invitations vers "bienvenue" » : la page qu'ouvre le lien. */
@@ -693,6 +716,12 @@ export interface ServeurRI {
   codeMotDePasse?: boolean;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
+  /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle est relu à chaque requête dans la donnée « membre ». */
+  rolesDans?: { groupe: string; selon: string };
+  /** « refus dans "message" » : clé JSON des refus du serveur. */
+  refusDans?: string;
+  /** « texte du refus … en anglais … » : textes français/anglais des refus du serveur. */
+  textesRefus?: Partial<Record<'introuvable' | 'interdit' | 'donnees' | 'session' | 'csrf', { fr: string; en?: string }>>;
   /** « paiements ». */
   paiements?: boolean;
   /** « connecte peut demander a ia ». */

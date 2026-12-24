@@ -13,7 +13,8 @@ import { simplifier } from '../../analyse/elements.js';
 import { schemaChamp as schemaDe } from './schema-champ.js';
 import { camel, pascal } from '../web/noms.js';
 import { aCompleter, codeCercles, codeCerclesDuGroupe, codeParDefaut } from './regles.js';
-import { gardeAction } from './separation.js';
+import { gardeAction, type ParamGroupe } from './separation.js';
+import { parametresDuChemin } from '../../analyse/adresses-serveur.js';
 import { codeValeursServeur } from './valeurs-serveur.js';
 import { outilGeneraliste } from '../web/generaliste.js';
 
@@ -26,7 +27,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -163,12 +164,23 @@ function ecritSur(liste: InstructionServeurRI[], variable: string): boolean {
   );
 }
 
+/** Les données rangées dans une table existante, pendant l'écriture d'un serveur : leurs filtres et leurs calculs se font dans la base. */
+let enTable: ReadonlySet<string> = new Set();
+export function pourLesTables<T>(serveur: ServeurRI, ecrire: () => T): T {
+  const avant = enTable;
+  enTable = new Set(serveur.donnees.filter((d) => d.table).map((d) => d.nom));
+  try { return ecrire(); } finally { enTable = avant; }
+}
+/** Les filtres que la base fait aussi : le serveur les refait sur ce qu'elle rend, la réponse est donc la même partout. */
+const conditionsDeLaBase = (filtres: FiltreServeurRI[]): string =>
+  `[${filtres.map((f) => `{ champ: ${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}, operateur: ${chaine(f.operateur)}, valeur: ${valeur(f.valeur)} }`).join(', ')}]`;
+
 /** La lecture filtrée : les égalités sont faites par la base, le reste ensuite. L'identifiant n'est pas dans le JSON de la base. */
 function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], egalEnPlus: string[], retenir = false): string {
   const parBase = filtres.filter((f) => f.operateur === 'egal' && f.champ !== 'id');
   const apres = filtres.filter((f) => !parBase.includes(f));
   const egal = [...parBase.map((f) => `${chaine(camel(f.champ))}: ${valeur(f.valeur)}`), ...egalEnPlus];
-  const base = `(await ${source}.${camel(donnee)}.lister({ egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>${retenir ? ', retenir: true' : ''} }))`;
+  const base = `(await ${source}.${camel(donnee)}.lister({ egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>${retenir ? ', retenir: true' : ''}${enTable.has(donnee) && apres.length ? `, conditions: ${conditionsDeLaBase(apres)}` : ''} }${enTable.has(donnee) && apres.length ? ' as Filtres' : ''}))`;
   if (apres.length === 0) return base;
   const conditions = apres.map((f) => {
     const a = `ligne[${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}]`;
@@ -640,7 +652,7 @@ class Ecriture {
    * personne : vrai dans une action lancée par quelqu'un (« req » existe) ; ses calculs ne lisent alors que ce
    * qu'elle pourrait lire. Sans personne (paiement, tâche), ils restent dans le groupe de la fiche créée.
    */
-  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false, private readonly annonce?: string, private readonly avecRequete = personne) {}
+  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string; cle?: string }, private readonly personne = false, private readonly annonce?: string, private readonly avecRequete = personne) {}
 
   private groupeDe(donnee: string, variable: string): string {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
@@ -650,7 +662,7 @@ class Ecriture {
   /** Une action sur une fiche séparée ne parcourt que son groupe. */
   private egalDuGroupe(donnee: string): string[] {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
-    return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(camel(par))}]`] : [] as string[];
+    return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(this.groupeImpose.cle ?? camel(par))}]`] : [] as string[];
   }
 
   /**
@@ -737,6 +749,10 @@ class Ecriture {
         }
         return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), ecritSur(i.corps, i.variable))}) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
       case 'calcul':
+        if (enTable.has(i.donnee)) {
+          const egal = this.egalDuGroupe(i.donnee);
+          return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = await calculerDansLaBase(s.${camel(i.donnee)}, ${chaine(i.operation)}, ${i.champ !== undefined ? chaine(camel(i.champ)) : 'undefined'}, { egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>, conditions: ${conditionsDeLaBase(i.filtres)} }, async () => agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, egal)}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''}));`;
+        }
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee))}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''});`;
       case 'premiere': {
         const choisies = i.test && i.element ? `.filter((${fiche(i.element)}) => ${test(i.test)})` : '';
@@ -761,6 +777,8 @@ class Ecriture {
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
       case 'refuser':
         return `${r}throw new Refus(enTexte(${valeur(i.message)})${i.statut !== undefined ? `, ${i.statut}` : ''});`;
+      case 'repondre':
+        return `${r}return { statut: ${i.statut}${i.valeur ? `, corps: ${valeur(i.valeur)}` : ''} };`;
       // « noter … » : le terminal du serveur, sauf en production (lignes.ts).
       case 'noter':
         // « journal … » : écrit aussi en production, au-dessus du seuil (journal.ts).
@@ -946,10 +964,10 @@ function contientEcriture(liste: InstructionServeurRI[]): boolean {
   return trouve;
 }
 
-export function codeActions(serveur: ServeurRI, route: Route, variable: string): string {
+export function codeActions(serveur: ServeurRI, route: Route, variable: string, paramGroupe?: ParamGroupe): string {
   const donnee = serveur.donnees.find((d) => d.nom === route.donnee)!;
   const nomFiche = fiche(route.donnee);
-  const groupe = donnee.par ? { champ: donnee.par, variable: nomFiche } : undefined;
+  const groupe = donnee.membres === 'groupe' ? { champ: serveur.rolesDans!.groupe, variable: nomFiche, cle: 'id' } : donnee.par ? { champ: donnee.par, variable: nomFiche } : undefined;
   return (route.actions ?? [])
     .map((action) => {
       const fn = `executerAction_${variable}_${simplifier(action.nom)}`;
@@ -977,14 +995,20 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
         ? `        // Le calcul long (IA, transcription, optimisation) tourne hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
         const s = stockages;
         const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible);
-        if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+        if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
         const empreinteAvant = JSON.stringify(${nomFiche});
         const travail = nouveauTravail();
 ${ecriture.lignes(corpsAvantTx, '        ')}
         const resultat = await transaction(async (s) => {
           recommencer(travail);
           const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
-          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+          if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
           if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus(${chaine(raisonConflit)}), { statut: 409 });
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
@@ -993,7 +1017,10 @@ ${ecriture.lignes(corpsDansTx, '          ')}
         const resultat = await transaction(async (s) => {
           recommencer(travail);
           const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
-          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+          if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`;
@@ -1003,9 +1030,14 @@ ${ecriture.lignes(corpsDansTx, '          ')}
         const moi: Record<string, unknown> = moiRecu ?? {};
         void moi;
         void req;
-${donnee.par ? `        const portee = moiRecu ? porteeDe(moiRecu as never, separation${variable}, undefined) : null;
+${donnee.par || donnee.membres ? `        const portee = moiRecu ? porteeDe(moiRecu as never, separation${variable}, undefined) : null;
         if (moiRecu && !portee) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
-` : ''}${action.parametres?.length ? `        const entrees = verifierEnvoi({ ${action.parametres.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, corpsBrut, true);
+${paramGroupe ? `        if (portee && req && typeof req === 'object' && 'params' in req) {
+          const groupeAdresse = String((req as { params?: Record<string, unknown> }).params?.[${chaine(paramGroupe.param)}] ?? '');
+          if (portee.egal[${chaine(paramGroupe.champ)}] !== undefined && portee.egal[${chaine(paramGroupe.champ)}] !== groupeAdresse) return null;
+          portee.egal[${chaine(paramGroupe.champ)}] = groupeAdresse;
+        }
+` : ''}` : ''}${action.parametres?.length ? `        const entrees = verifierEnvoi({ ${action.parametres.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, corpsBrut, true);
         if ('erreur' in entrees) throw new Refus(entrees.erreur);
 ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l_${camel(p.nom)} = entrees.valeur[${chaine(camel(p.nom))}];`).join('\n')}
 ` : '        void corpsBrut;\n'}${blocExecution}
@@ -1021,7 +1053,7 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
             res.status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          res.json(resultat);
+          res.json(${route.enveloppe?.fiche ? `{ ${chaine(route.enveloppe.fiche)}: resultat }` : 'resultat'});
         } catch (erreur) {
           const codeHttp = (erreur as { statut?: number })?.statut;
           // Les erreurs du calcul d'optimisation (file saturée : 503, entrée fausse : 400) gardent leur statut ;
@@ -1042,7 +1074,7 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
 /** Une page lit « en direct », ou une route est « en cache » : les écritures s'annoncent (et vident le cache partout). */
 export const avecAnnonces = (serveur: ServeurRI): boolean => serveur.routes.some((r) => r.direct || r.cache !== undefined) || (serveur.passerelles ?? []).some((p) => p.cache !== undefined);
 
-export function codeResumes(route: Route, variable: string, separee: boolean, enCache = ''): string {
+export function codeResumes(route: Route, variable: string, separee: boolean, enCache = '', paramGroupe?: ParamGroupe, enMembres?: string): string {
   return (route.resumes ?? [])
     .map((resume) => `      ${variable}.get('/${slug(resume.nom)}', lecturePrivee, ${gardeAction(resume.qui)}${enCache}, async (req, res, next) => {
         try {
@@ -1051,7 +1083,17 @@ ${separee ? `          const portee = porteeDe(moiDe(req), separation${variable}
             res.status(403).json({ erreur: REFUS_FICHES });
             return;
           }
-` : ''}          const lignes = ${lecture('stockages', route.donnee, resume.filtres, separee ? ['...portee.egal'] : [])};
+${enMembres ? `          if (portee.test) {
+            res.status(400).json({ erreur: ${chaine(`précisez « ${enMembres} »`)} });
+            return;
+          }
+` : ''}${paramGroupe ? `          const groupeAdresse = String(req.params[${chaine(paramGroupe.param)}] ?? '');
+          if (portee.egal[${chaine(paramGroupe.champ)}] !== undefined && portee.egal[${chaine(paramGroupe.champ)}] !== groupeAdresse) {
+            sansCache(res).status(404).json({ erreur: introuvable(${chaine(paramGroupe.donnee)}) });
+            return;
+          }
+          portee.egal[${chaine(paramGroupe.champ)}] = groupeAdresse;
+` : ''}` : ''}          const lignes = ${lecture('stockages', route.donnee, resume.filtres, separee ? ['...portee.egal'] : [])};
           res.json(resumer(lignes, ${JSON.stringify(resume.calculs.map((c) => ({ nom: camel(c.nom), operation: c.operation, ...(c.champ !== undefined ? { champ: camel(c.champ) } : {}) })))}${resume.regroupePar !== undefined ? `, ${chaine(camel(resume.regroupePar))}` : ''}));
         } catch (erreur) {
           next(erreur);
@@ -1409,6 +1451,93 @@ ${corps}
       });\n`;
     })
     .join('');
+}
+
+/** « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : adresses libres sur le serveur. */
+export function codeRequetesLibres(serveur: ServeurRI): string {
+  const liste = serveur.requetesLibres ?? [];
+  if (liste.length === 0) return '';
+  const ordonnees = [...liste].sort((a, b) => {
+    const segA = a.chemin.split('/').filter(Boolean);
+    const segB = b.chemin.split('/').filter(Boolean);
+    if (segB.length !== segA.length) return segB.length - segA.length;
+    return segB.filter((s) => !s.startsWith(':')).length - segA.filter((s) => !s.startsWith(':')).length;
+  });
+  const lignes = ordonnees
+    .map((rl) => {
+      const methode = rl.methode.toLowerCase();
+      const paramsChemin = parametresDuChemin(rl.chemin);
+      const ecriture = new Ecriture(serveur, undefined, true);
+      const corps = ecriture.lignes(rl.corps, '            ');
+      const ecrit = contientEcriture(rl.corps);
+      const garde = rl.qui ? gardeAction(rl.qui) : 'refuse';
+      const csrf = rl.qui && rl.methode !== 'GET' ? ', csrfMiddleware' : '';
+      const cache = rl.methode === 'GET' ? (rl.qui === 'tout_le_monde' ? 'lecturePublique, ' : 'lecturePrivee, ') : '';
+      const paramsEntree = rl.parametres ?? [];
+      const depuisQuery = rl.methode === 'GET' || rl.methode === 'DELETE';
+      const lectureEntrees = paramsEntree.length
+        ? depuisQuery
+          ? `          const brutEntrees: Record<string, unknown> = {};
+          const q = (req.query ?? {}) as Record<string, unknown>;
+${paramsEntree
+  .map((p) => {
+    const cle = chaine(camel(p.nom));
+    if (p.type.genre === 'nombre') {
+      return `          if (q[${cle}] !== undefined) { const n = Number(q[${cle}]); brutEntrees[${cle}] = Number.isFinite(n) && String(q[${cle}]).trim() !== '' ? n : q[${cle}]; }`;
+    }
+    if (p.type.genre === 'booleen') {
+      return `          if (q[${cle}] !== undefined) brutEntrees[${cle}] = q[${cle}] === 'true' ? true : q[${cle}] === 'false' ? false : q[${cle}];`;
+    }
+    return `          if (q[${cle}] !== undefined) brutEntrees[${cle}] = q[${cle}];`;
+  })
+  .join('\n')}
+          const entrees = verifierEnvoi({ ${paramsEntree.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, brutEntrees, true);
+          if ('erreur' in entrees) { res.status(400).json({ erreur: entrees.erreur }); return; }
+${paramsEntree.map((p) => `          const ${repereNom(p.nom, rl.ligne)}l_${camel(p.nom)} = entrees.valeur[${chaine(camel(p.nom))}];`).join('\n')}`
+          : `          const entrees = verifierEnvoi({ ${paramsEntree.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, req.body, true);
+          if ('erreur' in entrees) { res.status(400).json({ erreur: entrees.erreur }); return; }
+${paramsEntree.map((p) => `          const ${repereNom(p.nom, rl.ligne)}l_${camel(p.nom)} = entrees.valeur[${chaine(camel(p.nom))}];`).join('\n')}`
+        : '';
+      const lectureChemin = paramsChemin
+        .map((p) => `          const ${repereNom(p, rl.ligne)}l_${camel(p)} = String(req.params[${chaine(p)}] ?? '');`)
+        .join('\n');
+      const blocExec = ecrit
+        ? `          const sortie = await transaction(async (s): Promise<{ statut: number; corps?: unknown } | undefined> => {
+            recommencer(travail);
+${corps}
+            return undefined;
+          });
+          terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});`
+        : `          const sortie = await (async (): Promise<{ statut: number; corps?: unknown } | undefined> => {
+            const s = stockages;
+            void s;
+${corps}
+            return undefined;
+          })();
+          terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});`;
+
+      return `      // « quand on recoit ${rl.methode} "${rl.chemin}" » (ligne ${rl.ligne}).
+      routeRequetesLibres.${methode}(${chaine(rl.chemin)}, verifierMorceauxAdresse, ${cache}${garde}${csrf}, async (req, res, next) => {
+        try {
+          const moi: Record<string, unknown> = ((req as unknown as { user?: Record<string, unknown> }).user) ?? {};
+          void moi;
+          const travail = nouveauTravail();
+${lectureChemin ? lectureChemin + '\n' : ''}${lectureEntrees ? lectureEntrees + '\n' : ''}${blocExec}
+          if (!sortie) { res.status(204).end(); return; }
+          if (sortie.corps === undefined || sortie.statut === 204) res.status(sortie.statut).end();
+          else res.status(sortie.statut).json(sortie.corps);
+        } catch (erreur) {
+          if (erreur instanceof Refus) {
+            res.status(erreur.statut).json({ erreur: erreur.message });
+            return;
+          }
+          next(erreur);
+        }
+      });
+`;
+    })
+    .join('');
+  return `      const routeRequetesLibres = express.Router();\n${lignes}      app.use(routeRequetesLibres);\n`;
 }
 
 /** Les tâches : lancées seulement par demarrer.ts, jamais dans les tests. */

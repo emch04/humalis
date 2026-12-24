@@ -8,8 +8,11 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
-import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
+import { verifierTableExistante } from './tables-existantes.js';
+import { verifierRolesParGroupe } from './roles-par-groupe.js';
+import { analyserCheminServeur, motifDeRequeteLibre, motifsDeRoute, motifsSeRecouvrent, verifierAdresseReservee, type MotifRoute } from './adresses-serveur.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -44,7 +47,9 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
       if (champs.has(champ.nom)) erreur(`le champ « ${champ.nom} » est déjà déclaré (ligne ${champs.get(champ.nom)}).`, champ.ligne);
       champs.set(champ.nom, champ.ligne);
     }
+    if (donnee.table) verifierTableExistante(donnee, serveur, erreur);
   }
+  verifierRolesParGroupe(serveur, erreur);
 
   for (const donnee of serveur.donnees) {
     for (const champ of donnee.champs) {
@@ -124,6 +129,10 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   // « donnees de depart pour produit : » : la donnée existe, chaque champ aussi, avec une valeur de son type.
   for (const depart of serveur.departs ?? []) {
     const donnee = serveur.donnees.find((d) => d.nom === depart.donnee);
+    if (donnee?.table) {
+      erreur(`la donnée « ${depart.donnee} » est rangée dans la table « ${donnee.table.nom} », qui existe déjà : Humalis n'y écrit jamais de fiches de départ.`, depart.ligne);
+      continue;
+    }
     if (!donnee) {
       erreur(`la donnée « ${depart.donnee} » n'existe pas dans ce serveur. Données : ${serveur.donnees.map((d) => d.nom).join(', ') || 'aucune'}.`, depart.ligne);
       continue;
@@ -339,6 +348,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   }
 
   const adresses = new Map<string, number>();
+  const motifsVus: { clef: string; motif: MotifRoute }[] = [];
   const servies = new Set<string>();
   const nomsActions = new Map<string, number>();
   for (const route of serveur.routes) {
@@ -350,10 +360,22 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     if (!route.interne && !/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i.test(route.adresse)) {
       erreur(`« ${route.adresse} » ne peut pas servir d’adresse à une route : écris des lettres sans accent, des chiffres et des tirets, par exemple route "commandes".`, route.ligne);
     }
+    const estDonnee = !route.droitAgent && !route.droitsMcp?.length;
+    let parametresChemin: string[] = [];
+    if (route.chemin !== undefined) {
+      const lu = analyserCheminServeur(route.chemin, route.ligne, { pourRouteDonnee: estDonnee });
+      if ('erreur' in lu) {
+        erreur(lu.erreur, lu.ligne);
+      } else {
+        parametresChemin = lu.ok.parametres;
+        const reservee = verifierAdresseReservee(lu.ok, serveur, route.ligne);
+        if (reservee) erreur(reservee, route.ligne);
+      }
+    }
 
     if (route.droitAgent) {
       const da = route.droitAgent;
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.droitsMcp?.length) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
       }
       if (da.qui === 'tout_le_monde') {
@@ -366,7 +388,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
 
     if (route.droitsMcp?.length) {
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler « agent externe » et d’autres règles : écrivez une route dédiée pour les outils MCP.`, route.droitsMcp[0]!.ligne);
       }
       const mcpVus = new Set<string>();
@@ -506,6 +528,12 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
         couvertes.add('creer');
         couvertes.add('supprimer');
       }
+      for (const f of route.fermees ?? []) {
+        if (f.donnee !== servie) erreur(`« personne ne peut ${f.action} ${f.donnee} » : cette route sert « ${servie} ».`, f.ligne);
+        const ouverte = route.regles.find((r) => r.actions.includes(f.action));
+        if (ouverte) erreur(`« personne ne peut ${f.action} ${f.donnee} » contredit la règle de la ligne ${ouverte.ligne}, qui l'ouvre.`, f.ligne);
+        couvertes.add(f.action);
+      }
       // Une route « en cache » que personne ne lit a déjà son erreur, plus bas : la lecture n'est pas redite ici.
       const refusees = ACTIONS.filter((a) => !couvertes.has(a) && !(a === 'lire' && route.cache));
       if (refusees.length > 0 && !route.interne) {
@@ -519,6 +547,161 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
     if (route.cache && (serveur.donnees.find((d) => d.nom === servie)?.comptes)) {
       erreur(`les comptes ne se gardent pas en cache : retirez « en cache pendant » de la route « ${route.adresse} ».`, route.cache.ligne);
+    }
+    if (route.enveloppe) {
+      const INTERDITES = new Set(['__proto__', 'constructor', 'prototype']);
+      for (const cle of [route.enveloppe.liste, ...(route.enveloppe.fiche !== undefined ? [route.enveloppe.fiche] : [])]) {
+        if (cle.trim() === '') {
+          erreur(`« repondre dans » demande un nom de clé non vide (par exemple repondre dans "orders").`, route.enveloppe.ligne);
+        } else if (INTERDITES.has(cle)) {
+          erreur(`« ${cle} » ne peut pas servir de clé dans « repondre dans » : choisissez un autre nom.`, route.enveloppe.ligne);
+        }
+      }
+      const donneeEnv = servie !== undefined ? serveur.donnees.find((d) => d.nom === servie) : undefined;
+      if (route.enveloppe.avecRole) {
+        const dans = serveur.rolesDans;
+        const okGroupe = Boolean(dans && donneeEnv && (donneeEnv.nom === dans.groupe || donneeEnv.par === dans.groupe));
+        if (!okGroupe) {
+          erreur(`« avec le role » demande « roles … dans chaque … selon … » et une route sur ce groupe ou une donnée rangée par ce groupe.`, route.enveloppe.ligne);
+        } else if (donneeEnv!.champs.some((c) => simplifier(c.nom) === 'role')) {
+          erreur(`« ${donneeEnv!.nom} » a déjà un champ « role » : « avec le role » ferait doublon.`, route.enveloppe.ligne);
+        }
+      }
+      const messages = [route.enveloppe.message, route.enveloppe.messageCreation, route.enveloppe.messageModification].filter((m): m is NonNullable<typeof m> => m !== undefined);
+      if (messages.length > 0 && route.enveloppe.fiche === undefined) {
+        erreur(`un message à côté de la fiche demande d'envelopper aussi la fiche : repondre dans "${route.enveloppe.liste}" et "fiche" …`, messages[0]!.ligne);
+      }
+      const champsPermis = new Set([
+        'id',
+        ...(route.enveloppe.avecRole ? ['role'] : []),
+        ...(donneeEnv ? donneeEnv.champs.map((c) => simplifier(c.nom)) : []),
+      ]);
+      for (const msg of messages) {
+        for (const [langue, texte] of [['français', msg.fr], ...(msg.en !== undefined ? [['anglais', msg.en]] : [])] as const) {
+          if (texte.trim() === '') erreur(`le message de réponse (${langue}) ne doit pas être vide.`, msg.ligne);
+          for (const m of texte.matchAll(/\{([^}]+)\}/g)) {
+            const nom = m[1]!;
+            if (!champsPermis.has(simplifier(nom))) {
+              erreur(`dans le message de réponse, « {${nom}} » n'est pas un champ de « ${donneeEnv?.nom ?? route.adresse} ».`, msg.ligne);
+            }
+          }
+        }
+      }
+    }
+    if (route.messageCreation || route.messageModification) {
+      const m = route.messageCreation ?? route.messageModification!;
+      erreur(`un message de réponse demande « repondre dans "…" et "…" » sur la même route.`, m.ligne);
+    }
+    if (parametresChemin.length > 0 && servie !== undefined) {
+      const donneeServie = serveur.donnees.find((d) => d.nom === servie);
+      if (donneeServie) {
+        const connus = [
+          ...(donneeServie.par && donneeServie.par !== 'compte' ? [donneeServie.par] : []),
+          ...donneeServie.champs.map((c) => c.nom),
+        ];
+        const clesConnues = new Set(connus.map((n) => simplifier(n)));
+        for (const param of parametresChemin) {
+          if (!clesConnues.has(simplifier(param))) {
+            erreur(
+              `dans l'adresse « ${route.chemin} » de la route « ${route.adresse} », le morceau « :${param} » ne correspond ni au groupe ni à un champ de « ${donneeServie.nom} ». Connus : ${connus.join(', ') || 'aucun'}.${proposerNom(param, connus)}`,
+              route.ligne,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Détection des adresses qui se recouvrent entre routes du serveur.
+  if (serveur.refusDans) {
+    const INTERDITES = new Set(['__proto__', 'constructor', 'prototype']);
+    if (serveur.refusDans.cle.trim() === '') {
+      erreur('« refus dans » demande un nom de clé non vide (par exemple refus dans "message").', serveur.refusDans.ligne);
+    } else if (INTERDITES.has(serveur.refusDans.cle)) {
+      erreur(`« ${serveur.refusDans.cle} » ne peut pas servir de clé dans « refus dans » : choisissez un autre nom.`, serveur.refusDans.ligne);
+    }
+  }
+  if (serveur.textesRefus) {
+    for (const [sorte, entree] of Object.entries(serveur.textesRefus)) {
+      if (!entree) continue;
+      for (const [langue, texte] of [['français', entree.fr], ...(entree.en !== undefined ? [['anglais', entree.en]] : [])] as const) {
+        if (texte.trim() === '') erreur(`« texte du refus ${sorte} » (${langue}) ne doit pas être vide.`, entree.ligne);
+        for (const m of texte.matchAll(/\{([^}]+)\}/g)) {
+          const nom = m[1]!;
+          if (sorte !== 'donnees' || nom !== 'champs') {
+            erreur(
+              sorte === 'donnees'
+                ? `dans « texte du refus donnees », seul « {champs} » est remplacé : « {${nom}} » n'est pas connu.`
+                : `« texte du refus ${sorte} » ne remplace aucun marqueur : retirez « {${nom}} ».`,
+              entree.ligne,
+            );
+          }
+        }
+      }
+    }
+  }
+  for (const route of serveur.routes) {
+    if (route.interne) continue;
+    const clef = `route:${route.adresse}:${route.ligne}`;
+    const motifs = motifsDeRoute(route, serveur);
+    let dejaSignale = false;
+    for (const motif of motifs) {
+      for (const autre of motifsVus) {
+        if (autre.clef === clef) continue;
+        if (motifsSeRecouvrent(motif, autre.motif)) {
+          if (!dejaSignale) {
+            erreur(
+              `l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`,
+              motif.ligne,
+            );
+            dejaSignale = true;
+          }
+          break;
+        }
+      }
+      if (dejaSignale) break;
+    }
+    for (const motif of motifs) motifsVus.push({ clef, motif });
+  }
+
+  // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : validation, droits et conflits.
+  for (const rl of serveur.requetesLibres ?? []) {
+    let paramsChemin: string[] = [];
+    const lu = analyserCheminServeur(rl.chemin, rl.ligne);
+    if ('erreur' in lu) {
+      erreur(lu.erreur, lu.ligne);
+    } else {
+      paramsChemin = lu.ok.parametres;
+      const reservee = verifierAdresseReservee(lu.ok, serveur, rl.ligne);
+      if (reservee) erreur(reservee, rl.ligne);
+    }
+    const vusParams = new Set(paramsChemin.map((p) => simplifier(p)));
+    for (const p of rl.parametres ?? []) {
+      const cle = simplifier(p.nom);
+      if (vusParams.has(cle)) {
+        erreur(`le paramètre « ${p.nom} » est déjà déclaré dans « quand on recoit ${rl.methode} "${rl.chemin}" ».`, p.ligne);
+      }
+      vusParams.add(cle);
+    }
+    if (!rl.qui) {
+      avertissement(`personne ne peut appeler « ${rl.methode} ${rl.chemin} » : cette adresse sera refusée à tout le monde. Ajoutez « tout le monde peut l'appeler », « connecte peut l'appeler » ou « seul … peut l'appeler ».`, rl.ligne);
+    }
+    traduireRequeteLibre(rl, paramsChemin, serveur, erreur);
+
+    const motif = motifDeRequeteLibre(rl);
+    if (motif) {
+      const clef = `libre:${rl.methode}:${rl.chemin}:${rl.ligne}`;
+      for (const autre of motifsVus) {
+        if (autre.clef === clef) continue;
+        if (motifsSeRecouvrent(motif, autre.motif)) {
+          erreur(
+            `l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`,
+            motif.ligne,
+          );
+          break;
+        }
+      }
+      motifsVus.push({ clef, motif });
     }
   }
 
@@ -614,7 +797,7 @@ function adresseDeLienRefusee(nom: string, adresse: string): string | null {
 
 /** Une valeur écrite va-t-elle dans ce type de champ ? */
 function valeurVaDans(valeur: ValeurFixe, type: TypeChamp): boolean {
-  if (valeur.genre === 'aujourdhui') return type.genre === 'date';
+  if (valeur.genre === 'aujourdhui' || valeur.genre === 'maintenant') return type.genre === 'date';
   if (type.genre === 'date') return typeof valeur.valeur === 'string' && !Number.isNaN(Date.parse(valeur.valeur));
   const attendu = type.genre === 'nombre' ? 'number' : type.genre === 'booleen' ? 'boolean' : type.genre === 'texte' ? 'string' : null;
   return typeof valeur.valeur === attendu;
@@ -678,6 +861,11 @@ function verifierRegleChamp(champ: Donnee['champs'][number], donnee: Donnee, ser
     erreur(`« ${nom} » : « non vide » vaut pour un texte ou une liste.`, ligne);
   } else if (champ.nonVide && (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme')) {
     erreur(`« ${nom} » : le serveur donne déjà cette valeur, « non vide » ne sert à rien ici.`, ligne);
+  }
+  if (champ.propre && !(type.genre === 'texte' && !type.image)) {
+    erreur(`« ${nom} » : « propre » vaut pour un texte.`, ligne);
+  } else if (champ.propre && (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme')) {
+    erreur(`« ${nom} » : le serveur donne déjà cette valeur, « propre » ne sert à rien ici.`, ligne);
   }
   verifierBornesChamp(champ, erreur);
   if (!regle || regle.genre === 'groupe' || regle.genre === 'auteur') return;
@@ -811,6 +999,7 @@ export function droitsDeRoute(route: Route): Droits {
     droits.creer ??= droits.modifier;
     droits.supprimer ??= droits.modifier;
   }
+  for (const { action } of route.fermees ?? []) droits[action] = null;
   return droits;
 }
 
@@ -828,6 +1017,7 @@ export function conditionsDeRoute(route: Route): Partial<Record<ActionDonnee, { 
       }
     }
   }
+  for (const { action } of route.fermees ?? []) delete resultat[action];
   return resultat;
 }
 

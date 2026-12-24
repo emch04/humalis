@@ -543,6 +543,8 @@ export interface Serveur {
   departs?: { donnee: string; fiches: { champs: { champ: string; valeur: string | number | boolean; ligne: number }[]; ligne: number }[]; ligne: number }[];
   /** « avant chaque requete : » ou « avant chaque requete vers "commandes" : » : passe après la sécurité d'Astratra. */
   avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
+  /** « quand on recoit POST "/v1/envoi" avec … : » : une adresse libre sur le serveur. */
+  requetesLibres?: RequeteLibre[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -562,6 +564,12 @@ export interface Serveur {
   codeMotDePasse?: number;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
+  /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle vaut dans une boutique, et la donnée « membre » dit qui y est. */
+  rolesDans?: { groupe: string; selon: string; ligne: number };
+  /** « refus dans "message" » : remplace la clé « erreur » de tous les refus du serveur. */
+  refusDans?: { cle: string; ligne: number };
+  /** « texte du refus introuvable "Introuvable." en anglais "Not found." » : textes propres aux refus. */
+  textesRefus?: Partial<Record<'introuvable' | 'interdit' | 'donnees' | 'session' | 'csrf', { fr: string; en?: string; ligne: number }>>;
   /** « compte : » puis ses champs. */
   champsCompte?: { nom: string; type: TypeChamp; ligne: number }[];
   /** « paiements » : le service se branche dans le .env. `ancien` : la forme d'avant (« paiements par stripe »), encore acceptée. */
@@ -679,7 +687,7 @@ export interface Source {
 
 export type TypeChamp =
   /** « photo : image » : un texte pour la page (l'image reçue, réduite), vérifié comme une image par le serveur. */
-  | { genre: 'texte'; image?: true }
+  | { genre: 'texte'; image?: true; /** « boutique : boutique », dans une donnée rangée dans une table existante : l'identifiant d'une fiche de cette donnée (ou de ce groupe). */ reference?: string }
   | { genre: 'decimal' }
   | { genre: 'octets' }
   | { genre: 'nombre' }
@@ -701,7 +709,7 @@ export type TypeChamp =
 
 /** « donnee produit : », avec un champ typé par ligne. */
 /** Une valeur écrite dans le serveur : un texte, un nombre, vrai ou faux, ou la date du jour. */
-export type ValeurFixe = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' };
+export type ValeurFixe = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' } | { genre: 'maintenant' };
 
 /** Ce que le serveur décide d'un champ : « au depart "…" », « du site », « calcule … », « au plus … ». */
 export type RegleChamp =
@@ -742,7 +750,12 @@ export interface Donnee {
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
   /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; propre?: true; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; /** « nom : texte dans la colonne "name" ». */ colonne?: string; ligne: number }[];
+  /**
+   * « donnee commande dans la table "orders" : » : la table existe déjà, Humalis ne la crée ni ne la change jamais.
+   * `identifiant` : « identifiant dans la colonne "order_id" » (sinon « id ») ; `identifiants` : clé composée.
+   */
+  table?: { nom: string; identifiant?: string; identifiants?: string[]; ligneIdentifiant?: number; ligne: number };
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
@@ -759,12 +772,43 @@ export type ChoixSuppressionCompte = 'effacer' | 'anonymiser' | 'garder';
 export type Qui = 'tout_le_monde' | 'connecte' | 'admin' | `role:${string}`;
 export type ActionDonnee = 'lire' | 'creer' | 'modifier' | 'supprimer';
 
+export type MethodeHttp = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** « quand on recoit POST "/v1/envoi" avec titre : texte : » : une adresse libre. */
+export interface RequeteLibre {
+  type: 'RequeteLibre';
+  methode: MethodeHttp;
+  chemin: string;
+  parametres?: { nom: string; type: TypeChamp; ligne: number }[];
+  qui?: Qui;
+  ligneDroit?: number;
+  corps: InstructionServeur[];
+  ligne: number;
+}
+
 /** « route "produits" : », avec une règle d'accès par ligne. */
 export interface Route {
   type: 'Route';
+  /** « personne ne peut supprimer boutique » : fermé, même quand « modifier » l'ouvrirait. */
+  fermees?: { action: ActionDonnee; donnee: string; ligne: number }[];
   /** Une route d'une discussion, d'une salle ou d'un appel : servie par src/cibles/serveur/temps-reel.ts. */
   interne?: string;
   adresse: string;
+  /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
+  chemin?: string;
+  /** « repondre dans "orders" » ou « repondre dans "orders" et "order" [avec le role] [et message "…" [en anglais "…"]] ». */
+  enveloppe?: {
+    liste: string;
+    fiche?: string;
+    avecRole?: true;
+    message?: { fr: string; en?: string; ligne: number };
+    messageCreation?: { fr: string; en?: string; ligne: number };
+    messageModification?: { fr: string; en?: string; ligne: number };
+    ligne: number;
+  };
+  /** « message a la creation "…" » / « message a la modification "…" » (rattaché à « enveloppe »). */
+  messageCreation?: { fr: string; en?: string; ligne: number };
+  messageModification?: { fr: string; en?: string; ligne: number };
   regles: Regle[];
   /** « quand message est cree : … » : les e-mails que la création d'une fiche fait partir. */
   apresCreation?: ApresCreation;
@@ -1126,6 +1170,7 @@ export type InstructionServeur =
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'FileAttente'; essais: number; corps: InstructionServeur[]; ligne: number }
   | { type: 'Refuser'; message: Expression; statut?: number; ligne: number }
+  | { type: 'RepondreServeur'; statut: number; valeur?: Expression; ligne: number }
   | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée. */

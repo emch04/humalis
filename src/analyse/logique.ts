@@ -12,7 +12,7 @@ import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
 import { enUniteDeBase, uniteDeMesure } from './unites.js';
-import type { Page, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
+import type { Page, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, RequeteLibre, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
@@ -330,6 +330,8 @@ class Traduction {
   dansSalon = false;
   /** Dans un bloc « avant chaque requete » : « requete.* » et « refuser avec <statut> » y sont permis. */
   dansAvantRequete = false;
+  /** Dans un bloc « quand on recoit » : « repondre », « refuser <statut> » et « requete.* » y sont permis. */
+  dansRequeteLibre = false;
   /** Dans un bloc « en file d'attente » : l'imbrication est interdite. */
   dansFileAttente = false;
 
@@ -427,7 +429,7 @@ class Traduction {
         };
       case 'AccesChamp': {
         if (e.objet.type === 'Reference' && e.objet.nom === 'requete') {
-          if (!this.dansAvantRequete) {
+          if (!this.dansAvantRequete && !this.dansRequeteLibre) {
             this.erreur('« requete.… » ne s’écrit que dans « avant chaque requete : ».', e.ligne);
             return vide;
           }
@@ -455,7 +457,7 @@ class Traduction {
       }
       case 'AppelMethode': {
         if (e.objet.type === 'Reference' && e.objet.nom === 'requete' && e.methode === 'entete') {
-          if (!this.dansAvantRequete) {
+          if (!this.dansAvantRequete && !this.dansRequeteLibre) {
             this.erreur('« requete.entete » ne s’écrit que dans « avant chaque requete : ».', e.ligne);
             return vide;
           }
@@ -1425,12 +1427,19 @@ class Traduction {
       }
       case 'Refuser':
         if (i.statut !== undefined) {
-          if (!this.dansAvantRequete) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : ».`, i.ligne);
+          if (!this.dansAvantRequete && !this.dansRequeteLibre) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : ».`, i.ligne);
           else if (!Number.isInteger(i.statut) || i.statut < 400 || i.statut > 599) {
             this.erreur(`le statut de « refuser avec » doit être un entier entre 400 et 599 (ici : ${i.statut}).`, i.ligne);
           }
         }
         return { type: 'refuser', message: this.valeur(i.message, portee), ...(i.statut !== undefined ? { statut: i.statut } : {}) };
+      case 'RepondreServeur':
+        if (!this.dansRequeteLibre) {
+          this.erreur('« repondre » ne s’écrit que dans « quand on recoit … : ».', i.ligne);
+        } else if (!Number.isInteger(i.statut) || i.statut < 200 || i.statut > 599) {
+          this.erreur(`le statut de « repondre » doit être un entier entre 200 et 599 (ici : ${i.statut}).`, i.ligne);
+        }
+        return { type: 'repondre', statut: i.statut, ...(i.valeur ? { valeur: this.valeur(i.valeur, portee) } : {}) };
       case 'NoterServeur':
         return {
           type: 'noter',
@@ -1632,4 +1641,20 @@ export function traduireAvantRequete(avant: NonNullable<Serveur['avantRequetes']
   const traduction = new Traduction(serveur, erreur, false);
   traduction.dansAvantRequete = true;
   return { ...(route !== undefined ? { route } : {}), corps: traduction.corps(avant.corps, new Map()), ligne: avant.ligne };
+}
+
+/** « quand on recoit POST "/v1/envoi" avec titre : texte : ». */
+export function traduireRequeteLibre(
+  rl: RequeteLibre,
+  parametresChemin: string[],
+  serveur: Serveur,
+  erreur: Erreur,
+): InstructionServeurRI[] {
+  const types = new Map<string, TypeChamp>();
+  for (const p of parametresChemin) types.set(p, { genre: 'texte' });
+  for (const p of rl.parametres ?? []) types.set(p.nom, p.type);
+  const avecUtilisateur = rl.qui !== undefined && rl.qui !== 'tout_le_monde';
+  const traduction = new Traduction(serveur, erreur, avecUtilisateur, new Set(types.keys()), types);
+  traduction.dansRequeteLibre = true;
+  return traduction.corps(rl.corps, new Map());
 }
