@@ -71,7 +71,7 @@ export function constanteScellesExistants(serveur: ServeurRI): string {
 }
 
 /** src/humalis/journal-scelle.ts */
-export const JOURNAL_SCELLE = String.raw`import { createAuditChain, type AuditEntry } from '@astratra/security';
+export const JOURNAL_SCELLE = String.raw`import { createAuditChain, GENESIS_HASH, hashEvent, type AuditEntry } from '@astratra/security';
 import type { Request } from 'express';
 import type { BaseDocuments } from './documents.js';
 import { choisirTexte, type TexteBilingue } from './refus.js';
@@ -93,8 +93,10 @@ export interface MagasinScelle {
   retenir(groupe: string): Promise<number>;
   derniere(groupe: string): Promise<AuditEntry | null>;
   ajouter(groupe: string, rang: number, entree: AuditEntry): Promise<void>;
-  /** Toute la chaîne d'un journal, de la plus ancienne à la plus récente. */
-  lister(groupe: string): Promise<Ligne[]>;
+  /** Les inscriptions qui suivent ce rang, de la plus ancienne à la plus récente : au plus « limite ». */
+  lister(groupe: string, apres: number, limite: number): Promise<Ligne[]>;
+  /** Combien d'inscriptions ce journal a reçues, quand Humalis les compte à part : des dernières lignes retirées se voient. */
+  recues?(groupe: string): Promise<number>;
 }
 export interface Inscription {
   type: string;
@@ -125,20 +127,55 @@ export async function inscrire(magasin: MagasinScelle, journal: JournalScelle, g
 }
 
 const MONTREES = 50;
+/** Une chaîne se lit par lots : un journal de plusieurs centaines de milliers de lignes ne remplit pas la mémoire et n'arrête pas le serveur. */
+const LOT = 2000;
+interface Bilan { rupture: { raison: 'altered' | 'broken'; position: number } | null; verifiees: number; dernieres: Ligne[] }
+
+async function verifierChaine(magasin: MagasinScelle, journal: JournalScelle, groupe: string): Promise<Bilan> {
+  // Comptées avant la lecture : une inscription écrite pendant qu'on lit ne fait pas croire à une perte.
+  const recues = await magasin.recues?.(groupe);
+  const nom = journal.groupe;
+  let rupture: Bilan['rupture'] = null, precedent = GENESIS_HASH, position = 0, apres = -1, dernieres: Ligne[] = [];
+  for (;;) {
+    const lot = await magasin.lister(groupe, apres, LOT);
+    for (const l of lot) {
+      if (rupture === null) {
+        const { seq, ...entree } = l;
+        // Une chaîne entière recopiée d'un autre groupe se tient encore : son groupe, gardé sous l'empreinte, la trahit.
+        if (l.previousHash !== precedent || (recues !== undefined && seq !== position + 1)) rupture = { raison: 'broken', position };
+        else if (l.hash !== hashEvent({ ...entree }) || (nom !== undefined && l.context?.[nom] !== undefined && String(l.context[nom]) !== groupe)) rupture = { raison: 'altered', position };
+        else precedent = l.hash!;
+        if (rupture === null) position += 1;
+      }
+      apres = l.seq;
+    }
+    dernieres = [...dernieres, ...lot].slice(-MONTREES);
+    if (lot.length < LOT) break;
+  }
+  if (rupture === null && recues !== undefined && position < recues) rupture = { raison: 'broken', position };
+  return { rupture, verifiees: position, dernieres };
+}
+
+/** Plusieurs lectures du même journal en même temps n'en font qu'une. */
+const enCours = new WeakMap<MagasinScelle, Map<string, Promise<Bilan>>>();
+function bilanDe(magasin: MagasinScelle, journal: JournalScelle, groupe: string): Promise<Bilan> {
+  const siens = enCours.get(magasin) ?? new Map<string, Promise<Bilan>>();
+  enCours.set(magasin, siens);
+  const deja = siens.get(groupe);
+  if (deja) return deja;
+  const suite = verifierChaine(magasin, journal, groupe).finally(() => siens.delete(groupe));
+  siens.set(groupe, suite);
+  return suite;
+}
 
 /** La chaîne vérifiée en entier, et ses dernières inscriptions, la plus récente d'abord, dans la langue de la personne. */
 export async function lireScelle(magasin: MagasinScelle, journal: JournalScelle, groupe: string, req: Request): Promise<Record<string, unknown>> {
-  const lignes = await magasin.lister(groupe);
-  const bilan = await createAuditChain({ store: { last: () => null, append: (entree) => entree } }).verify(lignes);
-  // Une chaîne entière recopiée d'un autre groupe se tient encore : son groupe, gardé sous l'empreinte, la trahit.
-  const nom = journal.groupe;
-  const etrangere = nom === undefined ? -1 : lignes.findIndex((l) => l.context?.[nom] !== undefined && String(l.context[nom]) !== groupe);
-  const rupture = bilan.failure && (etrangere < 0 || bilan.failure.index <= etrangere) ? { raison: bilan.failure.reason, position: bilan.failure.index } : etrangere >= 0 ? { raison: 'altered', position: etrangere } : null;
+  const { rupture, verifiees, dernieres } = await bilanDe(magasin, journal, groupe);
   return {
     intact: rupture === null,
-    verifiees: rupture === null ? bilan.checked : rupture.position,
+    verifiees,
     rupture,
-    entrees: lignes.slice(-MONTREES).reverse().map((l) => {
+    entrees: [...dernieres].reverse().map((l) => {
       const texte = l.type !== undefined && Object.hasOwn(journal.textes, l.type) ? journal.textes[l.type] : undefined;
       return { seq: l.seq, type: l.type, acteur: l.actor, cible: l.target, niveau: l.level, message: texte ? remplir(choisirTexte(req, texte), l.meta ?? {}) : l.message, meta: l.meta, le: l.recordedAt, hash: l.hash };
     }),
@@ -157,7 +194,7 @@ export function creerScelleMemoire(): MagasinScelle {
       lignes.set(groupe, [...de(groupe), ligne]);
       journalMemoire.getStore()?.push(() => lignes.set(groupe, de(groupe).filter((l) => l !== ligne)));
     },
-    async lister(groupe) { return structuredClone(de(groupe)); },
+    async lister(groupe, apres, limite) { return structuredClone(de(groupe).filter((l) => l.seq > apres).slice(0, limite)); },
   };
 }
 
@@ -185,8 +222,11 @@ export function creerScelleSql(base: BaseSql, table: string): MagasinScelle {
     async ajouter(groupe, rang, entree) {
       await base.query('INSERT INTO ' + table + ' (groupe, rang, ' + COLONNES + ') VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)', [groupe, rang, ...valeursDe(entree)]);
     },
-    async lister(groupe) {
-      return (await base.query('SELECT rang, ' + COLONNES + ' FROM ' + table + ' WHERE groupe = $1 ORDER BY rang', [groupe])).rows.map((l) => lire(l, 'rang'));
+    async lister(groupe, apres, limite) {
+      return (await base.query('SELECT rang, ' + COLONNES + ' FROM ' + table + ' WHERE groupe = $1 AND rang > $2 ORDER BY rang LIMIT ' + limite, [groupe, apres])).rows.map((l) => lire(l, 'rang'));
+    },
+    async recues(groupe) {
+      return Number((await base.query('SELECT rang FROM humalis_scelles_rangs WHERE cle = $1', [table + ':' + groupe])).rows[0]?.rang ?? 0);
     },
   };
 }
@@ -200,11 +240,16 @@ export async function preparerScellesSql(base: BaseSql, tables: string[], genre:
     await base.query(["SELECT pg_advisory_xact_lock(hashtextextended('humalis_tables', 0))", rangs, ...formes,
       "CREATE OR REPLACE FUNCTION humalis_scelle_refus() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''journal scellé : une inscription ne se change pas et ne s''''efface pas''; END'",
       ...tables.flatMap((t) => ['DROP TRIGGER IF EXISTS ' + t + '_garde ON ' + t, 'CREATE TRIGGER ' + t + '_garde BEFORE UPDATE OR DELETE ON ' + t + ' FOR EACH ROW EXECUTE FUNCTION humalis_scelle_refus()']),
+      // Vider la table d'un coup ne passe pas par ses lignes, et le compte des inscriptions reçues ne s'efface ni ne recule.
+      ...[...tables, 'humalis_scelles_rangs'].flatMap((t) => ['DROP TRIGGER IF EXISTS ' + t + '_vider ON ' + t, 'CREATE TRIGGER ' + t + '_vider BEFORE TRUNCATE ON ' + t + ' FOR EACH STATEMENT EXECUTE FUNCTION humalis_scelle_refus()']),
+      'DROP TRIGGER IF EXISTS humalis_scelles_rangs_garde ON humalis_scelles_rangs', 'CREATE TRIGGER humalis_scelles_rangs_garde BEFORE DELETE ON humalis_scelles_rangs FOR EACH ROW EXECUTE FUNCTION humalis_scelle_refus()',
+      'DROP TRIGGER IF EXISTS humalis_scelles_rangs_recul ON humalis_scelles_rangs', 'CREATE TRIGGER humalis_scelles_rangs_recul BEFORE UPDATE ON humalis_scelles_rangs FOR EACH ROW WHEN (NEW.rang <= OLD.rang OR NEW.cle <> OLD.cle) EXECUTE FUNCTION humalis_scelle_refus()',
     ].join('; '));
     return;
   }
   for (const forme of [rangs, ...formes]) await base.query(forme);
   if (genre === 'sqlite') {
+    await base.query("CREATE TRIGGER IF NOT EXISTS humalis_scelles_rangs_delete BEFORE DELETE ON humalis_scelles_rangs BEGIN SELECT RAISE(ABORT, 'journal scellé : le compte des inscriptions ne s''efface pas'); END");
     for (const t of tables) for (const geste of ['UPDATE', 'DELETE']) {
       await base.query('CREATE TRIGGER IF NOT EXISTS ' + t + '_' + geste.toLowerCase() + ' BEFORE ' + geste + ' ON ' + t + " BEGIN SELECT RAISE(ABORT, 'journal scellé : une inscription ne se change pas'); END");
     }
@@ -231,10 +276,14 @@ export function creerScelleExistant(base: BaseSql, t: TableScellee): MagasinScel
     async ajouter(groupe, _rang, entree) {
       const avec = t.colonne === undefined ? '' : cite(t.colonne) + ', ';
       const valeurs = [...qui(groupe), ...valeursDe(entree)];
-      await base.query('INSERT INTO ' + table + ' (' + avec + COLONNES + ') VALUES (' + valeurs.map((_, i) => '$' + (i + 1)).join(', ') + ')', valeurs);
+      await base.query('INSERT INTO ' + table + ' (' + avec + COLONNES + ') VALUES (' + valeurs.map((_, i) => '$' + (i + 1)).join(', ') + ')', valeurs).catch((erreur: { code?: unknown }) => {
+        // Un autre programme, qui ne partage pas ce verrou, vient de suivre la même inscription : l'action recommence après la sienne.
+        throw erreur.code === '23505' ? Object.assign(erreur, { rejouable: true }) : erreur;
+      });
     },
-    async lister(groupe) {
-      return (await base.query('SELECT seq, ' + COLONNES + ' FROM ' + table + ou + ' ORDER BY seq', qui(groupe))).rows.map((l) => lire(l, 'seq'));
+    async lister(groupe, apres, limite) {
+      const suite = [...qui(groupe), apres];
+      return (await base.query('SELECT seq, ' + COLONNES + ' FROM ' + table + (ou ? ou + ' AND' : ' WHERE') + ' seq > $' + suite.length + ' ORDER BY seq LIMIT ' + limite, suite)).rows.map((l) => lire(l, 'seq'));
     },
   };
 }
@@ -277,7 +326,8 @@ export function creerScelleDocuments(base: BaseDocuments, nom: string): MagasinS
     },
     async derniere(groupe) { return (await collection().find({ groupe }, base.o()).sort({ rang: -1 }).limit(1).toArray())[0]?.entree ?? null; },
     async ajouter(groupe, rang, entree) { await collection().insertOne({ _id: groupe + '|' + rang, groupe, rang, entree }, base.o()); },
-    async lister(groupe) { return (await collection().find({ groupe }, base.o()).sort({ rang: 1 }).toArray()).map((d) => ({ ...d.entree, seq: d.rang })); },
+    async lister(groupe, apres, limite) { return (await collection().find({ groupe, rang: { $gt: apres } }, base.o()).sort({ rang: 1 }).limit(limite).toArray()).map((d) => ({ ...d.entree, seq: d.rang })); },
+    async recues(groupe) { return (await rangs().findOne({ _id: nom + ':' + groupe }, base.o()))?.rang ?? 0; },
   };
 }
 

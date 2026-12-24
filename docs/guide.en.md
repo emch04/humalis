@@ -5872,9 +5872,10 @@ page "accueil" :
   `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at` (a text) and
   `hash`. `boutique dans la colonne "shop_id"` says where the group is.
 
-A sealed log shows an edit, it does not prevent it. Whoever can write to the database can redo the
-whole chain, or remove the last lines: from time to time, keep the last hash (`hash`) elsewhere and
-compare.
+A sealed log shows an edit, it does not prevent it. In a table kept by Humalis, removed last lines or
+an emptied log show too, because the entries received are counted separately. In a table that already
+existed, they do not. And whoever can write to the database can add a line at the end or redo the
+whole chain: from time to time, keep the last hash (`hash`) elsewhere and compare.
 
 #### A right on some records only
 
@@ -6257,7 +6258,6 @@ server instances: ten creations sent together do not get past the limit. When th
 the person's own records (`auteur est utilisateur.id`), each person only waits for their own
 creations. This holds for this route; an action that creates the same record has its own checks.
 
-`quand … est modifie :` does the same for a change received by the route: the record already has its
 A limit that counts the records still there forgets the ones people delete or leave: create, delete,
 start again goes around it. To limit the creations themselves, note each one in a data type without a
 route, and count those:
@@ -6283,6 +6283,7 @@ page "accueil" :
     titre "Workshops"
 ```
 
+`quand … est modifie :` does the same for a change received by the route: the record already has its
 new values, `utilisateur` is the person making the change, and `refuser` puts everything back. A
 request without any field is refused (400): it is not a change.
 

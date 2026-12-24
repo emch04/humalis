@@ -223,7 +223,8 @@ for (const [nom, genre, possible] of cas) {
       expect(r.remis).toEqual([true, null, null]);
       expect(r.retiree).toEqual([false, 'broken', 2]);
       expect(r.recopiee).toEqual([false, 'altered', 0]);
-      expect(r.vide).toEqual([true, null, null]);
+      // Humalis compte à part les inscriptions de ses propres tables : un journal vidé ne passe pas pour neuf.
+      expect(r.vide).toEqual(genre === 'existante' ? [true, null, null] : [false, 'broken', 0]);
       expect([r.second, r.erreurs]).toEqual([true, false]);
     });
     if (genre === 'existante') it('une table qui ne convient pas arrête le démarrage et dit tout', () => {

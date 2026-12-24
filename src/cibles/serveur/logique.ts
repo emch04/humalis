@@ -1954,19 +1954,23 @@ export function transactionMemoire<S>(stockages: S): Transaction<S> {
 
 export function transactionPostgres<S>(pool: pg.Pool, fabriquer: (client: pg.PoolClient) => S): Transaction<S> {
   return async <T>(corps: (s: S) => Promise<T>, cle?: string) => {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      // Rendu par la base à la fin de la transaction, réussie ou non.
-      if (cle !== undefined) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [cle]);
-      const resultat = await corps(fabriquer(client));
-      await client.query('COMMIT');
-      return resultat;
-    } catch (erreur) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw erreur;
-    } finally {
-      client.release();
+    for (let essai = 1; ; essai++) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Rendu par la base à la fin de la transaction, réussie ou non.
+        if (cle !== undefined) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [cle]);
+        const resultat = await corps(fabriquer(client));
+        await client.query('COMMIT');
+        return resultat;
+      } catch (erreur) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        // Un autre programme a écrit au même moment à la même place (journal scellé d'une table existante) : tout recommence, cinq fois au plus.
+        if (essai < 5 && (erreur as { rejouable?: unknown } | null)?.rejouable === true) continue;
+        throw erreur;
+      } finally {
+        client.release();
+      }
     }
   };
 }

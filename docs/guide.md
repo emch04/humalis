@@ -5867,9 +5867,11 @@ page "accueil" :
   `type`, `actor`, `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at`
   (un texte) et `hash`. `boutique dans la colonne "shop_id"` dit où est le groupe.
 
-Un journal scellé montre une retouche, il ne l'empêche pas. Qui peut écrire dans la base peut
-refaire toute la chaîne, ou retirer les dernières lignes : garde de temps en temps la dernière
-empreinte (`hash`) ailleurs, et compare.
+Un journal scellé montre une retouche, il ne l'empêche pas. Dans une table tenue par Humalis, des
+dernières lignes retirées ou un journal vidé se voient aussi, car les inscriptions reçues sont
+comptées à part. Dans une table qui existait déjà, non. Et qui peut écrire dans la base peut ajouter
+une ligne à la fin ou refaire toute la chaîne : garde de temps en temps la dernière empreinte
+(`hash`) ailleurs, et compare.
 
 #### Un droit sur certaines fiches seulement
 
@@ -6254,8 +6256,6 @@ Quand le bloc ne lit que les fiches de la personne (`auteur est utilisateur.id`)
 que ses propres créations. Cela vaut pour cette route ; une action qui crée la même fiche a ses
 propres vérifications.
 
-`quand … est modifie :` fait de même pour une modification reçue par la route : la fiche a déjà ses
-nouvelles valeurs, `utilisateur` est la personne qui modifie, et `refuser` remet tout comme avant.
 Une limite qui compte les fiches gardées oublie celles qu'on supprime ou qu'on quitte : créer,
 supprimer, recommencer la contourne. Pour limiter les créations elles-mêmes, note chaque passage
 dans une donnée sans route, et compte les passages :
@@ -6281,9 +6281,11 @@ page "accueil" :
     titre "Ateliers"
 ```
 
+`quand … est modifie :` fait de même pour une modification reçue par la route : la fiche a déjà ses
+nouvelles valeurs, `utilisateur` est la personne qui modifie, et `refuser` remet tout comme avant.
+Un envoi sans aucun champ est refusé (400) : ce n'est pas une modification.
 
 ```humalis
-Un envoi sans aucun champ est refusé (400) : ce n'est pas une modification.
 serveur "ateliers" :
     donnee trace :
         auteur : texte
