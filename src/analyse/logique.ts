@@ -1482,9 +1482,12 @@ class Traduction {
         // Un fichier n'arrive que par un envoi : une fiche créée ici n'en a pas.
         const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && !c.regle && c.type.genre !== 'fichier');
         if (manquants.length > 0) this.erreur(`« creer ${liee.nom} » : il manque ${manquants.map((c) => `« ${c.nom} »`).join(', ')}.`, i.ligne);
-        const groupe = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
+        const separee = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
+        // « roles … dans chaque boutique » : la boutique elle-même est le groupe des fiches rangées par boutique.
+        const leGroupe = separee !== undefined || liee.par === undefined || this.serveur.rolesDans?.groupe !== liee.par ? undefined : [...portee.entries()].reverse().find(([, d]) => d.nom === liee.par)?.[0];
+        const groupe = separee ?? leGroupe;
         if (liee.par !== undefined && groupe === undefined) this.erreur(`« creer ${liee.nom} » : cette donnée est séparée par ${liee.par}, et aucune fiche ici n'indique lequel.`, i.ligne);
-        return { type: 'creer', donnee: liee.nom, valeurs, ...(avecExpressions ? { verifier: true } : {}), ...(groupe !== undefined ? { groupeDe: groupe } : {}) };
+        return { type: 'creer', donnee: liee.nom, valeurs, ...(avecExpressions ? { verifier: true } : {}), ...(groupe !== undefined ? { groupeDe: groupe } : {}), ...(leGroupe !== undefined ? { groupeCle: 'id' as const } : {}) };
       }
       case 'EmailServeur': {
         if (!this.serveur.emails) this.erreur(`« envoyer email » demande la ligne « emails » dans le serveur "${this.serveur.nom}".`, i.ligne);

@@ -13,7 +13,7 @@ export function codeGardeDesMembres(serveur: ServeurRI): string {
   return `  // « ${selon} » : une place par personne et par ${groupe}, un rôle connu, et toujours au moins un « ${serveur.roles![0]} ».
   const REGLES_MEMBRES = { groupe: ${JSON.stringify(camel(groupe))}, nomGroupe: ${JSON.stringify(groupe)}, roles: ${JSON.stringify(serveur.roles)} };
   const transactionSansGarde = transaction;
-  transaction = (corps) => transactionSansGarde((s) => corps({ ...s, ${nom}: garderLesMembres(s.${nom}, REGLES_MEMBRES) }));
+  transaction = (corps, cle) => transactionSansGarde((s) => corps({ ...s, ${nom}: garderLesMembres(s.${nom}, REGLES_MEMBRES) }), cle);
   const membresNus = stockages.${nom};
   stockages = { ...stockages, ${nom}: garderLesMembres(membresNus, REGLES_MEMBRES, (corps) => transaction((s) => corps(s.${nom}))) };
   const membreAvec = creerMembreAvec(membresNus, REGLES_MEMBRES);

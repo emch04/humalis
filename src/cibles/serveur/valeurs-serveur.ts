@@ -147,6 +147,14 @@ export const ordreHumalis = (a: unknown, b: unknown, dates = false): number => {
 /** « debut plus 3 jours » : « 2026-10-30 » donne « 2026-11-02 » ; un mois trop court garde son dernier jour. Comme dans une page. Un décalage qui sort du calendrier est refusé : la date ne s'efface pas. */
 export const decalerDateHumalis = (valeur: unknown, nombre: unknown, unite: string, Refuser: new (message: string) => Error = Error): string => {
   const ecrit = typeof valeur === 'string' ? valeur : '';
+  // Des heures ou des minutes : un moment précis, et non un jour.
+  if (unite === 'heures' || unite === 'minutes') {
+    const depart = Date.parse(ecrit);
+    if (Number.isNaN(depart)) return '';
+    const moment = new Date(depart + Number(nombre) * (unite === 'heures' ? 3600000 : 60000));
+    if (!(moment.getUTCFullYear() >= 0 && moment.getUTCFullYear() <= 9999)) throw new Refuser('Cette date sort du calendrier : le nombre de ' + unite + ' est trop grand.');
+    return moment.toISOString();
+  }
   const lue = /^\d{4}-\d{2}-\d{2}/.test(ecrit) ? null : new Date(ecrit);
   const d = lue ? new Date(Date.UTC(lue.getFullYear(), lue.getMonth(), lue.getDate())) : new Date(ecrit.slice(0, 10) + 'T00:00:00Z');
   if (Number.isNaN(d.getTime())) return '';

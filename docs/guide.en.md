@@ -5804,6 +5804,9 @@ serveur "commerce" :
   `NOT NULL` and unique together; the record id joins `encodeURIComponent` values with `|`, and a
   malformed id is treated as not found without querying the database).
 - `boutique : boutique` stores the identifier of a record; with `par boutique`, it is the group.
+- One row per shop (a subscription, settings): the same column is both the identifier and a field,
+  `identifiant dans la colonne "shop_id"` then `boutique : boutique dans la colonne "shop_id"`.
+  That field is written on creation and never changes. A shop cannot have two rows.
 - `au depart maintenant` writes the moment of creation.
 - When accounts and sessions already exist in the same database, the environment variables
   documented in `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
@@ -6165,6 +6168,39 @@ serveur "ateliers" :
 page "accueil" :
     titre "Workshops"
 ```
+
+To limit how many records each person creates, count theirs; the current record is already in the
+count. `maintenant moins 1 heure` gives a precise moment (`heures` and `minutes` are computed on the
+server; `jours`, `semaines` and `mois` give a day, without a time).
+
+```humalis
+serveur "ateliers" :
+    donnee essai :
+        atelier : texte
+        fin : date
+    donnee atelier :
+        nom : texte
+        auteur : texte
+        cree_le : date au depart maintenant
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            calcul total = nombre de atelier ou auteur est utilisateur.id
+            calcul recents = nombre de atelier ou auteur est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si total est superieur a 10 ou recents est superieur a 5 :
+                refuser 429 "Too many workshops, try again later"
+            creer essai avec atelier = atelier.id et fin = maintenant plus 336 heures
+
+page "accueil" :
+    titre "Workshops"
+```
+
+A creation that other records can refuse waits for the previous one to finish, even with several
+server instances: ten creations sent together do not get past the limit. When the block only reads
+the person's own records (`auteur est utilisateur.id`), each person only waits for their own
+creations. This holds for this route; an action that creates the same record has its own checks.
 
 When everyone can create the record, or when another server of the project can, nobody is
 necessarily signed in: `utilisateur` does not exist, and the compiler says so. In an

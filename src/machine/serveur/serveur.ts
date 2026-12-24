@@ -734,7 +734,7 @@ export class ServeurMemoire {
         throw new Refus(SENS_INDISPONIBLE);
       case 'creer': {
         const liee = this.donnee(i.donnee);
-        const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[camel(liee.par)] } : {};
+        const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[i.groupeCle ?? camel(liee.par)] } : {};
         let envoyees = Object.fromEntries(i.valeurs.map((v) => [camel(v.champ), this.valeur(v.valeur, e)]));
         if (i.verifier) {
           const schema = Object.fromEntries(liee.champs.filter((c) => Object.hasOwn(envoyees, camel(c.nom))).map((c) => [camel(c.nom), schemaDe(c.type)]));

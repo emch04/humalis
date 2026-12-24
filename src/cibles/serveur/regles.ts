@@ -280,6 +280,7 @@ export function codeCreation(
   annonceApresCreation = false,
   paramGroupe?: ParamGroupe,
   paramsChamps: { param: string; champ: string }[] = [],
+  cle?: string,
 ): string {
   const nom = camel(route.donnee);
   // Une donnée qui a un fichier : il est déjà reçu et rangé (src/humalis/fichiers.ts), la fiche le garde.
@@ -401,7 +402,7 @@ export function codeCreation(
       `            const cree = await s.${nom}.creer(recue);`,
       apresCreation,
       `            return cree;`,
-      `          });`,
+      `          }${cle ? `, ${cle}` : ''});`,
       `          terminer(travail${annonceApresCreation ? ', direct.annonce' : ''});`,
       `          res.status(201).json(${envelopper('cree')});`,
     );

@@ -23,6 +23,8 @@ import { nouvelId, sansSeparateurs, type Enregistrement, type Stockage } from '.
 
 ${codeConnexionMysql(true)}
 type Ligne = Record<string, unknown>;
+/** Un nom de verrou a 64 caractères au plus, et vaut pour tout le serveur MySQL : la base y entre aussi. */
+const NOM_DE_CLE = "SHA1(CONCAT(COALESCE(DATABASE(), ''), ':', ?))";
 type Resultat = { rows: Ligne[]; rowCount: number };
 
 /**
@@ -38,7 +40,7 @@ export interface BaseMysql {
   /** Une requête écrite pour MySQL, sans traduction : « ? » pour chaque valeur. */
   natif(texte: string, valeurs?: unknown[]): Promise<Resultat>;
   /** Tout ou rien : une erreur dans « faire » annule ce qui a été écrit. */
-  transaction<T>(faire: () => Promise<T>): Promise<T>;
+  transaction<T>(faire: () => Promise<T>, cle?: string): Promise<T>;
   /** Un seul serveur à la fois fait « travail » pour cette clé, même avec plusieurs exemplaires. */
   verrou<T>(cle: string, travail: () => Promise<T>): Promise<T>;
   /** « expression » (une valeur JSON lue dans la base) vaut exactement la valeur JSON du paramètre : « 5 » n'est pas 5. */
@@ -371,12 +373,19 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
       return dernier;
     },
     natif: (texte, valeurs = []) => (/^\s*(CREATE|ALTER|DROP)\b/i.test(texte) ? forme(texte, valeurs) : brut(texte, valeurs)),
-    async transaction(faire) {
+    async transaction(faire, cle) {
       if (dans.getStore()) return faire();
       // Comme PostgreSQL : chaque lecture voit ce qui est validé. Un interblocage est rejoué, deux fois au plus.
       for (let essai = 1; ; essai++) {
         const connexion = await pool.getConnection();
+        let retenue = false;
         try {
+          // Sur la connexion de la transaction : une création qui attend n'en prend pas une seconde. Le nom a 64 caractères au plus.
+          if (cle !== undefined) {
+            const [lignes] = (await connexion.query('SELECT GET_LOCK(' + NOM_DE_CLE + ', 60) AS pris', [cle])) as unknown as [Ligne[]];
+            if (Number(lignes[0]?.pris) !== 1) throw new Error('verrou « ' + cle + ' » non obtenu en 60 secondes');
+            retenue = true;
+          }
           await connexion.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
           await connexion.beginTransaction();
           const resultat = await dans.run(connexion, faire);
@@ -388,7 +397,10 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
           if (essai < 3 && (numero === 1213 || numero === 1205)) continue;
           throw erreur;
         } finally {
-          connexion.release();
+          // Une connexion qui n'a pas pu rendre la clé est fermée : gardée, elle la retiendrait.
+          const rendue = !retenue || (await connexion.query('SELECT RELEASE_LOCK(' + NOM_DE_CLE + ')', [cle]).then(() => true, () => false));
+          if (rendue) connexion.release();
+          else connexion.destroy();
         }
       }
     },
@@ -485,8 +497,8 @@ export async function preparerTableMysql(base: BaseMysql, table: string, options
 }
 
 /** « tout ou rien » pour la logique du serveur : les mêmes stockages, dans une transaction de la base. */
-export function transactionMysql<S>(base: BaseMysql, stockages: S): <T>(corps: (s: S) => Promise<T>) => Promise<T> {
-  return (corps) => base.transaction(() => corps(stockages));
+export function transactionMysql<S>(base: BaseMysql, stockages: S): <T>(corps: (s: S) => Promise<T>, cle?: string) => Promise<T> {
+  return (corps, cle) => base.transaction(() => corps(stockages), cle);
 }
 
 /**

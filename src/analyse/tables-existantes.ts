@@ -48,7 +48,9 @@ export function verifierTableExistante(donnee: Donnee, serveur: Serveur, erreur:
       continue;
     }
     const deja = prises.get(colonne);
-    if (deja) erreur(`la colonne « ${colonne} » de « ${table.nom} » range déjà ${deja} : chaque champ a sa colonne.`, champ.ligne);
+    // Une fiche par boutique : « boutique : boutique dans la colonne "shop_id" », où « shop_id » est aussi l'identifiant de la table.
+    const uneParFiche = !table.identifiants && colonne === (table.identifiant ?? 'id') && champ.type.genre === 'texte' && champ.type.reference !== undefined && deja === `l'identifiant de « ${donnee.nom} »`;
+    if (deja && !uneParFiche) erreur(`la colonne « ${colonne} » de « ${table.nom} » range déjà ${deja} : chaque champ a sa colonne.`, champ.ligne);
     prises.set(colonne, `le champ « ${champ.nom} »`);
     const refus = refusDansUneTable(champ, donnee, serveur);
     if (refus) erreur(refus, champ.ligne);

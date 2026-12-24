@@ -379,7 +379,8 @@ export type ValeurServeurRI =
   | { genre: 'listeFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: ValeurServeurRI; fonction: ValeurServeurRI; depart?: ValeurServeurRI; decroissant?: boolean }
   /** « n est superieur a 10 » rendu comme une valeur, vraie ou fausse. */
   /** « conge.date_fin plus 3 jours », « jours entre debut et fin ». */
-  | { genre: 'dateDecalee'; date: ValeurServeurRI; nombre: ValeurServeurRI; unite: 'jours' | 'semaines' | 'mois'; signe: 1 | -1 }
+  /** « maintenant moins 1 heure » : les heures et les minutes donnent un moment précis, les autres unités un jour. */
+  | { genre: 'dateDecalee'; date: ValeurServeurRI; nombre: ValeurServeurRI; unite: 'jours' | 'semaines' | 'mois' | 'heures' | 'minutes'; signe: 1 | -1 }
   | { genre: 'joursEntre'; debut: ValeurServeurRI; fin: ValeurServeurRI }
   | { genre: 'requete'; champ: 'adresse' | 'methode' }
   | { genre: 'requeteEntete'; nom: ValeurServeurRI }
@@ -508,7 +509,7 @@ type InstructionServeurSeule =
   | { type: 'repondre'; statut: number; valeur?: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
-  | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
+  | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; /** La fiche « groupeDe » est le groupe lui-même : son identifiant. */ groupeCle?: 'id'; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
   | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** « et lien vers "probleme" avec id … » : la page que son toucher ouvre, et les valeurs de son adresse et de ses filtres. */ lien?: { page: string; valeurs: { nom: string; valeur: ValeurServeurRI }[] }; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct de ces comptes. */

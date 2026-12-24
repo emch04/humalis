@@ -10,7 +10,7 @@ import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTes
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import { analyserAppareilsConfiance, analyserCodeAvant, analyserMoyensDouble } from './double-authentification.js';
-import type { MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import type { UniteDeDate, MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -5896,17 +5896,23 @@ function finDeLaQuantite(flux: FluxTokens): number {
   return estMot(flux.regarder(1)) && est(i, '(') ? apresParenthese(i) : i;
 }
 
-/** Une valeur, suivie au besoin d'un décalage de date : « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». */
+/**
+ * Une valeur, suivie au besoin d'un décalage de date : « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». En heures ou en
+ * minutes, c'est un moment précis : « maintenant moins 1 heure ».
+ */
 function analyserFacteur(flux: FluxTokens): Expression {
   const valeur = analyserFacteurSeul(flux);
   const signe = estLeMot(flux.actuel(), 'plus') ? 1 : estLeMot(flux.actuel(), 'moins') ? -1 : 0;
   const unite = signe ? flux.regarder(finDeLaQuantite(flux)) : flux.regarder(2);
-  const UNITES: Record<string, 'jours' | 'semaines' | 'mois'> = { jour: 'jours', jours: 'jours', semaine: 'semaines', semaines: 'semaines', mois: 'mois' };
+  const UNITES: Record<string, UniteDeDate> = { jour: 'jours', jours: 'jours', semaine: 'semaines', semaines: 'semaines', mois: 'mois', heure: 'heures', heures: 'heures', minute: 'minutes', minutes: 'minutes' };
   const lue = estMot(unite) ? UNITES[normaliser(unite.original ?? unite.valeur)] : undefined;
   if (!signe || !(commenceUneValeur(flux.regarder(1)) || flux.regarder(1).valeur === '(') || !lue) return valeur;
   flux.avancer();
-  const nombre = analyserFacteurSeul(flux);
-  flux.avancer();
+  const lu = analyserFacteurSeul(flux);
+  // « 1 heure » se lit d'abord comme une mesure, son unité comprise.
+  const duree = lue === 'heures' || lue === 'minutes' ? dureeDeMesure(lu) : undefined;
+  if (!duree) flux.avancer();
+  const nombre = duree?.valeur ?? lu;
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
@@ -6024,7 +6030,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
     }
     return { type: 'DateDuJour', maintenant: false, ligne: token.ligne };
   }
-  if (estLeMot(token, 'maintenant') && ((!estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') || flux.liaisonA(1)?.valeur === 'a')) {
+  if (estLeMot(token, 'maintenant') && ((!estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') || flux.liaisonA(1)?.valeur === 'a' || estLeMot(flux.regarder(1), 'plus') || estLeMot(flux.regarder(1), 'moins'))) {
     flux.avancer();
     return { type: 'DateDuJour', maintenant: true, ligne: token.ligne };
   }

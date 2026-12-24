@@ -2891,12 +2891,15 @@ export interface DateDuJour {
   ligne: number;
 }
 
-/** « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». */
+/** Des jours, des semaines ou des mois donnent un jour ; des heures ou des minutes, un moment précis (sur le serveur). */
+export type UniteDeDate = 'jours' | 'semaines' | 'mois' | 'heures' | 'minutes';
+
+/** « aujourd'hui plus 3 jours », « livraison moins 1 semaine », « maintenant moins 1 heure ». */
 export interface DateDecalee {
   type: 'DateDecalee';
   date: Expression;
   nombre: Expression;
-  unite: 'jours' | 'semaines' | 'mois';
+  unite: UniteDeDate;
   /** 1 pour « plus », -1 pour « moins ». */
   signe: 1 | -1;
   ligne: number;

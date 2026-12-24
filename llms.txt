@@ -1798,6 +1798,7 @@ serveur "boutique" :
 - HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
 - HUM-4215 La personne connectée dans un travail en file d’attente : se fait plus tard, sans personne connectée
 - HUM-4216 La personne connectée sur une création ouverte à tous : même sans se connecter : « utilisateur »
+- HUM-4217 Un décalage en heures ou en minutes dans une page : donne un moment précis, qui se calcule sur le serveur
 - HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
 - HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
 - HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »

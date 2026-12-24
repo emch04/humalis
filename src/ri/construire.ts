@@ -2302,7 +2302,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'DateDuJour':
       return { type: 'dateDuJour', maintenant: expression.maintenant };
     case 'DateDecalee':
-      return { type: 'dateDecalee', date: valeur(expression.date), nombre: valeur(expression.nombre), unite: expression.unite, signe: expression.signe };
+      return { type: 'dateDecalee', date: valeur(expression.date), nombre: valeur(expression.nombre), unite: expression.unite as 'jours', signe: expression.signe };
     case 'JoursEntre':
       return { type: 'joursEntre', debut: valeur(expression.debut), fin: valeur(expression.fin) };
     case 'TestValeur':

@@ -39,7 +39,7 @@ import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpSe
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE, TROUVER_CODE } from './pare-feu.js';
-import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeRequetesLibres, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
+import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, cleDeCreation, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeRequetesLibres, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
 import { symboliqueServeurMjs, NOMS_SYMBOLIQUE_SERVEUR } from './symbolique.js';
@@ -2646,7 +2646,7 @@ ${paramsChamps.length ? `          if (!trouve) { sansCache(res).status(404).jso
       });
 ${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${route.verificationHumaine ? ', verificationHumaine' : ''}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
         try {
-${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresCreation(serveur, route, donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps)}
+${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresCreation(serveur, route, donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps, cleDeCreation(route))}
         } catch (erreur) {
 ${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreur instanceof Refus) { res.status(erreur.statut).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
         }
@@ -3007,7 +3007,7 @@ ${(() => {
     }
     return sortie as OptionsDuServeur['stockages'];
   };
-  stockages = envelopperStockages(stockages);${avecLogique(serveur) ? '\n  const transactionBase = transaction;\n  transaction = (corps) => transactionBase((s) => corps(envelopperStockages(s)));' : ''}\n`;
+  stockages = envelopperStockages(stockages);${avecLogique(serveur) ? '\n  const transactionBase = transaction;\n  transaction = (corps, cle) => transactionBase((s) => corps(envelopperStockages(s)), cle);' : ''}\n`;
 })()}
 ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}${serveur.rolesDans ? codeGardeDesMembres(serveur) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}

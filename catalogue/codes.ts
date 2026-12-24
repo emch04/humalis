@@ -1176,6 +1176,7 @@ export const CODES: Record<string, string> = {
   "file-attente-hors-avant-requete": "HUM-1712",
   "file-attente-sans-personne": "HUM-4215",
   "creation-sans-personne": "HUM-4216",
+  "heures-dans-une-page": "HUM-4217",
   "donnee-unique-type": "HUM-1713",
   "donnee-index-champ-inconnu": "HUM-1714",
   "donnee-index-champ-double": "HUM-1715",

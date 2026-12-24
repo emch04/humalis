@@ -786,7 +786,7 @@ class Ecriture {
         return `${r}noterHumalis(${chaine(lieuNote(i.ligne))}, [${i.valeurs.map((v) => `[${chaine(v.libelle)}, ${valeur(v.valeur)}${v.titre ? ', true' : ''}]`).join(', ')}]);`;
       case 'creer': {
         const liee = this.serveur.donnees.find((d) => d.nom === i.donnee)!;
-        const groupe = liee.par && i.groupeDe ? [`${chaine(camel(liee.par))}: ${fiche(i.groupeDe)}[${chaine(camel(liee.par))}]`] : [];
+        const groupe = liee.par && i.groupeDe ? [`${chaine(camel(liee.par))}: ${fiche(i.groupeDe)}[${chaine(i.groupeCle ?? camel(liee.par))}]`] : [];
         const envoyees = i.valeurs.map((v) => `[${chaine(camel(v.champ))}]: ${valeur(v.valeur)}`);
         if (!i.verifier && !aCompleter(liee)) {
           const valeurs = `{ ${[...envoyees, ...groupe].join(', ')} }`;
@@ -914,6 +914,34 @@ function employeUtilisateur(noeud: unknown): boolean {
   if (!noeud || typeof noeud !== 'object') return false;
   if (!Array.isArray(noeud) && (noeud as { genre?: unknown }).genre === 'utilisateur') return true;
   return Object.values(noeud).some(employeUtilisateur);
+}
+
+/** Les lectures d'autres fiches, à n'importe quelle profondeur : leurs filtres, ou null quand on ne les connaît pas. */
+function lecturesDe(noeud: unknown, trouvees: (FiltreServeurRI[] | null)[] = []): (FiltreServeurRI[] | null)[] {
+  if (!noeud || typeof noeud !== 'object') return trouvees;
+  if (!Array.isArray(noeud)) {
+    const n = noeud as { filtres?: FiltreServeurRI[]; genre?: string };
+    if (Array.isArray(n.filtres)) trouvees.push(n.filtres);
+    else if (n.genre === 'filtreDonnee') trouvees.push(null);
+  }
+  for (const v of Object.values(noeud)) lecturesDe(v, trouvees);
+  return trouvees;
+}
+
+/**
+ * Une création qui peut être refusée d'après d'autres fiches (« au plus trois par personne », « ces dates sont déjà prises ») attend la
+ * fin de la précédente : sans cela, deux créations en même temps se liraient avant de s'écrire et passeraient toutes les deux. Quand
+ * toutes ses lectures sont celles de la personne, seules ses propres créations s'attendent.
+ */
+export function cleDeCreation(route: Route): string | undefined {
+  const corps = route.apresCreation;
+  if (!corps) return undefined;
+  let refuse = false;
+  parcourir(corps, (i) => { if (i.type === 'refuser') refuse = true; });
+  const lectures = refuse ? lecturesDe(corps) : [];
+  if (lectures.length === 0) return undefined;
+  const aLaPersonne = lectures.every((l) => l?.some((f) => f.operateur === 'egal' && f.valeur.genre === 'utilisateur' && f.valeur.champ === 'id'));
+  return aLaPersonne ? `${chaine(`creer ${route.donnee} par `)} + String((req as unknown as { user?: { id?: unknown } }).user?.id)` : chaine(`creer ${route.donnee}`);
 }
 
 export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string): string {
@@ -1893,7 +1921,11 @@ export const contient = (liste: unknown, valeur: unknown) => (Array.isArray(list
   ? (typeof valeur === 'object' && valeur !== null ? liste.some((v) => egalHumalis(v, valeur)) : liste.includes(valeur))
   : typeof liste === 'string' && liste.includes(enTexte(valeur)));
 
-export type Transaction<S> = <T>(corps: (s: S) => Promise<T>) => Promise<T>;
+/**
+ * Tout ou rien. Avec une clé, les transactions qui la partagent passent l'une après l'autre, même entre exemplaires du serveur : une
+ * limite (« au plus trois par personne ») se compte alors sur ce que la précédente a vraiment gardé.
+ */
+export type Transaction<S> = <T>(corps: (s: S) => Promise<T>, cle?: string) => Promise<T>;
 
 /**
  * Sans base : une transaction à la fois. Annulée, elle défait seulement ses propres écritures (journalMemoire),
@@ -1917,10 +1949,12 @@ export function transactionMemoire<S extends Record<string, Stockage>>(stockages
 }
 
 export function transactionPostgres<S>(pool: pg.Pool, fabriquer: (client: pg.PoolClient) => S): Transaction<S> {
-  return async <T>(corps: (s: S) => Promise<T>) => {
+  return async <T>(corps: (s: S) => Promise<T>, cle?: string) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Rendu par la base à la fin de la transaction, réussie ou non.
+      if (cle !== undefined) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [cle]);
       const resultat = await corps(fabriquer(client));
       await client.query('COMMIT');
       return resultat;

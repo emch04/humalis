@@ -5798,6 +5798,9 @@ serveur "commerce" :
   `NOT NULL`, unique ensemble ; l'identifiant réunit les valeurs passées par `encodeURIComponent` et
   séparées par `|`, et un identifiant mal formé répond introuvable sans interroger la base).
 - `boutique : boutique` range l'identifiant d'une fiche ; avec `par boutique`, c'est le groupe.
+- Une ligne par boutique (un abonnement, des réglages) : la même colonne sert d'identifiant et de
+  champ, `identifiant dans la colonne "shop_id"` puis `boutique : boutique dans la colonne "shop_id"`.
+  Ce champ s'écrit à la création et ne change plus. Une boutique n'a pas deux lignes.
 - `au depart maintenant` écrit l'instant de la création.
 - Si les comptes et sessions existent déjà dans la même base, les variables d'environnement écrites
   dans `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
@@ -6161,6 +6164,40 @@ serveur "ateliers" :
 page "accueil" :
     titre "Ateliers"
 ```
+
+Pour limiter les créations de chacun, on compte ses fiches ; la fiche en cours est déjà dans le
+compte. `maintenant moins 1 heure` donne un moment précis (`heures` et `minutes` se calculent sur le
+serveur ; `jours`, `semaines` et `mois` donnent un jour, sans heure).
+
+```humalis
+serveur "ateliers" :
+    donnee essai :
+        atelier : texte
+        fin : date
+    donnee atelier :
+        nom : texte
+        auteur : texte
+        cree_le : date au depart maintenant
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            calcul total = nombre de atelier ou auteur est utilisateur.id
+            calcul recents = nombre de atelier ou auteur est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si total est superieur a 10 ou recents est superieur a 5 :
+                refuser 429 "Trop d'ateliers créés, réessaie plus tard"
+            creer essai avec atelier = atelier.id et fin = maintenant plus 336 heures
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+Une création qui peut être refusée d'après d'autres fiches attend la fin de la précédente, même
+avec plusieurs exemplaires du serveur : dix créations envoyées ensemble ne passent pas la limite.
+Quand le bloc ne lit que les fiches de la personne (`auteur est utilisateur.id`), chacun n'attend
+que ses propres créations. Cela vaut pour cette route ; une action qui crée la même fiche a ses
+propres vérifications.
 
 Quand tout le monde peut créer la fiche, ou qu'un autre serveur du projet peut le faire, personne
 n'est forcément connecté : `utilisateur` n'existe pas, et le compilateur le dit. Dans un bloc
