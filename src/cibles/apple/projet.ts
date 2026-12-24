@@ -1,3 +1,4 @@
+import { enCommentaire } from '../commun/commentaire.js';
 import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { DROITS_MISES_A_JOUR, MISES_A_JOUR_SWIFT, PAQUET_SPARKLE, reglagesMisesAJour } from './mises-a-jour.js';
 import { misesAJourNatives } from '../commun/mises-a-jour.js';
@@ -490,7 +491,7 @@ function preparationsSwift(application: Application, app: ContexteApple, portee:
     };
     const corps = new Ecrivain();
     corps.indenter(() => corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, p.actions)));
-    return `    /** « ${p.page.replace(/\*\//g, '')} » */\n    private static func page${i + 1}() async {\n${corps.texte()}    }`;
+    return `    /** « ${enCommentaire(p.page)} » */\n    private static func page${i + 1}() async {\n${corps.texte()}    }`;
   });
   const reperes = reperesDesPreparations(application).map((nom) => enValeurSwift(portee.variables.get(nom)!.code));
   return `// Produit par Humalis : les pages préparées d'avance, sans écran (« preparer »).

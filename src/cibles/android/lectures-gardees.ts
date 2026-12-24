@@ -3,6 +3,7 @@
  * Une page déjà lue, ou préparée d'avance, se montre dès sa première image ; le serveur répond derrière.
  */
 import type { Action, Application } from '../../ri/types.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { nomKotlin } from './noms.js';
 
@@ -562,7 +563,7 @@ export function preparationsKotlin(application: Application, paquet: string, par
     };
     const code = decouper(actions);
     e.ligne();
-    e.ligne(`/** « ${p.page.replace(/\*\//g, '')} » */`);
+    e.ligne(`/** « ${enCommentaire(p.page)} » */`);
     e.bloc(`private class PagePreparee${i + 1} {`, () => {
       for (const champ of champs.values()) e.ligne(`private var ${champ}: Any? = null`);
       const fonction = (entete: string, texte: string): void => { e.bloc(`${entete} {`, () => { for (const l of texte.trimEnd().split('\n')) if (l) e.ligne(l); }); };

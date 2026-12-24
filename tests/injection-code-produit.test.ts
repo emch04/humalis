@@ -5,6 +5,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { lireIconesSvg } from '../src/icones-svg.js';
+import { pourLaCible } from '../src/ri/plateforme.js';
 
 /**
  * Des textes piégés dans les onglets, le badge, l'ouverture, une page, la feuille de style et une icône. Le code produit est lu
@@ -73,5 +74,19 @@ describe('un texte piégé reste un texte', () => {
   it('la couleur de l’ouverture n’est qu’une couleur', () => {
     const f = new Map(produire(genererProjetAndroid as never));
     expect(f.get('app/src/main/res/values/fond_ouverture.xml')).toContain('<color name="fond_ouverture">#e1262d</color>');
+  });
+  it('un nom de page piégé ne sort pas du commentaire qui le cite (pages préparées d’avance)', () => {
+    for (const nom of ['p**// PIEGE() /*', 'p*/*/ PIEGE()', 'p/*', '/**/ PIEGE() /**/']) {
+      const r = compiler(['source "api" :', '    adresse "https://api.exemple.fr"', '    session astratra', '', "pages gardees sur l'appareil :", `    preparer "${nom}"`, '', `page "${nom}" :`, '    titre "A"', '    variable lignes = []', '    quand la page se charge :', '        envoyer requete vers "clients" de la source "api" dans lignes', '    texte "{lignes}"', ''].join('\n'));
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      for (const [cible, fin, faire] of [['apple', 'swift', genererProjetApple], ['android', 'kt', genererProjetAndroid], ['windows', 'cs', genererProjetWindows]] as const) {
+        const { fichiers } = faire(pourLaCible(r.application!, cible) as never, { nom: 'Essai', source: 'a.humalis' } as never) as { fichiers: Map<string, unknown> };
+        const code = [...fichiers].filter(([n]) => n.endsWith(`.${fin}`)).map(([n, t]) => [n, String(t)] as const);
+        expect(code.some(([, t]) => /\/\*\* « |<summary>« /.test(t)), cible).toBe(true);
+        expect(code.filter(([, t]) => codeNu(t).includes('PIEGE')).map(([n]) => n), `${cible} ${nom}`).toEqual([]);
+        // Swift et Kotlin emboîtent leurs commentaires : un « /* » de trop avalerait la suite du fichier.
+        if (fin !== 'cs') expect(code.flatMap(([, t]) => t.match(/\/\*\* « [^\n]*/g) ?? []).filter((l) => l.split('/*').length !== 2 || l.split('*/').length !== 2), `${cible} ${nom}`).toEqual([]);
+      }
+    }
   });
 });
