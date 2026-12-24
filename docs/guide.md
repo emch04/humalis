@@ -10560,8 +10560,8 @@ d'authentification. Le code à six chiffres est ensuite demandé tout seul aprè
 
 Activer le code ou ajouter une clé redemande le mot de passe. L'écran d'activation donne dix codes
 de secours, à usage unique. Cinq codes faux ferment le compte un quart d'heure. Une clé d'accès
-ne demande pas de code : elle vaut déjà deux preuves. La connexion avec Google ou Apple n'en demande
-pas non plus : c'est le fournisseur qui vérifie la personne.
+ne demande pas de code : elle vaut déjà deux preuves. La connexion avec Google ou Apple le demande,
+comme le mot de passe : la même fenêtre s'ouvre, sauf sur un appareil de confiance.
 
 Sur le serveur, `ENCRYPTION_KEY` est obligatoire pour le code à six chiffres, et
 `WEBAUTHN_ALLOWED_ORIGINS` donne les adresses du site : la première fixe le domaine des clés.

@@ -10444,8 +10444,8 @@ automatically after the password.
 
 Turning on the code or adding a passkey asks for the password again. The activation screen gives ten
 single-use recovery codes. Five wrong codes close the account for fifteen minutes. A passkey does not
-ask for a code: it already counts as two proofs. Signing in with Google or Apple does not either: the
-provider verifies the person.
+ask for a code: it already counts as two proofs. Signing in with Google or Apple does, just like the
+password: the same window opens, except on a trusted device.
 
 On the server, `ENCRYPTION_KEY` is required for the six-digit code, and `WEBAUTHN_ALLOWED_ORIGINS` gives
 the site's addresses: the first one sets the passkeys' domain.
