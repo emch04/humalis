@@ -18,6 +18,7 @@ const SOURCE = () => programme(
   '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"',
   '>bouton "Noter"', '>quand l\'utilisateur clique sur "Noter" :', '>>changer brouillon par "a moi"', '>>changer allure par "sombre"',
   '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter', '>>rediriger vers "entree"', '',
+  'page "libre" :', '>titre "Libre"', '>quand la page se charge :', '>>envoyer requete vers "secret" de la source "s" dans fiche_lue', '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '',
   'page "entree" :', '>titre "Entrée"', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"', '>champ email "Adresse"', '>champ mot de passe "Mot de passe"',
   '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', '>>se connecter avec champ "Adresse" et champ "Mot de passe"', '>>rediriger vers "accueil"',
   '>bouton "Choisir"', '>quand l\'utilisateur clique sur "Choisir" :', '>>changer formule par "pro"',
@@ -77,6 +78,11 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     expect(await texte(p)).not.toContain('secret de a');
     expect(await dehors(p)).toBe(true);
     expect(sessions.size).toBe(1);
+    // Une page ouverte à tous lit avec le même cookie : il vit encore, mais plus rien ne part avec lui.
+    await p.goto(`${base}/libre`);
+    await pause(1200);
+    expect(await texte(p)).toContain('Libre');
+    expect(await texte(p) + await garde(p)).not.toContain('secret de a');
     sortieCoupee = false;
     await p.evaluate(() => window.dispatchEvent(new Event('online')));
     expect(await jusqua(() => sessions.size === 0)).toBe(true);

@@ -96,6 +96,8 @@ async function envoyerAvecJeton(url, options) {
 const numeros = new Map();
 /** Combien de sessions se sont finies ici : une réponse demandée avant n'écrit plus rien après, une autre personne est peut-être là. */
 let finsDeSession = 0;
+/** Vrai tant qu'une sortie attend le serveur (la session le dit) : le cookie d'avant vit encore, aucune demande ne part avec lui. */
+let sortieBloque = async () => false;
 export function derniereRequete(variable) {
   const numero = (numeros.get(variable) ?? 0) + 1, fins = finsDeSession;
   numeros.set(variable, numero);
@@ -415,6 +417,7 @@ async function appelerSource(adresse, options, actuelle, appel) {
   if (!aMontrer) appel.suivi?.({ statut: 'chargement', message: '' });
   try {
     const { url, entetes } = appelPret(adresse, options, appel, source);
+    if (source.session && await sortieBloque()) throw new ErreurSource(401, '');
     cle = (source.session ? 'session' : 'public') + ' ' + url;
     if (lecture && source.cache > 0 && !appel.contourner) {
       const garde = cacheDesSources.valeurs.get(cle);
@@ -470,6 +473,7 @@ function nomDeFichierSur(nom) {
 async function telechargerDeLaSource(adresse, nom, options) {
   const source = SOURCES[options.source], fins = finsDeSession;
   try {
+    if (source.session && await sortieBloque()) throw new ErreurSource(401, '');
     const parametres = new URLSearchParams();
     if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
     const chemin = adresseSure(adresse).replace(/^\/+/, '');
@@ -640,6 +644,7 @@ async function appeler(adresse, options, actuelle, temoin) {
   const fins = finsDeSession;
   try {
     adresseSure(adresse);
+    if (await sortieBloque()) throw refusDuServeur('Connectez-vous pour continuer.', 401);
     // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
     const fauteLocale = fauteAvantEnvoi(adresse, options);
     if (fauteLocale) throw new Error(fauteLocale);
@@ -677,6 +682,7 @@ async function appeler(adresse, options, actuelle, temoin) {
 async function telecharger(adresse, id, options) {
   const fins = finsDeSession;
   try {
+    if (await sortieBloque()) throw refusDuServeur('Connectez-vous pour continuer.', 401);
     const lancer = () => fetch(BASE + adresseSure(avecId(adresse, id)) + '/bon', { method: 'GET', credentials: 'same-origin' });
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
     ${renouveler ? '' : "if (reponse.status === 401) throw refusDuServeur('Connectez-vous pour continuer.', 401);"}
@@ -788,6 +794,7 @@ function finirLaSortie() {
   })().finally(() => { sortieEnCours = null; });
   return sortieEnCours;
 }
+sortieBloque = async () => sortieEnAttente() && !(await finirLaSortie());
 /** Une connexion passe après la sortie d'avant : rejouée ensuite, celle-ci fermerait la session neuve. */
 function connecter(faire) {
   return async (...valeurs) => {
@@ -1516,6 +1523,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
   const reponses = [], fins = finsDeSession;
   try {
     adresseSure(adresse);
+    if ((options.source === undefined || source.session) && await sortieBloque()) throw { code: 401, message: '' };
     for (const [i, fichier] of fichiers.entries()) {
       const avancer = (fraction) => fins === finsDeSession && options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100));
       const depuis = preuve?.combien() ?? 0;

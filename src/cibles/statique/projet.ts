@@ -2,7 +2,7 @@ import { avecTon } from '../commun/ton.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesStatiqueJs } from '../commun/experiences-js.js';
 import { destinationDesMesures } from '../../ri/experiences.js';
 import { avecRefusDits } from '../../ri/refus.js';
@@ -120,6 +120,7 @@ function produireProjetStatique(complete: Application, options: OptionsStatique)
   const site: ContexteSite = {
     partages: application.partages,
     privees: partagesDuServeur(application),
+    personnelles: aUneConnexion(application) ? partagesDeLaPersonne(application) : new Set(),
     ...(options.verification ? { verification: options.verification } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: pagesFichiers,
@@ -1557,6 +1558,7 @@ export const SERVEUR_JS = `
 ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   async function appeler(adresse, options, actuelle, temoin) {
     try {
+      if (await sortieBloque()) throw Object.assign(new Error('Connectez-vous pour continuer.'), { statut: 401 });
       adresseSure(adresse);
       // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
       const fauteLocale = typeof fauteAvantEnvoi === 'function' ? fauteAvantEnvoi(adresse, options) : undefined;
@@ -1587,12 +1589,18 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
 
   /** Le numéro du dernier appel de chaque variable : une réponse lente ne remplace pas une plus récente. */
   const numeros = new Map();
+  /** Combien de personnes sont parties d'ici. */
+  let finsDeSession = 0;
+  /** Vrai tant qu'une sortie attend le serveur (la session le dit) : le cookie d'avant vit encore, aucune demande ne part avec lui. */
+  let sortieBloque = async () => false;
 
   /** « La dernière requête gagne » : rend de quoi savoir, à la réponse, si cet appel est toujours le dernier. */
   function derniereRequete(variable) {
     const numero = (numeros.get(variable) ?? 0) + 1;
     numeros.set(variable, numero);
-    return () => numeros.get(variable) === numero;
+    // Une réponse demandée avant la sortie de la personne n'écrit plus rien après.
+    const fins = finsDeSession;
+    return () => fins === finsDeSession && numeros.get(variable) === numero;
   }
 
   const serveur = {
@@ -1639,7 +1647,56 @@ export const SESSION_JS = `
     confirmerMonAdresse,
   };
 
+  /** Une sortie que le serveur n'a pas entendue (sans réseau) : lui seul peut effacer son cookie. Elle se rejoue dès qu'il répond ; en attendant, personne n'est connecté ici. */
+  const SORTIE = 'humalis:sortie-en-attente';
+  let sortieNotee = false;
+  const sortieEnAttente = () => { try { return localStorage.getItem(SORTIE) === '1'; } catch { return sortieNotee; } };
+  function noterSortie(oui) {
+    sortieNotee = oui;
+    try { if (oui) localStorage.setItem(SORTIE, '1'); else localStorage.removeItem(SORTIE); } catch { /* La mémoire suffit. */ }
+  }
+  async function finirLaSortie() {
+    try {
+      const sortir = () => envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      let reponse = await sortir();
+      if (reponse.status === 401) {
+        const rafraichi = await fetch(ADRESSE_SERVEUR + '/auth/refresh', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+        if (rafraichi.ok) reponse = await sortir();
+      }
+      if (reponse.status < 500 && reponse.status !== 408 && reponse.status !== 429) noterSortie(false);
+    } catch { /* Le serveur ne répond pas : la sortie attend. */ }
+    return !sortieEnAttente();
+  }
+  sortieBloque = async () => sortieEnAttente() && !(await finirLaSortie());
+  /** Les autres onglets de ce site partagent le cookie : ils suivent la sortie et le changement de compte. */
+  const canalDeSession = typeof BroadcastChannel === 'function' ? new BroadcastChannel('humalis:session') : null;
+  function finDeLaPersonne() {
+    const partie = utilisateur.personne !== null;
+    utilisateur.personne = null;
+    finsDeSession++;
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion', { detail: { partie } }));
+  }
+  if (canalDeSession) canalDeSession.onmessage = async ({ data }) => {
+    const avant = utilisateur.personne?.id;
+    // Un visiteur qui remplit une page n'est pas dérangé.
+    if (avant === undefined) return;
+    if (data !== 'sortie') {
+      await relireSession();
+      if (utilisateur.personne?.id === avant) return;
+    }
+    finDeLaPersonne();
+    document.querySelector('main')?.setAttribute('hidden', '');
+    // La page se refait pour qui est là maintenant ; sans réseau, elle reste vide jusqu'à son retour.
+    const refaire = () => fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then(() => location.reload(), () => addEventListener('online', refaire, { once: true }));
+    void refaire();
+  };
+  addEventListener('online', () => { if (sortieEnAttente()) void finirLaSortie(); });
+
   async function relireSession() {
+    if (sortieEnAttente() && !(await finirLaSortie())) {
+      utilisateur.personne = null;
+      return;
+    }
     try {
       const reponse = await fetch(ADRESSE_SERVEUR + '/auth/me', { credentials: 'same-origin', cache: 'no-store' });
       const corps = reponse.ok ? await reponse.json() : null;
@@ -1657,6 +1714,7 @@ export const SESSION_JS = `
       return false;
     };
     let reponse;
+    if (sortieEnAttente()) await finirLaSortie();
     try {
       reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/login', {
         method: 'POST',
@@ -1670,8 +1728,10 @@ export const SESSION_JS = `
     if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', reponse.status);
     // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
     if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', reponse.status);
-    // La réponse contient aussi un jeton : il n'est pas gardé, le cookie du pack suffit.
+    // La réponse contient aussi un jeton : il n'est pas gardé, le cookie du pack suffit. Une sortie en attente parlait de la session d'avant.
+    noterSortie(false);
     await relireSession();
+    canalDeSession?.postMessage('compte');
     return true;
   }
 
@@ -1700,7 +1760,8 @@ export const SESSION_JS = `
       return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', reponse.status);
     }
     globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime'));
-    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
+    finDeLaPersonne();
+    canalDeSession?.postMessage('sortie');
     await relireSession();
     return true;
   }
@@ -1740,17 +1801,11 @@ export const SESSION_JS = `
   }
 
   async function seDeconnecter() {
-    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
-    try {
-      let reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
-      if (reponse.status === 401) {
-        const rafraichi = await fetch(ADRESSE_SERVEUR + '/auth/refresh', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
-        if (rafraichi.ok) await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
-      }
-    } catch {
-      afficherMessage("Le serveur n'a pas répondu. Réessayez dans un instant.", 'erreur');
-    }
-    await relireSession();
+    noterSortie(true);
+    finDeLaPersonne();
+    canalDeSession?.postMessage('sortie');
+    if (!(await finirLaSortie())) afficherMessage("La déconnexion n'est pas finie : le serveur ne répond pas. Elle se terminera toute seule dès qu'il répondra.", 'avertissement');
+    else await relireSession();
   }
 `;
 
