@@ -7,7 +7,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { CLE_ACCES_CS, COEUR_LOCAL_CS, COMPTE_SECURISE_CS, DONNEE_LOCALE_CS, WINDOWS_HELLO_CS } from './bibliotheque/donnees-comptes.js';
-import { sourceDeSession } from '../commun/donnees-comptes-web.js';
+import { avecEtapeDeLApi, sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { gestionnairesArrierePlan } from './formes.js';
 import { chaineCs, cleJson, nomCs } from './noms.js';
 import { quatreEspaces } from './page.js';
@@ -31,7 +31,7 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
   const fichiers = new Map<string, string>();
   const locales = application.partages.filter((p) => p.locale);
   const texte = JSON.stringify([application.ecrans, application.composants]);
-  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse) || /"type":"(compteSecurise|signatureDefi)"/.test(texte);
+  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse) || /"type":"(compteSecurise|signatureDefi)"/.test(texte) || avecEtapeDeLApi(application);
   const hello = application.serveurs.some((s) => s.appareilsConfiance);
   if (locales.length === 0 && !securite) return { fichiers, sqlite: false, hello: false, actif: false };
 

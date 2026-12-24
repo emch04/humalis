@@ -9,7 +9,7 @@
 import { VERROUILLAGE_KT } from './verrouillage.js';
 import type { DonneeLocaleOptions } from '../../parser/ast.js';
 import type { Application } from '../../ri/types.js';
-import { sourceDeSession } from '../commun/donnees-comptes-web.js';
+import { avecEtapeDeLApi, sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { kotlin } from './bibliotheque.js';
 import { VERSIONS } from './gradle.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
@@ -1588,7 +1588,7 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
   const avecCle = /\b(seConnecterParCle|ajouterCleAcces|signerDefi|signerDefiOuDire)\(/.test(code);
   // Le code à six chiffres : demandé à la connexion dès que le serveur l'a, ou activé depuis une page.
   const codeMotDePasse = application.serveurs.some((s) => s.codeMotDePasse) && /\bchangerMotDePasse\(/.test(code);
-  const avecDouble = /\bactiverDoubleAuthentification\(/.test(code) || (application.serveurs.some((s) => s.doubleAuthentification) && /\bseConnecter\(/.test(code)) || codeMotDePasse;
+  const avecDouble = /\bactiverDoubleAuthentification\(/.test(code) || (application.serveurs.some((s) => s.doubleAuthentification) && /\bseConnecter(AvecGoogle|AvecApple)?\(/.test(code)) || avecEtapeDeLApi(application) || codeMotDePasse;
   if (avecCle || avecDouble) {
     ecrireCode('FenetresSecurite.kt', kotlin(paquet, FENETRES_SECURITE_KT));
     sortie.aTraduire.push('FenetresSecurite.kt');
@@ -1601,7 +1601,7 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
     if (codeMotDePasse) sortie.demarrage.push('Session.demanderCodeMotDePasse = { indice, action -> demanderCodeDuMotDePasse(indice, action) }');
     if (application.serveurs.some((s) => s.appareilsConfiance)) sortie.demarrage.push('Session.confirmerLaPersonne = { verifierIdentite("Votre session a expiré : confirmez que c\'est bien vous", discret = true) }');
   }
-  if (avecCle || /\bverifierIdentite\(/.test(code) || (application.serveurs.some((s) => s.appareilsConfiance) && /\bseConnecter\(/.test(code))) {
+  if (avecCle || /\bverifierIdentite\(/.test(code) || (application.serveurs.some((s) => s.appareilsConfiance) && /\bseConnecter(AvecGoogle|AvecApple)?\(/.test(code))) {
     ecrireCode('Verrouillage.kt', kotlin(paquet, VERROUILLAGE_KT));
     sortie.aTraduire.push('Verrouillage.kt');
   }

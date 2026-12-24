@@ -97,7 +97,8 @@ public static class Session
         return Task.FromResult(Repondre(chemin));
     }
     public static Task<(int statut, object? corps)> DirectVisiteur(string amorce, string chemin, Fiche corps) => Direct(chemin, "POST", corps);
-    public static Task Ouvrir(object? donnees) { Ouverte = donnees; return Task.CompletedTask; }
+    public static Fiche AvecEtape(Fiche envoi) => envoi;
+    public static Task<bool> Entrer(object? donnees) { Ouverte = donnees; return Task.FromResult(true); }
 }
 `;
 

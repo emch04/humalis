@@ -42,7 +42,7 @@ public static class ConnexionGoogleHumalis
     private const string TropDeTentatives = "Trop de tentatives de connexion. Réessayez dans quelques minutes.";
 
     /// <summary>Les routes de l'API sous ce préfixe : ses identifiants (GET fournisseurs), un nonce et un défi PKCE (POST nonce), Google, puis le jeton avec le code d'une invitation.</summary>
-    public static async Task SeConnecterParAPI(string prefixe, string? code)
+    public static async Task<bool> SeConnecterParAPI(string prefixe, string? code)
     {
         var routes = "/" + prefixe.Trim('/');
         var (statutReglage, reglage) = await Session.Direct(routes + "/fournisseurs", "GET", null);
@@ -51,8 +51,7 @@ public static class ConnexionGoogleHumalis
         var bureau = V.T(V.Champ(google, "bureau"));
         if (bureau.Length > 0)
         {
-            await ParLeServeur(bureau, routes + "/fournisseurs", routes + "/google/echange", code);
-            return;
+            return await ParLeServeur(bureau, routes + "/fournisseurs", routes + "/google/echange", code);
         }
         var identifiant = V.T(V.Champ(google, "windows"));
         var secret = V.T(V.Champ(google, "windowsSecret"));
@@ -73,17 +72,17 @@ public static class ConnexionGoogleHumalis
         var jeton = await JetonGoogle(identifiant, secret, nonce, defi, verificateur);
         var envoi = V.FicheDe(("idToken", jeton), ("nonce", nonce));
         if (!string.IsNullOrEmpty(code)) envoi["code"] = code;
-        var (statut, reponse) = await Session.Direct(routes + "/google", "POST", envoi);
-        await Entrer(statut, reponse);
+        var (statut, reponse) = await Session.Direct(routes + "/google", "POST", Session.AvecEtape(envoi));
+        return await Entrer(statut, reponse);
     }
 
     /// <summary>« se connecter avec google » avec un serveur Humalis : un compte déjà connu de lui.</summary>
-    public static async Task SeConnecter()
+    public static async Task<bool> SeConnecter()
     {
         var (statut, reglage) = await Session.Direct("/auth/google", "GET", null);
         var bureau = V.T(V.Champ(reglage, "clientIdBureau"));
         if (statut is < 200 or >= 300 || bureau.Length == 0) throw new ErreurHumalis(NonProposee);
-        await ParLeServeur(bureau, "/auth/google", "/auth/google/echange", null);
+        return await ParLeServeur(bureau, "/auth/google", "/auth/google/echange", null);
     }
 
     /// <summary>« demander un accord a google dans accord » : le code, sa preuve et l'adresse de retour, à échanger par le serveur ; null si la personne renonce. L'identifiant de client est public : une API le donne, sinon le serveur Humalis.</summary>
@@ -105,18 +104,18 @@ public static class ConnexionGoogleHumalis
     }
 
     /// <summary>Le code rendu au navigateur part au serveur, qui l'échange chez Google et vérifie le jeton.</summary>
-    private static async Task ParLeServeur(string identifiant, string amorce, string chemin, string? invitation)
+    private static async Task<bool> ParLeServeur(string identifiant, string amorce, string chemin, string? invitation)
     {
         var verificateur = Base64Url(RandomNumberGenerator.GetBytes(32));
         var nonce = Base64Url(RandomNumberGenerator.GetBytes(32));
         var (rendu, retour) = await CodeGoogle(identifiant, nonce, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verificateur))));
         var envoi = V.FicheDe(("code", rendu), ("codeVerifier", verificateur), ("redirectUri", retour), ("nonce", nonce));
         if (!string.IsNullOrEmpty(invitation)) envoi["invitation"] = invitation;
-        var (statut, reponse) = await Session.DirectVisiteur(amorce, chemin, envoi);
-        await Entrer(statut, reponse);
+        var (statut, reponse) = await Session.DirectVisiteur(amorce, chemin, Session.AvecEtape(envoi));
+        return await Entrer(statut, reponse);
     }
 
-    private static async Task Entrer(int statut, object? reponse)
+    private static async Task<bool> Entrer(int statut, object? reponse)
     {
         if (statut == 429) throw new ErreurHumalis(TropDeTentatives);
         if (statut is < 200 or >= 300)
@@ -127,7 +126,7 @@ public static class ConnexionGoogleHumalis
             if (raison.Length == 0) raison = "la connexion avec Google a été refusée";
             throw new ErreurHumalis(char.ToUpperInvariant(raison[0]) + raison[1..].TrimEnd('.') + ".");
         }
-        await Session.Ouvrir(V.T(V.Champ(reponse, "token")).Length > 0 ? reponse : V.Champ(reponse, "data"));
+        return await Session.Entrer(V.T(V.Champ(reponse, "token")).Length > 0 ? reponse : V.Champ(reponse, "data"));
     }
 
     /// <summary>La page de Google dans le navigateur, et le code reçu sur 127.0.0.1 avec l'adresse où il est revenu.</summary>

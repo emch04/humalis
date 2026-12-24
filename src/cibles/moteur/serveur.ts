@@ -61,7 +61,9 @@ ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeu
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {
   return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : '') + (source ? SUIVRE_SESSION_JS : ''))
-    .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton, etape.data);" : '')
+    .replaceAll('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton, etape.data);" : '')
+    // Le serveur ne répond cette étape à Google ou Apple qu'à qui sait la montrer.
+    .replaceAll('DIT_ETAPE', securite ? ', etapeCode: true' : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
     .replace('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
@@ -957,10 +959,11 @@ async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   if (!jeton) return refuser('La connexion avec Google a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {})DIT_ETAPE }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai, reponse.status);
+  ETAPE_CODE
   await sessionNeuve(); return true;
 }
 function chargerApple() {
@@ -995,10 +998,11 @@ async function seConnecterAvecApple(dansUnEssai = false, externe) {
   if (!jeton) return refuser('La connexion avec Apple a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {})DIT_ETAPE }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai, reponse.status);
+  ETAPE_CODE
   await sessionNeuve(); return true;
 }
 async function envoyerAuCompte(chemin, donnees, dansUnEssai, sansRaison) {

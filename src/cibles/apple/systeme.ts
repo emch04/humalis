@@ -1875,7 +1875,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     /** Une requête vers le serveur de la session (aussi pour Connexions.swift). */
-    func requete(_ chemin: String, methode: String, corps: [String: String]? = nil) -> URLRequest? {
+    func requete(_ chemin: String, methode: String, corps: (any Encodable)? = nil) -> URLRequest? {
         guard let url = URL(string: Serveur.base + chemin) else { return nil }
         var r = URLRequest(url: url)
         r.httpMethod = methode
@@ -2065,13 +2065,18 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
         guard (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refusDuServeur("Email ou mot de passe incorrect.", statut: http.statusCode) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
+        if let corps { try await entrer(corps) } else { await relire() }
+    }
+
+    /** La première preuve est faite (mot de passe, Google, Apple) : la session, ou l'étape du code d'abord. */
+    private func entrer(_ corps: ValeurHumalis) async throws {
         // Le compte a le code : pas encore de session, l'écran du code la demande.
-        if corps?["data"]["etape"].enTexte == "code" {
+        if corps["data"]["etape"].enTexte == "code" {
             guard let quandCodeDemande else { throw ErreurHumalis.refus("Ce compte demande un code que cette application ne sait pas recevoir.") }
-            guard await quandCodeDemande(corps?["data"] ?? .rien) else { throw ErreurHumalis.annulee }
+            guard await quandCodeDemande(corps["data"]) else { throw ErreurHumalis.annulee }
             return
         }
-        if let corps { await ouvrirSession(corps) } else { await relire() }
+        await ouvrirSession(corps)
     }
 
     /** Appelée après un mot de passe juste, quand le compte a le code : vraie si la session est ouverte. */
@@ -2137,7 +2142,13 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** Ce que le fournisseur a rendu, donné au serveur : lui seul le vérifie, puis ouvre la session. */
     func ouvrirAvecEnvoi(_ chemin: String, _ envoi: [String: String], amorce chemin0: String, fournisseur: String) async throws {
-        guard var demande = requete(chemin, methode: "POST", corps: envoi) else { throw ErreurHumalis.refus(pasDeReponse) }
+        // L'application y dit qu'elle sait montrer l'étape du code, et donne l'appareil de confiance qui la remplace.
+        var complet = envoi.mapValues { ValeurHumalis.texte($0) }
+        if quandCodeDemande != nil {
+            complet["etapeCode"] = .booleen(true)
+            if let appareil { complet["appareil"] = .texte(appareil) }
+        }
+        guard var demande = requete(chemin, methode: "POST", corps: complet) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
         if let amorce = requete(chemin0, methode: "GET"), let (_, lue) = try? await ReponseBorneeHumalis.lire(amorce, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
@@ -2157,7 +2168,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
         }
         guard let corps else { return await relire() }
-        await ouvrirSession(corps["token"].enTexte.isEmpty ? corps : .fiche(["data": corps]))
+        try await entrer(corps["token"].enTexte.isEmpty ? corps : .fiche(["data": corps]))
     }
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
