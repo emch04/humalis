@@ -526,20 +526,21 @@ public abstract class BlocHumalis
     /// <summary>Relit tout ce que la page a lu sur le serveur (au retour d'un paiement), sans rejouer ses autres actions.</summary>
     public virtual Task RelireTout() => Task.WhenAll(relances.Values.Select(relance => relance()));
 
-    private readonly Dictionary<string, int> jetons = new();
+    private readonly Dictionary<string, (int Jeton, int Fins)> jetons = new();
     /// <summary>Ceux des variables partagées (« partage:… ») : une demande d'une page rend dépassée celle d'une autre.</summary>
-    private static readonly Dictionary<string, int> jetonsPartages = new();
-    private Dictionary<string, int> JetonsDe(string variable) => variable.StartsWith("partage:") ? jetonsPartages : jetons;
+    private static readonly Dictionary<string, (int Jeton, int Fins)> jetonsPartages = new();
+    private Dictionary<string, (int Jeton, int Fins)> JetonsDe(string variable) => variable.StartsWith("partage:") ? jetonsPartages : jetons;
 
     /// <summary>Chaque requête reçoit un numéro : une réponse arrivée après une plus récente ne remplace rien.</summary>
     protected int Jeton(string variable)
     {
         var d = JetonsDe(variable);
-        d[variable] = d.GetValueOrDefault(variable) + 1;
-        return d[variable];
+        d[variable] = (d.GetValueOrDefault(variable).Jeton + 1, Session.Fins);
+        return d[variable].Jeton;
     }
 
-    protected bool EstDernier(string variable, int jeton) => JetonsDe(variable).GetValueOrDefault(variable) == jeton;
+    /// <summary>Faux aussi quand la personne qui l'a demandée est partie entre-temps : sa réponse ne s'écrit pas chez une autre.</summary>
+    protected bool EstDernier(string variable, int jeton) => JetonsDe(variable).GetValueOrDefault(variable) == (jeton, Session.Fins);
 
     /// <summary>Une fenêtre (« fenetre "Détails" : ») posée sur la page, ouverte par « montrer ».</summary>
     protected FrameworkElement Fenetre(string id, string titre, Func<UIElement?> corps, bool obligatoire = false, string? description = null)

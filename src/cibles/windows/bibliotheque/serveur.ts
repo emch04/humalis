@@ -259,8 +259,10 @@ public static partial class Serveur
     public static async Task<bool> TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
     {
         var uri = Adresse(adresse, null, source, null);
+        var session = Session.Fins;
         var depuis = PreuveRecente.Combien;
         var reponse = await EnFlux(uri, source);
+        if (session != Session.Fins) { reponse.Dispose(); Session.VerifierEncoreLa(session); }
         if (!reponse.IsSuccessStatusCode)
         {
             var corps = await reponse.Content.ReadAsStringAsync();
@@ -286,11 +288,13 @@ public static partial class Serveur
                 await using var entree = await reponse.Content.ReadAsStreamAsync();
                 await using var sortie = System.IO.File.Create(chemin);
                 await entree.CopyToAsync(sortie);
+                Session.VerifierEncoreLa(session);
                 return true;
             }
-            catch (Exception)
+            catch (Exception e)
             {
                 try { System.IO.File.Delete(chemin); } catch (Exception) { }
+                if (e is OperationCanceledException && session != Session.Fins) throw;
                 throw new ErreurHumalis(PasDeReponse, sansReseau: true);
             }
         }
@@ -659,8 +663,17 @@ public static class Session
     /// <summary>La session est finie (déconnexion, expiration) : les variables partagées lues sur le serveur s'effacent.</summary>
     public static event Action? SessionFermee;
 
+    /// <summary>Combien de fois quelqu'un est parti d'ici : une réponse demandée avant ne s'écrit plus après.</summary>
+    public static int Fins { get; private set; }
+    /// <summary>Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte.</summary>
+    public static event Action? PersonnePartie;
+    private static void SignalerDepart() { Fins++; PersonnePartie?.Invoke(); }
+    /// <summary>Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer.</summary>
+    internal static void VerifierEncoreLa(int depart) { if (depart != Fins) throw new OperationCanceledException("La session est finie."); }
+
     private static void Oublier()
     {
+        var quelquUn = personne.Valeur is Fiche || Coffre.Lire(ClePersonne) is not null;
         ouverture++;
         coupee = false;
         FermerLesReponses?.Invoke();
@@ -670,6 +683,7 @@ public static class Session
         Coffre.Effacer(ClePersonne);
         personne.Ecrire(null);
         SessionFermee?.Invoke();
+        if (quelquUn) SignalerDepart();
     }
 
     private static bool SessionGardee => Coffre.Lire(CleJeton) is not null || Coffre.Lire(CleRenouvellement) is not null;
@@ -863,7 +877,7 @@ public static class Session
         await demande;
         if (V.Champ(donnees, "appareil") is string && personne.Valeur is Fiche lui) Coffre.Ecrire(CleCompteAppareil, V.T(V.Champ(lui, "id")));
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
-        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
+        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) { SessionFermee?.Invoke(); SignalerDepart(); }
     }
 
     /// <summary>Une réponse de forme inconnue, sans les jetons de la session.</summary>
@@ -972,6 +986,7 @@ public static class Session
     {
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
         using var adieu = Requete("/auth/logout", HttpMethod.Post, new Fiche());
+        var suite = Coffre.Lire(CleRenouvellement);
         Oublier();
         try
         {
@@ -1003,7 +1018,6 @@ public static class Session
         {
             Messages.Afficher(e.Message, "erreur");
             return false;
-        var suite = Coffre.Lire(CleRenouvellement);
         }
     }
 

@@ -1709,9 +1709,10 @@ class LignesHumalis {
 
 /** « La dernière requête gagne » : chaque demande reçoit un numéro ; seule la dernière partie écrit la valeur et son état. */
 class JetonsRequetes {
-    private val derniers = HashMap<String, Int>()
-    fun nouveau(variable: String): Int { val n = (derniers[variable] ?: 0) + 1; derniers[variable] = n; return n }
-    fun estDernier(variable: String, jeton: Int): Boolean = derniers[variable] == jeton
+    /** Le numéro de la dernière demande, et combien de sessions s'étaient finies quand elle est partie : après la sortie d'une personne, sa réponse n'écrit plus rien. */
+    private val derniers = HashMap<String, Pair<Int, Int>>()
+    fun nouveau(variable: String): Int { val n = (derniers[variable]?.first ?: 0) + 1; derniers[variable] = n to Session.fins; return n }
+    fun estDernier(variable: String, jeton: Int): Boolean = derniers[variable] == (jeton to Session.fins)
     companion object {
         /** Celui des variables partagées : une demande d'un composant rend dépassée celle d'un autre. */
         val partages = JetonsRequetes()
@@ -2057,12 +2058,16 @@ object Serveur {
         val debut = ("--#{limite}\r\nContent-Disposition: form-data; name=\"#{champ}\"; filename=\"" + enTeteSur(texte(champ(fichier, "nom"))) + "\"\r\nContent-Type: #{mime}\r\n\r\n").toByteArray()
         val fin = "\r\n--#{limite}--\r\n".toByteArray()
         progression?.invoke(0.0)
+        val session = Session.fins
+        val avancer: ((Double) -> Unit)? = progression?.let { dire -> { part: Double -> if (session == Session.fins) dire(part) } }
         val depuis = PreuveRecente.combien
-        var r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression, methode) }
+        var r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, avancer, methode) }
+        Session.verifierEncoreLa(session)
         if (PreuveRecente.demandee(r.code, r.corps, source)) {
             PreuveRecente.assurer(depuis)
-            progression?.invoke(0.0)
-            r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression, methode) }
+            avancer?.invoke(0.0)
+            r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, avancer, methode) }
+            Session.verifierEncoreLa(session)
         }
         if (r.code !in 200..299) throw refusDe(r, source)
         progression?.invoke(100.0)
@@ -2286,6 +2291,7 @@ object Serveur {
     /** « telecharger bon de commande de c » : le PDF arrive avec la session, puis s'ouvre. */
     suspend fun telechargerBonOuEchouer(adresse: String, id: String) {
         val url = adresseComplete(adresse.trimEnd('/') + "/" + id + "/bon", null, null, emptyList())
+        val session = Session.fins
         val entetes = entetesDe(url, "GET", null)
         val fichier = withContext(Dispatchers.IO) {
             try {
@@ -2307,6 +2313,8 @@ object Serveur {
                 throw ErreurHumalis(PAS_DE_REPONSE)
             }
         }
+        if (session != Session.fins) fichier.delete()
+        Session.verifierEncoreLa(session)
         montrerFichier(fichier, "application/pdf")
     }
 
@@ -2325,6 +2333,7 @@ object Serveur {
      * puis repartir une seule fois ; un refus ou une coupure ne laisse aucun fichier.
      */
     suspend fun telechargerDeLaSourceOuEchouer(adresse: String, source: SourceHumalis, nom: String) {
+        val session = Session.fins
         val url = adresseComplete(adresse, null, source, emptyList())
         val depuis = PreuveRecente.combien
         var lu = withContext(Dispatchers.IO) { telechargerVers(url, entetesDe(url, "GET", source), nomDeFichierSur(nom)) }
@@ -2332,6 +2341,8 @@ object Serveur {
             PreuveRecente.assurer(depuis)
             lu = withContext(Dispatchers.IO) { telechargerVers(url, entetesDe(url, "GET", source), nomDeFichierSur(nom)) }
         }
+        if (session != Session.fins) lu.second?.parentFile?.deleteRecursively()
+        Session.verifierEncoreLa(session)
         val fichier = lu.second ?: throw refusDe(lu.first, source)
         montrerFichier(fichier, lu.third)
     }
@@ -2625,7 +2636,17 @@ object Session {
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
     val quandSessionFermee = mutableListOf<() -> Unit>()
 
+    /** Combien de fois quelqu'un est parti d'ici : une réponse demandée avant ne s'écrit plus après. */
+    @Volatile var fins = 0
+        private set
+    /** Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte. */
+    val quandPersonnePartie = mutableListOf<() -> Unit>()
+    private fun personnePartie() { fins++; quandPersonnePartie.forEach { it() } }
+    /** Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer. */
+    fun verifierEncoreLa(depart: Int) { if (depart != fins) throw java.util.concurrent.CancellationException("La session est finie.") }
+
     private fun oublier() {
+        val quelquUn = personne != null || compteGarde != null
         ouverture++
         coupee = false
         fermerLesReponses?.invoke()
@@ -2637,6 +2658,7 @@ object Session {
         Coffre.effacer(CLE_JETON)
         Coffre.effacer(CLE_RENOUVELLEMENT)
         quandSessionFermee.forEach { it() }
+        if (quelquUn) personnePartie()
     }
 
     private fun demander() {
@@ -2740,6 +2762,8 @@ object Session {
                 Coffre.ecrire(CLE_PERSONNE, versJson(lue))
             }
             Lecture.VISITEUR -> {
+                // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : sa session est finie, comme après un refus.
+                if (personne != null || compteGarde != null) oublier()
                 personne = null
                 Coffre.effacer(CLE_COMPTE)
                 Coffre.effacer(CLE_PERSONNE)
@@ -2867,7 +2891,7 @@ object Session {
         relire()
         if (champ(donnees, "appareil") is String) compteGarde?.let { Coffre.ecrire(CLE_COMPTE_APPAREIL, it) }
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
-        if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
+        if (avant != null && compteGarde != avant) { quandSessionFermee.forEach { it() }; personnePartie() }
     }
 
     /** Une réponse de forme inconnue, sans les jetons de la session. */
@@ -2970,6 +2994,7 @@ object Session {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
         val fini = jeton
+        val suite = Coffre.lire(CLE_RENOUVELLEMENT)
         oublier()
         fun avec(j: String?) = if (j == null) emptyMap() else mapOf("Authorization" to "Bearer " + j)
         val adieu = brut("/auth/logout", "POST", fiche(), avec(fini))
@@ -3000,7 +3025,6 @@ export const LANGUES_KT = String.raw`// Produit par Humalis : la langue choisie 
 package PAQUET
 
 import androidx.compose.material3.ExperimentalMaterial3Api
-        val suite = Coffre.lire(CLE_RENOUVELLEMENT)
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
