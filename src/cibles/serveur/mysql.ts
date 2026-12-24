@@ -23,8 +23,11 @@ import { nouvelId, sansSeparateurs, type Enregistrement, type Stockage } from '.
 
 ${codeConnexionMysql(true)}
 type Ligne = Record<string, unknown>;
-/** Un nom de verrou a 64 caractères au plus, et vaut pour tout le serveur MySQL : la base y entre aussi. */
-const NOM_DE_CLE = "SHA1(CONCAT(COALESCE(DATABASE(), ''), ':', ?))";
+/**
+ * Un nom de verrou a 64 caractères au plus, et vaut pour tout le serveur MySQL : la base y entre aussi. Deux clés qui tombent sur le même
+ * nom s'attendent l'une l'autre pour rien, sans autre effet.
+ */
+const NOM_DE_CLE = "CONCAT('humalis_', CRC32(CONCAT(COALESCE(DATABASE(), ''), ':', ?)))";
 type Resultat = { rows: Ligne[]; rowCount: number };
 
 /**
