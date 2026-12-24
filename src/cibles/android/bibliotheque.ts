@@ -1485,6 +1485,9 @@ fun ConfirmationHumalis() {
 
 // ─── Le système ────────────────────────────────────────────────────────────
 
+/** Ce qu'un badge montre : rien pour un texte vide ou 0 ; « 99+ » au-delà de 99. */
+fun badgeHumalis(t: String): String? { val n = t.trim().toBigDecimalOrNull()?.toDouble(); return if (t.isBlank() || n == 0.0) null else if ((n ?: 0.0) > 99) "99+" else t }
+
 /** « secret » : la bulle d'Android ne montre pas ce qui vient d'être copié ; une valeur réservée par le serveur se reconnaît seule. */
 fun copier(texte: String, message: String?, secret: Boolean = false) {
     val presse = Appli.contexte.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

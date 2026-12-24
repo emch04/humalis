@@ -79,7 +79,9 @@ describe('un onglet a un nom traduit et un badge', () => {
       expect(app).toMatch(/LocalBarreOnglets provides if \(barreVisible\)/);
       expect(app).not.toMatch(/NavigationBar \{/);
     });
-    it('une application simple garde la barre d’Android, avec le badge', () => {
+    it('une application simple garde la barre d’Android, avec le badge (« 99+ » au-delà de 99, comme partout)', () => {
+      expect(lire(simple.fichiers as never, 'MainActivity.kt')).toContain('badgeHumalis(lus[1].second)?.let { Badge { Text(it) } }');
+      expect(lire(simple.fichiers as never, 'Interface.kt')).toMatch(/fun badgeHumalis\(t: String\): String\? \{[^\n]*"99\+"/);
       expect(lire(simple.fichiers as never, 'MainActivity.kt')).toMatch(/OngletsLus\(nav\) \{ lus -> NavigationBar \{[\s\S]*BadgedBox/);
     });
     it.skipIf(manqueCompose())('le Kotlin des deux se compile', () => {

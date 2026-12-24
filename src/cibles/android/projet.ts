@@ -674,7 +674,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
         e.ligne('Scaffold { marges ->');
       } else if (onglets.length) {
         // « et badge … » : le nombre au coin de l'icône.
-        const iconeOnglet = (icone: string, i: number) => (ongletsLus ? `BadgedBox({ if (lus[${i}].second.isNotEmpty() && lus[${i}].second != "0") Badge { Text(lus[${i}].second) } }) { Icon(Icones.${nomKotlin(icone)}, null) }` : `Icon(Icones.${nomKotlin(icone)}, null)`);
+        const iconeOnglet = (icone: string, i: number) => (ongletsLus ? `BadgedBox({ badgeHumalis(lus[${i}].second)?.let { Badge { Text(it) } } }) { Icon(Icones.${nomKotlin(icone)}, null) }` : `Icon(Icones.${nomKotlin(icone)}, null)`);
         e.bloc('Scaffold(bottomBar = {', () => {
           const barre = () => e.bloc(ongletsLus ? 'OngletsLus(nav) { lus -> NavigationBar {' : 'NavigationBar {', () => {
             for (const o of onglets) {

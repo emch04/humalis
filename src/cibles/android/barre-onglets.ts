@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 
 /** Un onglet : son nom et son badge, relus quand la langue ou une donnée change ; son icône, celle du projet ou de Humalis. */
 class OngletHumalis(val nom: String, badge: String, val icone: String?, val pleine: String?, val dessin: ImageVector?) {
-    val badge: String? = badge.toDoubleOrNull().let { n -> if (badge.isEmpty() || n == 0.0) null else if ((n ?: 0.0) > 99) "99+" else badge }
+    val badge: String? = badgeHumalis(badge)
 }
 
 /** La hauteur de la barre, et son écart avec les boutons ou la barre de gestes du système. */
