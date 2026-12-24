@@ -40,7 +40,7 @@ describe('une page ouverte depuis une fenêtre', () => {
     FenetresOuvertesHumalis.partie(a); FenetresOuvertesHumalis.partie(a)
     try? await Task.sleep(for: .milliseconds(500)); print("partie", suivi)
     suivi = []; FenetresOuvertesHumalis.ouverte(a) {}; FenetresOuvertesHumalis.ouverte(b) {}
-    _ = FenetresOuvertesHumalis.fermerPuis { suivi.append("page") }; FenetresOuvertesHumalis.partie(a); print("une reste", suivi); FenetresOuvertesHumalis.partie(b); print("deux parties", suivi)
+    _ = FenetresOuvertesHumalis.fermerPuis { suivi.append("page") }; FenetresOuvertesHumalis.partie(a); print("une reste", suivi); FenetresOuvertesHumalis.partie(b); print("deux parties", suivi); try? await Task.sleep(for: .milliseconds(120)); print("deux images après", suivi)
     suivi = []; FenetresOuvertesHumalis.ouverte(a) {}; _ = FenetresOuvertesHumalis.fermerPuis { suivi.append("page") }
     try? await Task.sleep(for: .milliseconds(600)); print("muette", suivi, FenetresOuvertesHumalis.fermerPuis {})
 }
@@ -49,7 +49,7 @@ await essai()
       const r = spawnSync('swiftc', ['-swift-version', '6', '-o', join(d, 'essai'), join(d, 'main.swift')], { encoding: 'utf8', timeout: 120_000 });
       expect(r.stderr.split('\n').filter((l) => l.includes('error:'))).toEqual([]);
       expect(spawnSync(join(d, 'essai'), { encoding: 'utf8', timeout: 20_000 }).stdout.trim().split('\n')).toEqual([
-        'sans fenêtre false []', 'avec true ["ferme a"]', 'partie ["ferme a", "page"]', 'une reste []', 'deux parties ["page"]', 'muette ["page"] false',
+        'sans fenêtre false []', 'avec true ["ferme a"]', 'partie ["ferme a", "page"]', 'une reste []', 'deux parties []', 'deux images après ["page"]', 'muette ["page"] false',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 150_000);

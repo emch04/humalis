@@ -3014,7 +3014,8 @@ private struct HoteDesFenetresHumalis: ViewModifier {
     static func ouverte(_ id: UUID, fermer: @escaping () -> Void) { ouvertes[id] = fermer }
     static func partie(_ id: UUID) {
         ouvertes[id] = nil
-        if ouvertes.isEmpty { continuer() }
+        // Deux images de l'écran : sans elles, la page se préparerait avant que le départ de la fenêtre ne se voie.
+        if ouvertes.isEmpty, suite != nil { Task { try? await Task.sleep(for: .milliseconds(34)); if ouvertes.isEmpty { continuer() } } }
     }
     /** Vrai si une fenêtre était là : elle se ferme, puis la suite se fait. */
     static func fermerPuis(_ ensuite: @escaping () -> Void) -> Bool {
