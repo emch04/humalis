@@ -34,6 +34,56 @@ const ELEVES = `serveur "ecole" :
 `;
 
 describe('un serveur en plusieurs fichiers', () => {
+  it('« roles … dans chaque boutique », « refus dans » et « texte du refus » valent d’un fichier à l’autre', () => {
+    const donnees = `serveur "ecole" :
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier et supprimer boutique
+    route "membres" :
+        seul gerant peut lire et creer et modifier et supprimer membre
+`;
+    const roles = `serveur "ecole" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    refus dans "message"
+    texte du refus introuvable "Rien ici."
+`;
+    for (const fichiers of [{ 'a.humalis': donnees, 'b.humalis': roles }, { 'a.humalis': roles, 'b.humalis': donnees }] as Record<string, string>[]) {
+      const { erreurs, serveur } = compiler(fichiers);
+      expect(erreurs).toEqual([]);
+      // Perdu, « gerant » deviendrait un rôle partout, et les fiches d'une boutique ne seraient plus gardées par ses rôles.
+      expect(serveur?.rolesDans).toMatchObject({ groupe: 'boutique', selon: 'membre' });
+      expect(serveur?.donnees.find((d) => d.nom === 'membre')?.membres).toBe('fiche');
+      expect(serveur?.routes.find((r) => r.adresse === 'boutiques')?.droits.lire).toBe('role:gerant,vendeur');
+      expect(serveur?.refusDans).toBe('message');
+      expect(serveur?.textesRefus?.introuvable?.fr).toBe('Rien ici.');
+    }
+    expect(compiler({ 'a.humalis': donnees }).erreurs.join('\n')).toContain('« ses membres » demande des rôles par groupe');
+    expect(compiler({ 'a.humalis': donnees, 'b.humalis': roles, 'c.humalis': 'serveur "ecole" :\n    refus dans "erreur"\n' }).erreurs.join('\n')).toContain('« refus dans » est déjà écrit');
+  });
+
+  it('« quand on recoit » et « journal scelle » d’un autre fichier ne se perdent pas', () => {
+    const { erreurs, serveur } = compiler({
+      'a.humalis': SOCLE,
+      'b.humalis': `serveur "ecole" :
+    quand on recoit GET "/ping" :
+        connecte peut l'appeler
+        repondre 204
+    journal scelle trace :
+        "classe.creation" donne "Classe créée"
+        seul directeur peut lire trace
+`,
+    });
+    expect(erreurs).toEqual([]);
+    expect(serveur?.requetesLibres?.map((r) => r.chemin)).toEqual(['/ping']);
+    expect(serveur?.journauxScelles?.map((j) => j.nom)).toEqual(['trace']);
+  });
+
   it('réunit les données, les routes, les rôles et les comptes, dans les deux ordres', () => {
     for (const fichiers of [{ 'socle.humalis': SOCLE, 'eleves.humalis': ELEVES }, { 'eleves.humalis': ELEVES, 'socle.humalis': SOCLE }]) {
       const { erreurs, r, serveur } = compiler(fichiers);

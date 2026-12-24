@@ -1769,8 +1769,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
   });
 
   completerServeur({ donnees, routes, champsCompte });
-  remplacerSesMembres(routes, rolesDans ? roles : undefined);
-  remplacerSesMembres(journauxScelles, rolesDans ? roles : undefined);
+  // Dans un projet, les rôles sont peut-être dans un autre fichier : « ses membres » se remplace une fois tous les fichiers lus.
+  if (!dansUnProjet) remplacerSesMembres([routes, journauxScelles], rolesDans ? roles : undefined);
 
   return {
     type: 'Serveur',
@@ -2779,7 +2779,7 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
 
 /** « ses membres », dans une règle : tous les rôles du groupe. */
 const SES_MEMBRES = '§membres';
-function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
+export function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
   if (Array.isArray(noeud)) return noeud.forEach((n) => remplacerSesMembres(n, roles));
   if (!noeud || typeof noeud !== 'object') return;
   const n = noeud as { qui?: unknown; ligne?: number };
