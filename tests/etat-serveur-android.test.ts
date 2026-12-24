@@ -50,7 +50,7 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
     demander("couper"); attendre(2100)
     var d = ici(); p.charger(); ecrit("montrée en moins de 0,5 s : " + (ici() - d < 500) + ", " + avis())
     while (!EtatDuServeur.horsLigne) attendre(50)
-    ecrit("hors ligne entre 3,5 et 6 s : " + (ici() - d in 3500..6000)); attendre(100); ecrit(avis())
+    ecrit("hors ligne entre 3,5 et 6 s : " + (ici() - d in 3500..6000)); repeat(40) { if (avis() == "0 avis") attendre(50) }; ecrit(avis())
     d = ici(); val q = Page(); q.charger(); ecrit("autre page : " + q.vue + ", tout de suite : " + (ici() - d < 300))
     ecrit(q.changer("Lin")); demander("neuf"); demander("rallumer")
     while (EtatDuServeur.horsLigne) attendre(50)
@@ -69,7 +69,7 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
     demander("lent"); val l = Page(); attendre(2100); l.charger(); attendre(4500); ecrit("lent : hors ligne " + EtatDuServeur.horsLigne + ", " + avis())
     demander("muet"); attendre(2100); val d = ici(); val m = Page(); m.charger()
     while (!EtatDuServeur.horsLigne) attendre(50)
-    ecrit("muet : moins de 20 s " + (ici() - d < 20_000)); attendre(100); ecrit(avis())
+    ecrit("muet : moins de 20 s " + (ici() - d < 20_000)); repeat(40) { if (avis() == "0 avis") attendre(50) }; ecrit(avis())
     demander("parler"); EtatDuServeur.interrogerLesCoupes(); attendre(5200); ecrit("revenu : " + avis())
     demander("relais"); p.charger(); while (!EtatDuServeur.horsLigne) attendre(50); ecrit("relais : hors ligne")`);
     expect(lues).toEqual(['trou : Neuve, 3 non lues, a1 a2 a3, 0 avis', 'lent : hors ligne false, 0 avis', 'muet : moins de 20 s true', '1 avis, daté', 'revenu : 0 avis', 'relais : hors ligne']);

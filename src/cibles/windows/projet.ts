@@ -82,6 +82,7 @@ import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
 import { envoisSourcesCs, lecturesCsAvecEnvois, serveurCsAvecEnvois } from './envois-sources.js';
+import { envoisCsAvecEtat, etatServeurCs, lecturesCsAvecEtat, serveurCsAvecEtat } from './etat-serveur.js';
 import { LECTURES_GARDEES_CS, preparationsCs, serveurCsAvecLectures } from './lectures-gardees.js';
 import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
@@ -925,7 +926,7 @@ ${iconesADessiner(application).map(([nom, svg]) => `        Icones.Dessins[${cha
         application.MainWindow = fenetre;
 ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${(['titres', 'texte'] as const).map((role) => ({ role, graisse: application.theme?.polices.find((p) => p.role === role)?.graisse })).map(({ role, graisse }) => (graisse === undefined ? '' : role === 'titres' ? `        Polices.GraisseTitres = FontWeight.FromOpenTypeWeight(${graisse});\n` : `        fenetre.FontWeight = FontWeight.FromOpenTypeWeight(${graisse});\n`)).join('')}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
-${misesAJour ? '        MisesAJour.Demarrer();\n' : ''}${application.envoisGardes ? '        UI.Lancer(EnvoisDesSources.Demarrer);\n' : ''}${application.preparations?.length ? '        UI.Lancer(() => LecturesGardees.Demarrer(Preparations.Pages, Preparations.Reperes));\n' : ''}        application.Run();
+${misesAJour ? '        MisesAJour.Demarrer();\n' : ''}${application.pagesGardees ? '        // Réduite, la fenêtre ne demande rien au serveur ; revenue devant, elle demande aussitôt s\'il répond.\n        EtatDuServeur.Devant = () => fenetre.WindowState != WindowState.Minimized;\n        application.Activated += (_, _) => EtatDuServeur.RevenueDevant();\n' : ''}${application.envoisGardes ? '        UI.Lancer(EnvoisDesSources.Demarrer);\n' : ''}${application.preparations?.length ? '        UI.Lancer(() => LecturesGardees.Demarrer(Preparations.Pages, Preparations.Reperes));\n' : ''}        application.Run();
 ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
 }
 `;
@@ -1037,9 +1038,17 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
   const codeServeur = application.pagesGardees ? serveurCsAvecLectures(serveurCs(application)) : serveurCs(application);
-  fichiers.set('Humalis/Serveur.cs', application.envoisGardes ? serveurCsAvecEnvois(codeServeur) : codeServeur);
-  if (application.pagesGardees) fichiers.set('Humalis/LecturesGardees.cs', application.envoisGardes ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS);
-  if (application.envoisGardes) fichiers.set('Humalis/EnvoisSources.cs', envoisSourcesCs(application, sourceCs));
+  const envois = application.envoisGardes !== undefined, avecFile = envois ? serveurCsAvecEnvois(codeServeur) : codeServeur;
+  // « pages gardees » : l'état du serveur, un seul pour toute l'application.
+  fichiers.set('Humalis/Serveur.cs', application.pagesGardees ? serveurCsAvecEtat(avecFile) : avecFile);
+  if (application.pagesGardees) {
+    fichiers.set('Humalis/LecturesGardees.cs', lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois));
+    fichiers.set('Humalis/EtatServeur.cs', etatServeurCs(envois));
+  }
+  if (envois) {
+    const file = envoisSourcesCs(application, sourceCs);
+    fichiers.set('Humalis/EnvoisSources.cs', application.pagesGardees ? envoisCsAvecEtat(file) : file);
+  }
   // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
   if (application.preparations?.length) {
     let page = '';

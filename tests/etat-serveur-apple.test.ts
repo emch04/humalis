@@ -49,7 +49,7 @@ await demander("couper")
 try? await Task.sleep(for: .seconds(2.1))
 var d = Date(); await p.charger(); dire("montrée en moins de 0,5 s : \\(depuis(d) < 0.5), \\(avis())")
 while !EtatDuServeur.horsLigne { await attendre(50) }
-dire("hors ligne entre 3,5 et 6 s : \\(depuis(d) > 3.5 && depuis(d) < 6)"); await attendre(100); dire(avis())
+dire("hors ligne entre 3,5 et 6 s : \\(depuis(d) > 3.5 && depuis(d) < 6)"); for _ in 0..<40 where avis() == "0 avis" { await attendre(50) }; dire(avis())
 d = Date(); let q = Page(); await q.charger(); dire("autre page : " + q.vue + ", tout de suite : \\(depuis(d) < 0.3)")
 dire(await q.changer("Lin")); await demander("neuf"); await demander("rallumer")
 while EtatDuServeur.horsLigne { await attendre(50) }
@@ -68,7 +68,7 @@ dire("trou : " + p.vue + ", \\(avis())")
 await demander("lent"); let l = Page(); await attendre(2100); await l.charger(); await attendre(4500); dire("lent : hors ligne \\(EtatDuServeur.horsLigne), \\(avis())")
 await demander("muet"); await attendre(2100); let d = Date(); let m = Page(); await m.charger()
 while !EtatDuServeur.horsLigne { await attendre(50) }
-dire("muet : moins de 20 s \\(depuis(d) < 20)"); await attendre(100); dire(avis())
+dire("muet : moins de 20 s \\(depuis(d) < 20)"); for _ in 0..<40 where avis() == "0 avis" { await attendre(50) }; dire(avis())
 await demander("parler"); await EtatDuServeur.interrogerLesCoupes(); await attendre(5200); dire("revenu : \\(avis())")
 await demander("relais"); await p.charger(); while !EtatDuServeur.horsLigne { await attendre(50) }; dire("relais : hors ligne")`);
     expect(lues).toEqual(['trou : Neuve, 3 non lues, a1 a2 a3, 0 avis', 'lent : hors ligne false, 0 avis', 'muet : moins de 20 s true', '1 avis, daté', 'revenu : 0 avis', 'relais : hors ligne']);

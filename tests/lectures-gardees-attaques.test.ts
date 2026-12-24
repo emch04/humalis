@@ -172,6 +172,7 @@ async System.Threading.Tasks.Task Preparee(string page, string m)
 }
 await Preparee("limitee", "429"); await Preparee("partie", "404"); await Preparee("reservee", "prive");`, {
       'LecturesGardees.cs': String([...fichiers].find(([c]) => c.endsWith('/LecturesGardees.cs'))![1]),
+      'EtatServeur.cs': String([...fichiers].find(([c]) => c.endsWith('/EtatServeur.cs'))![1]),
       'PageDEssai.cs': `using System.Collections.Generic; namespace Humalis;\npublic sealed class PageDEssai {\n${/    private readonly Dictionary<string, [^=]+> jetons = new\(\);[\s\S]*?protected bool EstDernier[^\n]*\n/.exec(String([...fichiers].find(([c]) => c.endsWith('/Systeme.cs'))![1]))![0]}    public int Un(string v) => Jeton(v);\n    public bool Dernier(string v, int j) => EstDernier(v, j);\n}\n`,
       'Calcul.cs': 'namespace Humalis; public static class Calcul { public static bool Pareil(object? a, object? b) => V.EnJson(a) == V.EnJson(b); }',
     })).toEqual(ATTENDU);

@@ -447,6 +447,24 @@ export function serveurCsAvecEnvois(code: string): string {
 `);
 }
 
+/** Dans un chargement : ses lectures, prêtes à se refaire. */
+export const LECTURES_FAITES_CS = `        /// <summary>Chaque lecture de ce chargement, à refaire quand un envoi « hors ligne » est refusé, ou au retour du serveur : ce qui était montré n'est pas la vérité.</summary>
+        private readonly List<Func<Task>> faites = new();
+        public async Task RelireApresRefus()
+        {
+            foreach (var une in faites.ToArray()) await une();
+            await Rejouer();
+        }
+        private void Retenir(string genre, Func<Task<Retour>> refaire, string cle, Action<object?> poser) => faites.Add(async () =>
+        {
+            var partie = numero;
+            var retour = await refaire();
+            if (partie != numero || retour.Valeur is null) return;
+            neuves.Add(cle);
+            if (genre == "rejouer") change = true; else poser(retour.Valeur);
+        });
+`;
+
 /** LecturesGardees.cs : la réponse gardée reste celle du serveur ; elle se montre avec les retouches, et l'envoi passe avant elle. */
 export function lecturesCsAvecEnvois(code: string): string {
   const c = (t: string, a: string | RegExp, b: string | ((l: string) => string)) => changer(t, a, b, 'LecturesGardees.cs');
@@ -484,20 +502,5 @@ export function lecturesCsAvecEnvois(code: string): string {
             EnvoisDesSources.Suivre(this);
         }
 
-        /// <summary>Chaque lecture de ce chargement, à refaire quand un envoi « hors ligne » est refusé : ce qui était montré n'est pas la vérité.</summary>
-        private readonly List<Func<Task>> faites = new();
-        public async Task RelireApresRefus()
-        {
-            foreach (var une in faites.ToArray()) await une();
-            await Rejouer();
-        }
-        private void Retenir(string genre, Func<Task<Retour>> refaire, string cle, Action<object?> poser) => faites.Add(async () =>
-        {
-            var partie = numero;
-            var retour = await refaire();
-            if (partie != numero || retour.Valeur is null) return;
-            neuves.Add(cle);
-            if (genre == "rejouer") change = true; else poser(retour.Valeur);
-        });
-`);
+${LECTURES_FAITES_CS}`);
 }
