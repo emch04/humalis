@@ -943,10 +943,14 @@ async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   const fenetre = window.open('https://accounts.google.com/o/oauth2/v2/auth?' + parametres, 'humalis-google', 'width=480,height=640');
   if (!fenetre) { canal.close(); return refuser('La fenêtre de Google a été bloquée : autorisez les fenêtres pour ce site, puis réessayez.', dansUnEssai); }
   const jeton = await new Promise((resoudre) => {
-    const fin = setTimeout(() => resoudre(null), 180000);
+    // Fermée par la personne : la connexion s'arrête, les boutons reviennent. Le navigateur peut dire « fermée » d'une fenêtre qu'il isole :
+    // seule compte celle d'où la personne est revenue, depuis une seconde et demie.
+    let revenue = 0;
+    const guet = setInterval(() => { revenue = fenetre.closed && document.hasFocus() ? revenue + 1 : 0; if (revenue >= 3) finir(null); }, 500);
+    const fin = setTimeout(() => finir(null), 180000);
+    function finir(recu) { clearTimeout(fin); clearInterval(guet); resoudre(recu); }
     canal.onmessage = (evenement) => {
-      if (evenement.data?.etat !== etat) return;
-      clearTimeout(fin); resoudre(evenement.data.idToken ?? null);
+      if (evenement.data?.etat === etat) finir(evenement.data.idToken ?? null);
     };
   });
   canal.close();
