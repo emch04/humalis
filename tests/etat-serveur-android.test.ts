@@ -4,6 +4,7 @@ import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { jouerKotlin, jvm } from './aide-serveur-natif.js';
 import { atelier, serveurCoupe, type ServeurCoupe } from './aide-serveur-coupe.js';
+import { atelierHorsLigne } from './aide-si-hors-ligne.js';
 import { PAGE_KOTLIN } from './aide-page-kotlin.js';
 
 /** Le serveur tombe pendant l'usage, sur Android : le vrai transport produit, sur une JVM, devant un vrai serveur qu'on arrête. */
@@ -17,7 +18,7 @@ const AVIS = `
     fun ici() = System.nanoTime() / 1_000_000
     ouvrirCompte("ada")
 `;
-const jouer = (programme: string, commandes: Record<string, () => unknown> = {}) => jouerKotlin(app(), s.base, PAGE_KOTLIN + AVIS + programme, {
+const jouer = (programme: string, commandes: Record<string, () => unknown> = {}, application = app()) => jouerKotlin(application, s.base, PAGE_KOTLIN + AVIS + programme, {
   couper: s.couper, rallumer: s.rallumer, neuf: s.neuf, muet: () => { s.suite.muet = true; }, parler: () => { s.suite.muet = false; }, lent: () => { s.suite.lenteur = 1400; }, renommer: () => { s.compte('ada').nom = 'Neuve'; }, relais: () => { s.suite.relais = 502; }, ...commandes,
 });
 
@@ -84,5 +85,17 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
     demander("rallumer"); EtatDuServeur.reseau(true); attendre(1500); ouvrirCompte("bob"); val r = Page(); r.charger(); ecrit("bob voit " + r.vue)`);
     expect(lues).toEqual(['hors ligne true', 'fait', "bob ne voit rien d'elle : true", 'bob voit bob au départ, 3 non lues, a1 a2 a3']);
     expect(s.faits).toEqual([]);
+  }, 240_000);
+
+  it('« si hors ligne » et « derniere lecture » : la page le sait, et plus aucun message ne s’affiche', async () => {
+    const lues = await jouer(`
+    val h = HorsLigneHumalis
+    ecrit(if (h.oui) "hors ligne" else "en ligne")
+    val p = Page(); p.charger(); val lue = h.derniereLecture; ecrit("lu à la minute : " + (lue?.take(16) == maintenant().take(16)))
+    demander("couper"); attendre(2100); p.charger(); while (!h.oui) attendre(50); attendre(300)
+    ecrit("hors ligne : " + h.oui + ", " + avis()); ecrit("la dernière lecture reste : " + (h.derniereLecture == lue))
+    demander("rallumer"); while (h.oui) attendre(50); ecrit("de retour : " + !h.oui)
+    Session.seDeconnecter(); ecrit("sortie : " + (h.derniereLecture ?: "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'android'));
+    expect(lues).toEqual(['en ligne', 'lu à la minute : true', 'hors ligne : true, 0 avis', 'la dernière lecture reste : true', 'de retour : true', 'sortie : rien']);
   }, 240_000);
 });

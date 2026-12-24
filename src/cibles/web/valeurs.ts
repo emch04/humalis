@@ -47,7 +47,10 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
     case 'themeSombre':
     case 'themeAutomatique':
     case 'langueAutomatique':
+    case 'horsLigne':
       return { genre: 'booleen' };
+    case 'derniereLecture':
+      return { genre: 'texte' };
     case 'experience':
       return { genre: 'texte' };
     case 'erreurRequete':

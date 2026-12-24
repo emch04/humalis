@@ -1145,6 +1145,40 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     statut: 'supporte',
     etape: 9,
   },
+
+  {
+    mot: 'hors ligne',
+    accentue: 'hors ligne',
+    variantes: [],
+    categorie: 'comparaison',
+    concept: 'condition.horsLigne',
+    contextes: ['session'],
+    cibles: ecran('horsLigne() : l’état du serveur, suivi en direct', 'humalis.horsLigne() : ce que dit le navigateur'),
+    couvre: [],
+    description:
+      'La condition « si hors ligne : » est vraie quand le serveur ne répond plus et que les pages montrent ce que l’appareil garde. « sinon : » est son contraire. Elle demande « pages gardees sur l’appareil ». Dès qu’elle est dans le programme, le message automatique « Le serveur ne répond pas » ne s’affiche plus : le programme le dit à sa façon.',
+    exemple:
+      'pages gardees sur l\'appareil\n\npage "accueil" :\n    titre "Accueil"\n    si hors ligne :\n        texte "Hors ligne"',
+    statut: 'supporte',
+    etape: 9,
+  },
+
+  {
+    mot: 'derniere lecture',
+    accentue: 'dernière lecture',
+    variantes: [],
+    categorie: 'valeur',
+    concept: 'appareil.derniereLecture',
+    contextes: ['session'],
+    cibles: ecran('derniereLecture() : l’instant de la dernière lecture réussie du serveur', 'null : aucune lecture avec un compte'),
+    couvre: [],
+    description:
+      '« derniere lecture » est l’instant de la dernière lecture réussie du serveur, à la minute, la même sur toutes les pages. Elle vaut « rien » si le serveur n’a jamais répondu, et s’efface avec la session. « heure de derniere lecture » en donne l’heure.',
+    exemple:
+      'pages gardees sur l\'appareil\n\npage "accueil" :\n    titre "Accueil"\n    si hors ligne :\n        si derniere lecture est rien :\n            texte "Hors ligne"\n        sinon :\n            texte "Hors ligne · dernière lecture à {heure de derniere lecture}"',
+    statut: 'supporte',
+    etape: 9,
+  },
   // Les formes d'application spéciales.
   mot({
     mot: 'session',

@@ -1785,6 +1785,9 @@ export type Valeur =
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }
+  /** « hors ligne » : le serveur n'est plus atteint ; « derniere lecture » : l'instant de sa dernière réponse à une lecture, ou rien. */
+  | { type: 'horsLigne' }
+  | { type: 'derniereLecture' }
   /** « langue est automatique » : la personne n'a pas choisi sa langue, l'application suit celle de l'appareil. */
   | { type: 'langueAutomatique' }
   /** « l'experience "connexion" » : le nom de la variante tirée pour cette personne (src/ri/experiences.ts). */

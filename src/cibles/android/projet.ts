@@ -88,6 +88,7 @@ import { LARGEUR_KT } from './largeur.js';
 import { PAGES_GARDEES_KT } from './pages-gardees.js';
 import { CODE_DESSINE_ANDROID, MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
 import { envoisSourcesKotlin, lecturesKotlinAvecEnvois, serveurKotlinAvecEnvois } from './envois-sources.js';
+import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisKotlinAvecEtat, etatServeurKotlin, lecturesKotlinAvecEtat, serveurKotlinAvecEtat } from './etat-serveur.js';
 import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './lectures-gardees.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
@@ -1467,12 +1468,12 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const avecRendSource = emploieRendSource(application);
   const avecLectures = !!application.pagesGardees;
   const codeServeur = avecLectures ? serveurAvecLectures(serveurKotlin(avecRendSource)) : serveurKotlin(avecRendSource);
-  const envois = application.envoisGardes !== undefined, avecFile = envois ? serveurKotlinAvecEnvois(codeServeur) : codeServeur;
+  const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurKotlinAvecEnvois(codeServeur) : codeServeur;
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurKotlinAvecEtat(avecFile) : avecFile));
+  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurKotlinAvecEtat(avecFile, phrases) : avecFile));
   if (avecLectures) {
-    ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois)));
-    ecrireCode('EtatServeur.kt', kotlin(paquet, etatServeurKotlin(envois)));
+    ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois, phrases)));
+    ecrireCode('EtatServeur.kt', kotlin(paquet, etatServeurKotlin(envois, phrases)));
   }
   if (envois) {
     const file = envoisSourcesKotlin(application, nomKotlin);

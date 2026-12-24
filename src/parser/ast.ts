@@ -2640,6 +2640,8 @@ export type Expression =
   | AdresseSource
   | ThemeSombre
   | ThemeAutomatique
+  | HorsLigne
+  | DerniereLecture
   | LangueAutomatique
   | VarianteExperience
   | Rien
@@ -3005,6 +3007,18 @@ export interface Experience {
   variantes: { nom: string; poids: number; ligne: number }[];
   gagnante?: { nom: string; ligne: number };
   source?: { nom: string; ligne: number };
+  ligne: number;
+}
+
+/** « si hors ligne » : le serveur n'est plus atteint, et la page montre ce qui est gardé. */
+export interface HorsLigne {
+  type: 'HorsLigne';
+  ligne: number;
+}
+
+/** « derniere lecture » : l'instant de la dernière lecture réussie du serveur ; rien s'il n'a jamais répondu. */
+export interface DerniereLecture {
+  type: 'DerniereLecture';
   ligne: number;
 }
 

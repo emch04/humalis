@@ -93,6 +93,7 @@ import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } fr
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
 import { VIBRATION_SWIFT } from './vibration.js';
 import { avecNomsDesSources, envoisSourcesSwift, lecturesSwiftAvecEnvois, serveurSwiftAvecEnvois } from './envois-sources.js';
+import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisSwiftAvecEtat, etatServeurSwift, lecturesSwiftAvecEtat, serveurSwiftAvecEtat } from './etat-serveur.js';
 import { LECTURES_GARDEES_SWIFT, reperesDesPreparations, serveurSwiftAvecLectures } from './lectures-gardees.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -1792,12 +1793,12 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   if (application.experiences?.length) ecrire('Humalis/Experiences.swift', experiencesSwift(application));
   if (reseau || application.sources.length > 0 || experiencesParlentAuReseau(application)) {
     const lu = application.pagesGardees ? serveurSwiftAvecLectures(serveurSwift(application)) : serveurSwift(application);
-    const envois = application.envoisGardes !== undefined, avecFile = envois ? serveurSwiftAvecEnvois(lu) : lu;
+    const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurSwiftAvecEnvois(lu) : lu;
     // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-    const codeServeur = application.pagesGardees ? serveurSwiftAvecEtat(avecFile) : avecFile;
+    const codeServeur = application.pagesGardees ? serveurSwiftAvecEtat(avecFile, phrases) : avecFile;
     if (application.pagesGardees) {
-      ecrire('Humalis/LecturesGardees.swift', lecturesSwiftAvecEtat(envois ? lecturesSwiftAvecEnvois(LECTURES_GARDEES_SWIFT) : LECTURES_GARDEES_SWIFT, envois));
-      ecrire('Humalis/EtatServeur.swift', etatServeurSwift(envois));
+      ecrire('Humalis/LecturesGardees.swift', lecturesSwiftAvecEtat(envois ? lecturesSwiftAvecEnvois(LECTURES_GARDEES_SWIFT) : LECTURES_GARDEES_SWIFT, envois, phrases));
+      ecrire('Humalis/EtatServeur.swift', etatServeurSwift(envois, phrases));
     }
     if (application.envoisGardes) {
       const file = avecNomsDesSources(envoisSourcesSwift(application), nomSwift);

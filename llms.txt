@@ -1326,6 +1326,9 @@ serveur "boutique" :
 - HUM-3793 Deux fois « mises a jour par le magasin » : ne s’écrit qu’une fois par application
 - HUM-3914 « pages gardees » sans la suite : se lit en entier
 - HUM-3915 Un mot après « pages gardees sur l’appareil » : rien ne suit « pages gardees
+- HUM-4249 « si hors ligne » sans « pages gardees » : « hors ligne » parle de ce que l'appareil garde
+- HUM-4250 « hors ligne » dans un programme en ligne de commande : « hors ligne » se lit dans une page
+- HUM-4249 « derniere lecture » sans « pages gardees » : « derniere lecture » parle de ce que l'appareil garde
 - HUM-3916 Un bloc « pages gardees » sans ligne : attend une ligne en dessous
 - HUM-3917 Une autre ligne sous « pages gardees » : ne se lit pas sous « pages gardees
 - HUM-3918 Des pages à garder sans guillemets : le nom des pages entre guillemets

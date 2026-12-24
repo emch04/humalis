@@ -2,6 +2,8 @@
  * « pages gardees sur l'appareil », sur Android : quand le serveur n'est plus atteint, l'application passe seule hors ligne, et relit
  * seule la page ouverte à son retour. La règle est celle de src/cibles/commun/etat-serveur-js.ts.
  */
+import { parleHorsLigne, type PhrasesHorsLigne } from '../../ri/hors-ligne.js';
+
 const ETAT_SERVEUR_KT = String.raw`// Produit par Humalis : le serveur est-il joignable ?
 package PAQUET
 
@@ -267,14 +269,39 @@ const changer = (texte: string, avant: string, apres: string, ou: string): strin
   return texte.replace(avant, () => apres);
 };
 
-export const etatServeurKotlin = (envois: boolean): string => ETAT_SERVEUR_KT.replace('                VIDER\n', () => (envois ? '                EnvoisDesSources.reessayer()\n' : ''));
+const HORS_LIGNE_KT = `
+/** « hors ligne » et « derniere lecture », tels que l'écran les montre. */
+object HorsLigneHumalis {
+    private const val CLE = "humalis.derniere-lecture"
+    var oui by mutableStateOf(false)
+        private set
+    /** À la minute, la même sur toutes les pages, et encore connue à la prochaine ouverture ; effacée avec la session. */
+    var derniereLecture by mutableStateOf(Memoire.lire(CLE, null) as? String)
+        private set
+
+    fun suivre() { if (oui != EtatDuServeur.affiche) oui = EtatDuServeur.affiche }
+    fun lue() {
+        val instant = maintenant()
+        if (derniereLecture?.take(16) == instant.take(16)) return
+        derniereLecture = instant
+        Memoire.ecrire(CLE, instant)
+    }
+    fun oublier() {
+        derniereLecture = null
+        Memoire.ecrire(CLE, null)
+    }
+}
+`;
+const ETAT_COMPOSE = ['getValue', 'mutableStateOf', 'setValue'].map((n) => `import androidx.compose.runtime.${n}\n`).join('');
+
+export const etatServeurKotlin = (envois: boolean, phrases: PhrasesHorsLigne): string => (parleHorsLigne(phrases) ? ETAT_SERVEUR_KT.replace('import android.os.Bundle\n', `import android.os.Bundle\n${ETAT_COMPOSE}`) + HORS_LIGNE_KT : ETAT_SERVEUR_KT).replace('                VIDER\n', () => (envois ? '                EnvoisDesSources.reessayer()\n' : ''));
 
 /** Serveur.kt : chaque appel d'un serveur suivi passe par son état ; la question est la plus petite lecture qui existe. */
-export function serveurKotlinAvecEtat(code: string): string {
+export function serveurKotlinAvecEtat(code: string, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'Serveur.kt');
   let t = c(code, '    private suspend fun essayer(adresse: String, methode: String, corps: String?, entetes: Map<String, String>, source: SourceHumalis?): Reponse {\n', `    private suspend fun essayer(adresse: String, methode: String, corps: String?, entetes: Map<String, String>, source: SourceHumalis?): Reponse {
         val etat = EtatDuServeur.de(source) ?: return essayerSeul(adresse, methode, corps, entetes, source, false)
-        return etat.suivre(methode == "GET", { relaisMuet(it, source) }) { essayerSeul(adresse, methode, corps, entetes, source, true) }
+        return etat.suivre(methode == "GET", { relaisMuet(it, source) }) { essayerSeul(adresse, methode, corps, entetes, source, true) }${parleHorsLigne(phrases) ? '.also { if (methode == "GET" && it.code in 200..299 && !adresse.endsWith("/auth/me")) HorsLigneHumalis.lue() }' : ''}
     }
 
     /** Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui. */
@@ -301,7 +328,7 @@ const FAITES = `
         suspend fun relireApresRefus() {`;
 
 /** LecturesGardees.kt : hors ligne, ce qui est gardé tout de suite ; le message suit l'état ; la page ouverte se relit au retour. */
-export function lecturesKotlinAvecEtat(code: string, envois: boolean): string {
+export function lecturesKotlinAvecEtat(code: string, envois: boolean, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'LecturesGardees.kt');
   let t = envois ? code : avecLecturesFaites(code);
   t = c(t, "        val ouvert = avis?.takeIf { it in Messages.enCours }\n        val texte", "        // Pas encore affiché : ce qui est gardé se montre, sans message.\n        if (EtatDuServeur.horsLigne && !EtatDuServeur.affiche) { aDire = lueA ?: aDire ?: 0L; return }\n        val ouvert = avis?.takeIf { it in Messages.enCours }\n        val texte");
@@ -310,7 +337,7 @@ export function lecturesKotlinAvecEtat(code: string, envois: boolean): string {
     private var aDire: Long? = null
     private var avisDeCoupure = false
     fun etatChange() {
-        if (EtatDuServeur.affiche) { val date = aDire ?: return; aDire = null; direHorsLigne(if (date == 0L) null else date) }
+${parleHorsLigne(phrases) ? '        HorsLigneHumalis.suivre()\n' : ''}        if (EtatDuServeur.affiche) { val date = aDire ?: return; aDire = null; direHorsLigne(if (date == 0L) null else date) }
         else if (!EtatDuServeur.horsLigne) { aDire = null; if (avisDeCoupure) effacerAvis() }
     }
     private fun effacerAvis() {
@@ -341,6 +368,8 @@ export function lecturesKotlinAvecEtat(code: string, envois: boolean): string {
   // Un geste sans rien de gardé : la personne insiste, la question part tout de suite.
   t = c(t, '        val cle = cle(adresse, id, source, filtres, dans)\n        return try { demander(', '        val cle = cle(adresse, id, source, filtres, dans)\n        val etat = EtatDuServeur.de(source)\n        if (etat != null && etat.coupe && cle?.let { lue(it) } == null) etat.interroger()\n        return try { demander(');
   t = c(t, '            numero++\n            attendues = 0\n', '            numero++\n            ouvrir(this)\n            attendues = 0\n');
+  if (phrases.condition) t = c(t, '        // Pas encore affiché : ce qui est gardé se montre, sans message.\n', '        // Dit par le programme : « si hors ligne ».\n        if (EtatDuServeur.horsLigne) return\n        // Pas encore affiché : ce qui est gardé se montre, sans message.\n');
+  if (parleHorsLigne(phrases)) t = c(t, '        epoque++\n', '        epoque++\n        HorsLigneHumalis.oublier()\n');
   return c(t, '        private suspend fun refaireLeChargement() {', `        internal fun auRetour() {
             if (perdues.isNotEmpty()) return reprendre()
             portee.launch { relireApresRefus() }

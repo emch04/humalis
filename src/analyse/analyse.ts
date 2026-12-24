@@ -216,6 +216,8 @@ const parametresDesPages = new Map<string, string[]>();
 const filtresDesPages = new Map<string, { nom: string; nombre?: boolean }[]>();
 /** Les langues déclarées (mot → code) : « langue » et leurs noms deviennent des valeurs intégrées. Vide sans bloc. */
 const languesActives = new Map<string, string>();
+/** Le programme garde ses pages : « hors ligne » et « derniere lecture » ont un sens. */
+let pagesGardeesActives = false;
 
 export interface ResultatAnalyse {
   /** Erreurs et avertissements, triés par ligne. */
@@ -684,6 +686,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (corps) niveauxDesSousTitres(corps);
   }
   resultat.langues = analyserLangues(programme, resultat.diagnostics);
+  pagesGardeesActives = programme.pagesGardees !== undefined;
   languesActives.clear();
   for (const langue of resultat.langues.langues) languesActives.set(langue.mot, langue.code);
   const nomsPages = new Set(programme.pages.map((p) => p.nom));
@@ -1530,7 +1533,7 @@ class AnalysePage {
 
   /** Une valeur qui peut être rien : « rien », une variable qui peut l'être, un appel d'une fonction qui « rend … ou rien ». */
   private expressionPeutEtreRien(expression: Expression): boolean {
-    if (expression.type === 'Rien' || expression.type === 'Premier') return true;
+    if (expression.type === 'Rien' || expression.type === 'Premier' || expression.type === 'DerniereLecture') return true;
     if (expression.type === 'OperationGeneraliste' && ['premierEnfantXml', 'attributXml'].includes(expression.operation)) return true;
     if (expression.type === 'Reference') return this.peutEtreRien(expression.nom) && !this.estSur(expression.nom);
     if (expression.type === 'Appel') return this.fonctions.get(expression.nom)?.definition.retour?.ouRien === true;
@@ -4356,6 +4359,12 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'HorsLigne':
+        this.sansPagesGardees('hors ligne', expression.ligne);
+        return BOOLEEN;
+      case 'DerniereLecture':
+        this.sansPagesGardees('derniere lecture', expression.ligne);
+        return TEXTE;
       case 'LangueAutomatique':
         if (languesActives.size === 0) this.sansBlocLangues('langue', expression.ligne);
         return BOOLEEN;
@@ -6616,6 +6625,12 @@ class AnalysePage {
   }
 
   /** « langue » ou « anglais » dans un programme qui ne déclare pas ses langues. */
+  private sansPagesGardees(mot: string, ligne: number): void {
+    if (this.dansProgramme) return this.erreur(`« ${mot} » se lit dans une page : un programme en ligne de commande ne garde aucune page.`, ligne);
+    if (pagesGardeesActives) return;
+    this.erreur(`« ${mot} » parle de ce que l'appareil garde quand le serveur ne répond plus : écrivez d'abord « pages gardees sur l'appareil » en haut du programme, sur une ligne à elle.`, ligne);
+  }
+
   private sansBlocLangues(nom: string, ligne: number): void {
     this.erreur(
       `« ${nom} » ${simplifier(nom) === 'langue' ? 'est la langue choisie par la personne' : 'est une langue'} : déclarez d'abord les langues en haut du fichier, avec « langues : » puis « francais » et « anglais » sur deux lignes décalées.`,

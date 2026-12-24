@@ -10826,6 +10826,33 @@ atteint, même pendant qu'on s'en sert. Il n'y a rien à écrire :
 
 Sur le site et l'application de bureau, cela vaut pour une source `session astratra`.
 
+L'application affiche alors un message : « Le serveur ne répond pas. Données du … ». Pour le dire à
+ta façon, écris `si hors ligne :`. Le message ne se montre plus :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil
+
+page "accueil" :
+    titre "Accueil"
+    si hors ligne :
+        si derniere lecture est rien :
+            texte "Hors ligne"
+        sinon :
+            texte "Hors ligne · dernière lecture à {heure de derniere lecture}"
+```
+
+- `si hors ligne :` est vrai quand le serveur ne répond plus ; `sinon :` est son contraire. La
+  condition s'écrit partout où un test s'écrit : `"gris" si hors ligne sinon "noir"`.
+- `derniere lecture` est l'instant de la dernière lecture réussie, à la minute. Il est le même sur
+  toutes les pages. Il vaut `rien` si le serveur n'a jamais répondu, et s'efface avec la session.
+- Les deux demandent `pages gardees sur l'appareil`.
+- Sur le site, une page réservée ouverte pendant la panne attend le serveur avant de se montrer. Le
+  message reste, pour elle seule : la page ne peut encore rien dire.
+
 ### Les modifications faites hors ligne
 
 Quelqu'un change son nom dans un tunnel, ou lit une notification pendant que le serveur est en

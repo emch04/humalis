@@ -4,6 +4,7 @@ import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { avecDotnet, lancerCs } from './api-existante/api-simple.js';
 import { atelier, serveurCoupe, type ServeurCoupe } from './aide-serveur-coupe.js';
+import { atelierHorsLigne } from './aide-si-hors-ligne.js';
 import { CLASSE_CS, fichiersCs, PAGE_CS } from './aide-page-cs.js';
 
 /** Le serveur tombe pendant l'usage, sur Windows : le vrai transport produit, devant un vrai serveur qu'on arrête. */
@@ -17,7 +18,7 @@ string Avis() { var l = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Whe
 long Ici() => Environment.TickCount64;
 await OuvrirCompte("ada");
 `;
-const jouer = (programme: string, commandes: Record<string, () => unknown> = {}) => lancerCs(app(), `Configuration.Serveur = "${s.base}";\n${PAGE_CS}\n${AVIS}\n${programme}\nEnvironment.Exit(0);\n${CLASSE_CS}`, fichiersCs(app()), {
+const jouer = (programme: string, commandes: Record<string, () => unknown> = {}, application = app()) => lancerCs(application, `Configuration.Serveur = "${s.base}";\n${PAGE_CS}\n${AVIS}\n${programme}\nEnvironment.Exit(0);\n${CLASSE_CS}`, fichiersCs(application), {
   couper: s.couper, rallumer: s.rallumer, neuf: s.neuf, muet: () => { s.suite.muet = true; }, parler: () => { s.suite.muet = false; }, lent: () => { s.suite.lenteur = 1400; }, renommer: () => { s.compte('ada').nom = 'Neuve'; }, relais: () => { s.suite.relais = 502; }, ...commandes,
 });
 
@@ -89,5 +90,16 @@ var q = new Page(); await q.Charger(); Dire("bob ne voit rien d'elle : " + (!q.V
 Demander("rallumer"); EtatDuServeur.Reseau(true); await Attendre(1500); await OuvrirCompte("bob"); var r = new Page(); await r.Charger(); Dire("bob voit " + r.Vue);`);
     expect(lues).toEqual(['hors ligne True', 'fait', "bob ne voit rien d'elle : True", 'bob voit bob au départ, 3 non lues, a1 a2 a3']);
     expect(s.faits).toEqual([]);
+  }, 240_000);
+
+  it('« si hors ligne » et « derniere lecture » : la page le sait, et plus aucun message ne s’affiche', async () => {
+    const lues = await jouer(`
+Dire(HorsLigneHumalis.Oui ? "hors ligne" : "en ligne");
+var p = new Page(); await p.Charger(); var lue = HorsLigneHumalis.DerniereLecture; Dire("lu à la minute : " + (lue?[..16] == V.Maintenant()[..16]));
+Demander("couper"); await Attendre(2100); await p.Charger(); while (!HorsLigneHumalis.Oui) await Attendre(50); await Attendre(300);
+Dire("hors ligne : " + HorsLigneHumalis.Oui + ", " + Avis()); Dire("la dernière lecture reste : " + (HorsLigneHumalis.DerniereLecture == lue));
+Demander("rallumer"); while (HorsLigneHumalis.Oui) await Attendre(50); Dire("de retour : " + !HorsLigneHumalis.Oui);
+await Session.SeDeconnecter(); Dire("sortie : " + (HorsLigneHumalis.DerniereLecture ?? "rien"));`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'windows'));
+    expect(lues).toEqual(['en ligne', 'lu à la minute : True', 'hors ligne : True, 0 avis', 'la dernière lecture reste : True', 'de retour : True', 'sortie : rien']);
   }, 240_000);
 });

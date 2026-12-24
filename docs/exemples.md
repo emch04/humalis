@@ -2976,3 +2976,23 @@ site :
 page "accueil" :
     titre "Bienvenue"
 ```
+
+## Dire que le serveur ne répond plus
+
+Pages gardées sur l'appareil : hors ligne, chaque page montre ce qu'elle a déjà lu, et le programme le dit à sa façon.
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil
+
+page "accueil" :
+    titre "Accueil"
+    si hors ligne :
+        si derniere lecture est rien :
+            texte "Hors ligne"
+        sinon :
+            texte "Hors ligne · dernière lecture à {heure de derniere lecture}"
+```

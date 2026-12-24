@@ -2409,6 +2409,8 @@ const OUTILS_PAGE = [
   'mouvementReduit',
   'themeSombre',
   'themeAutomatique',
+  'horsLigne',
+  'derniereLecture',
   'copier',
   'partager',
   'telechargerCsv',

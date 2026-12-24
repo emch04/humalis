@@ -2,6 +2,7 @@
  * « pages gardees sur l'appareil », sur Windows : quand le serveur n'est plus atteint, l'application passe seule hors ligne, et relit
  * seule la page ouverte à son retour. La règle est celle de src/cibles/commun/etat-serveur-js.ts.
  */
+import { parleHorsLigne, type PhrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { LECTURES_FAITES_CS } from './envois-sources.js';
 
 const ETAT_SERVEUR_CS = String.raw`// Produit par Humalis : le serveur est-il joignable ?
@@ -312,17 +313,43 @@ const changer = (texte: string, avant: string, apres: string, ou: string): strin
   return texte.replace(avant, () => apres);
 };
 
-export const etatServeurCs = (envois: boolean): string => ETAT_SERVEUR_CS.replace('            VIDER\n', () => (envois ? '            await EnvoisDesSources.Reessayer();\n' : ''));
+const HORS_LIGNE_CS = `
+/// <summary>« hors ligne » et « derniere lecture », tels que l'écran les montre.</summary>
+public static class HorsLigneHumalis
+{
+    private const string Cle = "humalis:derniere-lecture";
+    private static readonly Signal etat = new(false), lecture = new(Memoire.Lire(Cle) as string);
+    public static bool Oui => etat.Lire() is true;
+    /// <summary>À la minute, la même sur toutes les pages, et encore connue à la prochaine ouverture ; effacée avec la session.</summary>
+    public static string? DerniereLecture => lecture.Lire() as string;
+
+    internal static void Suivre() => etat.Ecrire(EtatDuServeur.Affiche);
+    internal static void Lue()
+    {
+        var instant = V.Maintenant();
+        if (lecture.Valeur is string avant && string.CompareOrdinal(avant, 0, instant, 0, 16) == 0) return;
+        lecture.Ecrire(instant);
+        Memoire.Ecrire(Cle, instant);
+    }
+    internal static void Oublier()
+    {
+        lecture.Ecrire(null);
+        Memoire.Ecrire(Cle, null);
+    }
+}
+`;
+
+export const etatServeurCs = (envois: boolean, phrases: PhrasesHorsLigne): string => (parleHorsLigne(phrases) ? ETAT_SERVEUR_CS + HORS_LIGNE_CS : ETAT_SERVEUR_CS).replace('            VIDER\n', () => (envois ? '            await EnvoisDesSources.Reessayer();\n' : ''));
 
 /** Serveur.cs : chaque appel d'un serveur suivi passe par son état ; la question est la plus petite lecture qui existe. */
-export function serveurCsAvecEtat(code: string): string {
+export function serveurCsAvecEtat(code: string, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'Serveur.cs');
   let t = c(code, '    private static async Task<(HttpResponseMessage reponse, string corps)> Lancer(Func<HttpRequestMessage> fabriquer, Source? source)\n    {\n', `    private static async Task<(HttpResponseMessage reponse, string corps)> Lancer(Func<HttpRequestMessage> fabriquer, Source? source)
     {
         if (EtatDuServeur.De(source) is not { } etat) return await LancerSeul(fabriquer, source, false);
         using var modele = fabriquer();
-        return await etat.Suivre(modele.Method == HttpMethod.Get, () => LancerSeul(fabriquer, source, true), r => RelaisMuet((int)r.reponse.StatusCode, r.corps, source));
-    }
+        ${parleHorsLigne(phrases) ? 'var recu =' : 'return'} await etat.Suivre(modele.Method == HttpMethod.Get, () => LancerSeul(fabriquer, source, true), r => RelaisMuet((int)r.reponse.StatusCode, r.corps, source));
+${parleHorsLigne(phrases) ? '        if (modele.Method == HttpMethod.Get && recu.reponse.IsSuccessStatusCode && modele.RequestUri?.AbsolutePath.EndsWith("/auth/me") != true) HorsLigneHumalis.Lue();\n        return recu;\n' : ''}    }
 
     /// <summary>Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui.</summary>
     private static bool RelaisMuet(int code, string? corps, Source? source)
@@ -353,7 +380,7 @@ export function serveurCsAvecEtat(code: string): string {
 }
 
 /** LecturesGardees.cs : hors ligne, ce qui est gardé tout de suite ; le message suit l'état ; la page ouverte se relit au retour. */
-export function lecturesCsAvecEtat(code: string, envois: boolean): string {
+export function lecturesCsAvecEtat(code: string, envois: boolean, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'LecturesGardees.cs');
   let t = envois ? code : avecLecturesFaites(code);
   t = c(t, '        var ouvert = avis is not null && Messages.EstMontre(avis, "info") ? avis : null;\n', '        // Pas encore affiché : ce qui est gardé se montre, sans message.\n        if (EtatDuServeur.HorsLigne && !EtatDuServeur.Affiche) { aDire = (true, lueA ?? aDire.date); return; }\n        var ouvert = avis is not null && Messages.EstMontre(avis, "info") ? avis : null;\n');
@@ -363,7 +390,7 @@ export function lecturesCsAvecEtat(code: string, envois: boolean): string {
     private static bool avisDeCoupure;
     internal static void EtatChange()
     {
-        if (EtatDuServeur.Affiche) { if (aDire.oui) { var date = aDire.date; aDire = default; DireHorsLigne(date); } }
+${parleHorsLigne(phrases) ? '        HorsLigneHumalis.Suivre();\n' : ''}        if (EtatDuServeur.Affiche) { if (aDire.oui) { var date = aDire.date; aDire = default; DireHorsLigne(date); } }
         else if (!EtatDuServeur.HorsLigne) { aDire = default; if (avisDeCoupure) EffacerAvis(); }
     }
     private static void EffacerAvis()
@@ -394,6 +421,8 @@ export function lecturesCsAvecEtat(code: string, envois: boolean): string {
   // Un geste sans rien de gardé : la personne insiste, la question part tout de suite.
   t = c(t, '        var cle = Cle(adresse, id, source, filtres, dans);\n        var retour = await Demander(', '        var cle = Cle(adresse, id, source, filtres, dans);\n        if (EtatDuServeur.De(source) is { Coupe: true } etat && (cle is null || await Relire(cle) is null)) await etat.Interroger();\n        var retour = await Demander(');
   t = c(t, '            numero++;\n            attendues = 0;\n', '            numero++;\n            page = Routeur.Page;\n            Ouvrir(this);\n            attendues = 0;\n');
+  if (phrases.condition) t = c(t, '        // Pas encore affiché : ce qui est gardé se montre, sans message.\n', '        // Dit par le programme : « si hors ligne ».\n        if (EtatDuServeur.HorsLigne) return;\n        // Pas encore affiché : ce qui est gardé se montre, sans message.\n');
+  if (parleHorsLigne(phrases)) t = c(t, '        epoque++;\n', '        epoque++;\n        HorsLigneHumalis.Oublier();\n');
   return c(t, '        private async Task Rejouer()\n', `        internal async Task AuRetour()
         {
             if (!ReferenceEquals(page, Routeur.Page)) return;

@@ -82,6 +82,7 @@ import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
 import { envoisSourcesCs, lecturesCsAvecEnvois, serveurCsAvecEnvois } from './envois-sources.js';
+import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisCsAvecEtat, etatServeurCs, lecturesCsAvecEtat, serveurCsAvecEtat } from './etat-serveur.js';
 import { LECTURES_GARDEES_CS, preparationsCs, serveurCsAvecLectures } from './lectures-gardees.js';
 import { emploieSonValeur } from '../commun/medias-sources.js';
@@ -1038,12 +1039,12 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
   const codeServeur = application.pagesGardees ? serveurCsAvecLectures(serveurCs(application)) : serveurCs(application);
-  const envois = application.envoisGardes !== undefined, avecFile = envois ? serveurCsAvecEnvois(codeServeur) : codeServeur;
+  const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurCsAvecEnvois(codeServeur) : codeServeur;
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-  fichiers.set('Humalis/Serveur.cs', application.pagesGardees ? serveurCsAvecEtat(avecFile) : avecFile);
+  fichiers.set('Humalis/Serveur.cs', application.pagesGardees ? serveurCsAvecEtat(avecFile, phrases) : avecFile);
   if (application.pagesGardees) {
-    fichiers.set('Humalis/LecturesGardees.cs', lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois));
-    fichiers.set('Humalis/EtatServeur.cs', etatServeurCs(envois));
+    fichiers.set('Humalis/LecturesGardees.cs', lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois, phrases));
+    fichiers.set('Humalis/EtatServeur.cs', etatServeurCs(envois, phrases));
   }
   if (envois) {
     const file = envoisSourcesCs(application, sourceCs);
