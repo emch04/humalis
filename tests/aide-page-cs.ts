@@ -3,6 +3,13 @@ import type { Application } from '../src/ri/types.js';
 
 const POUR_ESSAI = `    public static int Attendent => LaFile(Compte).Count;
     public static void OublierPourEssai() { lectures.Clear(); connus.Clear(); }
+    /// <summary>L'heure de l'ordinateur avançait d'autant quand la file a été écrite.</summary>
+    public static void AvancerPourEssai(double ms)
+    {
+        var m = Maintenant + ms;
+        Ranger(Compte, LaFile(Compte).Select(e => new Fiche(e) { ["cree"] = m, ["essais"] = 1.0, ["pasAvant"] = m }).ToList(), Parties(Compte).Select(p => (object?)new Fiche((Fiche)p!) { ["quand"] = m }).ToList());
+        OublierPourEssai();
+    }
     public static void AjouterPourEssai(string methode, string adresse) => Ranger(Compte, LaFile(Compte).Append(V.FicheDe(("numero", Guid.NewGuid().ToString()), ("source", "atelier"), ("methode", methode), ("adresse", adresse), ("retouches", new Liste()), ("cree", Maintenant))), Parties(Compte));
 `;
 export const fichiersCs = (application: Application, retoucher: (code: string) => string = (c) => c) => {

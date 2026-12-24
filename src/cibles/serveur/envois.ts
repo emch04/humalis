@@ -1,7 +1,7 @@
 /**
  * Un envoi rejoué ne crée pas de doublon. Le client donne à chaque envoi un identifiant
  * (en-tête X-Humalis-Envoi) et garde le même s'il recommence : le serveur fait le travail
- * une seule fois, puis redonne la même réponse. Sans cet en-tête, rien ne change.
+ * une seule fois, puis redonne la même réponse. « Idempotency-Key » vaut pareil. Sans l'un des deux, rien ne change.
  */
 
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
@@ -13,6 +13,8 @@ import type { PoolPostgres } from './stockage.js';
 
 /** Produit par Humalis : chaque envoi identifié n'est fait qu'une fois, même sur plusieurs serveurs. */
 const ENTETE = 'x-humalis-envoi';
+/** La même clé, sous le nom que d'autres clients lui donnent : une application Humalis dont ce serveur est la « source », par exemple. */
+const ENTETE_COMMUN = 'idempotency-key';
 const FORME = /^[A-Za-z0-9_-]{16,128}$/;
 // Aussi longtemps qu'une application peut garder un envoi avant de le renvoyer.
 const DUREE = ${JOURS_ENVOIS_GARDES} * 24 * 60 * 60 * 1000;
@@ -101,12 +103,12 @@ const empreinteDe = (valeur: unknown) => createHash('sha256').update(JSON.string
 /** Placé après le contrôle des droits : l'identifiant vaut pour un compte, jamais pour un autre. */
 export function creerUnSeulEnvoi(magasin: MagasinEnvois): RequestHandler {
   return async (req, res, next) => {
-    const brut = req.get(ENTETE);
+    const propre = req.get(ENTETE), brut = propre ?? req.get(ENTETE_COMMUN);
     if (brut === undefined || req.method === 'GET' || req.method === 'HEAD') {
       next();
       return;
     }
-    if (!FORME.test(brut)) {
+    if (propre === undefined ? brut === '' || brut.length > 255 : !FORME.test(brut)) {
       res.status(400).json({ erreur: "cet identifiant d'envoi n'est pas valable" });
       return;
     }

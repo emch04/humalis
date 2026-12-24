@@ -751,7 +751,7 @@ object DonneesLocales {
     fun demarrer() {
         if (demarre) return
         demarre = true
-        Session.quandCompteSupprime = { compte -> for (locale in toutes) locale.oublierCompte(compte) }
+        Session.quandCompteSupprime.add { compte -> for (locale in toutes) locale.oublierCompte(compte) }
         for (locale in toutes) if (locale.reglages.route == null) locale.changerCompte(null)
         if (toutes.none { it.reglages.route != null }) return
         portee.launch { Session.attendre() }

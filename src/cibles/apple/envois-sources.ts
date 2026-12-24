@@ -4,6 +4,7 @@
  */
 import type { Application, FormeGardee } from '../../ri/types.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
+import { MORCEAU_INTERDIT, motifDAdresse } from '../commun/adresses.js';
 
 const chaine = (t: string): string => JSON.stringify(t).replace(/\\u([0-9a-f]{4})/g, '\\u{$1}');
 export const formeSwift = (f: FormeGardee): string => (Array.isArray(f) ? `.liste(${chaine(f[0])})` : `.fiche(${chaine(f)})`);
@@ -21,8 +22,9 @@ enum FormeHumalis: Sendable {
     static let champs: [String: [String: FormeHumalis]] = [${Object.entries(application.envoisGardes!.formes).map(([nom, c]) => `\n        ${chaine(nom)}: [${Object.entries(c).map(([n, f]) => `${chaine(n)}: ${formeSwift(f)}`).join(', ') || ':'}],`).join('')}
     ]
     /** Les seules adresses qui partent de la file, « * » étant un morceau : une file retouchée ne peut rien envoyer d'autre. */
-    static let permis: [(source: SourceHumalis, methode: String, adresse: String)] = [${application.envoisGardes!.permis.map((p) => `\n        (Sources.NOM_${p.source}, ${chaine(p.methode)}, ${chaine(p.adresse)}),`).join('')}
+    static let permis: [(source: SourceHumalis, methode: String, adresse: String)] = [${application.envoisGardes!.permis.map((p) => `\n        (Sources.NOM_${p.source}, ${chaine(p.methode)}, ${chaine(`^${motifDAdresse(p.adresse)}\\z`)}),`).join('')}
     ]
+    static let interdit = ${chaine(MORCEAU_INTERDIT.replace('$', '\\z'))}
 }
 ${ENVOIS_SOURCES}`;
 
@@ -139,7 +141,7 @@ struct EnvoiDeSource: Codable, Sendable {
     let cible: String?
     let corps: [String: ValeurHumalis]?
     let retouches: [RetoucheHumalis]
-    let cree: Date
+    var cree: Date
     var essais = 0
     var pasAvant = Date.distantPast
 }
@@ -213,11 +215,21 @@ private enum FichiersDesEnvois {
     private var compte: String { Session.commun.compteGarde ?? "" }
     private func registre(_ compte: String) -> Registre {
         if let connu = connus[compte] { return connu }
-        let lu = FichiersDesEnvois.lire(compte)
+        var lu = FichiersDesEnvois.lire(compte)
+        // Écrit pendant que l'heure de l'appareil avançait : l'envoi date d'aujourd'hui, et n'attend pas plus que la plus longue pause.
+        let maintenant = Date()
+        for i in lu.file.indices {
+            lu.file[i].cree = min(lu.file[i].cree, maintenant)
+            if lu.file[i].pasAvant > maintenant.addingTimeInterval(EnvoisDesSources.attentes.last!) { lu.file[i].pasAvant = .distantPast }
+        }
+        lu.parties.removeAll { $0.quand > maintenant }
         connus[compte] = lu
         return lu
     }
+    /** Les comptes supprimés d'ici : un envoi encore en route ne fait rien revenir sur l'appareil. */
+    private var supprimes: Set<String> = []
     @discardableResult private func ranger(_ compte: String, _ registre: Registre) -> Bool {
+        if supprimes.contains(compte) { return false }
         connus[compte] = registre
         return FichiersDesEnvois.ecrire(compte, registre)
     }
@@ -230,6 +242,11 @@ private enum FichiersDesEnvois {
         Session.commun.quandCompteConnu = { avant?(); Task { await EnvoisDesSources.commun.reessayer() } }
         // Le contenu d'un compte ne reste pas en mémoire après lui.
         Session.commun.quandSessionFermee.append { EnvoisDesSources.commun.oublierLecran() }
+        // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+        Session.commun.quandCompteSupprime.append { compte in
+            EnvoisDesSources.commun.ranger(compte, Registre())
+            EnvoisDesSources.commun.supprimes.insert(compte)
+        }
         let moniteur = NWPathMonitor()
         moniteur.pathUpdateHandler = { chemin in
             guard chemin.status == .satisfied else { return }
@@ -243,12 +260,9 @@ private enum FichiersDesEnvois {
     func reessayer() async { echecs = 0; _ = await vider() }
 
     private func permis(_ e: EnvoiDeSource) -> SourceHumalis? {
-        let lus = e.adresse.split(separator: "/", omittingEmptySubsequences: false)
+        guard e.adresse.prefix(while: { $0 != "?" }).range(of: FormeHumalis.interdit, options: .regularExpression) == nil else { return nil }
         return FormeHumalis.permis.first { p in
-            let voulus = p.adresse.split(separator: "/", omittingEmptySubsequences: false)
-            return p.source.nom == e.source && p.methode == e.methode && voulus.count == lus.count && zip(voulus, lus).allSatisfy { voulu, lu in
-                voulu.contains("*") ? !lu.isEmpty && lu != "." && lu != ".." && !lu.contains(where: { "?#\\".contains($0) }) : voulu == lu
-            }
+            p.source.nom == e.source && p.methode == e.methode && e.adresse.range(of: p.adresse, options: .regularExpression) != nil
         }?.source
     }
 
@@ -284,7 +298,8 @@ private enum FichiersDesEnvois {
             if r.file.count < total { ranger(ici, r) }
             guard let e = r.file.first, let source = permis(e) else { break }
             // Le serveur a répondu qu'il ne pouvait pas : on lui laisse le temps, et les lectures continuent.
-            if e.pasAvant > Date() { plusTard(); break }
+            let pause = e.pasAvant.timeIntervalSinceNow
+            if pause > 0, pause <= EnvoisDesSources.attentes.last! { plusTard(); break }
             // Une source à session n'envoie rien sans la personne qui a fait le geste.
             if source.session, ici.isEmpty { break }
             let issue = await Serveur.commun.tenterEnvoi(e, source)
@@ -376,7 +391,7 @@ private enum FichiersDesEnvois {
         guard let pose, let source else { return valeur }
         for v in pose.variables { lectures[v.repere] = (cle, v.chemin) }
         let r = registre(compte)
-        let retouches = r.parties.filter { $0.source == source.nom && $0.quand >= lueA }.flatMap(\.retouches) + r.file.filter { $0.source == source.nom }.flatMap(\.retouches)
+        let retouches = r.parties.filter { $0.source == source.nom && $0.quand >= lueA && $0.quand <= Date() }.flatMap(\.retouches) + r.file.filter { $0.source == source.nom }.flatMap(\.retouches)
         return retouches.isEmpty ? valeur : RetoucheHumalis.poser(pose.forme, valeur, cle, retouches)
     }
 
@@ -436,7 +451,7 @@ export function serveurSwiftAvecEnvois(code: string): string {
             r.setValue(e.numero, forHTTPHeaderField: "Idempotency-Key")
             let (donnees, reponse) = try await envoyerRequete(r, source: source)
             let statut = reponse.statusCode
-            if (200..<300).contains(statut) { return .parti }
+            if (200..<300).contains(statut) { return PageDePortail.est(donnees) ? .coupure : .parti }
             let dit = suivre((try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)) ?? .rien, source.erreurDans).enTexte
             // Le relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui.
             if statut == 502 || statut == 504 || (520...530).contains(statut) || (statut == 503 && dit.isEmpty) { return .coupure }

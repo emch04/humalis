@@ -311,7 +311,7 @@ export function serveurKotlinAvecEtat(code: string, phrases: PhrasesHorsLigne): 
     /** « Es-tu là ? » : trois secondes, sans jeton ni rien garder. */
     suspend fun repond(source: SourceHumalis?, portee: kotlinx.coroutines.CoroutineScope): Boolean {
         val demande = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        portee.launch { demande.complete(try { !relaisMuet(lancer(adresseComplete("/auth/me", null, source, emptyList()), "GET", null, emptyMap(), 3000), source) } catch (e: IOException) { false } catch (e: ErreurHumalis) { false }) }
+        portee.launch { demande.complete(try { lancer(adresseComplete("/auth/me", null, source, emptyList()), "GET", null, emptyMap(), 3000).let { !relaisMuet(it, source) && !(it.code in 200..299 && estUnePage(it.corps)) } } catch (e: IOException) { false } catch (e: ErreurHumalis) { false }) }
         return kotlinx.coroutines.withTimeoutOrNull(3000) { demande.await() } ?: false
     }
 

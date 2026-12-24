@@ -10919,7 +10919,8 @@ page "accueil" :
   30 jours, ils sont effacés, et elle le lit.
 - Seules les adresses écrites `hors ligne` dans le programme peuvent partir de la file. Dans les
   applications, elle est chiffrée, avec la clé au coffre du système ; dans un navigateur, elle est
-  rangée par compte et n'est pas chiffrée.
+  rangée par compte et n'est pas chiffrée. Un mot de passe tapé et une variable `memorisee en secret`
+  n'y entrent jamais : Humalis refuse `hors ligne` sur leur envoi. Le compte supprimé, sa file part avec lui.
 
 Un envoi peut arriver deux fois, quand sa réponse se perd en route. Il porte donc toujours la même
 clé, dans l'en-tête `Idempotency-Key` : une API qui la lit ne fait le travail qu'une fois. Si la

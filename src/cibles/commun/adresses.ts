@@ -25,6 +25,14 @@ export function decouperAdresse(morceaux: MorceauAdresseRI[]): { textes: string[
   return { textes, valeurs };
 }
 
+/**
+ * « organisations/*\/alertes/* » en motif : chaque étoile est un morceau encodé comme « adresseAvec » l'écrit, donc sans « / », « ? », « # »
+ * ni caractère invisible. Le même motif se lit en JavaScript, en Swift, en Kotlin et en C#.
+ */
+export const motifDAdresse = (adresse: string): string => adresse.split('*').map((t) => t.replace(/[\\.*+?^${}()|[\]]/g, '\\$&')).join("(?:[A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})+");
+/** Un morceau qui remonterait d'un dossier (« .. », même encodé), ou un caractère de contrôle : « adresseAvec » n'en écrit jamais dans un chemin. */
+export const MORCEAU_INTERDIT = '%2E|%[01][0-9A-F]|%7F|(?:^|/|%2F|%5C)(?:%20|%C2%A0)*[.][.]?(?:%20|%C2%A0)*(?:$|/|%2F|%5C)';
+
 /** « adresseAvec(['organisations/', '/problemes'], organisation.v) » en JavaScript ; une adresse sans valeur reste un texte. */
 export function adresseJs(action: { adresse: string; morceaux?: MorceauAdresseRI[] }, x: (valeur: Valeur) => string, chaine: (texte: string) => string): string {
   if (!action.morceaux) return chaine(action.adresse);

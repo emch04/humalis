@@ -1,3 +1,4 @@
+import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { enCommentaire } from '../commun/commentaire.js';
 import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { VOILE_SWIFT } from './voile.js';
@@ -1795,7 +1796,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     const lu = application.pagesGardees ? serveurSwiftAvecLectures(serveurSwift(application)) : serveurSwift(application);
     const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurSwiftAvecEnvois(lu) : lu;
     // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-    const codeServeur = application.pagesGardees ? serveurSwiftAvecEtat(avecFile, phrases) : avecFile;
+    const codeServeur = avecPageDePortail(application.pagesGardees ? serveurSwiftAvecEtat(avecFile, phrases) : avecFile, 'swift');
     if (application.pagesGardees) {
       ecrire('Humalis/LecturesGardees.swift', lecturesSwiftAvecEtat(envois ? lecturesSwiftAvecEnvois(LECTURES_GARDEES_SWIFT) : LECTURES_GARDEES_SWIFT, envois, phrases));
       ecrire('Humalis/EtatServeur.swift', etatServeurSwift(envois, phrases));

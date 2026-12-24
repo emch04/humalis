@@ -133,6 +133,11 @@ object EnvoisGardes {
         if (!surveillance) {
             surveillance = true
             Session.quandCompteConnu = { portee.launch { envoyer() } }
+            // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+            Session.quandCompteSupprime.add { compte ->
+                file = file.filter { texte(it["compte"]) != compte }
+                perdus = perdus - compte
+            }
             val reseau = Appli.contexte.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             reseau.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) { portee.launch { envoyer() } }
@@ -141,8 +146,9 @@ object EnvoisGardes {
         portee.launch { envoyer() }
     }
 
-    fun garder(numero: String, adresse: String, methode: String?, envoi: Map<String, Any?>?, id: String?) {
-        file = file + fiche("compte" to (Session.compteGarde ?: ""), "cree" to System.currentTimeMillis().toDouble(), "numero" to numero, "adresse" to adresse, "methode" to methode, "envoi" to envoi, "cible" to id)
+    /** « compte » : la personne qui a fait le geste ; une autre peut être là quand la réponse manque. */
+    fun garder(numero: String, compte: String, adresse: String, methode: String?, envoi: Map<String, Any?>?, id: String?) {
+        file = file + fiche("compte" to compte, "cree" to System.currentTimeMillis().toDouble(), "numero" to numero, "adresse" to adresse, "methode" to methode, "envoi" to envoi, "cible" to id)
         reessayerBientot()
     }
 
@@ -203,8 +209,9 @@ object EnvoisGardes {
 /** Sans réseau, l'envoi attend et le geste continue. S'il y en a déjà en attente, celui-ci passe après eux. */
 suspend fun Serveur.appelOuGarder(adresse: String, methode: String? = null, envoi: Map<String, Any?>? = null, id: String? = null) {
     val numero = UUID.randomUUID().toString()
+    val compte = Session.compteGarde ?: ""
     if (EnvoisGardes.attend) {
-        EnvoisGardes.garder(numero, adresse, methode, envoi, id)
+        EnvoisGardes.garder(numero, compte, adresse, methode, envoi, id)
         EnvoisGardes.envoyer()
         return
     }
@@ -212,7 +219,7 @@ suspend fun Serveur.appelOuGarder(adresse: String, methode: String? = null, envo
         appel(adresse, methode, envoi, id, cleEnvoi = numero)
     } catch (e: ErreurHumalis) {
         if (!e.sansReseau) throw e
-        EnvoisGardes.garder(numero, adresse, methode, envoi, id)
+        EnvoisGardes.garder(numero, compte, adresse, methode, envoi, id)
         Messages.afficher("Pas de réseau : ce sera envoyé dès que la connexion revient.", "info")
     }
 }

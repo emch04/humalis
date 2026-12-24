@@ -3025,12 +3025,12 @@ object Session {
         oublier()
         Coffre.effacer(CLE_COMPTE)
         // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
-        compte?.let { quandCompteSupprime?.invoke(it) }
+        compte?.let { for (oublierAussi in quandCompteSupprime) oublierAussi(it) }
         relire(voulue = true)
     }
 
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
-    var quandCompteSupprime: (suspend (String) -> Unit)? = null
+    val quandCompteSupprime = mutableListOf<suspend (String) -> Unit>()
 
     suspend fun seDeconnecter(): Unit = withContext(NonCancellable) {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.

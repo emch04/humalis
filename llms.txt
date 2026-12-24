@@ -1351,6 +1351,7 @@ serveur "boutique" :
 - HUM-0548 Une position rangée dans un nombre : elle reçoit une position
 - HUM-0549 « hors ligne » sur une lecture : « hors ligne » se met sur un envoi
 - HUM-4248 « supprimer tout … hors ligne » : « supprimer tout » ne se garde pas pour plus tard
+- HUM-4251 Un mot de passe envoyé « hors ligne » : un secret ne se garde pas « hors ligne »
 - HUM-0551 Une photo rangée dans un nombre : elle reçoit une photo
 - HUM-0552 Un code ou une signature rangés dans un nombre : qui est un texte
 - HUM-0553 « confirmer » dans la page : pose une question à la personne

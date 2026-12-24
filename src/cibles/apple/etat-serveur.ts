@@ -311,7 +311,8 @@ export function serveurSwiftAvecEtat(code: string, phrases: PhrasesHorsLigne): s
         r.timeoutInterval = 3
         r.cachePolicy = .reloadIgnoringLocalCacheData
         guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, session), let http = reponse as? HTTPURLResponse else { return false }
-        return !relaisMuet(donnees, http.statusCode, source)
+        // Un portail Wi-Fi ou un relais rend une page : le serveur, lui, ne répond jamais ainsi à cette question.
+        return !relaisMuet(donnees, http.statusCode, source) && !((200..<300).contains(http.statusCode) && PageDePortail.est(donnees))
     }
 
     private func lancer(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {

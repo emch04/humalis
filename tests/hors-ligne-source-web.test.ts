@@ -123,6 +123,17 @@ describe('le serveur est coupé', () => {
     expect((await ouvrir()).vue().nom).toBe('Lin');
     expect(s.faits).toEqual(['ada PATCH /profil Lin']);
   });
+  it('un portail Wi-Fi rend une page à la place du serveur : l’envoi attend, puis part une fois', async () => {
+    const p = await ouvrir();
+    s.suite.refuser = [[200, '<!DOCTYPE html><html><title>Wi-Fi</title></html>']];
+    await p.changer('Lin');
+    expect(p.vue().suite).toBe('fait');
+    expect(s.faits).toEqual([]);
+    expect((await ouvrir()).vue().nom).toBe('Lin');
+    // La première page repose sa question une seconde plus tard : rien ne part deux fois.
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(s.faits).toEqual(['ada PATCH /profil Lin']);
+  });
   it('refusé au retour : la personne le lit, et la page montre la vérité', async () => {
     const p = await ouvrir();
     await s.couper();

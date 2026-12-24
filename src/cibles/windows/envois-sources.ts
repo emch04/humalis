@@ -4,6 +4,7 @@
  */
 import type { Application, FormeGardee } from '../../ri/types.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
+import { MORCEAU_INTERDIT, motifDAdresse } from '../commun/adresses.js';
 
 const chaine = (t: string): string => JSON.stringify(t);
 export const formeCs = (f: FormeGardee): string => (Array.isArray(f) ? `new FormeHumalis(${chaine(f[0])}, true)` : `new FormeHumalis(${chaine(f)})`);
@@ -29,8 +30,9 @@ public sealed record FormeHumalis(string Sorte, bool Liste = false)
     };
     /// <summary>Les seules adresses qui partent de la file, « * » étant un morceau : une file retouchée ne peut rien envoyer d'autre.</summary>
     public static readonly (Source source, string methode, string adresse)[] Permis =
-    {${application.envoisGardes!.permis.map((p) => `\n        (${sourceCs(p.source)}, ${chaine(p.methode)}, ${chaine(p.adresse)}),`).join('')}
+    {${application.envoisGardes!.permis.map((p) => `\n        (${sourceCs(p.source)}, ${chaine(p.methode)}, ${chaine(`\\A${motifDAdresse(p.adresse)}\\z`)}),`).join('')}
     };
+    public const string Interdit = ${chaine(MORCEAU_INTERDIT.replace('$', '\\z'))};
 }
 ${ENVOIS_SOURCES}`;
 
@@ -201,10 +203,21 @@ public static class EnvoisDesSources
             }
         }
         catch (Exception) { }
+        // Écrit pendant que l'heure de l'ordinateur avançait : l'envoi date d'aujourd'hui, et n'attend pas plus que la plus longue pause.
+        var maintenant = Maintenant;
+        foreach (var e in V.L(lu.GetValueOrDefault("file")).OfType<Fiche>())
+        {
+            e["cree"] = Math.Min(V.N(e.GetValueOrDefault("cree")), maintenant);
+            if (V.N(e.GetValueOrDefault("pasAvant")) > maintenant + 1000 * Attentes[^1]) e["pasAvant"] = 0.0;
+        }
+        lu["parties"] = new Liste(V.L(lu.GetValueOrDefault("parties")).Where(p => V.N(V.Champ(p, "quand")) <= maintenant));
         return connus[compte] = lu;
     }
+    /// <summary>Les comptes supprimés d'ici : un envoi encore en route ne fait rien revenir sur l'ordinateur.</summary>
+    private static readonly HashSet<string> supprimes = new();
     private static bool Ranger(string compte, IEnumerable<Fiche> file, IEnumerable<object?> parties)
     {
+        if (supprimes.Contains(compte)) return false;
         var registre = V.FicheDe(("file", new Liste(file)), ("parties", new Liste(parties)));
         connus[compte] = registre;
         try
@@ -233,6 +246,8 @@ public static class EnvoisDesSources
         branche = true;
         // Le contenu d'un compte ne reste pas en mémoire après lui.
         Session.SessionFermee += () => { lectures.Clear(); connus.Clear(); };
+        // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+        Session.QuandCompteSupprime.Add(compte => { Ranger(compte, new List<Fiche>(), new List<object?>()); supprimes.Add(compte); return Task.CompletedTask; });
         var revenu = 0;
         NetworkChange.NetworkAvailabilityChanged += (_, e) => { if (e.IsAvailable) revenu++; };
         var (qui, reseau) = ("", -1);
@@ -250,13 +265,10 @@ public static class EnvoisDesSources
 
     private static Source? Permis(Fiche e)
     {
-        var lus = V.T(e.GetValueOrDefault("adresse")).Split('/');
+        var adresse = V.T(e.GetValueOrDefault("adresse"));
+        if (System.Text.RegularExpressions.Regex.IsMatch(adresse.Split('?')[0], FormeHumalis.Interdit)) return null;
         foreach (var p in FormeHumalis.Permis)
-        {
-            var voulus = p.adresse.Split('/');
-            if (p.source.Nom == V.T(e.GetValueOrDefault("source")) && p.methode == V.T(e.GetValueOrDefault("methode")) && voulus.Length == lus.Length && voulus.Zip(lus).All(m =>
-                m.First.Contains('*') ? m.Second is not ("" or "." or "..") && m.Second.IndexOfAny(new[] { '?', '#', '\\' }) < 0 : m.First == m.Second)) return p.source;
-        }
+            if (p.source.Nom == V.T(e.GetValueOrDefault("source")) && p.methode == V.T(e.GetValueOrDefault("methode")) && System.Text.RegularExpressions.Regex.IsMatch(adresse, p.adresse)) return p.source;
         return null;
     }
 
@@ -291,7 +303,8 @@ public static class EnvoisDesSources
             if (bons.Count == 0) break;
             var (e, source) = (bons[0], Permis(bons[0])!);
             // Le serveur a répondu qu'il ne pouvait pas : on lui laisse le temps, et les lectures continuent.
-            if (V.N(e.GetValueOrDefault("pasAvant")) > Maintenant) { PlusTard(); break; }
+            var pause = V.N(e.GetValueOrDefault("pasAvant")) - Maintenant;
+            if (pause > 0 && pause <= 1000 * Attentes[^1]) { PlusTard(); break; }
             // Une source à session n'envoie rien sans la personne qui a fait le geste.
             if (source.Session && ici.Length == 0) break;
             var numero = V.T(e["numero"]);
@@ -378,7 +391,7 @@ public static class EnvoisDesSources
         if (pose is null || source is null || valeur is null) return valeur;
         foreach (var (repere, chemin) in pose.Variables) lectures[repere] = (cle, chemin);
         var (ici, depuis) = (Compte, (double)new DateTimeOffset(DateTime.SpecifyKind(lueA, DateTimeKind.Utc)).ToUnixTimeMilliseconds());
-        var partis = Parties(ici).Where(p => V.T(V.Champ(p, "source")) == source.Nom && V.N(V.Champ(p, "quand")) >= depuis).SelectMany(p => V.L(V.Champ(p, "retouches")));
+        var partis = Parties(ici).Where(p => V.T(V.Champ(p, "source")) == source.Nom && V.N(V.Champ(p, "quand")) >= depuis && V.N(V.Champ(p, "quand")) <= Maintenant).SelectMany(p => V.L(V.Champ(p, "retouches")));
         var attendent = LaFile(ici).Where(e => V.T(e.GetValueOrDefault("source")) == source.Nom).SelectMany(e => V.L(e.GetValueOrDefault("retouches")));
         var retouches = partis.Concat(attendent).OfType<Fiche>().ToList();
         return retouches.Count == 0 ? valeur : RetouchesHumalis.Poser(pose.Forme, valeur, cle, retouches);
@@ -425,7 +438,7 @@ export function serveurCsAvecEnvois(code: string): string {
                 return r;
             }, source);
             var code = (int)reponse.StatusCode;
-            if (code is >= 200 and < 300) return new(EnvoisDesSources.Sorte.Parti);
+            if (code is >= 200 and < 300) return new(PageDePortail.Est(corps) ? EnvoisDesSources.Sorte.Coupure : EnvoisDesSources.Sorte.Parti);
             var dit = V.T(Suivre(V.LireJson(corps), source.ErreurDans));
             // Le relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui.
             if (code is 502 or 504 or >= 520 and <= 530 || (code == 503 && dit.Length == 0)) return new(EnvoisDesSources.Sorte.Coupure);

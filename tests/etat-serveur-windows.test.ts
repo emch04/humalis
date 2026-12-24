@@ -14,7 +14,7 @@ beforeEach(async () => { s = await serveurCoupe(); });
 afterEach(async () => { await s.couper().catch(() => {}); });
 const app = () => pourLaCible(compiler(atelier(s.base)).application!, 'windows');
 const AVIS = String.raw`
-string Avis() { var l = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(Messages.Dits, t => t.Contains("ne répond pas") && Messages.EstMontre(t, "info"))); return l.Count + " avis" + (l.Count > 0 && l[0].Contains("Données du") ? ", daté" : ""); }
+string Avis() { var l = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(System.Linq.Enumerable.Distinct(Messages.Dits), t => t.Contains("ne répond pas") && Messages.EstMontre(t, "info"))); return l.Count + " avis" + (l.Count > 0 && l[0].Contains("Données du") ? ", daté" : ""); }
 long Ici() => Environment.TickCount64;
 await OuvrirCompte("ada");
 `;

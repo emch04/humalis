@@ -59,6 +59,8 @@ export async function serveurCoupe() {
         return rendre(200, adresse === '/profil' ? { profil: { id: `p-${qui}`, nom: c.nom } } : adresse === '/non-lues' ? { nonLues: c.avis.filter((a) => !a.lue).length } : { avis: c.avis });
       }
       const refus = suite.refuser?.shift();
+      // Un portail Wi-Fi : une page à la place de la réponse.
+      if (refus && typeof refus[1] === 'string' && refus[1].startsWith('<!')) { res.writeHead(refus[0], { 'content-type': 'text/html; charset=utf-8', 'access-control-allow-origin': req.headers.origin ?? '*', 'access-control-allow-credentials': 'true' }); return void res.end(refus[1]); }
       if (refus) return rendre(refus[0], refus[1]);
       const cle = String(req.headers['idempotency-key'] ?? '');
       if (!cles.has(cle)) {

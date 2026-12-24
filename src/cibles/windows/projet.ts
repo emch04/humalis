@@ -1,3 +1,4 @@
+import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { reposDuBord } from '../commun/largeur-native.js';
 import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
@@ -1041,7 +1042,7 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   const codeServeur = application.pagesGardees ? serveurCsAvecLectures(serveurCs(application)) : serveurCs(application);
   const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurCsAvecEnvois(codeServeur) : codeServeur;
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-  fichiers.set('Humalis/Serveur.cs', application.pagesGardees ? serveurCsAvecEtat(avecFile, phrases) : avecFile);
+  fichiers.set('Humalis/Serveur.cs', avecPageDePortail(application.pagesGardees ? serveurCsAvecEtat(avecFile, phrases) : avecFile, 'cs'));
   if (application.pagesGardees) {
     fichiers.set('Humalis/LecturesGardees.cs', lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois, phrases));
     fichiers.set('Humalis/EtatServeur.cs', etatServeurCs(envois, phrases));

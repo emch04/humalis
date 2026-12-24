@@ -367,7 +367,8 @@ ${parleHorsLigne(phrases) ? '        if (modele.Method == HttpMethod.Get && recu
             using var requete = new HttpRequestMessage(HttpMethod.Get, Adresse("/auth/me", null, source, null));
             using var annulation = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var reponse = await http.SendAsync(requete, annulation.Token);
-            return !RelaisMuet((int)reponse.StatusCode, await reponse.Content.ReadAsStringAsync(annulation.Token), source);
+            var lue = await reponse.Content.ReadAsStringAsync(annulation.Token);
+            return !RelaisMuet((int)reponse.StatusCode, lue, source) && !(reponse.IsSuccessStatusCode && PageDePortail.Est(lue));
         }
         catch (Exception) { return false; }
     }

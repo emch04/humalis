@@ -2405,6 +2405,12 @@ struct EnvoiGarde: Codable {
     func demarrer() {
         if surveillance == nil {
             Session.commun.quandCompteConnu = { Task { await EnvoisGardes.commun.envoyer() } }
+            // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+            Session.commun.quandCompteSupprime.append { compte in
+                EnvoisGardes.commun.file.removeAll { $0.compte == compte }
+                EnvoisGardes.commun.perdus[compte] = nil
+                EnvoisGardes.commun.enregistrer()
+            }
             let suivi = NWPathMonitor()
             suivi.pathUpdateHandler = { chemin in
                 guard chemin.status == .satisfied else { return }
@@ -2416,8 +2422,9 @@ struct EnvoiGarde: Codable {
         Task { await envoyer() }
     }
 
-    func garder(_ numero: UUID, _ adresse: String, methode: String?, envoi: [String: ValeurHumalis]?, id: String?) {
-        file.append(EnvoiGarde(compte: Session.commun.compteGarde, cree: Date(), numero: numero, adresse: adresse, methode: methode, envoi: envoi, cible: id))
+    /** « compte » : la personne qui a fait le geste ; une autre peut être là quand la réponse manque. */
+    func garder(_ numero: UUID, compte: String?, _ adresse: String, methode: String?, envoi: [String: ValeurHumalis]?, id: String?) {
+        file.append(EnvoiGarde(compte: compte, cree: Date(), numero: numero, adresse: adresse, methode: methode, envoi: envoi, cible: id))
         enregistrer()
         reessayerBientot()
     }
@@ -2464,16 +2471,16 @@ extension Serveur {
     /** Sans réseau, l'envoi attend et le geste continue. S'il y en a déjà en attente, celui-ci passe après eux. */
     func appelOuGarder(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil) async throws {
         let attente = EnvoisGardes.commun
-        let numero = UUID()
+        let numero = UUID(), compte = Session.commun.compteGarde
         if attente.attend {
-            attente.garder(numero, adresse, methode: methode, envoi: envoi, id: id)
+            attente.garder(numero, compte: compte, adresse, methode: methode, envoi: envoi, id: id)
             await attente.envoyer()
             return
         }
         do {
             try await appelSansReponse(adresse, methode: methode, envoi: envoi, id: id, cleEnvoi: numero.uuidString)
         } catch ErreurHumalis.sansReseau {
-            attente.garder(numero, adresse, methode: methode, envoi: envoi, id: id)
+            attente.garder(numero, compte: compte, adresse, methode: methode, envoi: envoi, id: id)
             Messages.commun.afficher("Pas de réseau : ce sera envoyé dès que la connexion revient.", .info)
         }
     }

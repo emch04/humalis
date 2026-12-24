@@ -729,6 +729,7 @@ export const CODES: Record<string, string> = {
   "position-mauvaise-variable": "HUM-0548",
   "hors-ligne-sans-envoi": "HUM-0549",
   "hors-ligne-tout-supprimer": "HUM-4248",
+  "hors-ligne-secret": "HUM-4251",
   "photo-mauvaise-variable": "HUM-0551",
   "code-mauvaise-variable": "HUM-0552",
   "confirmer-hors-evenement": "HUM-0553",
