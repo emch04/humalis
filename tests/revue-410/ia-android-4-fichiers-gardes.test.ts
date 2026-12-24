@@ -57,7 +57,7 @@ class Noms { fun recus(v: Any?) = v }
 class SourceHumalis { val enveloppe: String? = null; val noms = Noms() }
 fun lireReponse(corps: String, enveloppe: String?): Any? = lireJson(corps)
 class Reponse(val code: Int, val corps: String)
-object Session { val fins = 0 }
+object Session { val fins = 0; fun verifierEncoreLa(depart: Int) {} }
 object Serveur {
     val envois = mutableListOf<String>()
     private fun adresseComplete(a: String, id: String?, s: SourceHumalis?, f: List<Pair<String, String>>) = a
