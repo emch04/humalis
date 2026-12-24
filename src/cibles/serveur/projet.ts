@@ -2692,7 +2692,7 @@ ${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}$
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
-  const google = avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : '')) + routeMotDePasse(serveur);
+  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur);
   const boutique = JSON.stringify(serveur.nom);
   const fidelite = serveur.fidelite ? routeFidelite(serveur.fidelite) : '';
   const avecBon = serveur.routes.some((r) => r.bon);
@@ -4734,6 +4734,19 @@ function avecInscriptionParFournisseur(serveur: ServeurRI, code: string): string
     const lecture = `          const compte = await usersStore.findByEmail(profil.email);\n          if (!compte) {\n            res.status(403).json({ erreur: ${fournisseur === 'Google' ? '"ce compte Google' : 'profil.relayEmail'}`;
     if (!resultat.includes(lecture)) continue;
     resultat = resultat.replace(lecture, lecture.replace('const compte = await usersStore.findByEmail(profil.email);', `const trouve = (await usersStore.findByEmail(profil.email)) ?? (await comptes.compteParFournisseur(profil.email, '${lien}', profil.subject));\n          const compte = trouve ? await comptes.ouvrirParFournisseur(trouve) : null;`));
+  }
+  return resultat;
+}
+
+/** « double authentification » avec « connexion google » ou « connexion apple » : le compte garde sa deuxième étape, et ne se lie qu'après elle. */
+function avecEtapeApresFournisseur(serveur: ServeurRI, code: string): string {
+  if (!serveur.doubleAuthentification) return code;
+  let resultat = code;
+  for (const [present, debut, lien] of [[serveur.connexionGoogle, '          const lie = compte.googleSubject ===', 'googleSubject'], [serveur.connexionApple, '          const lie = lieA ===', 'appleSubject']] as const) {
+    if (!present) continue;
+    const parties = resultat.split(debut);
+    if (parties.length !== 2) throw new Error(`La route de connexion n'a plus l'endroit où demander la deuxième étape (${lien}).`);
+    resultat = parties.join(`          // Un compte qui a le code le donne aussi après ${lien === 'googleSubject' ? 'Google' : 'Apple'}.\n          if (await securite.apresFournisseur(res.req as never, res as never, compte as never, ['${lien}', profil.subject])) return;\n${debut}`);
   }
   return resultat;
 }

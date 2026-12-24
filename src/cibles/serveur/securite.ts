@@ -3,6 +3,7 @@
  *
  * Le contrat, le même pour toutes les cibles :
  *   POST /auth/login → si le compte a le code : { data: { etape: 'code', jeton } }, pas de session
+ *   POST /auth/google, /auth/apple → la même étape, si l'envoi porte etapeCode: true ; sinon 403 { code: 'code_requis' }
  *   POST /auth/double/verifier { jeton, code } → la session (comme /auth/login)
  *   GET  /auth/double → { actif, codesRestants, motDePasseRequis }
  *   POST /auth/double/activer { motDePasse? } → { secret, uri }
@@ -499,6 +500,11 @@ class Refus extends Error {
   }
 }
 
+/** Le compte Google ou Apple à lier : le champ du compte, et l'identifiant du fournisseur. */
+type Lien = ['googleSubject' | 'appleSubject', string];
+/** Ce que porte le jeton signé d'une étape. */
+type Etape = { compte: string; e: string; lien?: Lien };
+
 type IssueSession = (res: unknown, compte: unknown) => Promise<object>;
 
 export function creerSecurite({
@@ -562,26 +568,37 @@ export function creerSecurite({
   const signer = (texte: string) => createHmac('sha256', cleEtape).update(texte).digest('base64url');
   /** Le mot de passe du moment, en empreinte : changé pendant l'étape, celle-ci ne finit plus. */
   const epoque = (compte: Compte) => signer('epoque:' + String(compte.id) + ':' + String(compte.passwordHash ?? '')).slice(0, 16);
-  const creerJeton = (compte: Compte) => {
-    const corps = Buffer.from(JSON.stringify({ compte: String(compte.id), fin: horloge() + DUREE_ETAPE, n: randomBytes(8).toString('hex'), e: epoque(compte) })).toString('base64url');
+  const creerJeton = (compte: Compte, lien?: Lien) => {
+    const corps = Buffer.from(JSON.stringify({ compte: String(compte.id), fin: horloge() + DUREE_ETAPE, n: randomBytes(8).toString('hex'), e: epoque(compte), ...(lien ? { lien } : {}) })).toString('base64url');
     return corps + '.' + signer(corps);
   };
-  const lireJeton = (jeton: unknown): { compte: string; e: string } | null => {
+  const lireJeton = (jeton: unknown): Etape | null => {
     if (typeof jeton !== 'string') return null;
     const [corps, signature] = jeton.split('.');
     if (!corps || !signature) return null;
     const attendue = Buffer.from(signer(corps));
     const recue = Buffer.from(signature);
     if (attendue.length !== recue.length || !timingSafeEqual(attendue, recue)) return null;
-    const lu = JSON.parse(Buffer.from(corps, 'base64url').toString()) as { compte: string; fin: number; e: string };
+    const lu = JSON.parse(Buffer.from(corps, 'base64url').toString()) as Etape & { fin: number };
     return lu.fin > horloge() ? lu : null;
   };
   /** Le compte dont l'étape est ouverte, s'il n'a pas changé depuis. */
-  const compteDeLEtape = async (jeton: unknown): Promise<Compte> => {
+  const compteDeLEtape = async (jeton: unknown): Promise<{ compte: Compte; lien?: Lien }> => {
     const lu = lireJeton(jeton);
     const compte = lu ? ((await usersStore.findById(lu.compte)) as Compte | null) : null;
     if (!lu || !compte || epoque(compte) !== lu.e) throw new Refus(401, 'cette connexion a expiré : recommencez');
-    return compte;
+    return { compte, ...(lu.lien ? { lien: lu.lien } : {}) };
+  };
+  /** La première connexion par Google ou Apple lie le compte, une fois la deuxième étape passée ; un autre lien ne remplace jamais le premier. */
+  const lier = async (compte: Compte, lien?: Lien): Promise<Compte> => {
+    const [champ, sujet] = lien ?? [];
+    if (!champ || !sujet) return compte;
+    const deja = (compte as Record<string, unknown>)[champ];
+    if (typeof deja === 'string') {
+      if (deja !== sujet) throw new Refus(403, 'cette adresse est déjà liée à un autre compte');
+      return compte;
+    }
+    return ((await usersStore.update(String(compte.id), { [champ]: sujet } as never)) as Compte | null) ?? compte;
   };
 
   const moiDe = (req: Request) => String((req as unknown as { user?: { id?: unknown } }).user?.id ?? '');
@@ -678,6 +695,24 @@ export function creerSecurite({
     return null;
   };
 
+  /** Vrai si ce compte a activé le code : ni son mot de passe, ni Google, ni Apple ne suffisent à l'ouvrir. */
+  const aLeCode = async (id: string): Promise<boolean> => (await magasin.double.lire(id))?.actif === true || (await protection.estActif(id));
+
+  /** La première preuve est faite (mot de passe, Google, Apple) : l'étape suivante, sans session, ou la session si l'appareil est de confiance. */
+  const repondreLEtape = async (req: Request, res: Response, compte: Compte, lien?: Lien): Promise<void> => {
+    // Un appareil de confiance vaut la deuxième étape : la session s'ouvre ici, car le pack refuse le mot de passe seul d'un compte protégé.
+    const connu = ouvrirLaSession ? await appareilVaut(req, res, compte) : null;
+    if (connu) {
+      res.json({ message: 'Login successful', data: { ...(await ouvrirLaSession!(res, await lier(compte, lien))), ...connu } });
+      return;
+    }
+    const choix = await choixDe(compte, (await magasin.double.lire(String(compte.id)))?.actif === true);
+    // Sans application de codes, le premier code part tout seul ; s'il en reste un en route, il suffit.
+    const premier = choix[0]?.moyen;
+    if (premier === 'email' || premier === 'sms') await protection.envoyer(compte, 'connexion', premier).catch((erreur: unknown) => { if (!(erreur instanceof RefusProtection)) throw erreur; });
+    res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(compte, lien), moyens: choix, ...(joursConfiance > 0 ? { confiance: joursConfiance } : {}) } });
+  };
+
   const genererCodes = (secours: string) => {
     const codes = Array.from({ length: NOMBRE_CODES }, codeDeSecours);
     return { codes, empreintes: codes.map((c) => hashRecoveryCode(c, secours)) };
@@ -721,7 +756,7 @@ export function creerSecurite({
 
   return {
     /** Vrai si ce compte a activé le code à six chiffres : la connexion par le seul mot de passe lui est fermée. */
-    aLeCode: async (id: string): Promise<boolean> => (await magasin.double.lire(id))?.actif === true || (await protection.estActif(id)),
+    aLeCode,
 
     /** Devant /auth/login : le mot de passe est juste et le compte a le code → l'étape suivante, pas de session. */
     apresMotDePasse: ((req, res, next) => {
@@ -735,31 +770,34 @@ export function creerSecurite({
         }
         const compte = (await usersStore.findByEmail(email)) as Compte | null;
         if (!compte) return next();
-        const id = String(compte.id);
-        const application = (await magasin.double.lire(id))?.actif === true;
-        if (!application && !(await protection.estActif(id))) return next();
+        if (!(await aLeCode(String(compte.id)))) return next();
         // Un mot de passe faux continue vers le pack, qui répond et compte l'essai.
         if (!(await verifierMotDePasse(compte, password))) return next();
-        // Un appareil de confiance vaut la deuxième étape : la session s'ouvre ici, car le pack refuse le mot de passe seul d'un compte protégé.
-        const connu = ouvrirLaSession ? await appareilVaut(req, res, compte) : null;
-        if (connu) {
-          res.json({ message: 'Login successful', data: { ...(await ouvrirLaSession!(res, compte)), ...connu } });
-          return;
-        }
-        const choix = await choixDe(compte, application);
-        // Sans application de codes, le premier code part tout seul ; s'il en reste un en route, il suffit.
-        const premier = choix[0]?.moyen;
-        if (premier === 'email' || premier === 'sms') await protection.envoyer(compte, 'connexion', premier).catch((erreur: unknown) => { if (!(erreur instanceof RefusProtection)) throw erreur; });
-        res.json({ message: 'Second factor required', data: { etape: 'code', jeton: creerJeton(compte), moyens: choix, ...(joursConfiance > 0 ? { confiance: joursConfiance } : {}) } });
+        await repondreLEtape(req, res, compte);
       })().catch(next);
     }) as RequestHandler,
+
+    /**
+     * Google ou Apple a reconnu ce compte : s'il a le code, la même étape qu'après son mot de passe, et vrai (la réponse est partie).
+     * L'application dit qu'elle sait la montrer (« etapeCode ») ; une autre apprend par où passer, et n'ouvre rien.
+     */
+    apresFournisseur: async (req: Request, res: Response, compte: Compte, lien: Lien): Promise<boolean> => {
+      if (!(await aLeCode(String(compte.id)))) return false;
+      if ((req.body as { etapeCode?: unknown } | undefined)?.etapeCode !== true) {
+        res.status(403).json({ code: 'code_requis', erreur: 'ce compte demande un code : connectez-vous avec votre mot de passe, ou mettez l\'application à jour' });
+        return true;
+      }
+      await repondreLEtape(req, res, compte, lien);
+      return true;
+    },
 
     verifierCode: (issueSession: IssueSession) => {
       ouvrirLaSession = issueSession;
       return route(async (req, res) => {
         const { jeton, code, moyen, confiance, nomAppareil } = (req.body ?? {}) as { jeton?: unknown; code?: unknown; moyen?: unknown; confiance?: unknown; nomAppareil?: unknown };
-        const compte = await compteDeLEtape(jeton);
-        await verifierDeuxieme(String(compte.id), 'connexion', { code, moyen });
+        const { compte: ouvert, lien } = await compteDeLEtape(jeton);
+        await verifierDeuxieme(String(ouvert.id), 'connexion', { code, moyen });
+        const compte = await lier(ouvert, lien);
         const appareil = confiance === true && joursConfiance > 0 ? rendreAppareil(req, res, await protection.nouvelAppareil(compte, nomAppareil)) : {};
         res.json({ message: 'Login successful', data: { ...(await issueSession(res, compte)), ...appareil } });
       });
@@ -774,7 +812,7 @@ export function creerSecurite({
         route(async (req, res) => {
           const { jeton, moyen } = req.body as { jeton?: unknown; moyen?: unknown };
           const etape = enEtape(req);
-          const compte = etape ? await compteDeLEtape(jeton) : await compteDe(moiDe(req));
+          const compte = etape ? (await compteDeLEtape(jeton)).compte : await compteDe(moiDe(req));
           res.json({ indice: await protection.envoyer(compte, etape ? 'connexion' : 'reglage', moyen) });
         }),
       ];
