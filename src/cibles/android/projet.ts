@@ -1,3 +1,4 @@
+import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
 import { vibrationKt } from './vibration.js';
@@ -1470,7 +1471,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const codeServeur = avecLectures ? serveurAvecLectures(serveurKotlin(avecRendSource)) : serveurKotlin(avecRendSource);
   const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurKotlinAvecEnvois(codeServeur) : codeServeur;
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
-  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurKotlinAvecEtat(avecFile, phrases) : avecFile));
+  ecrireCode('Serveur.kt', kotlin(paquet, avecPageDePortail(avecLectures ? serveurKotlinAvecEtat(avecFile, phrases) : avecFile, 'kotlin')));
   if (avecLectures) {
     ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois, phrases)));
     ecrireCode('EtatServeur.kt', kotlin(paquet, etatServeurKotlin(envois, phrases)));

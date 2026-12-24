@@ -10803,7 +10803,8 @@ page "accueil" :
   30 days they are erased, and the person is told.
 - Only the addresses written `hors ligne` in the program can leave the queue. In applications it is
   encrypted, with the key in the system's vault; in a browser it is stored per account and is not
-  encrypted.
+  encrypted. A typed password and a `memorisee en secret` variable never enter it: Humalis refuses
+  `hors ligne` on such a request. When the account is deleted, its queue goes with it.
 
 A request can arrive twice, when its answer is lost on the way. It therefore always carries the
 same key, in the `Idempotency-Key` header: an API that reads it does the work only once. If yours

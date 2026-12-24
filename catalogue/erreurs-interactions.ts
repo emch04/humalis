@@ -34,6 +34,8 @@ const sourceMembres = (fin: string) => `source "boutique" :\n    adresse "https:
 
 const toutVider = (fin: string) => sourceMembres('').replace('        supprimer membre', '        supprimer tout').replace(/    pour chaque m dans membres :[\s\S]*$/, `    bouton "Vider"\n    quand l'utilisateur clique sur "Vider" :\n        confirmer "Vider la liste ?" :\n            supprimer tout dans "membres" de la source "boutique"${fin}\n`);
 
+const motDePasseEnvoye = (fin: string) => `source "atelier" :\n    adresse "https://api.exemple.fr"\n    donnee acces :\n        cle : texte\n    route "acces" :\n        creer acces\n\npage "accueil" :\n    champ mot de passe "Mot de passe"\n    bouton "Garder"\n    quand l'utilisateur clique sur "Garder" :\n        envoyer requete vers "acces" de la source "atelier" avec cle = champ "Mot de passe"${fin}\n`;
+
 export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
   // --- Les durées ---
   e('duree-absente', 'grammaire', 'Une durée oubliée',
@@ -468,6 +470,12 @@ export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
     toutVider(' hors ligne'),
     toutVider(''),
     '« supprimer tout » ne se garde pas pour plus tard'),
+  e('hors-ligne-secret', 'sens', 'Un mot de passe envoyé « hors ligne »',
+    'Un envoi gardé reste sur l’appareil jusqu’au retour du serveur, parfois des jours, et un navigateur ne le chiffre pas : un mot de passe ou une valeur « memorisee en secret » n’a rien à y faire.',
+    'Retire « hors ligne » : sans réseau, la personne le lit et recommence.',
+    motDePasseEnvoye(' hors ligne'),
+    motDePasseEnvoye(''),
+    'un secret ne se garde pas « hors ligne »'),
   e('photo-mauvaise-variable', 'sens', 'Une photo rangée dans un nombre',
     'Une photo est un fichier : la variable qui la reçoit doit être vide au départ.',
     'Déclare la variable avec « = rien ».',

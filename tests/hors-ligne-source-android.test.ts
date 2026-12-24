@@ -59,20 +59,21 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
     demander("perdre"); p.lireAvis("a1"); EnvoisDesSources.reessayer(); attendre(200); ecrit(p.vue)
     demander("refuser"); ecrit(p.changer("Mauvais")); attendre(300); ecrit(p.vue)
     demander("relais"); ecrit(p.changer("Lin")); ecrit("il reste " + EnvoisDesSources.attendent); EnvoisDesSources.reessayer(); ecrit("il reste " + EnvoisDesSources.attendent)
+    demander("portail"); ecrit(p.changer("Lin")); ecrit("il reste " + EnvoisDesSources.attendent); EnvoisDesSources.reessayer(); ecrit("il reste " + EnvoisDesSources.attendent)
     demander("couper"); ecrit(p.changer("Refusé")); val q = Page(); q.charger(); ecrit(q.vue); demander("rallumerEtRefuser")
     EnvoisDesSources.reessayer(); attendre(400); ecrit(q.vue); ecrit(Messages.dits.filter { it.startsWith("Un envoi") }.joinToString("|"))
     demander("cinqCents"); ecrit(p.changer("Erreur")); attendre(300); ecrit("il reste " + EnvoisDesSources.attendent)`, {
-      perdre: () => { s.suite.perdre = 1; }, refuser: () => { s.suite.refuser = [[422, { message: 'Ce nom est interdit' }]]; }, relais: () => { s.suite.refuser = [[502, 'Bad Gateway']]; },
+      perdre: () => { s.suite.perdre = 1; }, refuser: () => { s.suite.refuser = [[422, { message: 'Ce nom est interdit' }]]; }, relais: () => { s.suite.refuser = [[502, 'Bad Gateway']]; }, portail: () => { s.suite.refuser = [[200, '<!DOCTYPE html><html><title>Wi-Fi</title></html>']]; },
       rallumerEtRefuser: async () => { s.suite.refuser = [[403, { message: 'Tu n’as plus ce droit.' }]]; await s.rallumer(); }, cinqCents: () => { s.suite.refuser = [[500, {}]]; },
     });
     expect(lues).toEqual([
-      'ada au départ, 2 non lues, a1 lue a2 a3', 'refus : Ce nom est interdit.', 'ada au départ, 2 non lues, a1 lue a2 a3', 'fait', 'il reste 1', 'il reste 0',
+      'ada au départ, 2 non lues, a1 lue a2 a3', 'refus : Ce nom est interdit.', 'ada au départ, 2 non lues, a1 lue a2 a3', 'fait', 'il reste 1', 'il reste 0', 'fait', 'il reste 1', 'il reste 0',
       'fait', 'Refusé, 2 non lues, a1 lue a2 a3', 'Lin, 2 non lues, a1 lue a2 a3', 'Un envoi gardé a été refusé : Tu n’as plus ce droit.', expect.stringMatching(/^refus : /), 'il reste 0',
     ]);
     const post = s.recus.filter((r) => r.methode === 'POST');
     expect(post).toHaveLength(2);
     expect(new Set(post.map((r) => r.cle)).size).toBe(1);
-    expect(s.faits).toEqual(['ada POST /avis/a1/lue', 'ada PATCH /profil Lin']);
+    expect(s.faits).toEqual(['ada POST /avis/a1/lue', 'ada PATCH /profil Lin', 'ada PATCH /profil Lin']);
   }, 240_000);
 
   it('attaques : autre compte, jeton expiré, file retouchée', async () => {
@@ -102,5 +103,23 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
       'lisible : false', 'file retouchée, il reste 0', 'hors de la liste blanche, il reste 0',
     ]);
     expect(s.faits).toEqual(['ada PATCH /profil Lin', 'ada PATCH /profil Zoé']);
+  }, 240_000);
+
+  it('attaques : adresse déguisée, heure de l’appareil en avance d’un an, compte supprimé', async () => {
+    const lues = await jouer(`
+    ouvrirCompte("ada")
+    val p = Page(); p.charger()
+    for (a in listOf("avis/%2e%2e", "avis/%2E.", "avis/.%2e", "avis/.\\t.", "avis/A%2F..%2F..%2Fcompte", "avis/a%2f..", "avis/%00", "avis/%20..", "avis/a#b")) EnvoisDesSources.ajouterPourEssai("DELETE", a)
+    EnvoisDesSources.reessayer(); ecrit("déguisées, il reste " + EnvoisDesSources.attendent); demander("rien")
+    demander("couper"); p.changer("Lin"); EnvoisDesSources.avancerPourEssai(31536000000.0); demander("rallumer")
+    EnvoisDesSources.reessayer(); ecrit("heure juste, il reste " + EnvoisDesSources.attendent)
+    demander("ailleurs"); EnvoisDesSources.avancerPourEssai(31536000000.0); val q = Page(); q.charger(); attendre(200); ecrit("relue : " + q.vue)
+    fun gardes() = File(Appli.contexte.noBackupFilesDir, "humalis-envois").listFiles()!!.size
+    demander("couper"); q.changer("Secret"); ecrit("gardés " + gardes()); demander("rallumer")
+    Session.supprimerMonCompte(null); ecrit("compte supprimé, gardés " + gardes())`, {
+      rien: () => { expect(envois()).toEqual([]); }, ailleurs: () => { s.compte('ada').nom = 'Ailleurs'; },
+    });
+    expect(lues).toEqual(['déguisées, il reste 0', 'heure juste, il reste 0', 'relue : Ailleurs, 3 non lues, a1 a2 a3', 'gardés 1', 'compte supprimé, gardés 0']);
+    expect(s.faits).toEqual(['ada PATCH /profil Lin']);
   }, 240_000);
 });

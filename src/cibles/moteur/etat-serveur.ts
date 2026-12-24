@@ -150,7 +150,8 @@ function interroger(suivi) {
   return (suivi.question = (async () => {
     const source = Object.values(SOURCES).find((s) => s.base === suivi.base), controle = new AbortController(), minuteur = setTimeout(() => controle.abort(), DELAI_QUESTION);
     let repond = false;
-    try { repond = !(await sansServeur(await globalThis.fetch(suivi.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal }), source)); } catch { /* Pas de réponse. */ }
+    // Un portail Wi-Fi ou un relais rend une page : le serveur, lui, ne répond jamais ainsi à cette question.
+    try { const lue = await globalThis.fetch(suivi.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal }); repond = !(await sansServeur(lue, source)) && !(lue.ok && /\bhtml\b/i.test(lue.headers.get('content-type') ?? '')); } catch { /* Pas de réponse. */ }
     finally { clearTimeout(minuteur); }
     if (repond) noterReussite(suivi); else if (suivi.etat.enQuestion) noterEchec(suivi, true);
     return repond;

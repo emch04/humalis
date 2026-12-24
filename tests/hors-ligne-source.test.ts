@@ -53,6 +53,19 @@ describe('ce qu’il refuse, et pourquoi', () => {
     const tout = programme('source "s" :', '>adresse "https://api.exemple.fr"', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>lire une liste de note', '>>supprimer tout', '', 'page "a" :', '>titre "A"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>confirmer "Tout effacer ?" :', '>>>supprimer tout dans "notes" de la source "s" hors ligne');
     expect(erreurs(tout).join('\n')).toMatch(/« supprimer tout » ne se garde pas pour plus tard/);
   });
+  it('un secret n’attend jamais dans la file : un mot de passe tapé, une variable « memorisee en secret », même au milieu d’un calcul', () => {
+    const envoi = (valeur: string, fin = ' hors ligne', adresse = 'notes') => erreurs(programme('source "s" :', '>adresse "https://api.exemple.fr"', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>creer note', '>route "notes/:cle" :', '>>creer note', '',
+      'variable jeton = "" avec partagee et memorisee en secret', 'page "a" :', '>titre "A"', '>champ mot de passe "Code"', '>champ "Nom"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', `>>envoyer requete vers "${adresse}" de la source "s" avec texte = ${valeur}${fin}`)).join('\n');
+    expect(envoi('champ "Code"')).toMatch(/un secret ne se garde pas « hors ligne » : le champ « Code » est un mot de passe/);
+    expect(envoi('"clé {jeton}"')).toMatch(/un secret ne se garde pas « hors ligne » : la variable « jeton » est « memorisee en secret »/);
+    expect(envoi('"x"', ' hors ligne', 'notes/{jeton}')).toMatch(/un secret ne se garde pas « hors ligne »/);
+    expect(envoi('champ "Nom"')).toBe('');
+    expect(envoi('champ "Code"', '')).toBe('');
+  });
+  it('vers la route du serveur de ce fichier, le secret est refusé aussi', () => {
+    const f = programme('serveur "s" :', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>tout le monde peut creer note', '', 'page "a" :', '>titre "A"', '>champ mot de passe "Code"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>envoyer requete vers "notes" avec texte = champ "Code" hors ligne');
+    expect(erreurs(f).join()).toMatch(/un secret ne se garde pas « hors ligne »/);
+  });
   it('vers une route du serveur de ce fichier, rien ne change', () => {
     const f = programme('serveur "s" :', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>tout le monde peut creer note', '>>tout le monde peut lire note', '', 'page "a" :', '>titre "A"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>envoyer requete vers "notes" avec texte = "x" hors ligne');
     expect(erreurs(f)).toEqual([]);

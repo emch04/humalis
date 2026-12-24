@@ -6140,6 +6140,7 @@ class AnalysePage {
     }
     // Vers une source, un envoi peut n'avoir aucun champ : c'est la règle de sa route qui le dit, plus bas (requeteSource).
     if (requete.enAttente && ((requete.source === undefined && requete.donnees.length === 0) || requete.resultat !== undefined)) this.horsLigneMalPlace(requete.ligne);
+    if (requete.enAttente) this.secretDansLaFile([requete.donnees, requete.morceaux], requete.ligne);
     if (requete.direct && !estRouteTempsReel(requete.adresse) && (requete.source !== undefined || requete.donnees.length > 0 || requete.resultat === undefined)) {
       this.erreur('« en direct » se met sur une lecture d’une route du serveur de ce fichier : envoyer requete vers "commandes" dans commandes en direct.', requete.ligne);
     }
@@ -6428,6 +6429,28 @@ class AnalysePage {
     this.erreur('« hors ligne » se met sur un envoi, vers une route du serveur de ce fichier ou une route « creer … » d’une source, sans « dans » : la réponse n’arrivera que plus tard.', ligne);
   }
 
+  /** Un secret ne se garde pas sur l'appareil en attendant le serveur : la file vit jusqu'à trente jours, en clair dans un navigateur. */
+  private secretDansLaFile(valeurs: unknown[], ligne: number): void {
+    const secret = (x: unknown): string | undefined => {
+      if (!x || typeof x !== 'object') return undefined;
+      const o = x as { type?: string; nom?: string; valeur?: unknown };
+      // « "clé {jeton}" » : une variable citée dans un texte.
+      if (o.type === 'variable' && typeof o.valeur === 'string') return secret({ type: 'Reference', nom: o.valeur.split('.')[0] });
+      if (o.type === 'Champ' && o.nom !== undefined) {
+        const r = this.resoudreChamp(o.nom);
+        return 'ids' in r && this.elements.elements.some((e) => r.ids.includes(e.id) && e.noeud.sorte === 'motDePasse') ? `le champ « ${o.nom} » est un mot de passe` : undefined;
+      }
+      if (o.type === 'Reference' && o.nom !== undefined) {
+        const origine = this.portees.chercher(o.nom)?.origine;
+        return origine?.type === 'Variable' && origine.options?.secret ? `la variable « ${o.nom} » est « memorisee en secret »` : undefined;
+      }
+      for (const dedans of Object.values(o)) { const trouve = secret(dedans); if (trouve) return trouve; }
+      return undefined;
+    };
+    const raison = secret(valeurs);
+    if (raison) this.erreur(`un secret ne se garde pas « hors ligne » : ${raison}, et cet envoi attendrait sur l'appareil. Retirez « hors ligne ».`, ligne);
+  }
+
   /** Une requête vers une source (« de la source \"boutique\" ») : voir `analyse/sources.ts`. */
   private requeteSource(requete: Requete, symbole: Symbole | undefined): void {
     for (const f of requete.filtrant ?? []) this.typeDe(f.valeur);
@@ -6457,6 +6480,7 @@ class AnalysePage {
       if (this.cadre.questions === 0) this.erreur(`« supprimer tout » se place dans une question, sous « confirmer » : confirmer "Tout effacer ?" : puis supprimer tout dans "${operation.adresse}" de la source "${operation.source}".`, operation.ligne);
     }
     if (operation.enAttente && operation.type === 'Suppression' && operation.tout) this.erreur('« supprimer tout » ne se garde pas pour plus tard : d’ici là, la liste peut contenir ce que la personne n’a jamais vu. Retirez « hors ligne ».', operation.ligne);
+    if (operation.enAttente) this.secretDansLaFile([operation.type === 'Modification' ? operation.changements : operation.confirmations, operation.morceaux], operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
     const types = (operation.type === 'Modification' ? operation.changements : operation.confirmations ?? []).map((c) => this.typeDe(c.valeur));
     if (operation.type === 'Suppression' && operation.confirmations && operation.source === undefined) {

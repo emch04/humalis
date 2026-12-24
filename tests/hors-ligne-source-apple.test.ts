@@ -62,20 +62,21 @@ let p = Page(); await p.charger()
 await demander("perdre"); await p.lireAvis("a1"); await EnvoisDesSources.commun.reessayer(); await attendre(200); dire(p.vue)
 await demander("refuser"); dire(await p.changer("Mauvais")); await attendre(300); dire(p.vue)
 await demander("relais"); dire(await p.changer("Lin")); dire("il reste \\(EnvoisDesSources.commun.attendent)"); await EnvoisDesSources.commun.reessayer(); dire("il reste \\(EnvoisDesSources.commun.attendent)")
+await demander("portail"); dire(await p.changer("Lin")); dire("il reste \\(EnvoisDesSources.commun.attendent)"); await EnvoisDesSources.commun.reessayer(); dire("il reste \\(EnvoisDesSources.commun.attendent)")
 await demander("couper"); dire(await p.changer("Refusé")); let q = Page(); await q.charger(); dire(q.vue); await demander("rallumerEtRefuser")
 await EnvoisDesSources.commun.reessayer(); await attendre(400); dire(q.vue); dire(Messages.commun.liste.map(\\.texte).filter { $0.hasPrefix("Un envoi") }.joined(separator: "|"))
 await demander("cinqCents"); dire(await p.changer("Erreur")); await attendre(300); dire("il reste \\(EnvoisDesSources.commun.attendent)")`, {
-      perdre: () => { s.suite.perdre = 1; }, refuser: () => { s.suite.refuser = [[422, { message: 'Ce nom est interdit' }]]; }, relais: () => { s.suite.refuser = [[502, 'Bad Gateway']]; },
+      perdre: () => { s.suite.perdre = 1; }, refuser: () => { s.suite.refuser = [[422, { message: 'Ce nom est interdit' }]]; }, relais: () => { s.suite.refuser = [[502, 'Bad Gateway']]; }, portail: () => { s.suite.refuser = [[200, '<!DOCTYPE html><html><title>Wi-Fi</title></html>']]; },
       rallumerEtRefuser: async () => { s.suite.refuser = [[403, { message: 'Tu n’as plus ce droit.' }]]; await s.rallumer(); }, cinqCents: () => { s.suite.refuser = [[500, {}]]; },
     });
     expect(lues).toEqual([
-      'ada au départ, 2 non lues, a1 lue a2 a3', 'refus : Ce nom est interdit.', 'ada au départ, 2 non lues, a1 lue a2 a3', 'fait', 'il reste 1', 'il reste 0',
+      'ada au départ, 2 non lues, a1 lue a2 a3', 'refus : Ce nom est interdit.', 'ada au départ, 2 non lues, a1 lue a2 a3', 'fait', 'il reste 1', 'il reste 0', 'fait', 'il reste 1', 'il reste 0',
       'fait', 'Refusé, 2 non lues, a1 lue a2 a3', 'Lin, 2 non lues, a1 lue a2 a3', 'Un envoi gardé a été refusé : Tu n’as plus ce droit.', "refus : Le serveur n'a pas répondu.", 'il reste 0',
     ]);
     const post = s.recus.filter((r) => r.methode === 'POST');
     expect(post).toHaveLength(2);
     expect(new Set(post.map((r) => r.cle)).size).toBe(1);
-    expect(s.faits).toEqual(['ada POST /avis/a1/lue', 'ada PATCH /profil Lin']);
+    expect(s.faits).toEqual(['ada POST /avis/a1/lue', 'ada PATCH /profil Lin', 'ada PATCH /profil Lin']);
   }, 240_000);
 
   it('attaques : autre compte, jeton expiré, file retouchée', async () => {
@@ -106,5 +107,23 @@ await EnvoisDesSources.commun.reessayer(); dire("hors de la liste blanche, il re
       'lisible : false', 'file retouchée, il reste 0', 'hors de la liste blanche, il reste 0',
     ]);
     expect(s.faits).toEqual(['ada PATCH /profil Lin', 'ada PATCH /profil Zoé']);
+  }, 240_000);
+
+  it('attaques : adresse déguisée, heure de l’appareil en avance d’un an, compte supprimé', async () => {
+    const lues = await jouer(`
+await ouvrirCompte("ada")
+let p = Page(); await p.charger()
+for a in ["avis/%2e%2e", "avis/%2E.", "avis/.%2e", "avis/.\\t.", "avis/A%2F..%2F..%2Fcompte", "avis/a%2f..", "avis/%00", "avis/%20..", "avis/a#b"] { EnvoisDesSources.commun.ajouterPourEssai("DELETE", a) }
+await EnvoisDesSources.commun.reessayer(); dire("déguisées, il reste \\(EnvoisDesSources.commun.attendent)"); await demander("rien")
+await demander("couper"); _ = await p.changer("Lin"); EnvoisDesSources.commun.avancerPourEssai(31536000); await demander("rallumer")
+await EnvoisDesSources.commun.reessayer(); dire("heure juste, il reste \\(EnvoisDesSources.commun.attendent)")
+await demander("ailleurs"); EnvoisDesSources.commun.avancerPourEssai(31536000); let q = Page(); await q.charger(); await attendre(200); dire("relue : " + q.vue)
+func gardes() -> Int { FileManager.default.enumerator(at: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], includingPropertiesForKeys: nil)!.compactMap { $0 as? URL }.filter { $0.deletingLastPathComponent().lastPathComponent == "humalis-envois" }.count }
+await demander("couper"); _ = await q.changer("Secret"); dire("gardés \\(gardes())"); await demander("rallumer")
+try await Session.commun.supprimerMonCompte(motDePasse: nil); dire("compte supprimé, gardés \\(gardes())")`, {
+      rien: () => { expect(envois()).toEqual([]); }, ailleurs: () => { s.compte('ada').nom = 'Ailleurs'; },
+    });
+    expect(lues).toEqual(['déguisées, il reste 0', 'heure juste, il reste 0', 'relue : Ailleurs, 3 non lues, a1 a2 a3', 'gardés 1', 'compte supprimé, gardés 0']);
+    expect(s.faits).toEqual(['ada PATCH /profil Lin']);
   }, 240_000);
 });

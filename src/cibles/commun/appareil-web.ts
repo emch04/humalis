@@ -352,17 +352,17 @@ let compte;
 let enCours = false;
 let relance;
 
-const cleFile = () => 'humalis-envois:' + (compte ?? 'visiteur');
-const lireFile = () => {
+const cleFile = (qui) => 'humalis-envois:' + (qui ?? 'visiteur');
+const lireFile = (qui) => {
   try {
-    return JSON.parse(localStorage.getItem(cleFile()) ?? '[]');
+    return JSON.parse(localStorage.getItem(cleFile(qui)) ?? '[]');
   } catch {
     return [];
   }
 };
-const ecrireFile = (file) => {
+const ecrireFile = (qui, file) => {
   try {
-    localStorage.setItem(cleFile(), JSON.stringify(file));
+    localStorage.setItem(cleFile(qui), JSON.stringify(file));
     return true;
   } catch {
     return false;
@@ -397,18 +397,21 @@ async function viderFile() {
   if (enCours || compte === undefined) return;
   enCours = true;
   clearTimeout(relance);
+  // Cette file est à cette personne : une autre peut entrer pendant qu'un envoi attend sa réponse.
+  const qui = compte;
   try {
-    let file = lireFile();
+    let file = lireFile(qui);
     const avant = file.length;
     file = file.filter((envoi) => Date.now() - envoi.depuis < TRENTE_JOURS);
     if (file.length < avant) {
-      ecrireFile(file);
+      ecrireFile(qui, file);
       dire('Des envois trop anciens ont été effacés.', 'avertissement');
     }
-    while (file.length > 0) {
+    while (file.length > 0 && compte === qui) {
+      const envoi = file[0];
       let reponse;
       try {
-        reponse = await parti(file[0]);
+        reponse = await parti(envoi);
       } catch {
         return;
       }
@@ -417,23 +420,27 @@ async function viderFile() {
         return;
       }
       if (!reponse.ok) dire(await raison(reponse));
-      file = file.slice(1);
-      ecrireFile(file);
+      // Relue : un envoi a pu s'y ajouter entre-temps.
+      file = lireFile(qui).filter((e) => e.id !== envoi.id);
+      if (file.length > 0 || localStorage.getItem(cleFile(qui)) !== null) ecrireFile(qui, file);
     }
   } finally {
     enCours = false;
+    if (compte !== qui) void viderFile();
   }
 }
 
 /** Rend faux quand le serveur refuse : la suite de l'événement ne s'exécute pas (« lever » : « si erreur » reçoit la raison). Gardé sans réseau, l'envoi compte comme fait. */
 async function envoyerHorsLigne(methode, adresse, corps, lever = false) {
   const envoi = { id: crypto.randomUUID(), methode, adresse, corps, depuis: Date.now() };
+  // La personne qui a fait le geste : la réponse peut manquer après sa sortie, quand une autre est là.
+  const qui = compte;
   const garder = () => {
-    if (ecrireFile([...lireFile(), envoi])) dire('Pas de réseau : ce sera envoyé au retour de la connexion.', 'info');
+    if (ecrireFile(qui, [...lireFile(qui), envoi])) dire('Pas de réseau : ce sera envoyé au retour de la connexion.', 'info');
     else dire("Cet envoi n'a pas pu être gardé sur cet appareil.");
   };
   // Ce qui attend part d'abord : l'ordre des envois est gardé.
-  if (!navigator.onLine || lireFile().length > 0) {
+  if (!navigator.onLine || lireFile(qui).length > 0) {
     garder();
     void viderFile();
     return true;
@@ -457,6 +464,15 @@ async function envoyerHorsLigne(methode, adresse, corps, lever = false) {
 window.addEventListener('humalis:deconnexion', () => {
   try {
     for (const cle of Object.keys(localStorage)) if (cle.startsWith('humalis-hors-ligne:')) localStorage.removeItem(cle);
+  } catch {
+    // Le navigateur refuse l'accès au stockage : il n'y a rien à effacer.
+  }
+});
+// Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+window.addEventListener('humalis:compte-supprime', (e) => {
+  if (e.detail === null || e.detail === undefined) return;
+  try {
+    localStorage.removeItem(cleFile(e.detail));
   } catch {
     // Le navigateur refuse l'accès au stockage : il n'y a rien à effacer.
   }

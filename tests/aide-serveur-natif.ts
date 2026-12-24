@@ -37,13 +37,20 @@ const POUR_ESSAI_SWIFT = `
 extension EnvoisDesSources {
     var attendent: Int { registre(compte).file.count }
     func oublierPourEssai() { oublierLecran() }
+    /** L'heure de l'appareil avançait d'autant quand la file a été écrite. */
+    func avancerPourEssai(_ s: TimeInterval) {
+        var r = registre(compte)
+        r.file = r.file.map { EnvoiDeSource(numero: $0.numero, source: $0.source, methode: $0.methode, adresse: $0.adresse, cible: $0.cible, corps: $0.corps, retouches: $0.retouches, cree: $0.cree.addingTimeInterval(s), essais: 1, pasAvant: Date().addingTimeInterval(s)) }
+        r.parties = r.parties.map { .init(source: $0.source, quand: $0.quand.addingTimeInterval(s), retouches: $0.retouches) }
+        ranger(compte, r); oublierLecran()
+    }
     func ajouterPourEssai(_ methode: String, _ adresse: String) { var r = registre(compte); r.file.append(EnvoiDeSource(numero: UUID().uuidString, source: "atelier", methode: methode, adresse: adresse, cible: nil, corps: nil, retouches: [], cree: Date())); ranger(compte, r) }
 }
 `;
 
 /** `programme` : la suite de main.swift, après « import Foundation ». Il reçoit le chemin d'un fichier « a.png ». */
-export async function jouerSwift(application: Application, programme: string, commandes: Commandes = {}, retoucher: (code: string) => string = (c) => c): Promise<string[]> {
-  const { fichiers } = genererProjetApple(application, { nom: 'Essai', source: 'a.humalis' });
+export async function jouerSwift(application: Application, programme: string, commandes: Commandes = {}, retoucher: (code: string) => string = (c) => c, serveur?: string): Promise<string[]> {
+  const { fichiers } = genererProjetApple(application, { nom: 'Essai', source: 'a.humalis', ...(serveur ? { serveur } : {}) });
   const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-serveur-swift-'));
   try {
@@ -51,7 +58,11 @@ export async function jouerSwift(application: Application, programme: string, co
     // « pages gardees sur l'appareil » : le vrai stockage chiffré, dans le dossier de l'essai.
     if ([...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.swift'))) noms.push('LecturesGardees.swift', 'EtatServeur.swift');
     if ([...fichiers.keys()].some((c) => c.endsWith('/EnvoisSources.swift'))) noms.push('EnvoisSources.swift');
+    if ([...fichiers.keys()].some((c) => c.endsWith('/Envois.swift'))) noms.push('Envois.swift');
+    for (let i = noms.length - 1; i >= 0; i--) if (![...fichiers.keys()].some((c) => c.endsWith(`/${noms[i]}`))) noms.splice(i, 1);
     for (const nom of noms) writeFileSync(join(dossier, nom), nom === 'EnvoisSources.swift' ? retoucher(fichier(nom)) + POUR_ESSAI_SWIFT : fichier(nom));
+    // La file du serveur de ce fichier écrit dans le dossier personnel : ici, en mémoire.
+    if (noms.includes('Envois.swift')) writeFileSync(join(dossier, 'MemoireDEssai.swift'), 'import Foundation\nenum Memoire {\n    nonisolated(unsafe) private static var garde: [String: Data] = [:]\n    static func lire<T: Decodable>(_ cle: String, fichier: Bool = false) -> T? { garde[cle].flatMap { try? JSONDecoder().decode(T.self, from: $0) } }\n    static func ecrire<T: Encodable>(_ cle: String, _ v: T, fichier: Bool = false) { garde[cle] = try? JSONEncoder().encode(v) }\n}\n');
     writeFileSync(join(dossier, 'Bouchons.swift'), `import SwiftUI
 enum Coffre {
     nonisolated(unsafe) private static var garde: [String: Data] = [:]
@@ -67,7 +78,7 @@ enum Route: Sendable {}
 `);
     writeFileSync(join(dossier, 'main.swift'), `import Foundation\n${programme}\nexit(0)\n`);
     writeFileSync(join(dossier, 'a.png'), 'x');
-    const c = spawnSync('swiftc', ['-swift-version', '5', '-module-cache-path', join(dossier, 'cache'), '-o', 'essai', ...noms, 'Bouchons.swift', 'main.swift'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, CFFIXED_USER_HOME: dossier } });
+    const c = spawnSync('swiftc', ['-swift-version', '5', '-module-cache-path', join(dossier, 'cache'), '-o', 'essai', ...noms, ...(noms.includes('Envois.swift') ? ['MemoireDEssai.swift'] : []), 'Bouchons.swift', 'main.swift'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, CFFIXED_USER_HOME: dossier } });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
     return await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier, { ...process.env, HOME: dossier, CFFIXED_USER_HOME: dossier }, commandes);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
@@ -75,6 +86,13 @@ enum Route: Sendable {}
 
 const POUR_ESSAI_KOTLIN = `    val attendent: Int get() = file(compte).size
     fun oublierPourEssai() { lectures.clear(); connus.clear() }
+    /** L'heure de l'appareil avançait d'autant quand la file a été écrite. */
+    fun avancerPourEssai(ms: Double) {
+        val m = System.currentTimeMillis() + ms
+        @Suppress("UNCHECKED_CAST")
+        ranger(compte, file(compte).map { it + mapOf("cree" to m, "essais" to 1.0, "pasAvant" to m) }, parties(compte).map { (it as Map<String, Any?>) + mapOf("quand" to m) })
+        oublierPourEssai()
+    }
     fun ajouterPourEssai(methode: String, adresse: String) { ranger(compte, file(compte) + fiche("numero" to java.util.UUID.randomUUID().toString(), "source" to "atelier", "methode" to methode, "adresse" to adresse, "retouches" to emptyList<Any?>(), "cree" to System.currentTimeMillis().toDouble()), parties(compte)) }
 `;
 

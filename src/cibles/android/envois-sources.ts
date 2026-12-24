@@ -4,6 +4,7 @@
  */
 import type { Application, FormeGardee } from '../../ri/types.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
+import { MORCEAU_INTERDIT, motifDAdresse } from '../commun/adresses.js';
 
 const chaine = (t: string): string => JSON.stringify(t).replaceAll('$', '\\$');
 export const formeKotlin = (f: FormeGardee): string => (Array.isArray(f) ? `FormeHumalis(${chaine(f[0])}, true)` : `FormeHumalis(${chaine(f)})`);
@@ -39,9 +40,10 @@ data class FormeHumalis(val sorte: String, val liste: Boolean = false)
 private val CHAMPS_GARDES: Map<String, Map<String, FormeHumalis>> = mapOf(${Object.entries(application.envoisGardes!.formes).filter(([, c]) => Object.keys(c).length).map(([nom, c]) => `\n    ${chaine(nom)} to mapOf(${Object.entries(c).map(([n, f]) => `${chaine(n)} to ${formeKotlin(f)}`).join(', ')}),`).join('')}
 )
 /** Les seules adresses qui partent de la file, « * » étant un morceau : une file retouchée ne peut rien envoyer d'autre. */
-private class AdressePermise(val source: SourceHumalis, val methode: String, val adresse: String)
-private val PERMIS: List<AdressePermise> get() = listOf(${application.envoisGardes!.permis.map((p) => `\n    AdressePermise(Sources.${nomKotlin(p.source)}, ${chaine(p.methode)}, ${chaine(p.adresse)}),`).join('')}
-)
+private class AdressePermise(val source: SourceHumalis, val methode: String, motif: String) { val motif = Regex(motif) }
+private val INTERDIT = Regex(${chaine(MORCEAU_INTERDIT)})
+private val PERMIS: List<AdressePermise> by lazy { listOf(${application.envoisGardes!.permis.map((p) => `\n    AdressePermise(Sources.${nomKotlin(p.source)}, ${chaine(p.methode)}, ${chaine(motifDAdresse(p.adresse))}),`).join('')}
+) }
 ${ENVOIS_SOURCES}`;
 
 const ENVOIS_SOURCES = String.raw`
@@ -174,6 +176,16 @@ object EnvoisDesSources {
         return SecretKeySpec(neuve, "AES")
     }
     private fun registre(compte: String): Map<String, Any?> = connus.getOrPut(compte) {
+        val lu = lireRegistre(compte)
+        // Écrit pendant que l'heure de l'appareil avançait : l'envoi date d'aujourd'hui, et n'attend pas plus que la plus longue pause.
+        val maintenant = System.currentTimeMillis().toDouble()
+        @Suppress("UNCHECKED_CAST")
+        val file = liste(lu["file"]).filterIsInstance<Map<String, Any?>>().map {
+            it + mapOf("cree" to minOf(nombre(it["cree"]), maintenant)) + if (nombre(it["pasAvant"]) > maintenant + ATTENTES.last()) mapOf("pasAvant" to 0.0) else emptyMap()
+        }
+        fiche("file" to file, "parties" to liste(lu["parties"]).filter { nombre(champ(it, "quand")) <= maintenant })
+    }
+    private fun lireRegistre(compte: String): Map<String, Any?> =
         try {
             val f = fichier(compte)
             val octets = f.readBytes()
@@ -183,8 +195,10 @@ object EnvoisDesSources {
             @Suppress("UNCHECKED_CAST")
             (lireJson(String(chiffre.doFinal(octets, 12, octets.size - 12), Charsets.UTF_8)) as? Map<String, Any?>) ?: emptyMap()
         } catch (e: Exception) { emptyMap() }
-    }
+    /** Les comptes supprimés d'ici : un envoi encore en route ne fait rien revenir sur l'appareil. */
+    private val supprimes = HashSet<String>()
     private fun ranger(compte: String, file: List<Map<String, Any?>>, parties: List<Any?>): Boolean {
+        if (compte in supprimes) return false
         val registre = fiche("file" to file, "parties" to parties)
         connus[compte] = registre
         return try {
@@ -211,6 +225,8 @@ object EnvoisDesSources {
             Session.quandCompteConnu = { avant?.invoke(); portee.launch { reessayer() } }
             // Le contenu d'un compte ne reste pas en mémoire après lui.
             Session.quandSessionFermee.add { lectures.clear(); connus.clear() }
+            // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
+            Session.quandCompteSupprime.add { compte -> ranger(compte, emptyList(), emptyList()); supprimes.add(compte) }
             val reseau = Appli.contexte.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             reseau.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) { portee.launch { reessayer() } }
@@ -221,13 +237,9 @@ object EnvoisDesSources {
     suspend fun reessayer() { echecs = 0; vider() }
 
     private fun permis(e: Map<String, Any?>): SourceHumalis? {
-        val lus = texte(e["adresse"]).split("/")
-        return PERMIS.firstOrNull { p ->
-            val voulus = p.adresse.split("/")
-            p.source.nom == e["source"] && p.methode == e["methode"] && voulus.size == lus.size && voulus.indices.all { i ->
-                if ('*' in voulus[i]) lus[i].isNotEmpty() && lus[i] != "." && lus[i] != ".." && lus[i].none { it in "?#\\" } else voulus[i] == lus[i]
-            }
-        }?.source
+        val adresse = texte(e["adresse"])
+        if (INTERDIT.containsMatchIn(adresse.substringBefore('?'))) return null
+        return PERMIS.firstOrNull { p -> p.source.nom == e["source"] && p.methode == e["methode"] && p.motif.matches(adresse) }?.source
     }
 
     private fun plusTard() {
@@ -258,7 +270,8 @@ object EnvoisDesSources {
             val e = bons.firstOrNull() ?: break
             val source = permis(e)!!
             // Le serveur a répondu qu'il ne pouvait pas : on lui laisse le temps, et les lectures continuent.
-            if (nombre(e["pasAvant"]) > System.currentTimeMillis()) { plusTard(); break }
+            val pause = nombre(e["pasAvant"]) - System.currentTimeMillis()
+            if (pause > 0 && pause <= ATTENTES.last()) { plusTard(); break }
             // Une source à session n'envoie rien sans la personne qui a fait le geste.
             if (source.session && ici.isEmpty()) break
             val numero = texte(e["numero"])
@@ -337,7 +350,7 @@ object EnvoisDesSources {
         if (pose == null || source == null || valeur == null) return valeur
         for ((repere, chemin) in pose.variables) lectures[repere] = LectureDeVariable(cle, chemin)
         val ici = compte
-        val partis = parties(ici).filter { champ(it, "source") == source.nom && nombre(champ(it, "quand")) >= lueA }.flatMap { liste(champ(it, "retouches")) }
+        val partis = parties(ici).filter { champ(it, "source") == source.nom && nombre(champ(it, "quand")) >= lueA && nombre(champ(it, "quand")) <= System.currentTimeMillis() }.flatMap { liste(champ(it, "retouches")) }
         val attendent = file(ici).filter { it["source"] == source.nom }.flatMap { liste(it["retouches"]) }
         @Suppress("UNCHECKED_CAST")
         val retouches = (partis + attendent).filterIsInstance<Map<String, Any?>>()
@@ -381,7 +394,7 @@ export function serveurKotlinAvecEnvois(code: string): string {
             @Suppress("UNCHECKED_CAST")
             val corps = (e["corps"] as? Map<String, Any?>)?.let { versJson(source.noms.envoyes(it)) }
             val r = envoyerRequete(adresseComplete(texte(e["adresse"]), null, source, emptyList()), texte(e["methode"]), corps, source, texte(e["numero"]))
-            if (r.code in 200..299) return IssueEnvoi("parti")
+            if (r.code in 200..299) return IssueEnvoi(if (estUnePage(r.corps)) "coupure" else "parti")
             val dit = texte(suivre(lireJson(r.corps), source.erreurDans))
             // Le relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui.
             if (r.code == 502 || r.code == 504 || r.code in 520..530 || (r.code == 503 && dit.isEmpty())) return IssueEnvoi("coupure")
