@@ -809,6 +809,17 @@ if (canalDeSession) canalDeSession.onmessage = ({ data }) => {
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: null }));
   void relireSession({ recue: true });
 };
+/**
+ * Quelqu'un est connecté et la page passe derrière : elle devient transparente, l'aperçu des onglets et des applications ouvertes ne montre
+ * rien d'elle. La saisie en cours et la place dans la page ne bougent pas.
+ */
+const voilees = new Map();
+globalThis.document?.addEventListener?.('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && personne.v !== null) {
+    // Une fenêtre ouverte se dessine au-dessus de tout : elle se couvre à part.
+    for (const e of [document.documentElement, ...document.querySelectorAll('dialog[open], [popover]')]) if (!voilees.has(e)) { voilees.set(e, e.style.opacity); e.style.opacity = '0'; }
+  } else { for (const [e, avant] of voilees) e.style.opacity = avant; voilees.clear(); }
+});
 let derniereLecture = 0;
 // Un onglet resté derrière a pu manquer une annonce (gelé par le navigateur) : au retour, il demande qui est là.
 globalThis.document?.addEventListener?.('visibilitychange', () => {

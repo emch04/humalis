@@ -150,6 +150,28 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     await c.close();
   }, 60_000);
 
+  it('S7 : derrière une autre fenêtre, la page d’une personne connectée ne montre rien ; au retour, tout est là, saisie comprise', async () => {
+    const { c, p } = await ouvrir();
+    const passer = (etat: string) => p.evaluate((e: string) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => e }); document.dispatchEvent(new Event('visibilitychange')); }, etat);
+    const opacite = () => p.evaluate(() => getComputedStyle(document.documentElement).opacity);
+    await p.goto(`${base}/entree`);
+    await p.getByLabel('Adresse').fill('en cours');
+    // Personne n'est connecté : rien à cacher.
+    await passer('hidden');
+    expect(await opacite()).toBe('1');
+    await passer('visible');
+    await entrer(p, 'a');
+    await chez(p, 'a');
+    await p.evaluate(() => { const d = document.createElement('dialog'); d.id = 'f'; d.textContent = 'code secret'; const s = document.createElement('input'); d.append(s); document.body.append(d); d.showModal(); s.focus(); });
+    await passer('hidden');
+    expect(await opacite()).toBe('0');
+    expect(await p.evaluate(() => getComputedStyle(document.querySelector('#f')!).opacity)).toBe('0');
+    await passer('visible');
+    expect([await opacite(), await p.evaluate(() => getComputedStyle(document.querySelector('#f')!).opacity), await p.evaluate(() => document.activeElement?.tagName)]).toEqual(['1', '1', 'INPUT']);
+    expect(await texte(p)).toContain('secret de a');
+    await c.close();
+  }, 60_000);
+
   it('S5 : ce que la personne avait rempli part avec elle ; ce qu’un visiteur a choisi survit à sa connexion ; « memorisee » reste', async () => {
     const { c, p } = await ouvrir();
     await p.goto(`${base}/entree`);

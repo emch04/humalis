@@ -588,6 +588,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
       e.ligne('enableEdgeToEdge()');
+      // Une application où l'on se connecte ne laisse pas d'image de son écran parmi les applications récentes.
+      if (aUneConnexion(application)) e.ligne('if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)');
       if (ecransDessines) e.ligne('BarreDEtat.suivre(this)');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       // Les fenêtres dessinées sont posées à part de la page : elles écoutent aussi.
@@ -595,6 +597,22 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       const racine = ouverture ? `${ouverture} { ApplicationHumalis() }` : 'ApplicationHumalis()';
       e.ligne(application.vibrationAuToucher ? `setContent { VibrationHumalis { ${racine} } }` : `setContent { ${racine} }`);
     });
+    if (aUneConnexion(application)) {
+      e.ligne();
+      e.ligne("/** Avant Android 13, l'image des applications récentes se prend en quittant l'écran : elle est refusée à ce moment-là seulement, une capture d'écran de la personne marche toujours. */");
+      e.bloc('override fun onPause() {', () => {
+        e.ligne('if (android.os.Build.VERSION.SDK_INT < 33) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)');
+        e.ligne('super.onPause()');
+      });
+    }
+    const reprise = [...(aUneConnexion(application) ? ['if (android.os.Build.VERSION.SDK_INT < 33) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)'] : []), ...(application.liensProfonds && avecApple ? ['ConnexionApple.reprise()'] : [])];
+    if (reprise.length) {
+      e.ligne();
+      e.bloc('override fun onResume() {', () => {
+        e.ligne('super.onResume()');
+        for (const l of reprise) e.ligne(l);
+      });
+    }
     e.ligne();
     e.bloc('override fun onDestroy() {', () => {
       e.ligne('if (Activite.courante === this) Activite.courante = null');
@@ -617,13 +635,6 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
         e.ligne('adresse.encodedFragment?.takeIf { it.startsWith("jeton=") }?.let { Session.jetonDeLien = android.net.Uri.decode(it.removePrefix("jeton=")) }');
         e.ligne('return true');
       });
-      if (avecApple) {
-        e.ligne();
-        e.bloc('override fun onResume() {', () => {
-          e.ligne('super.onResume()');
-          e.ligne('ConnexionApple.reprise()');
-        });
-      }
     }
   });
   if (application.liensProfonds) {
