@@ -91,7 +91,7 @@ import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
-import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
+import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
@@ -1852,8 +1852,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('app/src/main/res/xml/network_security_config.xml', SECURITE_RESEAU);
   // Le rapport d'un arrêt fatal n'existe que dans une application qui capture ses erreurs : les autres gardent les mêmes règles qu'avant.
   const regles = (xml: string): string => (application.formes?.erreurArrive ? xml : xml.replace(/^.*humalis_capture_erreurs\.xml.*\n/gm, ''));
-  fichiers.set('app/src/main/res/xml/sauvegarde.xml', regles(SAUVEGARDE));
-  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', regles(EXTRACTION_DONNEES));
+  const auNuage = (xml: string): string => (aUneConnexion(application) ? sansMemoireDansLeNuage(xml) : xml);
+  fichiers.set('app/src/main/res/xml/sauvegarde.xml', auNuage(regles(SAUVEGARDE)));
+  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', auNuage(regles(EXTRACTION_DONNEES)));
   const logo = application.site?.logo;
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
   if (octetsLogo !== undefined) fichiers.set('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', contenuBinaire(octetsLogo));

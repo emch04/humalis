@@ -303,6 +303,9 @@ export const SAUVEGARDE = `<?xml version="1.0" encoding="utf-8"?>
 </full-backup-content>
 `;
 
+/** Une application à comptes : ce que ses variables gardées et ses widgets disent d'une personne ne part pas dans la sauvegarde du nuage. */
+export const sansMemoireDansLeNuage = (xml: string): string => xml.replace(/(<(?:full-backup-content|cloud-backup)>\n)(\s+)/, '$1$2<exclude domain="sharedpref" path="humalis.memoire.xml" />\n$2');
+
 /** La même règle pour Android 12 et après : la sauvegarde dans le nuage et le transfert d'un téléphone à l'autre. */
 export const EXTRACTION_DONNEES = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis. -->
