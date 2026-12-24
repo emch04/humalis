@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { MYSQL } from '../src/cibles/serveur/mysql.js';
@@ -16,7 +16,7 @@ describe('les requêtes des comptes, traduites pour MySQL', () => {
   it('« data = $5::jsonb » compare deux valeurs JSON dans la condition, et range telle quelle dans une écriture', async () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-traduction-'));
     try {
-      writeFileSync(join(d, 'mysql.mjs'), ts.transpileModule(MYSQL, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace(/^import .* from '\.\/.*';$/gm, ''));
+      writeFileSync(join(d, 'mysql.mjs'), stripTypeScriptTypes(MYSQL).replace(/^import .* from '\.\/.*';$/gm, ''));
       const { versMysql } = (await import(pathToFileURL(join(d, 'mysql.mjs')).href)) as { versMysql(texte: string, mariadb?: boolean): string };
       const texte = 'UPDATE comptes SET data = $3::jsonb WHERE id = $4 AND data = $5::jsonb';
       expect(versMysql(texte)).toBe("UPDATE comptes SET data = $3 WHERE id = $4 AND data = JSON_EXTRACT($5, '$')");
