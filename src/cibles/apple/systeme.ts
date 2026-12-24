@@ -589,6 +589,16 @@ private struct PlaceAgrandieHumalis: Layout {
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
 }
 
+/** Les fichiers de passage de cette application, et d'elle seule : sur Mac, le dossier temporaire est commun à tous les programmes. */
+enum DossierDePassage {
+    static var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("humalis-" + (Bundle.main.bundleIdentifier ?? "application"), isDirectory: true) }
+    /** Le dossier, prêt à recevoir un fichier. */
+    static var ouvert: URL {
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+}
+
 /** Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session. */
 @MainActor enum ValeursReservees {
     private static var textes: [String] = []
@@ -693,7 +703,7 @@ private struct PlaceAgrandieHumalis: Layout {
     for ligne in lignes { for cle in ligne.keys.sorted() where !colonnes.contains(cle) { colonnes.append(cle) } }
     let corps = lignes.map { ligne in colonnes.map { celluleCsv(ligne[$0] ?? .rien) }.joined(separator: ";") }
     let texte = "\u{FEFF}" + ([colonnes.map { celluleCsv(.texte($0)) }.joined(separator: ";")] + corps).joined(separator: "\r\n")
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent(fichier)
+    let url = DossierDePassage.ouvert.appendingPathComponent(fichier)
     do {
         try texte.write(to: url, atomically: true, encoding: .utf8)
         return try await enregistrerFichier(url)
@@ -1461,7 +1471,7 @@ ${ADRESSES_SWIFT.trim()}
         let (donnees, reponse) = try await envoyerRequete(r, source: nil)
         try JetonsRequetes.verifierEncoreLa(session)
         guard (200..<300).contains(reponse.statusCode) else { throw refus(donnees, code: reponse.statusCode, source: nil) }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("bon-\(Serveur.nomDeFichier(id)).pdf")
+        let url = DossierDePassage.ouvert.appendingPathComponent("bon-\(Serveur.nomDeFichier(id)).pdf")
         do { try donnees.write(to: url) } catch { throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.") }
         return try await enregistrerFichier(url)
     }
@@ -1509,7 +1519,7 @@ ${ADRESSES_SWIFT.trim()}
         }
         try JetonsRequetes.verifierEncoreLa(session, recu)
         // Un dossier à part : le nom reste celui demandé, sans écraser un autre téléchargement.
-        let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("telechargement-\(UUID().uuidString)", isDirectory: true)
+        let dossier = DossierDePassage.ouvert.appendingPathComponent("telechargement-\(UUID().uuidString)", isDirectory: true)
         let destination = dossier.appendingPathComponent(Serveur.nomDeFichierSur(nom))
         do {
             try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
@@ -1607,7 +1617,7 @@ ${ADRESSES_SWIFT.trim()}
 
     /** Le formulaire multipart, écrit dans un fichier temporaire : les autres champs d'abord, puis le fichier, recopié par morceaux. */
     private func formulaire(_ fichier: FichierChoisi, champ: String, champs: [String: ValeurHumalis], limite: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("envoi-\(UUID().uuidString)")
+        let url = DossierDePassage.ouvert.appendingPathComponent("envoi-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: url.path, contents: nil), let sortie = try? FileHandle(forWritingTo: url) else {
             throw ErreurHumalis.refus("Le fichier n'a pas pu être préparé pour l'envoi.")
         }
@@ -1843,6 +1853,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     private func personnePartie() {
         JetonsRequetes.fins += 1
         ValeursReservees.oublier()
+        // Ses photos, ses enregistrements et ses téléchargements de passage.
+        try? FileManager.default.removeItem(at: DossierDePassage.url)
         for partie in quandPersonnePartie { partie() }
     }
 
@@ -1883,6 +1895,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     /** Demande /auth/me une seule fois, à la première lecture de la session. */
     private func demander() {
         guard demande == nil else { return }
+        if Coffre.lire(Session.cleAdieux) != nil { finirLesAdieux(tout: true) }
         demande = Task {
             let lecture = Task { await relire() }
             // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
@@ -2225,24 +2238,59 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
     var quandCompteSupprime: [@MainActor (String) async -> Void] = []
 
+    // ─── Une sortie que le serveur n'a pas entendue ───
+
+    /** Ferme cette session sur le serveur. Rien : c'est fait, ou elle n'existe plus ; sinon, les jetons avec lesquels réessayer. */
+    private func direAdieu(_ jetons: [String]) async -> [String]? {
+        func partir(_ chemin: String, _ corps: [String: String], _ avec: String) async -> (Data, Int)? {
+            guard var r = requete(chemin, methode: "POST", corps: corps) else { return nil }
+            r.setValue(avec.isEmpty ? nil : "Bearer \(avec)", forHTTPHeaderField: "Authorization")
+            guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return nil }
+            return http.statusCode >= 500 || http.statusCode == 408 || http.statusCode == 429 ? nil : (donnees, http.statusCode)
+        }
+        guard let sortie = await partir("/auth/logout", [:], jetons[0]) else { return jetons }
+        if sortie.1 != 401 || jetons[1].isEmpty { return nil }
+        // Le jeton court avait expiré : un dernier renouvellement, jamais donné à l'application, pour fermer aussi la session du serveur.
+        guard let (donnees, statut) = await partir("/auth/refresh", ["refreshToken": jetons[1]], "") else { return jetons }
+        guard (200..<300).contains(statut), let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees), case .texte(let dernier) = corps["data"]["token"], !dernier.isEmpty else { return nil }
+        let suite = corps["data"]["refreshToken"].enTexte
+        return await partir("/auth/logout", [:], dernier) == nil ? [dernier, suite.isEmpty ? jetons[1] : suite] : nil
+    }
+
+    /** Au trousseau, seulement de quoi finir cette sortie : jamais relu pour ouvrir une session. */
+    private static let cleAdieux = "humalis.adieux"
+    private var adieux: [[String]] {
+        get { Coffre.lire(Session.cleAdieux).flatMap { try? JSONDecoder().decode([[String]].self, from: $0) }?.filter { $0.count == 2 } ?? [] }
+        set { if newValue.isEmpty { Coffre.effacer(Session.cleAdieux) } else if let octets = try? JSONEncoder().encode(newValue) { Coffre.ecrire(Session.cleAdieux, octets) } }
+    }
+    private func garderAdieu(_ jetons: [String]) { adieux = Array((adieux + [jetons]).suffix(5)); finirLesAdieux() }
+
+    private var adieuxEnCours = false
+    /** Le serveur est redemandé, de moins en moins souvent, et au prochain lancement. */
+    private func finirLesAdieux(tout: Bool = false) {
+        guard !adieuxEnCours else { return }
+        adieuxEnCours = true
+        Task {
+            var delai = tout ? 0.0 : 3.0
+            while !adieux.isEmpty {
+                try? await Task.sleep(for: .seconds(delai))
+                delai = Swift.min(Swift.max(delai, 1.5) * 2, 60)
+                for a in adieux {
+                    let reste = await direAdieu(a)
+                    adieux = adieux.compactMap { $0 == a ? reste : $0 }
+                }
+            }
+            adieuxEnCours = false
+        }
+    }
+
     func seDeconnecter() async {
         // Au bout, même si l'écran qui l'a lancé s'en va pendant que le serveur répond.
         await Task {
             // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
-            let adieu = requete("/auth/logout", methode: "POST", corps: [:])
-            let suite = jetonRenouvellement
+            let fini = [jeton ?? "", jetonRenouvellement ?? ""]
             oublier()
-            func partir(_ r: URLRequest?) async -> (Data, HTTPURLResponse)? {
-                guard let r, let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return nil }
-                return (donnees, http)
-            }
-            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
-            if await partir(adieu)?.1.statusCode == 401, let suite, let (donnees, http) = await partir(requete("/auth/refresh", methode: "POST", corps: ["refreshToken": suite])), (200..<300).contains(http.statusCode),
-               case .texte(let dernier)? = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["data"]["token"] {
-                var encore = requete("/auth/logout", methode: "POST", corps: [:])
-                encore?.setValue("Bearer \(dernier)", forHTTPHeaderField: "Authorization")
-                _ = await partir(encore)
-            }
+            if fini.contains(where: { !$0.isEmpty }), let reste = await direAdieu(fini) { garderAdieu(reste) }
             await relire(voulue: true)
         }.value
     }
@@ -3143,7 +3191,7 @@ export function serveurSwift(application: Application): string {
         }
         let type = image ?? (typeContenu.isEmpty ? (rend == "son" ? "audio/wav" : "application/octet-stream") : typeContenu)
         let ext = extensionPour(type, rend: rend)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("humalis-media-\\(UUID().uuidString).\\(ext)")
+        let url = DossierDePassage.ouvert.appendingPathComponent("humalis-media-\\(UUID().uuidString).\\(ext)")
         try donnees.write(to: url, options: .atomic)
         let cle = url.absoluteString
         donneesParAdresse[cle] = (donnees: donnees, type: type)

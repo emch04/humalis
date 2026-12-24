@@ -36,7 +36,7 @@ import UniformTypeIdentifiers
 private struct Transport<T>: @unchecked Sendable { let valeur: T }
 
 private func fichierTemporaire(_ debut: String, _ extensionFichier: String) -> URL {
-    FileManager.default.temporaryDirectory.appendingPathComponent("\(debut)-\(UUID().uuidString).\(extensionFichier)")
+    DossierDePassage.ouvert.appendingPathComponent("\(debut)-\(UUID().uuidString).\(extensionFichier)")
 }
 
 private func tailleDe(_ url: URL) -> Double {
@@ -884,7 +884,7 @@ private struct EcranRecadrage: View {
         }
         let png = origine.mime == "image/png"
         let base = (origine.nom as NSString).deletingPathExtension
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent((base.isEmpty ? "photo" : base) + "-recadree." + (png ? "png" : "jpg"))
+        let url = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent((base.isEmpty ? "photo" : base) + "-recadree." + (png ? "png" : "jpg"))
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, (png ? UTType.png : UTType.jpeg).identifier as CFString, 1, nil) else {
             erreur = "Le recadrage a échoué."
