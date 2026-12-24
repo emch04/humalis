@@ -30,7 +30,7 @@ export function descriptionTable(d: Donnee): Record<string, unknown> {
     ...(schema !== undefined ? { schema } : {}),
     table: nom,
     ecrite: table.nom,
-    identifiant: table.identifiant ?? 'id',
+    ...(table.identifiants ? { identifiants: table.identifiants } : { identifiant: table.identifiant ?? 'id' }),
     champs: d.champs.map((c) => ({ champ: camel(c.nom), nom: c.nom, colonne: c.colonne ?? c.nom, genre: genreDe(c.type, c.regle), ligne: c.ligne ?? table.ligne, ...(c.regle?.genre === 'depart' && c.regle.valeur.genre === 'maintenant' ? { creation: true } : {}) })),
   };
 }
@@ -67,7 +67,7 @@ import type { Enregistrement, Filtres, Stockage } from './stockage.js';
  */
 export type GenreChamp = 'texte' | 'nombre' | 'decimal' | 'booleen' | 'date' | 'reference';
 export interface ChampTable { champ: string; nom: string; colonne: string; genre: GenreChamp; ligne: number; creation?: true }
-export interface DescriptionTable { donnee: string; ligne: number; schema?: string; table: string; ecrite: string; identifiant: string; champs: ChampTable[] }
+export interface DescriptionTable { donnee: string; ligne: number; schema?: string; table: string; ecrite: string; identifiant?: string; identifiants?: string[]; champs: ChampTable[] }
 
 /** « ou total est superieur a 100 » : une comparaison faite par la base. */
 export interface Condition { champ: string; operateur: 'egal' | 'different' | 'superieur' | 'inferieur' | 'contient' | 'commencePar' | 'finitPar'; valeur: unknown }
@@ -80,7 +80,7 @@ interface Requetes {
 
 /** Ce que la base dit d'une colonne nommée, lu au démarrage. */
 interface ColonneLue { type: string; parDefaut: boolean }
-interface TableLue { colonnes: Map<string, ColonneLue>; identifiant: ColonneLue }
+interface TableLue { colonnes: Map<string, ColonneLue>; identifiant?: ColonneLue; identifiants?: ColonneLue[] }
 
 const NOM = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 const guillemets = (nom: string): string => {
@@ -125,21 +125,52 @@ export async function lireTablesExistantes(base: Requetes, tables: DescriptionTa
     }
     const colonnes = new Map(rows.map((l) => [String(l.column_name), l]));
     const lue = (l: Record<string, unknown>): ColonneLue => ({ type: String(l.udt_name), parDefaut: l.column_default !== null || l.is_identity === 'YES' || l.is_generated !== 'NEVER' });
-    const table: TableLue = { colonnes: new Map(), identifiant: { type: '', parDefaut: false } };
-    const id = colonnes.get(d.identifiant);
-    if (!id) fautes.push('la colonne d\'identifiant « ' + d.identifiant + ' » n\'existe pas dans la table « ' + d.ecrite + ' » (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
-    else {
-      table.identifiant = lue(id);
-      if (!COMPATIBLES.identifiant.includes(table.identifiant.type)) {
-        fautes.push('l\'identifiant « ' + d.identifiant + ' » de la table « ' + d.ecrite + ' » est de type ' + enClair(table.identifiant.type) + ' : il faut uuid, un entier ou un texte (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
-      } else if (ENTIERS.includes(table.identifiant.type) && !table.identifiant.parDefaut) {
-        fautes.push('l\'identifiant « ' + d.identifiant + ' » de la table « ' + d.ecrite + ' » est un entier sans valeur par défaut : Humalis ne choisit pas les numéros d\'une table existante ; donnez-lui une séquence (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+    const table: TableLue = { colonnes: new Map() };
+    if (d.identifiants && d.identifiants.length > 0) {
+      const idsLues: ColonneLue[] = [];
+      let tousPresents = true;
+      for (const col of d.identifiants) {
+        const l = colonnes.get(col);
+        if (!l) {
+          tousPresents = false;
+          fautes.push('la colonne d\'identifiant « ' + col + ' » n\'existe pas dans la table « ' + d.ecrite + ' » (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+          continue;
+        }
+        const c = lue(l);
+        if (!COMPATIBLES.identifiant.includes(c.type)) {
+          fautes.push('l\'identifiant « ' + col + ' » de la table « ' + d.ecrite + ' » est de type ' + enClair(c.type) + ' : il faut uuid, un entier ou un texte (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+        }
+        if (l.is_nullable !== 'NO') {
+          fautes.push('la colonne d\'identifiant « ' + col + ' » de la table « ' + d.ecrite + ' » peut être NULL : chaque colonne d\'une clé composée doit être NOT NULL (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+        }
+        idsLues.push(c);
       }
-      const unique = await base.query(
-        'SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indrelid = to_regclass($1) AND i.indisunique AND i.indnatts = 1 AND i.indpred IS NULL AND a.attname = $2 LIMIT 1',
-        [nomComplet(d), d.identifiant],
-      );
-      if (unique.rows.length === 0) fautes.push('la colonne « ' + d.identifiant + ' » de la table « ' + d.ecrite + ' » n\'est ni sa clé primaire ni unique : une fiche doit désigner une seule ligne (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+      table.identifiants = idsLues;
+      if (tousPresents) {
+        const triees = [...d.identifiants].sort();
+        const unique = await base.query(
+          'SELECT 1 FROM pg_index i WHERE i.indrelid = to_regclass($1) AND i.indisunique AND i.indnatts = $2 AND i.indpred IS NULL AND (SELECT array_agg(a.attname::text ORDER BY a.attname) FROM unnest(i.indkey::int2[]) AS k(attnum) JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum) = $3::text[] LIMIT 1',
+          [nomComplet(d), d.identifiants.length, triees],
+        );
+        if (unique.rows.length === 0) fautes.push('les colonnes « ' + d.identifiants.join(', ') + ' » de la table « ' + d.ecrite + ' » ne sont ni sa clé primaire ni uniques ensemble : une fiche doit désigner une seule ligne (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+      }
+    } else {
+      const colId = d.identifiant ?? 'id';
+      const id = colonnes.get(colId);
+      if (!id) fautes.push('la colonne d\'identifiant « ' + colId + ' » n\'existe pas dans la table « ' + d.ecrite + ' » (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+      else {
+        table.identifiant = lue(id);
+        if (!COMPATIBLES.identifiant.includes(table.identifiant.type)) {
+          fautes.push('l\'identifiant « ' + colId + ' » de la table « ' + d.ecrite + ' » est de type ' + enClair(table.identifiant.type) + ' : il faut uuid, un entier ou un texte (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+        } else if (ENTIERS.includes(table.identifiant.type) && !table.identifiant.parDefaut) {
+          fautes.push('l\'identifiant « ' + colId + ' » de la table « ' + d.ecrite + ' » est un entier sans valeur par défaut : Humalis ne choisit pas les numéros d\'une table existante ; donnez-lui une séquence (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+        }
+        const unique = await base.query(
+          'SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indrelid = to_regclass($1) AND i.indisunique AND i.indnatts = 1 AND i.indpred IS NULL AND a.attname = $2 LIMIT 1',
+          [nomComplet(d), colId],
+        );
+        if (unique.rows.length === 0) fautes.push('la colonne « ' + colId + ' » de la table « ' + d.ecrite + ' » n\'est ni sa clé primaire ni unique : une fiche doit désigner une seule ligne (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
+      }
     }
     for (const c of d.champs) {
       const l = colonnes.get(c.colonne);
@@ -153,7 +184,7 @@ export async function lireTablesExistantes(base: Requetes, tables: DescriptionTa
       }
       table.colonnes.set(c.colonne, colonne);
     }
-    const nommees = new Set([d.identifiant, ...d.champs.map((c) => c.colonne)]);
+    const nommees = new Set([...(d.identifiants ?? [d.identifiant ?? 'id']), ...d.champs.map((c) => c.colonne)]);
     for (const [nom, l] of colonnes) {
       if (nommees.has(nom) || l.is_nullable !== 'NO' || lue(l).parDefaut) continue;
       fautes.push('la colonne « ' + nom + ' » de la table « ' + d.ecrite + ' » est obligatoire (NOT NULL, sans valeur par défaut) et le programme ne la remplit pas : nommez-la dans la donnée ' + d.donnee + ' (ligne ' + d.ligne + '), ou donnez-lui une valeur par défaut dans la base.');
@@ -184,6 +215,7 @@ function pourLaColonne(type: string, valeur: unknown): unknown {
   }
   if (type === 'bool') return typeof valeur === 'boolean' ? valeur : IMPOSSIBLE;
   if (type === 'date' || type === 'timestamp' || type === 'timestamptz') return typeof valeur === 'string' && !Number.isNaN(Date.parse(valeur)) ? valeur : IMPOSSIBLE;
+  if (typeof valeur === 'string' && valeur.includes('\0')) return IMPOSSIBLE;
   return typeof valeur === 'string' || typeof valeur === 'number' || typeof valeur === 'boolean' ? String(valeur) : IMPOSSIBLE;
 }
 
@@ -225,10 +257,13 @@ const AGREGATS: Record<string, string> = { somme: 'sum', moyenne: 'avg', minimum
 export function creerStockageTable(base: Requetes, d: DescriptionTable): StockageTable {
   const parChamp = new Map(d.champs.map((c) => [c.champ, c]));
   const nomTable = nomComplet(d);
-  const colonneId = guillemets(d.identifiant);
-  const choix = [colonneId, ...d.champs.map((c) => guillemets(c.colonne))].join(', ');
+  const composee = d.identifiants !== undefined && d.identifiants.length > 0;
+  const colonnesId = composee ? d.identifiants! : [d.identifiant ?? 'id'];
+  const colonnesIdSql = colonnesId.map(guillemets);
+  const colonneId = colonnesIdSql[0]!;
+  const choix = [...new Set([...colonnesIdSql, ...d.champs.map((c) => guillemets(c.colonne))])].join(', ');
   // Dans l'ordre de création quand le programme nomme l'instant de création (« au depart maintenant »), comme les autres données.
-  const ordre = [...d.champs.filter((c) => c.creation).map((c) => guillemets(c.colonne)), colonneId].join(', ');
+  const ordre = [...new Set([...d.champs.filter((c) => c.creation).map((c) => guillemets(c.colonne)), ...colonnesIdSql])].join(', ');
   const lue = (): TableLue => {
     const table = lues.get(d.donnee);
     if (!table) throw new Error('la table « ' + d.ecrite + ' » n\'a pas été relue au démarrage');
@@ -236,7 +271,10 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
   };
   const typeDe = (c: ChampTable) => lue().colonnes.get(c.colonne)!.type;
   const lire = (ligne: Record<string, unknown>): Enregistrement => {
-    const fiche: Enregistrement = { id: String(ligne[d.identifiant]) };
+    const id = composee
+      ? colonnesId.map((col, i) => encodeURIComponent(String(lireValeur('identifiant', lue().identifiants![i]!.type, ligne[col])))).join('|')
+      : String(ligne[colonnesId[0]!]);
+    const fiche: Enregistrement = { id };
     for (const c of d.champs) {
       const v = ligne[c.colonne];
       if (v !== null && v !== undefined) fiche[c.champ] = lireValeur(c.genre, typeDe(c), v);
@@ -250,18 +288,49 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
       throw erreurPropre(e);
     }
   };
-  /** La colonne d'un champ du programme ; « id » est l'identifiant. Un autre nom n'atteint jamais la base. */
+  /** La colonne d'un champ du programme ; « id » est l'identifiant (simple). Un autre nom n'atteint jamais la base. */
   const colonneDe = (champ: string): { sql: string; type: string } => {
-    if (champ === 'id') return { sql: colonneId, type: lue().identifiant.type };
+    if (champ === 'id' && !composee) return { sql: colonneId, type: lue().identifiant!.type };
     const c = parChamp.get(champ);
     if (!c) throw new Error('« ' + champ + ' » n\'est pas un champ de ' + d.donnee);
     return { sql: guillemets(c.colonne), type: typeDe(c) };
   };
+  const idPour = (id: string): unknown[] | typeof IMPOSSIBLE => {
+    if (!composee) {
+      const v = pourLaColonne(lue().identifiant!.type, id);
+      return v === IMPOSSIBLE || v === null ? IMPOSSIBLE : [v];
+    }
+    const morceaux = id.split('|');
+    if (morceaux.length !== colonnesId.length) return IMPOSSIBLE;
+    const vals: unknown[] = [];
+    const types = lue().identifiants!;
+    for (let i = 0; i < morceaux.length; i++) {
+      let decode: string;
+      try {
+        decode = decodeURIComponent(morceaux[i]!);
+      } catch {
+        return IMPOSSIBLE;
+      }
+      const v = pourLaColonne(types[i]!.type, decode);
+      if (v === IMPOSSIBLE || v === null) return IMPOSSIBLE;
+      vals.push(v);
+    }
+    return vals;
+  };
+  const clauseId = (vals: unknown[], depart: number) =>
+    colonnesIdSql.map((col, i) => col + ' = $' + (depart + i)).join(' AND ');
   /** WHERE … : null quand aucune ligne ne peut convenir (une valeur que la colonne ne peut pas contenir). */
   const ou = (filtres: FiltresTable | undefined, valeurs: unknown[]): string | null => {
     const morceaux: string[] = [];
     const param = (v: unknown) => '$' + valeurs.push(v);
     for (const [champ, brut] of Object.entries(filtres?.egal ?? {})) {
+      if (champ === 'id' && composee) {
+        if (typeof brut !== 'string') return null;
+        const ids = idPour(brut);
+        if (ids === IMPOSSIBLE) return null;
+        morceaux.push(colonnesIdSql.map((col, i) => col + ' = ' + param(ids[i])).join(' AND '));
+        continue;
+      }
       const { sql: col, type } = colonneDe(champ);
       const v = pourLaColonne(type, brut);
       if (v === IMPOSSIBLE) return null;
@@ -272,6 +341,16 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
       morceaux.push('regexp_replace(' + col + "::text, '[[:space:]\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u3000+-]', '', 'g') = " + param(filtres.numero.valeur));
     }
     for (const condition of filtres?.conditions ?? []) {
+      if (condition.champ === 'id' && composee) {
+        const ids = typeof condition.valeur === 'string' ? idPour(condition.valeur) : IMPOSSIBLE;
+        if (condition.operateur === 'different') {
+          if (ids !== IMPOSSIBLE) morceaux.push('NOT (' + colonnesIdSql.map((col, i) => col + ' = ' + param(ids[i])).join(' AND ') + ')');
+          continue;
+        }
+        if (condition.operateur !== 'egal' || ids === IMPOSSIBLE) return null;
+        morceaux.push(colonnesIdSql.map((col, i) => col + ' = ' + param(ids[i])).join(' AND '));
+        continue;
+      }
       const { sql: col, type } = colonneDe(condition.champ);
       if (condition.operateur === 'contient' || condition.operateur === 'commencePar' || condition.operateur === 'finitPar') {
         const p = param(condition.valeur === null || condition.valeur === undefined ? '' : String(condition.valeur));
@@ -293,7 +372,6 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
     }
     return morceaux.length ? ' WHERE ' + morceaux.join(' AND ') : '';
   };
-  const idPour = (id: string): unknown => pourLaColonne(lue().identifiant.type, id);
   const ecrites = (valeurs: Record<string, unknown>) => {
     const colonnes: string[] = [];
     const parametres: unknown[] = [];
@@ -323,17 +401,19 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
       return stockage.listerAvec(filtres ?? { egal: {} });
     },
     async trouver(id, pourEcrire) {
-      const v = idPour(id);
-      if (v === IMPOSSIBLE || v === null) return null;
-      const { rows } = await sql('SELECT ' + choix + ' FROM ' + nomTable + ' WHERE ' + colonneId + ' = $1' + (pourEcrire ? ' FOR UPDATE' : ''), [v]);
+      const vals = idPour(id);
+      if (vals === IMPOSSIBLE) return null;
+      const { rows } = await sql('SELECT ' + choix + ' FROM ' + nomTable + ' WHERE ' + clauseId(vals, 1) + (pourEcrire ? ' FOR UPDATE' : ''), vals);
       return rows[0] ? lire(rows[0]) : null;
     },
     async creer(valeurs) {
       const { colonnes, parametres } = ecrites(valeurs);
-      const identifiant = lue().identifiant;
-      if (!identifiant.parDefaut && !colonnes.includes(colonneId)) {
-        colonnes.unshift(colonneId);
-        parametres.unshift(randomUUID());
+      if (!composee) {
+        const identifiant = lue().identifiant!;
+        if (!identifiant.parDefaut && !colonnes.includes(colonneId)) {
+          colonnes.unshift(colonneId);
+          parametres.unshift(randomUUID());
+        }
       }
       const texte = colonnes.length
         ? 'INSERT INTO ' + nomTable + ' (' + colonnes.join(', ') + ') VALUES (' + colonnes.map((_, i) => '$' + (i + 1)).join(', ') + ') RETURNING ' + choix
@@ -341,18 +421,18 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
       return lire((await sql(texte, parametres)).rows[0]!);
     },
     async modifier(id, valeurs) {
-      const v = idPour(id);
-      if (v === IMPOSSIBLE || v === null) return null;
+      const vals = idPour(id);
+      if (vals === IMPOSSIBLE) return null;
       const { colonnes, parametres } = ecrites(valeurs);
       if (colonnes.length === 0) return stockage.trouver(id);
-      const texte = 'UPDATE ' + nomTable + ' SET ' + colonnes.map((c, i) => c + ' = $' + (i + 1)).join(', ') + ' WHERE ' + colonneId + ' = $' + (colonnes.length + 1) + ' RETURNING ' + choix;
-      const { rows } = await sql(texte, [...parametres, v]);
+      const texte = 'UPDATE ' + nomTable + ' SET ' + colonnes.map((c, i) => c + ' = $' + (i + 1)).join(', ') + ' WHERE ' + clauseId(vals, colonnes.length + 1) + ' RETURNING ' + choix;
+      const { rows } = await sql(texte, [...parametres, ...vals]);
       return rows[0] ? lire(rows[0]) : null;
     },
     async supprimer(id) {
-      const v = idPour(id);
-      if (v === IMPOSSIBLE || v === null) return false;
-      return ((await sql('DELETE FROM ' + nomTable + ' WHERE ' + colonneId + ' = $1', [v])).rowCount ?? 0) > 0;
+      const vals = idPour(id);
+      if (vals === IMPOSSIBLE) return false;
+      return ((await sql('DELETE FROM ' + nomTable + ' WHERE ' + clauseId(vals, 1), vals)).rowCount ?? 0) > 0;
     },
     async calculer(operation, champ, filtres) {
       const valeurs: unknown[] = [];

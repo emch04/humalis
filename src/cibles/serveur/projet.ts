@@ -1,4 +1,6 @@
+import { ModeleAAdapter } from '../commun/modele-a-adapter.js';
 import { codeGardeDesMembres, codePremierMembre, MEMBRES_TS } from './membres.js';
+import { avecModuleRefus, avecRefusPersonnalises, REFUS_TS } from './refus.js';
 import { avecTablesExistantes, codeDemarrageTables, constanteTables, TABLES_TS } from './tables-existantes.js';
 import { avecTon } from '../commun/ton.js';
 import { experiencesServeurTs } from './experiences.js';
@@ -291,7 +293,27 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   for (const [chemin, contenu] of fichiersDeploiement(serveur)) fichiers.set(chemin, contenu);
   fichiers.set('.env.exemple', envExemple(serveur, options.politiqueParDefaut, hybride));
   fichiers.set('LISEZMOI.md', lisezmoi(serveur, options));
-  fichiers.set('src/humalis/verifier.ts', VERIFIER);
+  const avecPropre = serveur.donnees.some((d) => d.champs.some((c) => c.propre));
+  fichiers.set(
+    'src/humalis/verifier.ts',
+    avecPropre
+      ? new ModeleAAdapter(VERIFIER, 'verifier.ts').replace(
+          'regles: { duServeur?: string[]; duSite?: string[]; nonVides?: string[]; fixes?: string[]; bornes?: Record<string, Bornes>; parDefaut?: Record<string, unknown> } = {},',
+          'regles: { duServeur?: string[]; duSite?: string[]; nonVides?: string[]; propres?: string[]; fixes?: string[]; bornes?: Record<string, Bornes>; parDefaut?: Record<string, unknown> } = {},',
+        ).replace(
+          '    const recu = (corps as Record<string, unknown>)[champ];',
+          '    let recu = (corps as Record<string, unknown>)[champ];',
+        ).replace(
+          '    if (regles.nonVides?.includes(champ) && (Array.isArray(recu) ? recu.length === 0 : typeof recu === \'string\' && recu.trim() === \'\')) {',
+          `    if (regles.propres?.includes(champ) && typeof recu === 'string') {
+      const nettoye = recu.trim().replace(/\\s+/g, ' ');
+      if (/[\\u0000-\\u001f\\u007f]/.test(nettoye)) return { erreur: \`le champ « \${champ} » ne doit pas contenir de caractère de contrôle\` };
+      recu = nettoye;
+    }
+    if (regles.nonVides?.includes(champ) && (Array.isArray(recu) ? recu.length === 0 : typeof recu === 'string' && recu.trim() === '')) {`,
+        ).texte
+      : VERIFIER,
+  );
   // « … peut creer … avec verification humaine » : le contrôle anti-robots, vérifié par le pack de sécurité.
   if (avecVerificationHumaine(complet)) fichiers.set('src/humalis/verification.ts', VERIFICATION_TS);
   fichiers.set('src/humalis/stockage.ts', STOCKAGE);
@@ -305,7 +327,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   if (avecWebsockets(serveur)) fichiers.set('src/humalis/websocket.ts', websocketTs());
   if (serveur.salons?.length) fichiers.set('src/humalis/salons.ts', salonsTs());
   fichiers.set('src/humalis/compresser.ts', COMPRESSER);
-  fichiers.set('src/humalis/renouvellements.ts', RENOUVELLEMENTS);
+  fichiers.set('src/humalis/renouvellements.ts', avecTablesExistantes(serveur) ? renouvellementsSurBaseExistante(RENOUVELLEMENTS) : RENOUVELLEMENTS);
   fichiers.set('src/humalis/sessions.ts', SESSIONS);
   if (serveur.captureErreurs) fichiers.set('src/humalis/capture-erreurs.ts', codeCaptureErreurs(serveur));
   if (serveur.relaisErreurs) fichiers.set('src/humalis/relais-erreurs.ts', codeRelaisErreurs(serveur.relaisErreurs, variablesCapture(serveur.captureErreurs?.requetes ?? [])));
@@ -368,6 +390,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   if (avecModuleCache(serveur)) fichiers.set('src/humalis/cache.ts', CACHE);
   if (compteRelu(serveur) || serveur.routes.some((r) => r.actions?.length && serveur.donnees.find((d) => d.nom === r.donnee)?.par)) fichiers.set('src/humalis/separation.ts', SEPARATION);
   if (serveur.rolesDans) fichiers.set('src/humalis/membres.ts', MEMBRES_TS);
+  if (avecModuleRefus(serveur)) fichiers.set('src/humalis/refus.ts', REFUS_TS);
   if (avecLogique(serveur)) fichiers.set('src/humalis/logique.ts', LOGIQUE);
   if (avecFileAttente(serveur)) fichiers.set('src/humalis/file-attente.ts', FILE_ATTENTE_TS);
   if (avecApiExterne(serveur)) fichiers.set('src/humalis/api-externe.ts', codeApiExterne());
@@ -788,6 +811,7 @@ function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     `# Le plus grand nombre de fiches qu'une lecture de liste renvoie (1000 par défaut). La suite se lit avec ?depuis=1000.\nHUMALIS_LISTE_MAX=`,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
+    ...(avecTablesExistantes(serveur) ? [`# Comptes et sessions déjà en base : champ de l'empreinte du mot de passe (passwordHash par défaut),\n# table des renouvellements (sessions_renouvellement par défaut), tables des révocations (jetons_fermes, comptes_fermes),\n# émetteur et audience des jetons JWT.\nHUMALIS_CHAMP_MOT_DE_PASSE=\nHUMALIS_TABLE_RENOUVELLEMENTS=\nHUMALIS_TABLE_JETONS_REVOQUES=\nHUMALIS_TABLE_COMPTES_REVOQUES=\nHUMALIS_JWT_EMETTEUR=\nHUMALIS_JWT_AUDIENCE=\n`] : []),
     ...(avecIa(serveur) ? [envIa(serveur)] : []),
     ...(avecTranscription(serveur) ? [ENV_TRANSCRIPTION] : []),
     ...(avecMcp(serveur) ? [envMcp(serveur)] : []),
@@ -846,6 +870,170 @@ HUMALIS_COMPTES_CLE_PRIVEE=` : `# Ce service prend ses comptes chez « ${projet.
 HUMALIS_COMPTES_CLE_PUBLIQUE=`}
 # Derrière le relais « entree » : HUMALIS_RELAIS=1, pour que les limites comptent chaque visiteur.
 `;
+}
+
+/**
+ * Adapte creerMagasinPostgres quand une base existante possède déjà sa propre table de renouvellements
+ * (ex. sessions_renouvellement avec compte_id et TIMESTAMPTZ, sans colonne debut) ou une table nommée par
+ * HUMALIS_TABLE_RENOUVELLEMENTS. Ne modifie jamais une table existante.
+ */
+function renouvellementsSurBaseExistante(code: string): string {
+  const debutRev = code.indexOf('export function creerRevocationsPostgres(');
+  const fin = code.indexOf('\n/**\n * La borne que seul le serveur vérifie', debutRev);
+  if (debutRev < 0 || fin < 0) throw new Error('projet.ts : creerRevocationsPostgres introuvable');
+  const remplace = String.raw`export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds: number): Promise<boolean> } {
+  const nomValide = (brut: string | undefined, defaut: string) => (/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(brut?.trim() ?? '') ? brut!.trim() : defaut);
+  const tableJetons = nomValide(process.env.HUMALIS_TABLE_JETONS_REVOQUES, 'jetons_fermes');
+  const tableComptes = nomValide(process.env.HUMALIS_TABLE_COMPTES_REVOQUES, 'comptes_fermes');
+  const jetonsSql = '"' + tableJetons + '"';
+  const comptesSql = '"' + tableComptes + '"';
+  let schema: { jetonsDate: boolean; colCompte: string; colAvant: string; comptesDate: boolean } | undefined;
+  let prete: Promise<unknown> | undefined;
+  const preparer = () =>
+    (prete ??= (async () => {
+      const [rJ, rC] = await Promise.all([
+        pool.query('SELECT column_name, udt_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1', [tableJetons]),
+        pool.query('SELECT column_name, udt_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1', [tableComptes]),
+      ]);
+      const colsJ = new Map(rJ.rows.map((r) => [String(r.column_name), String(r.udt_name)]));
+      const colsC = new Map(rC.rows.map((r) => [String(r.column_name), String(r.udt_name)]));
+      if (rJ.rows.length === 0) await pool.query('CREATE TABLE IF NOT EXISTS ' + jetonsSql + ' (jti TEXT PRIMARY KEY, expire_le BIGINT NOT NULL)');
+      if (rC.rows.length === 0) await pool.query('CREATE TABLE IF NOT EXISTS ' + comptesSql + ' (utilisateur TEXT PRIMARY KEY, avant BIGINT NOT NULL)');
+      const colAvant = colsC.has('avant_le') ? 'avant_le' : 'avant';
+      schema = {
+        jetonsDate: colsJ.get('expire_le') === 'timestamptz' || colsJ.get('expire_le') === 'timestamp',
+        colCompte: colsC.has('compte_id') ? 'compte_id' : 'utilisateur',
+        colAvant,
+        comptesDate: colsC.get(colAvant) === 'timestamptz' || colsC.get(colAvant) === 'timestamp',
+      };
+    })().catch((erreur: unknown) => {
+      prete = undefined;
+      throw erreur;
+    }));
+  const versSql = (ms: number, enDate: boolean) => (enDate ? new Date(ms) : ms);
+  const versMs = (v: unknown) => (v instanceof Date ? v.getTime() : Number(v));
+  return {
+    async revoke(jti, expiresAt) {
+      if (!jti) return;
+      await preparer();
+      const fin = Number(expiresAt);
+      const maintenant = Date.now();
+      await pool.query('DELETE FROM ' + jetonsSql + ' WHERE expire_le < $1', [versSql(maintenant, schema!.jetonsDate)]);
+      await pool.query('INSERT INTO ' + jetonsSql + ' (jti, expire_le) VALUES ($1, $2) ON CONFLICT (jti) DO UPDATE SET expire_le = EXCLUDED.expire_le', [jti, versSql(Number.isFinite(fin) ? fin : maintenant, schema!.jetonsDate)]);
+    },
+    async isRevoked(jti) {
+      if (!jti) return false;
+      await preparer();
+      return (await pool.query('SELECT 1 FROM ' + jetonsSql + ' WHERE jti = $1 AND expire_le >= $2', [jti, versSql(Date.now(), schema!.jetonsDate)])).rows.length > 0;
+    },
+    async revokeAllForUser(userId, revokedBeforeMs) {
+      if (!userId) return;
+      await preparer();
+      const avant = Number(revokedBeforeMs);
+      await pool.query('INSERT INTO ' + comptesSql + ' (' + schema!.colCompte + ', ' + schema!.colAvant + ') VALUES ($1, $2) ON CONFLICT (' + schema!.colCompte + ') DO UPDATE SET ' + schema!.colAvant + ' = GREATEST(' + comptesSql + '.' + schema!.colAvant + ', EXCLUDED.' + schema!.colAvant + ')', [userId, versSql(Number.isFinite(avant) ? avant : Date.now(), schema!.comptesDate)]);
+    },
+    async isRevokedForUser(userId, issuedAtSeconds) {
+      const emis = Number(issuedAtSeconds) * 1000;
+      if (!userId || !Number.isFinite(emis)) return false;
+      await preparer();
+      const { rows } = await pool.query('SELECT ' + schema!.colAvant + ' AS avant FROM ' + comptesSql + ' WHERE ' + schema!.colCompte + ' = $1', [userId]);
+      return rows.length > 0 && emis <= versMs(rows[0]!.avant);
+    },
+  };
+}
+
+export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements {
+  const nomBrut = process.env.HUMALIS_TABLE_RENOUVELLEMENTS?.trim() || 'sessions_renouvellement';
+  const table = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(nomBrut) ? nomBrut : 'sessions_renouvellement';
+  const tableSql = '"' + table + '"';
+  let schema: { compte: string; avecDebut: boolean; enDate: boolean } | undefined;
+  let prete: Promise<unknown> | undefined;
+  const preparer = () =>
+    (prete ??= (async () => {
+      const { rows } = await pool.query(
+        'SELECT column_name, udt_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1',
+        [table],
+      );
+      if (rows.length > 0) {
+        const cols = new Map(rows.map((r) => [String(r.column_name), String(r.udt_name)]));
+        schema = {
+          compte: cols.has('compte_id') ? 'compte_id' : 'utilisateur',
+          avecDebut: cols.has('debut'),
+          enDate: cols.get('cree_le') === 'timestamptz' || cols.get('cree_le') === 'timestamp',
+        };
+        return;
+      }
+      await pool.query(
+        'CREATE TABLE IF NOT EXISTS ' + tableSql + ' (id TEXT PRIMARY KEY, famille TEXT NOT NULL, utilisateur TEXT NOT NULL, empreinte TEXT NOT NULL UNIQUE, cree_le BIGINT NOT NULL, debut BIGINT NOT NULL, expire_le BIGINT NOT NULL, consomme_le BIGINT, revoque_le BIGINT);' +
+          ' CREATE INDEX IF NOT EXISTS ' + table + '_famille ON ' + tableSql + ' (famille);' +
+          ' CREATE INDEX IF NOT EXISTS ' + table + '_utilisateur ON ' + tableSql + ' (utilisateur);',
+      );
+      schema = { compte: 'utilisateur', avecDebut: true, enDate: false };
+    })().catch((erreur: unknown) => {
+      prete = undefined;
+      throw erreur;
+    }));
+  const versSql = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : schema!.enDate ? new Date(ms) : ms);
+  const versMs = (v: unknown): number | null => (v === null || v === undefined ? null : v instanceof Date ? v.getTime() : Number(v));
+  const lire = (l: Record<string, unknown>): LigneRenouvellement => ({
+    id: String(l.id),
+    familyId: String(l.famille),
+    userId: String(l[schema!.compte]),
+    hash: String(l.empreinte),
+    createdAt: versMs(l.cree_le)!,
+    familyStartedAt: versMs(schema!.avecDebut ? l.debut : l.cree_le)!,
+    expiresAt: versMs(l.expire_le)!,
+    consumedAt: versMs(l.consomme_le),
+    revokedAt: versMs(l.revoque_le),
+  });
+  return {
+    async save(ligne) {
+      await preparer();
+      const l = ligne as LigneRenouvellement;
+      if (schema!.avecDebut) {
+        await pool.query(
+          'INSERT INTO ' + tableSql + ' (id, famille, ' + schema!.compte + ', empreinte, cree_le, debut, expire_le, consomme_le, revoque_le) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+          [l.id, l.familyId, l.userId, l.hash, versSql(l.createdAt), versSql(l.familyStartedAt ?? l.createdAt), versSql(l.expiresAt), versSql(l.consumedAt), versSql(l.revokedAt)],
+        );
+      } else {
+        await pool.query(
+          'INSERT INTO ' + tableSql + ' (id, famille, ' + schema!.compte + ', empreinte, cree_le, expire_le, consomme_le, revoque_le) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [l.id, l.familyId, l.userId, l.hash, versSql(l.createdAt), versSql(l.expiresAt), versSql(l.consumedAt), versSql(l.revokedAt)],
+        );
+      }
+    },
+    async findByHash(hash) {
+      await preparer();
+      const { rows } = await pool.query('SELECT * FROM ' + tableSql + ' WHERE empreinte = $1', [hash]);
+      return rows[0] ? lire(rows[0]) : null;
+    },
+    async markConsumed(id, at) {
+      await preparer();
+      await pool.query('UPDATE ' + tableSql + ' SET consomme_le = $2 WHERE id = $1', [id, versSql(at)]);
+    },
+    async revokeFamily(familyId, at) {
+      await preparer();
+      await pool.query('UPDATE ' + tableSql + ' SET revoque_le = COALESCE(revoque_le, $2) WHERE famille = $1', [familyId, versSql(at)]);
+    },
+    async revokeAllForUser(userId, at) {
+      await preparer();
+      await pool.query('UPDATE ' + tableSql + ' SET revoque_le = COALESCE(revoque_le, $2) WHERE ' + schema!.compte + ' = $1', [userId, versSql(at)]);
+    },
+    async deleteExpired(before) {
+      await preparer();
+      const resultat = await pool.query('DELETE FROM ' + tableSql + ' WHERE expire_le <= $1', [versSql(before)]);
+      return resultat.rowCount ?? 0;
+    },
+    async debutDeFamille(familyId) {
+      await preparer();
+      const col = schema!.avecDebut ? 'debut' : 'cree_le';
+      const { rows } = await pool.query('SELECT MIN(' + col + ') AS debut FROM ' + tableSql + ' WHERE famille = $1', [familyId]);
+      return versMs(rows[0]?.debut);
+    },
+  };
+}
+`;
+  return code.slice(0, debutRev) + remplace + code.slice(fin);
 }
 
 /**
@@ -2331,8 +2519,33 @@ function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTem
           const ch = donneeRoute.champs.find((c) => simplifier(c.nom) === simplifier(p));
           return ch ? [{ param: p, champ: camel(ch.nom) }] : [];
         });
-      const envelopperListe = (expr: string) => (route.enveloppe ? `{ ${JSON.stringify(route.enveloppe.liste)}: ${expr} }` : expr);
-      const envelopperFiche = (expr: string) => (route.enveloppe?.fiche ? `{ ${JSON.stringify(route.enveloppe.fiche)}: ${expr} }` : expr);
+      const champsOrdre = donneeRoute.champs.map((c) => camel(c.nom));
+      const champCreation = donneeRoute.membres === 'groupe' ? donneeRoute.champs.find((c) => c.regle?.genre === 'depart' && c.regle.valeur.genre === 'maintenant')?.nom : undefined;
+      const msgLecture = route.enveloppe?.message;
+      const msgModif = route.enveloppe?.messageModification ?? route.enveloppe?.message;
+      const formaterFiche = (expr: string, msg?: { fr: string; en?: string }) => {
+        const env = route.enveloppe;
+        if (!env || (!env.avecRole && !msg)) {
+          return env?.fiche ? `{ ${JSON.stringify(env.fiche)}: ${expr} }` : expr;
+        }
+        const rendu = env.avecRole
+          ? `ordonnerFiche(f, ${JSON.stringify(champsOrdre)}, roleDansLeGroupe(req, f, separation${variable}))`
+          : 'f';
+        if (msg) {
+          return `((f) => { const rendue = ${rendu}; return { ${JSON.stringify(env.fiche!)}: rendue, message: rendreMessage(req, ${JSON.stringify(msg)}, rendue) }; })(${expr})`;
+        }
+        return env.fiche
+          ? `((f) => ({ ${JSON.stringify(env.fiche)}: ${rendu} }))(${expr})`
+          : `((f) => ${rendu})(${expr})`;
+      };
+      const envelopperListe = (expr: string) => {
+        const items = route.enveloppe?.avecRole
+          ? `(${expr}).map((f) => ordonnerFiche(f, ${JSON.stringify(champsOrdre)}, roleDansLeGroupe(req, f, separation${variable})))`
+          : expr;
+        return route.enveloppe ? `{ ${JSON.stringify(route.enveloppe.liste)}: ${items} }` : items;
+      };
+      const envelopperFiche = (expr: string) => formaterFiche(expr, msgLecture);
+      const envelopperModif = (expr: string) => formaterFiche(expr, msgModif);
       const verifParamsChamps = (nomFiche: string) =>
         paramsChamps.length
           ? `          if (${paramsChamps.map((pc) => `String(${nomFiche}[${JSON.stringify(pc.champ)}] ?? '') !== String(req.params[${JSON.stringify(pc.param)}] ?? '')`).join(' || ')}) {
@@ -2403,7 +2616,7 @@ ${paramsChemin.length ? `      ${variable}.use(verifierMorceauxAdresse);\n` : ''
         try {
 ${separee ? codePortee(variable, 'lire', paramGroupe) : ''}          // « ?produit=… » : seulement ce qui est demandé, pas toute la liste.
           const filtres = lireFiltres(${schema}, req.query as Record<string, unknown>);
-${paramsChamps.length ? `          if (filtres) { ${paramsChamps.map((pc) => `filtres.egal[${JSON.stringify(pc.champ)}] = String(req.params[${JSON.stringify(pc.param)}] ?? '');`).join(' ')} }\n` : ''}          res.json(${envelopperListe(`filtres ? await ${separee ? `listerDans(stockages.${donnee}, filtres, portee)` : `stockages.${donnee}.lister(filtres)`} : []`)});
+${paramsChamps.length ? `          if (filtres) { ${paramsChamps.map((pc) => `filtres.egal[${JSON.stringify(pc.champ)}] = String(req.params[${JSON.stringify(pc.param)}] ?? '');`).join(' ')} }\n` : ''}          res.json(${envelopperListe(`filtres ? await ${separee ? `listerDans(stockages.${donnee}, filtres, portee${champCreation ? `, ${JSON.stringify(camel(champCreation))}` : ''})` : `stockages.${donnee}.lister(filtres)`} : []`)});
         } catch (erreur) {
           sansCache(res);
           next(erreur);
@@ -2430,13 +2643,13 @@ ${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreu
         try {
 ${voir('modifier')}${paramsChamps.length ? `          const cible = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
           if (!cible) { res.status(404).json({ erreur: introuvable('${route.donnee}') }); return; }
-${verifParamsChamps('cible')}` : ''}          const envoi = verifierEnvoi(${schema}, req.body, false${reglesEnvoi(donneeRoute, route, true)});
+${verifParamsChamps('cible')}` : ''}          const envoi = verifierEnvoi(${schema}, ${route.enveloppe?.avecRole ? 'sansRoleEnvoye(req.body)' : 'req.body'}, false${reglesEnvoi(donneeRoute, route, true)});
           if ('erreur' in envoi) {
             res.status(400).json({ erreur: envoi.erreur });
             return;
           }
 ${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur)}
-          if (modifie) res.json(${envelopperFiche('modifie')});
+          if (modifie) res.json(${envelopperModif('modifie')});
           else res.status(404).json({ erreur: introuvable('${route.donnee}') });
         } catch (erreur) {
           next(erreur);
@@ -2495,7 +2708,7 @@ ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } fr
 import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${utiliseSymbolique(serveur) ? `import { ${NOMS_SYMBOLIQUE_SERVEUR.join(', ')} } from './humalis/symbolique.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne" + (employe(serveur, (i) => i.type === 'requeteExterne' && i.depuis !== undefined) ? ', nommerApiExterne' : '') + " } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
-${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/${serveur.rolesDans ? 'membres' : 'separation'}.js';\n${serveur.rolesDans ? "import { creerMembreAvec, dansLeGroupe, garderLesMembres } from './humalis/membres.js';\n" : ''}` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
+${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/${serveur.rolesDans ? 'membres' : 'separation'}.js';\n${serveur.rolesDans ? `import { creerMembreAvec, dansLeGroupe, garderLesMembres${serveur.routes.some((r) => r.enveloppe?.avecRole) ? ', roleDansLeGroupe' : ''} } from './humalis/membres.js';\n` : ''}` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}${avecModuleRefus(serveur) ? `import { ${[...(avecRefusPersonnalises(serveur) ? ['contientOctetNul', 'formaterRefus'] : []), ...(serveur.routes.some((r) => r.enveloppe?.avecRole) ? ['ordonnerFiche', 'sansRoleEnvoye'] : []), ...(serveur.routes.some((r) => r.enveloppe?.message || r.enveloppe?.messageCreation || r.enveloppe?.messageModification) ? ['rendreMessage'] : [])].join(', ')} } from './humalis/refus.js';\n` : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
 
 export interface OptionsDuServeur {
   /** Le secret des sessions (au moins 32 caractères). */
@@ -2889,7 +3102,9 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     // Derrière un relais (nginx) : son nombre, pour que les limites comptent chaque visiteur et non le relais.
     ...(process.env.HUMALIS_RELAIS ? { trustProxy: Number(process.env.HUMALIS_RELAIS) } : {}),
     // Un jeton d'accès court, renouvelé tant que la personne revient : voir src/humalis/sessions.ts.
-    jwtExpiresIn: session.jeton,
+    jwtExpiresIn: session.jeton,${avecTablesExistantes(serveur) ? `
+    ...(process.env.HUMALIS_JWT_EMETTEUR?.trim() ? { jwtIssuer: process.env.HUMALIS_JWT_EMETTEUR.trim() } : {}),
+    ...(process.env.HUMALIS_JWT_AUDIENCE?.trim() ? { jwtAudience: process.env.HUMALIS_JWT_AUDIENCE.trim() } : {}),` : ''}
     refreshTokens: { enabled: true, service: renouvellement },
     usersStore,
     roles: { adminRoles: ['admin'], ownerRoles: ['admin'] },
@@ -2897,8 +3112,11 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     // est calculée dans tous les cas (celle d'un mot de passe que personne ne connaît, pour un compte qui n'en a pas ou
     // qui attend) : le temps d'un refus ne dit pas si le compte est ouvert, invité ou en attente de confirmation.
     verifyPassword: async (utilisateur, motDePasse) => {
-      const ouvert = typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true;
-      const juste = await verifyPasswordHash(motDePasse, ouvert ? (utilisateur.passwordHash as string) : await empreinteSansCompte());
+${avecTablesExistantes(serveur) ? `      const champMdp = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(process.env.HUMALIS_CHAMP_MOT_DE_PASSE?.trim() ?? '') ? process.env.HUMALIS_CHAMP_MOT_DE_PASSE!.trim() : 'passwordHash';
+      const empreinte = Object.hasOwn(utilisateur, champMdp) ? (utilisateur as Record<string, unknown>)[champMdp] : undefined;
+      const ouvert = typeof empreinte === 'string' && empreinte !== '' && (utilisateur as { invitation?: unknown }).invitation !== true && (utilisateur as { emailVerifie?: unknown }).emailVerifie !== false;
+      const juste = await verifyPasswordHash(motDePasse, ouvert ? empreinte : await empreinteSansCompte());` : `      const ouvert = typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true;
+      const juste = await verifyPasswordHash(motDePasse, ouvert ? (utilisateur.passwordHash as string) : await empreinteSansCompte());`}
       return ouvert && juste${serveur.doubleAuthentification ? `
         // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
         // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
@@ -2934,8 +3152,8 @@ ${serveur.projet ? `      const authDuPack = contexte.authMiddleware as unknown 
       const issueSession = (contexte as unknown as { issueSession: (res: unknown, compte: unknown) => Promise<object> }).issueSession;
       // Un demi-caractère Unicode, seul, est refusé à l'entrée : MySQL le refuserait (erreur 500), d'autres bases l'écriraient autrement.
       app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
-        if (texteMalForme(req.body)) {
-          res.status(400).json({ erreur: 'un texte envoyé est mal formé (un caractère Unicode coupé en deux)' });
+        if (texteMalForme(req.body)${avecRefusPersonnalises(serveur) ? ' || contientOctetNul(req.body)' : ''}) {
+${avecRefusPersonnalises(serveur) ? "          res.locals.humalisChamps = 'caracteres';\n" : ''}          res.status(400).json({ erreur: 'un texte envoyé est mal formé (un caractère Unicode coupé en deux)' });
           return;
         }
         next();
@@ -3030,7 +3248,7 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     next();
-  });${avecCheminExact ? '\n  avant.use(verifierMorceauxAdresse);' : ''}
+  });${avecRefusPersonnalises(serveur) ? `\n  avant.use(formaterRefus(${JSON.stringify(serveur.refusDans ?? 'erreur')}, ${JSON.stringify(serveur.textesRefus ?? {})}));` : ''}${avecCheminExact ? '\n  avant.use(verifierMorceauxAdresse);' : ''}
 ${CODE_SANTE}${avecMcpServeur(serveur) ? '  monterMcp?.(avant);\n' : ''}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs, ((erreur: unknown, _req: unknown, res: express.Response, next: (e?: unknown) => void) => { const e = (erreur ?? {}) as { statusCode?: unknown; status?: unknown }; const brut = Number(e.statusCode ?? e.status); if (Number.isInteger(brut) && brut >= 400 && brut < 500) res.status(brut).end(); else next(erreur); }) as unknown as express.ErrorRequestHandler);\n" : ''}${serveur.projet ? codeAvantServices(serveur, hybride) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}${imagesIa(serveur) && avecRouteIa(serveur) ? "\n  // Une page joint une image à sa question (5 Mo au plus, vérifiée par le module IA) : ce corps-là peut aller jusqu'à 8 Mo.\n  avant.post('/auth/ia', express.json({ limit: '8mb' }), ((erreur: unknown, _req: unknown, res: express.Response, suite: (e?: unknown) => void) => {\n    if ((erreur as { type?: string } | null)?.type === 'entity.too.large') res.status(413).json({ erreur: 'cette demande dépasse 8 Mo : une image jointe fait au plus 5 Mo' });\n    else suite(erreur);\n  }) as unknown as express.ErrorRequestHandler);" : ''}
   // Le routeur de l'application du pack, monté tel quel : mêmes étapes, mêmes réglages (trust proxy est réglé des deux côtés),
   // sans une seconde application Express qui changerait encore le prototype de chaque requête et de chaque réponse.
@@ -3807,7 +4025,13 @@ ces deux bornes (un jeton d'accès déjà délivré vit encore 15 minutes au plu
 Les jetons de renouvellement tournent à chaque usage : un jeton rejoué, la
 déconnexion ou un changement de mot de passe ferment la session. Le navigateur les
 reçoit dans un cookie HttpOnly limité à \`/auth\` ; la table
-\`sessions_renouvellement\` n'en garde que l'empreinte.
+\`sessions_renouvellement\` n'en garde que l'empreinte.${avecTablesExistantes(serveur) ? `
+
+Sur une base qui existe déjà (comptes déjà présents dans \`astratra_users\`) :
+- \`HUMALIS_CHAMP_MOT_DE_PASSE\` : le nom du champ qui porte l'empreinte du mot de passe (\`passwordHash\` par défaut).
+- \`HUMALIS_TABLE_RENOUVELLEMENTS\` : le nom de la table des jetons de renouvellement (\`sessions_renouvellement\` par défaut ; si elle existe déjà, le serveur lit ses colonnes telles quelles sans la modifier).
+- \`HUMALIS_TABLE_JETONS_REVOQUES\` et \`HUMALIS_TABLE_COMPTES_REVOQUES\` : les tables de révocation des jetons et comptes (\`jetons_fermes\` et \`comptes_fermes\` par défaut ; s'adaptent aux colonnes existantes sans rien modifier).
+- \`HUMALIS_JWT_EMETTEUR\` et \`HUMALIS_JWT_AUDIENCE\` : l'émetteur (\`iss\`) et l'audience (\`aud\`) des jetons JWT partagés avec une autre application.` : ''}
 
 ## Facultatif : le coffre des clés
 

@@ -5706,7 +5706,8 @@ page "accueil" :
 - An `admin` always passes.
 - `inviter … comme directeur` creates an account with that role.
 - The role is stored in the session: if it changes, it counts at the next login, or at once
-  with `changer role` (below).
+  with `changer role` (below). `personne ne peut supprimer livre` (nobody can
+  delete) closes an action that `modifier` would open.
 
 #### Separating data by group or by account
 
@@ -5797,9 +5798,16 @@ serveur "commerce" :
 ```
 
 - Without `dans la colonne`, a field uses the column of its own name. The identifier is `id`, or
-  `identifiant dans la colonne "…"`: a uuid, an integer numbered by the database, or a text.
+  `identifiant dans la colonne "…"`: a uuid, an integer numbered by the database, or a text. For a
+  composite key: `identifiant dans les colonnes "shop_id" et "account_id"` (each column must be
+  `NOT NULL` and unique together; the record id joins `encodeURIComponent` values with `|`, and a
+  malformed id is treated as not found without querying the database).
 - `boutique : boutique` stores the identifier of a record; with `par boutique`, it is the group.
 - `au depart maintenant` writes the moment of creation.
+- When accounts and sessions already exist in the same database, the environment variables
+  documented in `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
+  `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
+  `HUMALIS_JWT_AUDIENCE`) adapt the server without ever altering existing tables.
 - At startup the server compares the program with the database. A missing table or column, a type
   that does not fit, a required column the program does not fill: it refuses to start and lists
   everything that is wrong, with the lines of the program.
@@ -6200,7 +6208,32 @@ serveur "commerce" :
 - `a l'adresse "…"` replaces `/api/<name>`. Pages and generated apps (web, Apple, Android, Windows) that call the route by its name (`"commandes"`) follow the new path, and OpenAPI does too.
 - A `:boutique` segment maps to the group (`par boutique`) or a field on the record; another group returns 404, and crafted path segments (`..`, `%2f`, null byte) are rejected (400).
 - `repondre dans "orders"` wraps lists (`{"orders":[…]}`); `repondre dans "orders" et "order"` wraps single records as well (`{"order":…}`).
+- On a server with per-group roles, `avec le role` appends the role re-read on every request (`id`, then fields in program order, then `role`, never trusting client input), and `et message "…" en anglais "…"` (as well as `message a la creation "…"`) adds a message alongside a single record (never on a list).
+- `refus dans "message"` replaces the `erreur` key on all server refusals; `texte du refus introuvable`, `interdit`, `donnees` (with `{champs}`), `session` and `csrf`, with optional `en anglais "…"`, customise refusal messages according to `Accept-Language` (French by default; session and CSRF keep the package shape). `texte propre` trims and collapses whitespace and rejects control characters.
 - Overlapping paths, or paths already owned by the server (`/auth/…`, `/health`, `/sante`, `/openapi.json`, `/documentation`), fail to compile with the line number.
+
+```humalis
+serveur "commerce" :
+    refus dans "message"
+    texte du refus introuvable "Introuvable." en anglais "Not found."
+    texte du refus interdit "Accès refusé." en anglais "Access denied."
+    texte du refus donnees "Données invalides : {champs}." en anglais "Invalid data: {champs}."
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique dans la table "shops" :
+        nom : texte propre de 1 a 80 caracteres dans la colonne "name"
+        cree_le : date dans la colonne "created_at" au depart maintenant
+    donnee membre par boutique dans la table "memberships" :
+        identifiant dans les colonnes "shop_id" et "account_id"
+        boutique : boutique dans la colonne "shop_id"
+        compte : texte dans la colonne "account_id"
+        role : texte
+    route "boutiques" a l'adresse "/shops" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops" et "shop" avec le role et message "Boutique renommée en {nom}." en anglais "Shop renamed to {nom}."
+        message a la creation "Boutique {nom} créée." en anglais "Shop {nom} created."
+```
 
 For a custom endpoint that is not tied to a data table, use `quand on recoit`:
 

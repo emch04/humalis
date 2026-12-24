@@ -528,6 +528,12 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
         couvertes.add('creer');
         couvertes.add('supprimer');
       }
+      for (const f of route.fermees ?? []) {
+        if (f.donnee !== servie) erreur(`« personne ne peut ${f.action} ${f.donnee} » : cette route sert « ${servie} ».`, f.ligne);
+        const ouverte = route.regles.find((r) => r.actions.includes(f.action));
+        if (ouverte) erreur(`« personne ne peut ${f.action} ${f.donnee} » contredit la règle de la ligne ${ouverte.ligne}, qui l'ouvre.`, f.ligne);
+        couvertes.add(f.action);
+      }
       // Une route « en cache » que personne ne lit a déjà son erreur, plus bas : la lecture n'est pas redite ici.
       const refusees = ACTIONS.filter((a) => !couvertes.has(a) && !(a === 'lire' && route.cache));
       if (refusees.length > 0 && !route.interne) {
@@ -551,6 +557,40 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
           erreur(`« ${cle} » ne peut pas servir de clé dans « repondre dans » : choisissez un autre nom.`, route.enveloppe.ligne);
         }
       }
+      const donneeEnv = servie !== undefined ? serveur.donnees.find((d) => d.nom === servie) : undefined;
+      if (route.enveloppe.avecRole) {
+        const dans = serveur.rolesDans;
+        const okGroupe = Boolean(dans && donneeEnv && (donneeEnv.nom === dans.groupe || donneeEnv.par === dans.groupe));
+        if (!okGroupe) {
+          erreur(`« avec le role » demande « roles … dans chaque … selon … » et une route sur ce groupe ou une donnée rangée par ce groupe.`, route.enveloppe.ligne);
+        } else if (donneeEnv!.champs.some((c) => simplifier(c.nom) === 'role')) {
+          erreur(`« ${donneeEnv!.nom} » a déjà un champ « role » : « avec le role » ferait doublon.`, route.enveloppe.ligne);
+        }
+      }
+      const messages = [route.enveloppe.message, route.enveloppe.messageCreation, route.enveloppe.messageModification].filter((m): m is NonNullable<typeof m> => m !== undefined);
+      if (messages.length > 0 && route.enveloppe.fiche === undefined) {
+        erreur(`un message à côté de la fiche demande d'envelopper aussi la fiche : repondre dans "${route.enveloppe.liste}" et "fiche" …`, messages[0]!.ligne);
+      }
+      const champsPermis = new Set([
+        'id',
+        ...(route.enveloppe.avecRole ? ['role'] : []),
+        ...(donneeEnv ? donneeEnv.champs.map((c) => simplifier(c.nom)) : []),
+      ]);
+      for (const msg of messages) {
+        for (const [langue, texte] of [['français', msg.fr], ...(msg.en !== undefined ? [['anglais', msg.en]] : [])] as const) {
+          if (texte.trim() === '') erreur(`le message de réponse (${langue}) ne doit pas être vide.`, msg.ligne);
+          for (const m of texte.matchAll(/\{([^}]+)\}/g)) {
+            const nom = m[1]!;
+            if (!champsPermis.has(simplifier(nom))) {
+              erreur(`dans le message de réponse, « {${nom}} » n'est pas un champ de « ${donneeEnv?.nom ?? route.adresse} ».`, msg.ligne);
+            }
+          }
+        }
+      }
+    }
+    if (route.messageCreation || route.messageModification) {
+      const m = route.messageCreation ?? route.messageModification!;
+      erreur(`un message de réponse demande « repondre dans "…" et "…" » sur la même route.`, m.ligne);
     }
     if (parametresChemin.length > 0 && servie !== undefined) {
       const donneeServie = serveur.donnees.find((d) => d.nom === servie);
@@ -573,6 +613,33 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   }
 
   // Détection des adresses qui se recouvrent entre routes du serveur.
+  if (serveur.refusDans) {
+    const INTERDITES = new Set(['__proto__', 'constructor', 'prototype']);
+    if (serveur.refusDans.cle.trim() === '') {
+      erreur('« refus dans » demande un nom de clé non vide (par exemple refus dans "message").', serveur.refusDans.ligne);
+    } else if (INTERDITES.has(serveur.refusDans.cle)) {
+      erreur(`« ${serveur.refusDans.cle} » ne peut pas servir de clé dans « refus dans » : choisissez un autre nom.`, serveur.refusDans.ligne);
+    }
+  }
+  if (serveur.textesRefus) {
+    for (const [sorte, entree] of Object.entries(serveur.textesRefus)) {
+      if (!entree) continue;
+      for (const [langue, texte] of [['français', entree.fr], ...(entree.en !== undefined ? [['anglais', entree.en]] : [])] as const) {
+        if (texte.trim() === '') erreur(`« texte du refus ${sorte} » (${langue}) ne doit pas être vide.`, entree.ligne);
+        for (const m of texte.matchAll(/\{([^}]+)\}/g)) {
+          const nom = m[1]!;
+          if (sorte !== 'donnees' || nom !== 'champs') {
+            erreur(
+              sorte === 'donnees'
+                ? `dans « texte du refus donnees », seul « {champs} » est remplacé : « {${nom}} » n'est pas connu.`
+                : `« texte du refus ${sorte} » ne remplace aucun marqueur : retirez « {${nom}} ».`,
+              entree.ligne,
+            );
+          }
+        }
+      }
+    }
+  }
   for (const route of serveur.routes) {
     if (route.interne) continue;
     const clef = `route:${route.adresse}:${route.ligne}`;
@@ -795,6 +862,11 @@ function verifierRegleChamp(champ: Donnee['champs'][number], donnee: Donnee, ser
   } else if (champ.nonVide && (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme')) {
     erreur(`« ${nom} » : le serveur donne déjà cette valeur, « non vide » ne sert à rien ici.`, ligne);
   }
+  if (champ.propre && !(type.genre === 'texte' && !type.image)) {
+    erreur(`« ${nom} » : « propre » vaut pour un texte.`, ligne);
+  } else if (champ.propre && (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme')) {
+    erreur(`« ${nom} » : le serveur donne déjà cette valeur, « propre » ne sert à rien ici.`, ligne);
+  }
   verifierBornesChamp(champ, erreur);
   if (!regle || regle.genre === 'groupe' || regle.genre === 'auteur') return;
   const champDe = (d: Donnee | undefined, c: string) => d?.champs.find((x) => simplifier(x.nom) === simplifier(c));
@@ -927,6 +999,7 @@ export function droitsDeRoute(route: Route): Droits {
     droits.creer ??= droits.modifier;
     droits.supprimer ??= droits.modifier;
   }
+  for (const { action } of route.fermees ?? []) droits[action] = null;
   return droits;
 }
 
@@ -944,6 +1017,7 @@ export function conditionsDeRoute(route: Route): Partial<Record<ActionDonnee, { 
       }
     }
   }
+  for (const { action } of route.fermees ?? []) delete resultat[action];
   return resultat;
 }
 

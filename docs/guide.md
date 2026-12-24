@@ -5666,7 +5666,7 @@ serveur "bibliotheque" :
 - `route` donne une adresse (`/api/livres`) et ses règles.
 - Les droits : `tout le monde`, `connecte`, `seul admin` ; les actions : `lire`,
   `creer`, `modifier`, `supprimer` (`modifier` seul couvre créer, modifier et
-  supprimer).
+  supprimer). `personne ne peut supprimer livre` ferme une action que `modifier` ouvrirait.
 - Une action sans règle est **refusée à tout le monde**. Humalis prévient quand
   une donnée n'est accessible à personne.
 
@@ -5791,9 +5791,16 @@ serveur "commerce" :
 ```
 
 - Sans `dans la colonne`, le champ a la colonne de son nom. L'identifiant est `id`, sinon
-  `identifiant dans la colonne "…"` : un uuid, un entier que la base numérote, ou un texte.
+  `identifiant dans la colonne "…"` : un uuid, un entier que la base numérote, ou un texte. Pour une
+  clé composée : `identifiant dans les colonnes "shop_id" et "account_id"` (chaque colonne est
+  `NOT NULL`, unique ensemble ; l'identifiant réunit les valeurs passées par `encodeURIComponent` et
+  séparées par `|`, et un identifiant mal formé répond introuvable sans interroger la base).
 - `boutique : boutique` range l'identifiant d'une fiche ; avec `par boutique`, c'est le groupe.
 - `au depart maintenant` écrit l'instant de la création.
+- Si les comptes et sessions existent déjà dans la même base, les variables d'environnement écrites
+  dans `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
+  `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
+  `HUMALIS_JWT_AUDIENCE`) adaptent le serveur sans jamais modifier les tables existantes.
 - Au démarrage, le serveur compare le programme à la base. Table ou colonne absente, type qui ne
   convient pas, colonne obligatoire que le programme ne remplit pas : il refuse de démarrer et dit
   tout ce qui ne va pas, avec les lignes du programme.
@@ -6198,7 +6205,32 @@ serveur "commerce" :
 - `a l'adresse "…"` remplace `/api/<nom>`. Les pages et les applications produites (site, Apple, Android, Windows) qui appellent la route par son nom (`"commandes"`) suivent la nouvelle adresse, et la documentation OpenAPI aussi.
 - Un morceau `:boutique` correspond au groupe (`par boutique`) ou à un champ de la donnée ; une autre boutique renvoie 404, et un morceau piégé (`..`, `%2f`, octet nul) est refusé (400).
 - `repondre dans "orders"` enveloppe les listes (`{"orders":[…]}`) ; `repondre dans "orders" et "order"` enveloppe aussi les fiches (`{"order":…}`).
+- Sur un serveur avec rôles par groupe, `avec le role` ajoute le rôle relu à chaque requête (`id`, puis les champs dans l'ordre du programme, puis `role`, jamais celui envoyé par le client), et `et message "…" en anglais "…"` (ainsi que `message a la creation "…"`) ajoute un message à côté d'une fiche (jamais sur une liste).
+- `refus dans "message"` remplace la clé `erreur` de tous les refus du serveur ; `texte du refus introuvable`, `interdit`, `donnees` (avec `{champs}`), `session` et `csrf`, avec `en anglais "…"`, règlent les textes selon `Accept-Language` (français par défaut ; session et anti-CSRF gardent la forme du paquet). `texte propre` réunit les espaces, retire les bords et refuse les caractères de contrôle.
 - Deux adresses qui se recouvrent, ou une adresse déjà prise par le serveur (`/auth/…`, `/health`, `/sante`, `/openapi.json`, `/documentation`), sont refusées à la compilation.
+
+```humalis
+serveur "commerce" :
+    refus dans "message"
+    texte du refus introuvable "Introuvable." en anglais "Not found."
+    texte du refus interdit "Accès refusé." en anglais "Access denied."
+    texte du refus donnees "Données invalides : {champs}." en anglais "Invalid data: {champs}."
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique dans la table "shops" :
+        nom : texte propre de 1 a 80 caracteres dans la colonne "name"
+        cree_le : date dans la colonne "created_at" au depart maintenant
+    donnee membre par boutique dans la table "memberships" :
+        identifiant dans les colonnes "shop_id" et "account_id"
+        boutique : boutique dans la colonne "shop_id"
+        compte : texte dans la colonne "account_id"
+        role : texte
+    route "boutiques" a l'adresse "/shops" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops" et "shop" avec le role et message "Boutique renommée en {nom}." en anglais "Shop renamed to {nom}."
+        message a la creation "Boutique {nom} créée." en anglais "Shop {nom} created."
+```
 
 Pour une adresse libre qui ne correspond pas à une donnée, utilise `quand on recoit` :
 

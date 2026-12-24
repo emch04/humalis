@@ -613,7 +613,7 @@ export interface ServeurRI {
    * `table` : « dans la table "orders" », une table qui existe déjà (tables-existantes.ts) ; ses champs ont alors leur
    * `colonne` (« dans la colonne "name" », sinon leur nom) et leur `ligne`, que nomment les refus du démarrage.
    */
-  donnees: { nom: string; /** « dans chaque boutique » : une fiche de ce groupe (« fiche »), ou le groupe lui-même (« groupe »). */ membres?: 'fiche' | 'groupe'; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
+  donnees: { nom: string; /** « dans chaque boutique » : une fiche de ce groupe (« fiche »), ou le groupe lui-même (« groupe »). */ membres?: 'fiche' | 'groupe'; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; identifiants?: string[]; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; propre?: true; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
   /** « comme demande » : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
   iaSchemas?: { nom: string; schema: SchemaIa }[];
   /** « classer … parmi […] » : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
@@ -633,8 +633,15 @@ export interface ServeurRI {
     adresse: string;
     /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
     chemin?: string;
-    /** « repondre dans "orders" » ou « repondre dans "orders" et "order" » : enveloppe JSON des listes et des fiches. */
-    enveloppe?: { liste: string; fiche?: string };
+    /** « repondre dans "orders" » ou « repondre dans "orders" et "order" [avec le role] [et message "…"] » : enveloppe JSON des listes et des fiches. */
+    enveloppe?: {
+      liste: string;
+      fiche?: string;
+      avecRole?: true;
+      message?: { fr: string; en?: string };
+      messageCreation?: { fr: string; en?: string };
+      messageModification?: { fr: string; en?: string };
+    };
     donnee: string;
     /** Une route du temps réel : servie par src/cibles/serveur/temps-reel.ts, pas par le code ordinaire des routes. */
     interne?: string;
@@ -711,6 +718,10 @@ export interface ServeurRI {
   roles?: string[];
   /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle est relu à chaque requête dans la donnée « membre ». */
   rolesDans?: { groupe: string; selon: string };
+  /** « refus dans "message" » : clé JSON des refus du serveur. */
+  refusDans?: string;
+  /** « texte du refus … en anglais … » : textes français/anglais des refus du serveur. */
+  textesRefus?: Partial<Record<'introuvable' | 'interdit' | 'donnees' | 'session' | 'csrf', { fr: string; en?: string }>>;
   /** « paiements ». */
   paiements?: boolean;
   /** « connecte peut demander a ia ». */

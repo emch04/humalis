@@ -546,7 +546,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
-    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(serveur.rolesDans && d.par === serveur.rolesDans.groupe ? { membres: 'fiche' as const } : serveur.rolesDans && d.nom === serveur.rolesDans.groupe ? { membres: 'groupe' as const } : {}), ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.table ? { table: { nom: d.table.nom, ...(d.table.identifiant !== undefined ? { identifiant: d.table.identifiant } : {}), ligne: d.table.ligne } } : {}), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}), ...(d.table ? { ...(c.colonne !== undefined ? { colonne: c.colonne } : {}), ligne: c.ligne } : {}) })) })),
+    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(serveur.rolesDans && d.par === serveur.rolesDans.groupe ? { membres: 'fiche' as const } : serveur.rolesDans && d.nom === serveur.rolesDans.groupe ? { membres: 'groupe' as const } : {}), ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.table ? { table: { nom: d.table.nom, ...(d.table.identifiant !== undefined ? { identifiant: d.table.identifiant } : {}), ...(d.table.identifiants !== undefined ? { identifiants: d.table.identifiants } : {}), ligne: d.table.ligne } } : {}), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.propre ? { propre: true as const } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}), ...(d.table ? { ...(c.colonne !== undefined ? { colonne: c.colonne } : {}), ligne: c.ligne } : {}) })) })),
     ...(serveur.departs?.length
       ? { departs: serveur.departs.map((d) => ({ donnee: d.donnee, fiches: d.fiches.map((f) => Object.fromEntries(f.champs.map((c) => [champDe(d.donnee, c.champ), c.valeur]))) })) }
       : {}),
@@ -559,7 +559,18 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
         return {
           adresse: route.adresse,
           ...(route.chemin !== undefined ? { chemin: route.chemin } : {}),
-          ...(route.enveloppe ? { enveloppe: { liste: route.enveloppe.liste, ...(route.enveloppe.fiche !== undefined ? { fiche: route.enveloppe.fiche } : {}) } } : {}),
+          ...(route.enveloppe
+            ? {
+                enveloppe: {
+                  liste: route.enveloppe.liste,
+                  ...(route.enveloppe.fiche !== undefined ? { fiche: route.enveloppe.fiche } : {}),
+                  ...(route.enveloppe.avecRole ? { avecRole: true as const } : {}),
+                  ...(route.enveloppe.message ? { message: { fr: route.enveloppe.message.fr, ...(route.enveloppe.message.en !== undefined ? { en: route.enveloppe.message.en } : {}) } } : {}),
+                  ...(route.enveloppe.messageCreation ? { messageCreation: { fr: route.enveloppe.messageCreation.fr, ...(route.enveloppe.messageCreation.en !== undefined ? { en: route.enveloppe.messageCreation.en } : {}) } } : {}),
+                  ...(route.enveloppe.messageModification ? { messageModification: { fr: route.enveloppe.messageModification.fr, ...(route.enveloppe.messageModification.en !== undefined ? { en: route.enveloppe.messageModification.en } : {}) } } : {}),
+                },
+              }
+            : {}),
           donnee: route.regles[0].donnee,
           droits,
           ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}),
@@ -594,6 +605,16 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(serveur.codeMotDePasse !== undefined ? { codeMotDePasse: true } : {}),
     ...(serveur.roles?.length ? { roles: serveur.roles } : {}),
     ...(serveur.rolesDans ? { rolesDans: { groupe: serveur.rolesDans.groupe, selon: serveur.rolesDans.selon } } : {}),
+    ...(serveur.refusDans ? { refusDans: serveur.refusDans.cle } : {}),
+    ...(serveur.textesRefus
+      ? {
+          textesRefus: Object.fromEntries(
+            Object.entries(serveur.textesRefus)
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => [k, { fr: v!.fr, ...(v!.en !== undefined ? { en: v!.en } : {}) }]),
+          ),
+        }
+      : {}),
     ...(analyse.changeDeRole ? { changeDeRole: true } : {}),
     ...(analyse.changeDeCompte ? { changeDeCompte: true } : {}),
     ...(serveur.champsCompte?.length ? { champsCompte: serveur.champsCompte.map((c) => ({ nom: c.nom, type: c.type })) } : {}),

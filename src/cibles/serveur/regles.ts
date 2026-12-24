@@ -41,6 +41,7 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
   const serveur = champsDuServeur(donnee, route);
   const site = champsDuSite(donnee);
   const nonVides = donnee.champs.filter((c) => c.nonVide).map((c) => camel(c.nom));
+  const propres = donnee.champs.filter((c) => c.propre).map((c) => camel(c.nom));
   // Le champ que « creer … dans … » remplit sur cette route est écrit par le serveur : un admin peut le corriger.
   const dans = (route.creations ?? []).flatMap((c) => (c.dans !== undefined ? [camel(c.dans)] : []));
   const fixes = [...new Set([...champsFiges(donnee), ...dans])];
@@ -53,8 +54,8 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
   const bornes = Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : [])));
   const avecBornes = Object.keys(bornes).length > 0;
   const defauts = codeParDefaut(donnee);
-  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && !avecBornes && !defauts) return '';
-  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''}${defauts && !modification ? `, parDefaut: ${defauts}` : ''} }`;
+  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && propres.length === 0 && !avecBornes && !defauts) return '';
+  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${propres.length > 0 ? `, propres: ${JSON.stringify(propres)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''}${defauts && !modification ? `, parDefaut: ${defauts}` : ''} }`;
 }
 
 /** « par defaut … » : l'objet des valeurs prises quand la création ne les envoie pas (aujourd'hui : calculé à l'appel). */
@@ -287,12 +288,34 @@ export function codeCreation(
     const ch = donnee.champs.find((c) => camel(c.nom) === p.champ);
     return ch !== undefined && ch.regle === undefined;
   });
+  const corpsBrut = route.enveloppe?.avecRole ? 'sansRoleEnvoye(req.body)' : 'req.body';
   const corpsAValider =
     champsParamSchema.length > 0
-      ? `({ ...(req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {}), ${champsParamSchema.map((p) => `${chaine(p.champ)}: String(req.params[${chaine(p.param)}] ?? '')`).join(', ')} })`
-      : 'req.body';
+      ? `({ ...(${corpsBrut} && typeof ${corpsBrut} === 'object' && !Array.isArray(${corpsBrut}) ? (${corpsBrut} as Record<string, unknown>) : {}), ${champsParamSchema.map((p) => `${chaine(p.champ)}: String(req.params[${chaine(p.param)}] ?? '')`).join(', ')} })`
+      : corpsBrut;
   const verifier = `const envoi = verifierEnvoi(${schema}, ${corpsAValider}, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
-  const envelopper = (expr: string) => (route.enveloppe?.fiche ? `{ ${chaine(route.enveloppe.fiche)}: ${expr} }` : expr);
+  const champsOrdre = donnee.champs.map((c) => camel(c.nom));
+  const msgCreation = route.enveloppe?.messageCreation ?? route.enveloppe?.message;
+  const roleCreation = route.enveloppe?.avecRole
+    ? donnee.membres === 'groupe'
+      ? JSON.stringify(serveur.roles![0]!)
+      : `roleDansLeGroupe(req, f, separation${separee ?? ''})`
+    : undefined;
+  const envelopper = (expr: string) => {
+    const env = route.enveloppe;
+    if (!env || (!env.avecRole && !msgCreation)) {
+      return env?.fiche ? `{ ${chaine(env.fiche)}: ${expr} }` : expr;
+    }
+    const ficheExpr = env.avecRole
+      ? `ordonnerFiche(f, ${JSON.stringify(champsOrdre)}, ${roleCreation})`
+      : 'f';
+    if (msgCreation) {
+      return `((f) => { const rendue = ${ficheExpr}; return { ${chaine(env.fiche!)}: rendue, message: rendreMessage(req, ${JSON.stringify(msgCreation)}, rendue) }; })(${expr})`;
+    }
+    return env.fiche
+      ? `((f) => ({ ${chaine(env.fiche)}: ${ficheExpr} }))(${expr})`
+      : `((f) => ${ficheExpr})(${expr})`;
+  };
   const creations = route.creations ?? [];
   if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '' && paramsChamps.length === 0) {
     return `          ${verifier}

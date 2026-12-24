@@ -128,11 +128,22 @@ export function dansLeGroupe(req: Request, fiche: Fiche | null | undefined, sepa
   return place.roles.has(groupe) && (place.nomme === undefined || place.nomme === groupe);
 }
 
+/** Le rôle relu à cette requête pour la fiche donnée ; jamais celui envoyé par le client. */
+export function roleDansLeGroupe(req: Request, fiche: Fiche, separation: Separation | null): string | undefined {
+  const moi = base.moiDe(req);
+  const place = moi && places.get(moi);
+  if (!separation?.membres || !place) return undefined;
+  return place.roles.get(String(fiche[separation.champ] ?? ''));
+}
+
 export const dansPortee = (fiche: Fiche, portee: Portee) => base.dansPortee(fiche, portee);
 
-export async function listerDans(stockage: Stockage, filtres: Filtres, portee: Portee): Promise<Enregistrement[]> {
+export async function listerDans(stockage: Stockage, filtres: Filtres, portee: Portee, champCreation?: string): Promise<Enregistrement[]> {
   if (!portee.ids) return base.listerDans(stockage, filtres, portee);
   const fiches = (await Promise.all(portee.ids.map((id) => stockage.trouver(id)))).filter((f): f is Enregistrement => f !== null);
+  if (champCreation) {
+    fiches.sort((a, b) => String(a[champCreation] ?? '').localeCompare(String(b[champCreation] ?? '')) || String(a.id).localeCompare(String(b.id)));
+  }
   const vues = fiches.filter((f) => Object.entries(filtres.egal).every(([champ, valeur]) => f[champ] === valeur));
   return vues.slice(filtres.depuis ?? 0, filtres.limite === undefined ? undefined : (filtres.depuis ?? 0) + filtres.limite);
 }

@@ -566,6 +566,10 @@ export interface Serveur {
   roles?: string[];
   /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle vaut dans une boutique, et la donnée « membre » dit qui y est. */
   rolesDans?: { groupe: string; selon: string; ligne: number };
+  /** « refus dans "message" » : remplace la clé « erreur » de tous les refus du serveur. */
+  refusDans?: { cle: string; ligne: number };
+  /** « texte du refus introuvable "Introuvable." en anglais "Not found." » : textes propres aux refus. */
+  textesRefus?: Partial<Record<'introuvable' | 'interdit' | 'donnees' | 'session' | 'csrf', { fr: string; en?: string; ligne: number }>>;
   /** « compte : » puis ses champs. */
   champsCompte?: { nom: string; type: TypeChamp; ligne: number }[];
   /** « paiements » : le service se branche dans le .env. `ancien` : la forme d'avant (« paiements par stripe »), encore acceptée. */
@@ -746,12 +750,12 @@ export interface Donnee {
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
   /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; /** « nom : texte dans la colonne "name" ». */ colonne?: string; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; propre?: true; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; /** « nom : texte dans la colonne "name" ». */ colonne?: string; ligne: number }[];
   /**
    * « donnee commande dans la table "orders" : » : la table existe déjà, Humalis ne la crée ni ne la change jamais.
-   * `identifiant` : « identifiant dans la colonne "order_id" » (sinon « id »).
+   * `identifiant` : « identifiant dans la colonne "order_id" » (sinon « id ») ; `identifiants` : clé composée.
    */
-  table?: { nom: string; identifiant?: string; ligneIdentifiant?: number; ligne: number };
+  table?: { nom: string; identifiant?: string; identifiants?: string[]; ligneIdentifiant?: number; ligne: number };
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
@@ -785,13 +789,26 @@ export interface RequeteLibre {
 /** « route "produits" : », avec une règle d'accès par ligne. */
 export interface Route {
   type: 'Route';
+  /** « personne ne peut supprimer boutique » : fermé, même quand « modifier » l'ouvrirait. */
+  fermees?: { action: ActionDonnee; donnee: string; ligne: number }[];
   /** Une route d'une discussion, d'une salle ou d'un appel : servie par src/cibles/serveur/temps-reel.ts. */
   interne?: string;
   adresse: string;
   /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
   chemin?: string;
-  /** « repondre dans "orders" » ou « repondre dans "orders" et "order" » : enveloppe des listes et des fiches. */
-  enveloppe?: { liste: string; fiche?: string; ligne: number };
+  /** « repondre dans "orders" » ou « repondre dans "orders" et "order" [avec le role] [et message "…" [en anglais "…"]] ». */
+  enveloppe?: {
+    liste: string;
+    fiche?: string;
+    avecRole?: true;
+    message?: { fr: string; en?: string; ligne: number };
+    messageCreation?: { fr: string; en?: string; ligne: number };
+    messageModification?: { fr: string; en?: string; ligne: number };
+    ligne: number;
+  };
+  /** « message a la creation "…" » / « message a la modification "…" » (rattaché à « enveloppe »). */
+  messageCreation?: { fr: string; en?: string; ligne: number };
+  messageModification?: { fr: string; en?: string; ligne: number };
   regles: Regle[];
   /** « quand message est cree : … » : les e-mails que la création d'une fiche fait partir. */
   apresCreation?: ApresCreation;

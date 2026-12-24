@@ -22,9 +22,20 @@ export function verifierTableExistante(donnee: Donnee, serveur: Serveur, erreur:
   if (!nomDeTableValable(table.nom)) {
     erreur(`« ${table.nom} » ne peut pas nommer une table : ${NOMS_PERMIS}, avec un schéma facultatif devant (« public.orders »).`, table.ligne);
   }
-  const identifiant = table.identifiant ?? 'id';
-  if (!nomDeColonneValable(identifiant)) erreur(`« ${identifiant} » ne peut pas nommer une colonne : ${NOMS_PERMIS}.`, table.ligneIdentifiant ?? table.ligne);
-  const prises = new Map<string, string>([[identifiant, `l'identifiant de « ${donnee.nom} »`]]);
+  const prises = new Map<string, string>();
+  if (table.identifiants) {
+    const vues = new Set<string>();
+    const ligneId = table.ligneIdentifiant ?? table.ligne;
+    for (const col of table.identifiants) {
+      if (!nomDeColonneValable(col)) erreur(`« ${col} » ne peut pas nommer une colonne : ${NOMS_PERMIS}.`, ligneId);
+      else if (vues.has(col)) erreur(`la colonne « ${col} » est citée deux fois dans l'identifiant composé de « ${donnee.nom} ».`, ligneId);
+      vues.add(col);
+    }
+  } else {
+    const identifiant = table.identifiant ?? 'id';
+    if (!nomDeColonneValable(identifiant)) erreur(`« ${identifiant} » ne peut pas nommer une colonne : ${NOMS_PERMIS}.`, table.ligneIdentifiant ?? table.ligne);
+    prises.set(identifiant, `l'identifiant de « ${donnee.nom} »`);
+  }
   for (const champ of donnee.champs) {
     const colonne = champ.colonne ?? champ.nom;
     if (!nomDeColonneValable(colonne)) {
