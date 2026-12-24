@@ -451,7 +451,7 @@ export class GenerateurBloc implements HoteActions {
       const jeton = this.nomUnique('hProchesJeton');
       const texte = this.x.enTexte(r.texte);
       this.constructeur.push(
-        `var ${pause} = new Pause(300, async () => { var ${jeton} = Jeton(${chaineCs(r.variable)}); var hLus = await IaServeur.Proches(${chaineCs('/api/' + r.adresse)}, ${texte}, ${r.nombre}); if (EstDernier(${chaineCs(r.variable)}, ${jeton})) ${lieu.signal}.Ecrire(hLus); });`,
+        `var ${pause} = new Pause(300, async () => { var ${jeton} = Jeton(${chaineCs(r.variable)}); var hLus = await IaServeur.Proches(${chaineCs(r.adresse.startsWith('/') ? r.adresse : '/api/' + r.adresse)}, ${texte}, ${r.nombre}); if (EstDernier(${chaineCs(r.variable)}, ${jeton})) ${lieu.signal}.Ecrire(hLus); });`,
         `Arreter(${pause});`,
         `Arreter(new Effet(() => { _ = ${texte}; ${pause}.Relancer(); }));`,
       );

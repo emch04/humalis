@@ -23,7 +23,8 @@ import { LIGNES_SERVEUR_TS } from './lignes.js';
 import { COMPOSER_CARTES_JS } from '../lignes-humalis.js';
 import { codeEffacerLesDonnees } from './suppression.js';
 import { avecComptes, avecEmails, CLES_EMAILS, codeCreationComptes, codeEnvois, codeRoutesComptes, COMPTES, EMAILS, ENV_EMAILS, ENV_LIENS, testsComptes } from './comptes.js';
-import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee } from './separation.js';
+import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee, type ParamGroupe } from './separation.js';
+import { parametresDuChemin } from '../../analyse/adresses-serveur.js';
 import { avecIa, avecRouteIa, envIa, IA, imagesIa, outilsIaServeur, routeIa } from './ia.js';
 import { avecTranscription, demarrageTranscription, ENV_TRANSCRIPTION, outilsTranscription, TRANSCRIPTION_TS } from './transcription.js';
 import { utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
@@ -35,7 +36,7 @@ import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpSe
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
-import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
+import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeRequetesLibres, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
 import { symboliqueServeurMjs, NOMS_SYMBOLIQUE_SERVEUR } from './symbolique.js';
@@ -456,6 +457,7 @@ function jetonDuTest(email: string): Promise<string> {
 /** « produit » → « humalis_produit » : un nom de table sûr, fixé à la compilation. */
 const nomTable = (donnee: string) => `humalis_${simplifier(donnee) || 'donnee'}`;
 const adresseApi = (adresse: string) => `/api/${adresse.replace(/^\/+/, '')}`;
+const cheminDeRoute = (route: { adresse: string; chemin?: string }) => route.chemin ?? adresseApi(route.adresse);
 
 function typeTS(type: TypeChamp): string {
   switch (type.genre) {
@@ -2003,7 +2005,7 @@ function codeCreationServices(serveur: ServeurRI, hybride = false): string {
   const projet = serveur.projet!;
   const gardien = projet.comptes === serveur.nom;
   const autres = projet.services.filter((n) => n !== serveur.nom);
-  const droits = Object.fromEntries(serveur.routes.filter((r) => r.droitsServices?.length).map((r) => [adresseApi(r.adresse), r.droitsServices!]));
+  const droits = Object.fromEntries(serveur.routes.filter((r) => r.droitsServices?.length).map((r) => [cheminDeRoute(r), r.droitsServices!]));
   return `  // Plusieurs services : appels signés, boîte d'envoi et messages reçus (voir src/humalis/services.ts).
   stockages.humalisBoite ??= creerStockageMemoire();
   stockages.humalisRecus ??= creerStockageMemoire();${hybride && gardien ? '\n  stockages.humalisSessions ??= creerStockageMemoire();' : ''}
@@ -2294,19 +2296,55 @@ function decrireDroits(droits: Record<Action, QuiPeut | null>, conditions?: Reco
 
 function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTempsReel = '', hybride = false): string {
   const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
-  const routes = serveur.routes
+  const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
+  const routesOrdonnees = avecCheminExact
+    ? [...serveur.routes].sort((a, b) => {
+        const segA = cheminDeRoute(a).split('/').filter(Boolean);
+        const segB = cheminDeRoute(b).split('/').filter(Boolean);
+        if (segB.length !== segA.length) return segB.length - segA.length;
+        const fixesA = segA.filter((s) => !s.startsWith(':')).length;
+        const fixesB = segB.filter((s) => !s.startsWith(':')).length;
+        return fixesB - fixesA;
+      })
+    : serveur.routes;
+  const routes = routesOrdonnees
     .map((route) => {
       const donnee = camel(route.donnee);
       const schema = `SCHEMA_${simplifier(route.donnee).toUpperCase()}`;
       const variable = `route${pascal(route.adresse)}`;
       const donneeRoute = serveur.donnees.find((d) => d.nom === route.donnee)!;
       const separee = estSeparee(donneeRoute, route);
+      const cheminRoute = cheminDeRoute(route);
+      const paramsChemin = parametresDuChemin(route.chemin);
+      const paramGroupe: ParamGroupe | undefined =
+        donneeRoute.par && donneeRoute.par !== 'compte'
+          ? (() => {
+              const p = paramsChemin.find((x) => simplifier(x) === simplifier(donneeRoute.par!));
+              return p ? { param: p, champ: camel(donneeRoute.par!), donnee: route.donnee } : undefined;
+            })()
+          : undefined;
+      const paramsChamps = paramsChemin
+        .filter((p) => !paramGroupe || p !== paramGroupe.param)
+        .flatMap((p) => {
+          const ch = donneeRoute.champs.find((c) => simplifier(c.nom) === simplifier(p));
+          return ch ? [{ param: p, champ: camel(ch.nom) }] : [];
+        });
+      const envelopperListe = (expr: string) => (route.enveloppe ? `{ ${JSON.stringify(route.enveloppe.liste)}: ${expr} }` : expr);
+      const envelopperFiche = (expr: string) => (route.enveloppe?.fiche ? `{ ${JSON.stringify(route.enveloppe.fiche)}: ${expr} }` : expr);
+      const verifParamsChamps = (nomFiche: string) =>
+        paramsChamps.length
+          ? `          if (${paramsChamps.map((pc) => `String(${nomFiche}[${JSON.stringify(pc.champ)}] ?? '') !== String(req.params[${JSON.stringify(pc.param)}] ?? '')`).join(' || ')}) {
+            sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
+            return;
+          }
+`
+          : '';
       // Une règle avec « si » regarde qui est connecté : la porte s'ouvre aux comptes, la fiche décide ensuite.
       // « le serveur "x" peut lire produit » sur une action fermée aux personnes : seul ce service passe.
       const pourServices = (a: Action) => (route.droitsServices ?? []).some((d) => d.actions.includes(a));
       const garde = (a: Action) => (route.droits[a] === null ? (conditionsDe(route, a).length ? '...acces.connecte' : pourServices(a) ? '...acces.seulServices' : 'refuse') : `...acces.${conditionsDe(route, a).length && route.droits[a] !== 'tout_le_monde' ? 'connecte' : gardeDe(route.droits[a]!)}`);
       const csrf = (a: Action) => (route.droits[a] === null && !conditionsDe(route, a).length && !pourServices(a) ? '' : ', csrfMiddleware');
-      const voir = (a: Action) => (separee ? codeFicheVisible(variable, donnee, route.donnee, a, donneeRoute.par) : '');
+      const voir = (a: Action) => (separee ? codeFicheVisible(variable, donnee, route.donnee, a, donneeRoute.par, paramGroupe) : '');
       // Ce que tout le monde peut lire se garde un peu (navigateur, relais) ; une lecture réservée, jamais.
       const cache = route.droits.lire === 'tout_le_monde' ? 'lecturePublique' : 'lecturePrivee';
       // « en cache pendant … » : après la garde des droits ; une copie par compte quand la réponse dépend de la personne.
@@ -2354,26 +2392,26 @@ ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages
       // Une écriture réussie vide, avant de répondre, les copies des données qu'elle change.
       const videes = [...new Set([route.donnee, ...(route.creations ?? []).map((c) => c.donnee)])].filter((d) => donneesEnCache(serveur).has(d));
       return `      // « ${route.adresse} » (ligne ${ligneLocale(route.ligne)}) — ${decrireDroits(route.droits)}.
-      const ${variable} = express.Router();
-${fichier ? `      const presenter${variable} = presenterFichiers('${adresseApi(route.adresse)}', '${champDuFichier}');
+      const ${variable} = express.Router(${paramsChemin.length ? '{ mergeParams: true }' : ''});
+${paramsChemin.length ? `      ${variable}.use(verifierMorceauxAdresse);\n` : ''}${fichier ? `      const presenter${variable} = presenterFichiers('${cheminRoute}', '${champDuFichier}');
       ${variable}.use(presenter${variable});
 ` : ''}${clesAnnoncees(serveur, route).length ? `      ${variable}.use(direct.apres(${JSON.stringify(clesAnnoncees(serveur, route))}));
 ` : ''}${videes.length ? `      ${variable}.use(cacheHumalis.ecriture(${JSON.stringify(videes)}));
-` : ''}${separee ? constantesSeparation(variable, donneeRoute, route) : ''}${route.synchronisee ? codeSynchroRoute(route, donneeRoute, variable, garde, separee ? codePortee(variable, 'lire') : '') : ''}${codeResumes(route, variable, separee, enCache)}${route.direct ? routeDirect(variable, garde('lire'), route.donnee, separee ? { separation: `separation${variable}`, regles: `regles${variable}.lire` } : undefined) : ''}      ${variable}.get('/', ${cache}, ${garde('lire')}${enCacheListe}, async (req, res, next) => {
+` : ''}${separee ? constantesSeparation(variable, donneeRoute, route) : ''}${route.synchronisee ? codeSynchroRoute(route, donneeRoute, variable, garde, separee ? codePortee(variable, 'lire', paramGroupe) : '') : ''}${codeResumes(route, variable, separee, enCache, paramGroupe)}${route.direct ? routeDirect(variable, garde('lire'), route.donnee, separee ? { separation: `separation${variable}`, regles: `regles${variable}.lire` } : undefined) : ''}      ${variable}.get('/', ${cache}, ${garde('lire')}${enCacheListe}, async (req, res, next) => {
         try {
-${separee ? codePortee(variable, 'lire') : ''}          // « ?produit=… » : seulement ce qui est demandé, pas toute la liste.
+${separee ? codePortee(variable, 'lire', paramGroupe) : ''}          // « ?produit=… » : seulement ce qui est demandé, pas toute la liste.
           const filtres = lireFiltres(${schema}, req.query as Record<string, unknown>);
-          res.json(filtres ? await ${separee ? `listerDans(stockages.${donnee}, filtres, portee)` : `stockages.${donnee}.lister(filtres)`} : []);
+${paramsChamps.length ? `          if (filtres) { ${paramsChamps.map((pc) => `filtres.egal[${JSON.stringify(pc.champ)}] = String(req.params[${JSON.stringify(pc.param)}] ?? '');`).join(' ')} }\n` : ''}          res.json(${envelopperListe(`filtres ? await ${separee ? `listerDans(stockages.${donnee}, filtres, portee)` : `stockages.${donnee}.lister(filtres)`} : []`)});
         } catch (erreur) {
           sansCache(res);
           next(erreur);
         }
       });
-${donneesSens(serveur).some((d) => d.nom === route.donnee) ? routeProches(variable, route.donnee, garde('lire'), separee ? codePortee(variable, 'lire') : '', Boolean(separee)) : ''}      ${variable}.get('/:id', ${route.droits.lireUn ? `lecturePrivee, ...acces.${gardeDe(route.droits.lireUn)}` : `${cache}, ${garde('lire')}${enCache}`}, async (req, res, next) => {
+${donneesSens(serveur).some((d) => d.nom === route.donnee) ? routeProches(variable, route.donnee, garde('lire'), separee ? codePortee(variable, 'lire', paramGroupe) : '', Boolean(separee)) : ''}      ${variable}.get('/:id', ${route.droits.lireUn ? `lecturePrivee, ...acces.${gardeDe(route.droits.lireUn)}` : `${cache}, ${garde('lire')}${enCache}`}, async (req, res, next) => {
         try {
 ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
-          if (trouve) res.json(trouve);
-          else sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
+${paramsChamps.length ? `          if (!trouve) { sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') }); return; }\n${verifParamsChamps('trouve')}          res.json(${envelopperFiche('trouve')});\n` : `          if (trouve) res.json(${envelopperFiche('trouve')});
+          else sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });`}
         } catch (erreur) {
           sansCache(res);
           next(erreur);
@@ -2381,20 +2419,22 @@ ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages
       });
 ${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${route.verificationHumaine ? ', verificationHumaine' : ''}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
         try {
-${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee ? variable : undefined, codeApresCreation(serveur, route, donneeRoute.par), avecAnnonces(serveur))}
+${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee ? variable : undefined, codeApresCreation(serveur, route, donneeRoute.par), avecAnnonces(serveur), paramGroupe, paramsChamps)}
         } catch (erreur) {
 ${route.apresCreation ? "          if (erreur instanceof Refus) { res.status(400).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
         }
       });
       ${variable}.patch('/:id', ${garde('modifier')}${csrf('modifier')}, async (req, res, next) => {
         try {
-${voir('modifier')}          const envoi = verifierEnvoi(${schema}, req.body, false${reglesEnvoi(donneeRoute, route, true)});
+${voir('modifier')}${paramsChamps.length ? `          const cible = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+          if (!cible) { res.status(404).json({ erreur: introuvable('${route.donnee}') }); return; }
+${verifParamsChamps('cible')}` : ''}          const envoi = verifierEnvoi(${schema}, req.body, false${reglesEnvoi(donneeRoute, route, true)});
           if ('erreur' in envoi) {
             res.status(400).json({ erreur: envoi.erreur });
             return;
           }
 ${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur)}
-          if (modifie) res.json(modifie);
+          if (modifie) res.json(${envelopperFiche('modifie')});
           else res.status(404).json({ erreur: introuvable('${route.donnee}') });
         } catch (erreur) {
           next(erreur);
@@ -2402,7 +2442,9 @@ ${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donn
       });
       ${variable}.delete('/:id', ${garde('supprimer')}${csrf('supprimer')}, async (req, res, next) => {
         try {
-${voir('supprimer')}${fichier ? `          // La fiche partie, son fichier part aussi (sur le disque ou dans le seau).
+${voir('supprimer')}${paramsChamps.length ? `          const cible = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+          if (!cible) { res.status(404).json({ erreur: introuvable('${route.donnee}') }); return; }
+${verifParamsChamps('cible')}` : ''}${fichier ? `          // La fiche partie, son fichier part aussi (sur le disque ou dans le seau).
           const avecFichier = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
           if (await stockages.${donnee}.supprimer(String(req.params.id))) {
             await effacerFichier(rangement, avecFichier?.${champDuFichier});
@@ -2413,7 +2455,7 @@ ${voir('supprimer')}${fichier ? `          // La fiche partie, son fichier part 
           next(erreur);
         }
       });
-${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}${codeDocuments(serveur, route, variable, garde('lire'), separee, voir('lire'))}${codeActions(serveur, route, variable)}      app.use('${adresseApi(route.adresse)}', ${variable});`;
+${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}${codeDocuments(serveur, route, variable, garde('lire'), separee, voir('lire'))}${codeActions(serveur, route, variable, paramGroupe)}      app.use('${cheminRoute}', ${variable});`;
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
@@ -2528,7 +2570,25 @@ const BOUTIQUE = ${boutique};` : ''}
 /** Une action sans règle est refusée à tout le monde : la porte est fermée par défaut. */
 const refuse: RequestHandler = (_req, res) => {
   res.status(403).json({ erreur: "cette action n'est permise à personne" });
-};
+};${avecCheminExact ? `
+
+const MORCEAU_BRUT_PIEGE = /(?:%2f|%5c|%00|%0d|%0a|%2e%2e|\\0|(?:^|\\/)\\.\\.(?:\\/|$))/i;
+const MORCEAU_DECODE_PIEGE = /(?:[\\/\\\\\\0\\x00-\\x1f\\x7f]|\\.\\.)/;
+const verifierMorceauxAdresse: RequestHandler = (req, res, next) => {
+  const brut = (req.originalUrl ?? req.url ?? '').split('?')[0] ?? '';
+  if (MORCEAU_BRUT_PIEGE.test(brut)) {
+    res.status(400).json({ erreur: "l'adresse de la requête contient un morceau invalide" });
+    return;
+  }
+  for (const valeur of Object.values(req.params ?? {})) {
+    const texte = String(valeur ?? '');
+    if (texte === '.' || texte === '..' || MORCEAU_DECODE_PIEGE.test(texte)) {
+      res.status(400).json({ erreur: "un morceau de l'adresse est invalide" });
+      return;
+    }
+  }
+  next();
+};` : ''}
 
 /**
  * Une lecture que tout le monde peut faire : le navigateur (ou un relais) la
@@ -2914,7 +2974,10 @@ ${utiliseVision(serveur) ? "      app.use((_req: express.Request, _res: express.
           forcerPrincipal.run(false, next);
         });
       }
-${codeAvantRequetes(serveur, adresseApi)}
+${codeAvantRequetes(serveur, (adr) => {
+  const r = serveur.routes.find((x) => x.adresse === adr) ?? (serveur.routeComptes?.adresse === adr ? serveur.routeComptes : undefined) ?? (serveur.routeMonCompte?.adresse === adr ? serveur.routeMonCompte : undefined);
+  return r?.chemin ?? adresseApi(adr);
+})}
 ${serveur.documentationApi ? `      // « documentation de l'api${serveur.documentationApi.pour === 'admin' ? ' pour admin' : ''} » : la description OpenAPI et sa page de lecture (HTML sans script).
       const routeDocumentation = express.Router();
       routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {${serveur.documentationApi.pour === 'admin' ? " res.set('Cache-Control', 'private, no-store');" : ''} res.json(DESCRIPTION_API); });
@@ -2932,7 +2995,7 @@ ${serveur.documentationApi ? `      // « documentation de l'api${serveur.docume
 ${serveur.experiences?.length ? "      // Les expériences : les mesures des pages et des applications, les résultats pour un admin.\n      app.use('/api/experiences', routesExperiences(magasinExperiences, acces));\n" : ''}${avecCache(serveur) ? "      // Une écriture (action, paiement, message d'un autre service) attend, avant de répondre, les vidages du cache qu'elle a lancés.\n      app.use(cacheHumalis.ecriture());\n" : ''}${avecRouteIa(serveur) ? routeIa(serveur) : ''}${avecNotifications(serveur) ? ROUTES_APPAREILS : ''}${codeCompleter(serveur)}${serveur.projet ? `      // Les messages reçus des autres services : ici, ils voient les fonctions qui complètent une fiche créée.
       Object.assign(receveurs, {
 ${codeReceveurs(serveur)}      } satisfies typeof receveurs);
-` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codePasserelles(serveur)}
+` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codeRequetesLibres(serveur)}${codePasserelles(serveur)}
 ${fidelite}${avecPaiements(serveur) ? codeSurPaiement(serveur) : ''}${codeAgents(serveur)}${codeMcp(serveur, avecAgents(serveur))}${codeTaches(serveur)}${codeWebsockets(serveur)}${montageTempsReel}      // Une erreur venue d'une ligne Humalis est écrite avec cette ligne dans le journal.
       app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { journaliserErreur(erreur, \`\${req.method} \${req.path}\`); next(erreur); });
 ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { const e = (erreur ?? {}) as { statusCode?: unknown; status?: unknown }; const brut = Number(e.statusCode ?? e.status); const statut = Number.isInteger(brut) && brut >= 400 && brut < 600 ? brut : 500; if (statut >= 500) void rapporterErreur(erreur, req.path); next(erreur); });\n" : ''}      // Le dernier avant la réponse d'erreur.
@@ -2965,7 +3028,7 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     next();
-  });
+  });${avecCheminExact ? '\n  avant.use(verifierMorceauxAdresse);' : ''}
 ${CODE_SANTE}${avecMcpServeur(serveur) ? '  monterMcp?.(avant);\n' : ''}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs, ((erreur: unknown, _req: unknown, res: express.Response, next: (e?: unknown) => void) => { const e = (erreur ?? {}) as { statusCode?: unknown; status?: unknown }; const brut = Number(e.statusCode ?? e.status); if (Number.isInteger(brut) && brut >= 400 && brut < 500) res.status(brut).end(); else next(erreur); }) as unknown as express.ErrorRequestHandler);\n" : ''}${serveur.projet ? codeAvantServices(serveur, hybride) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}${imagesIa(serveur) && avecRouteIa(serveur) ? "\n  // Une page joint une image à sa question (5 Mo au plus, vérifiée par le module IA) : ce corps-là peut aller jusqu'à 8 Mo.\n  avant.post('/auth/ia', express.json({ limit: '8mb' }), ((erreur: unknown, _req: unknown, res: express.Response, suite: (e?: unknown) => void) => {\n    if ((erreur as { type?: string } | null)?.type === 'entity.too.large') res.status(413).json({ erreur: 'cette demande dépasse 8 Mo : une image jointe fait au plus 5 Mo' });\n    else suite(erreur);\n  }) as unknown as express.ErrorRequestHandler);" : ''}
   // Le routeur de l'application du pack, monté tel quel : mêmes étapes, mêmes réglages (trust proxy est réglé des deux côtés),
   // sans une seconde application Express qui changerait encore le prototype de chaque requête et de chaque réponse.
@@ -3019,7 +3082,7 @@ function demarrerTs(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
       return `  ${camel(d.nom)}: pool ? creerStockagePostgres(pool, '${nomTable(d.nom)}'${args}) : sqlite ? creerStockageSqlite(sqlite, '${nomTable(d.nom)}'${args}) : mysql ? creerStockageMysql(mysql, '${nomTable(d.nom)}'${args}) : documents ? creerStockageDocuments(documents, '${nomTable(d.nom)}'${args}) : creerStockageMemoire(${opt ? opt.slice(2) : ''}),`;
     })
     .join('\n') + (serveur.projet ? '\n' + ([['humalisBoite', 'humalis_boite_envoi'], ['humalisRecus', 'humalis_messages_recus'], ...(hybride && serveur.projet.comptes === serveur.nom ? [['humalisSessions', 'humalis_sessions'] as const] : [])] as const).map(([nom, table]) => `  ${nom}: pool ? creerStockagePostgres(pool, '${table}') : sqlite ? creerStockageSqlite(sqlite, '${table}') : mysql ? creerStockageMysql(mysql, '${table}') : documents ? creerStockageDocuments(documents, '${table}') : creerStockageMemoire(),`).join('\n') : '');
-  const premiere = serveur.routes[0] ? adresseApi(serveur.routes[0].adresse) : '/auth/me';
+  const premiere = serveur.routes[0] ? cheminDeRoute(serveur.routes[0]) : '/auth/me';
   return `// Produit par Humalis : lit l'environnement, crée le premier admin, démarre le serveur « ${serveur.nom} ».
 import { createServer, IncomingMessage, ServerResponse, type RequestListener } from 'node:http';
 import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
@@ -3231,7 +3294,7 @@ function testsRegles(serveur: ServeurRI): string {
     const duServeur = champsDuServeur(donnee, route);
     const exemple = `{ ${donnee.champs.map((c) => `${camel(c.nom)}: ${exempleDe(c)}`).join(', ')} }`;
     const envoiExemple = `{ ${donnee.champs.filter((c) => !duServeur.includes(camel(c.nom))).map((c) => `${camel(c.nom)}: ${exempleDe(c)}`).join(', ')} }`;
-    const adresse = adresseApi(route.adresse);
+    const adresse = cheminDeRoute(route);
     if (estSeparee(donnee, route)) return testsSeparee(serveur, route, donnee, adresse, exemple, envoiExemple);
     const tests: string[] = [];
 
@@ -3643,7 +3706,7 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
     const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
     const champ = donnee ? champFichier(donnee) : undefined;
     if (!champ) continue;
-    const adresse = adresseApi(route.adresse);
+    const adresse = cheminDeRoute(route);
     lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut) ou dans un seau compatible S3 (\`HUMALIS_STOCKAGE=s3://seau\` et \`HUMALIS_S3_POINT\`, \`HUMALIS_S3_CLE\`, \`HUMALIS_S3_SECRET\`, \`HUMALIS_S3_REGION\`). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, pages, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises),${EXTENSIONS_ARCHIVES.some((e) => JSON.parse(regleFichier(champ)).extensions.includes(e)) ? ` et \`GET ${adresse}/:id/${camel(champ.nom)}/pages/:n\` la page n d'une archive d'images (CBZ, EPUB), indexée à la réception (\`pages\` en donne le nombre, 0 pour une archive illisible ou piégée, \`src/humalis/archives.ts\`) ;` : ''} \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier (ou ce seau) se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
   }
   if (avecMcp(serveur)) lignes.push(lisezmoiMcp(serveur));
@@ -4256,7 +4319,7 @@ beforeAll(async () => {
 function testsBon(serveur: ServeurRI): string {
   const stockages = serveur.donnees.map((d) => `  ${camel(d.nom)}: creerStockageMemoire(),`).join('\n');
   const blocs = serveur.routes.filter((r) => r.bon).map((route) => {
-    const adresse = adresseApi(route.adresse);
+    const adresse = cheminDeRoute(route);
     const refus = route.droits.lire === 'admin' || route.droits.lire?.startsWith('role:') ? [401, 403] : route.droits.lire === 'connecte' ? [401, 200] : [200, 200];
     return `describe('le bon de « ${route.donnee} »', () => {
   it('suit les droits de la lecture : visiteur ${refus[0]}, utilisateur ${refus[1]}', async () => {

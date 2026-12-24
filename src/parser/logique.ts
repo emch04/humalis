@@ -572,7 +572,26 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
       const statut = Number(flux.avancer().valeur);
       return { type: 'Refuser', statut, message: analyserExpression(flux), ligne };
     }
+    if (flux.actuel().type === 'NOMBRE') {
+      const statut = Number(flux.avancer().valeur);
+      return { type: 'Refuser', statut, message: analyserExpression(flux), ligne };
+    }
     return { type: 'Refuser', message: analyserExpression(flux), ligne };
+  }
+  if (estLeMot(debut, 'repondre')) {
+    flux.avancer();
+    let statut = 200;
+    if (flux.actuel().type === 'NOMBRE') {
+      statut = Number(flux.avancer().valeur);
+    }
+    if (estLeMot(flux.actuel(), 'avec')) {
+      flux.avancer();
+      return { type: 'RepondreServeur', statut, valeur: analyserExpression(flux), ligne };
+    }
+    if (flux.verifier('FIN_LIGNE') || flux.estFini()) {
+      return { type: 'RepondreServeur', statut, ligne };
+    }
+    throw new ErreurSyntaxique('on écrit : repondre 202 avec … (ou repondre 204)', ligne);
   }
   if (estJournal(flux)) {
     const lu = analyserJournal(flux, analyserExpression);

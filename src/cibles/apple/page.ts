@@ -1021,7 +1021,7 @@ export class GenerateurPage implements HotePage {
       for (const r of this.ecran.recherchesSens ?? []) {
         const etat = this.ecran.etat.find((x) => x.nom === r.variable);
         const texte = this.valeurs.texte(r.texte);
-        e.ligne(`.tacheHumalis(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
+        e.ligne(`.tacheHumalis(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift(r.adresse.startsWith('/') ? r.adresse : '/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');

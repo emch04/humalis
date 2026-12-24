@@ -33,7 +33,7 @@ function reglagesLocale(application: Application, etat: Etat, cle: string): stri
   const adresse = locale.synchronisee?.replace(/^\/+/, '');
   const lue = application.serveurs.flatMap((s) => s.routes).find((r) => r.adresse.replace(/^\/+/, '') === adresse);
   const champs = locale.champs.map((c) => chaineSwift(cleJson(c.nom)));
-  return `.init(cle: ${chaineSwift(cle)}, nom: ${chaineSwift(nomSwift(etat.nom))}, chiffree: ${locale.chiffree}, champs: [${champs.join(', ')}], route: ${adresse !== undefined ? chaineSwift(`/api/${adresse}`) : 'nil'}, publique: ${lue?.droits.lire === 'tout_le_monde'})`;
+  return `.init(cle: ${chaineSwift(cle)}, nom: ${chaineSwift(nomSwift(etat.nom))}, chiffree: ${locale.chiffree}, champs: [${champs.join(', ')}], route: ${adresse !== undefined ? chaineSwift(lue?.chemin ?? `/api/${adresse}`) : 'nil'}, publique: ${lue?.droits.lire === 'tout_le_monde'})`;
 }
 
 /** Humalis/Locales.swift : les données locales de ce programme, reliées à leurs listes partagées. */

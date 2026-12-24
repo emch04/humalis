@@ -543,6 +543,8 @@ export interface Serveur {
   departs?: { donnee: string; fiches: { champs: { champ: string; valeur: string | number | boolean; ligne: number }[]; ligne: number }[]; ligne: number }[];
   /** « avant chaque requete : » ou « avant chaque requete vers "commandes" : » : passe après la sécurité d'Astratra. */
   avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
+  /** « quand on recoit POST "/v1/envoi" avec … : » : une adresse libre sur le serveur. */
+  requetesLibres?: RequeteLibre[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -764,12 +766,30 @@ export type ChoixSuppressionCompte = 'effacer' | 'anonymiser' | 'garder';
 export type Qui = 'tout_le_monde' | 'connecte' | 'admin' | `role:${string}`;
 export type ActionDonnee = 'lire' | 'creer' | 'modifier' | 'supprimer';
 
+export type MethodeHttp = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** « quand on recoit POST "/v1/envoi" avec titre : texte : » : une adresse libre. */
+export interface RequeteLibre {
+  type: 'RequeteLibre';
+  methode: MethodeHttp;
+  chemin: string;
+  parametres?: { nom: string; type: TypeChamp; ligne: number }[];
+  qui?: Qui;
+  ligneDroit?: number;
+  corps: InstructionServeur[];
+  ligne: number;
+}
+
 /** « route "produits" : », avec une règle d'accès par ligne. */
 export interface Route {
   type: 'Route';
   /** Une route d'une discussion, d'une salle ou d'un appel : servie par src/cibles/serveur/temps-reel.ts. */
   interne?: string;
   adresse: string;
+  /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
+  chemin?: string;
+  /** « repondre dans "orders" » ou « repondre dans "orders" et "order" » : enveloppe des listes et des fiches. */
+  enveloppe?: { liste: string; fiche?: string; ligne: number };
   regles: Regle[];
   /** « quand message est cree : … » : les e-mails que la création d'une fiche fait partir. */
   apresCreation?: ApresCreation;
@@ -1131,6 +1151,7 @@ export type InstructionServeur =
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'FileAttente'; essais: number; corps: InstructionServeur[]; ligne: number }
   | { type: 'Refuser'; message: Expression; statut?: number; ligne: number }
+  | { type: 'RepondreServeur'; statut: number; valeur?: Expression; ligne: number }
   | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée. */

@@ -130,7 +130,7 @@ function blocRoute(serveur: ServeurRI, route: Route, roles: string[]): string {
   const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
   if (!donnee || route.interne) return '';
   const magasin = `stockages.${camel(donnee.nom)}`;
-  const adresse = `/api/${route.adresse.replace(/^\/+/, '')}`;
+  const adresse = route.chemin ?? `/api/${route.adresse.replace(/^\/+/, '')}`;
   const parCompte = donnee.par === 'compte';
   const champGroupe = donnee.par ? camel(donnee.par) : undefined;
   // La fiche d'essai : dans « groupe-a », ou au compte « simple ».
