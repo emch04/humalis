@@ -220,7 +220,7 @@ private func rapportGarde(_ donnees: Data) -> [String: Any]? {
 }
 
 ${outils(calculs + envois)}enum CaptureErreurs {
-    private static var installe = false
+    @MainActor private static var installe = false
     /** La page affichée, tenue à jour par le routeur. */
     nonisolated(unsafe) static var page = ""
 
