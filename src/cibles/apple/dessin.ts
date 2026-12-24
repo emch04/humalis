@@ -1712,7 +1712,11 @@ private struct DecorHumalis: View {
                     .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
             }
             // « backdrop-filter » : le verre du système, sous la couleur du fond.
-            if s.bl != nil { forme().fill(.ultraThinMaterial) }
+            if s.bl != nil {
+                // Avec « mask-image », le flou s'efface comme la couleur : sans cela, il s'arrêterait sur une ligne.
+                if let mk = s.mk { forme().fill(.ultraThinMaterial).mask { Canvas { ctx, t in peindre(&ctx, t, mk) } } }
+                else { forme().fill(.ultraThinMaterial) }
+            }
             if let ic = s.ic, ic < IconesDessinees.masques.count {
                 IconeTraceeHumalis(icone: IconesDessinees.masques[ic], couleur: (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
             } else if let fo = s.fo, !fo.isEmpty {

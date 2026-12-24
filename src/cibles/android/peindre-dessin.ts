@@ -343,7 +343,7 @@ object PeintreDessin {
     fun DrawScope.image(photo: android.graphics.Bitmap, c: Rect) = drawImage(photo.asImageBitmap(), dstOffset = IntOffset(c.left.roundToInt(), c.top.roundToInt()), dstSize = IntSize(c.width.roundToInt().coerceAtLeast(1), c.height.roundToInt().coerceAtLeast(1)))
 
     /** Un dégradé dans ce rectangle, comme CSS le décrit : son angle, ou son centre et ses rayons. */
-    private fun degrade(f: FondDessin, r: Rect, z: Double): Brush? {
+    fun degrade(f: FondDessin, r: Rect, z: Double): Brush? {
         if (f.lineaire != null) {
             val a = Math.toRadians(f.angle)
             val longueur = abs(r.width * sin(a)) + abs(r.height * cos(a))

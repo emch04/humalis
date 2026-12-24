@@ -4,6 +4,7 @@ import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
 
 const { application } = compiler('utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :\n    titre "Bonjour"\n    bloc avec style "barre" :\n        texte "Accueil"\n');
 const tout = (generer: unknown, css: string) => [...((generer as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) })).fichiers.values()].map(String).join('\n').replaceAll('\\"', '"');
@@ -29,5 +30,20 @@ describe('« backdrop-filter »', () => {
   it('« @supports » : une propriété que le dessin lit compte, son contraire non', () => {
     expect(tout(genererProjetApple, `@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) { ${BARRE} }`)).toContain('"bl":20');
     expect(tout(genererProjetApple, `@supports not (backdrop-filter: blur(1px)) { .barre { opacity:.3; } }`)).not.toContain('"op":0.3');
+  });
+  describe('avec « mask-image », le flou s’efface comme la couleur : pas de ligne au bord d’une barre', () => {
+    const FONDU = `${BARRE}\n.barre { mask-image:linear-gradient(#000 50%, transparent); }`;
+    it('iPhone et Mac : le verre passe par le même dégradé', () => {
+      const a = tout(genererProjetApple, FONDU);
+      expect(a).toContain('"mk":');
+      expect(a).toMatch(/if let mk = s\.mk \{ forme\(\)\.fill\(\.ultraThinMaterial\)\.mask \{ Canvas/);
+    });
+    it('Android : la copie floutée aussi', () => {
+      expect(tout(genererProjetAndroid, FONDU)).toMatch(/clipPath\(forme\) \{ drawLayer\(copie\) \}\s*drawRect\(voile, blendMode = BlendMode\.DstIn\)/);
+    });
+    it.skipIf(manqueCompose())('le Kotlin produit se compile', () => {
+      const p = genererProjetAndroid(application!, { nom: 'Essai', source: 'a.humalis', identifiant: 'cd.essai', fichiersStyle: new Map([['./p.css', FONDU]]) } as never) as unknown as { fichiers: Map<string, unknown> };
+      expect(compilerCompose(p.fichiers as never)).toEqual([]);
+    }, 300_000);
   });
 });

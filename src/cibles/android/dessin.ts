@@ -137,6 +137,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -604,7 +607,15 @@ private fun flouDerriere(s: StyleDessine, rayon: Double, derriere: DerriereDessi
         copie.renderEffect = BlurEffect(force, force, TileMode.Clamp)
         copie.record { translate(derriere.place.x - ici.x, derriere.place.y - ici.y) { drawLayer(derriere.image) } }
         val forme = Path().apply { addRoundRect(PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)) }
-        clipPath(forme) { drawLayer(copie) }
+        // Avec « mask-image », le flou s'efface comme la couleur : sans cela, il s'arrêterait sur une ligne.
+        val voile = s.voile?.let { PeintreDessin.degrade(it, Rect(Offset.Zero, size), x.z) }
+        if (voile == null) clipPath(forme) { drawLayer(copie) }
+        else drawIntoCanvas { toile ->
+            toile.saveLayer(Rect(Offset.Zero, size), Paint())
+            clipPath(forme) { drawLayer(copie) }
+            drawRect(voile, blendMode = BlendMode.DstIn)
+            toile.restore()
+        }
     }
 }
 
