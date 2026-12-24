@@ -48,6 +48,7 @@ import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
 import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { parametresDuChemin } from '../analyse/adresses-serveur.js';
+import { cheminDuJournal } from '../analyse/journal-scelle.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
@@ -58,7 +59,9 @@ function blocsDuService(serveur: Serveur): InstructionServeurRI[][] {
   for (const route of serveur.routes) {
     const creation = route.apresCreation;
     const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
-    if (creation?.corps && creee) blocs.push(traduireApresCreation(creation.corps, creee, serveur, () => undefined));
+    if (creation?.corps && creee) blocs.push(traduireApresCreation(creation.corps, creee, serveur, () => undefined, route));
+    const changee = serveur.donnees.find((d) => d.nom === route.apresModification?.donnee);
+    if (route.apresModification && changee) blocs.push(traduireApresCreation(route.apresModification.corps, changee, serveur, () => undefined, route, 'modifier'));
     for (const action of route.actions ?? []) blocs.push(traduireAction(action, serveur, () => undefined));
     const payee = route.apresPaiement ? serveur.donnees.find((d) => d.nom === route.apresPaiement!.donnee) : undefined;
     if (route.apresPaiement && payee) blocs.push(traduireApresPaiement(route.apresPaiement, payee, serveur, () => undefined));
@@ -541,6 +544,17 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(captureErreurs ? { captureErreurs } : {}),
     ...(avantRequetes?.length ? { avantRequetes } : {}),
     ...(requetesLibres?.length ? { requetesLibres } : {}),
+    ...(serveur.journauxScelles?.length ? {
+      journauxScelles: serveur.journauxScelles.map((j) => {
+        const chemin = cheminDuJournal(j);
+        const [parametre] = parametresDuChemin(chemin);
+        return {
+          nom: j.nom, ...(j.par !== undefined ? { par: j.par } : {}), chemin, ...(parametre !== undefined ? { parametre } : {}),
+          ...(j.table ? { table: { nom: j.table.nom, ...(j.par !== undefined ? { colonne: j.colonne?.nom ?? j.par } : {}) } } : {}),
+          ...(j.lecture ? { qui: j.lecture.qui } : {}), textes: j.textes.map(({ type, fr, en }) => ({ type, fr, ...(en !== undefined ? { en } : {}) })), ligne: j.ligne,
+        };
+      }),
+    } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     nom: serveur.nom,
@@ -583,7 +597,8 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           ...(bon ? { bon } : {}),
           ...(direct ? { direct } : {}),
           ...(route.apresCreation?.envois.length ? { envois: envoisRI(route.apresCreation) } : {}),
-          ...(route.apresCreation?.corps ? { apresCreation: traduireApresCreation(route.apresCreation.corps, serveur.donnees.find((d) => d.nom === route.apresCreation!.donnee)!, serveur, () => undefined) } : {}),
+          ...(route.apresCreation?.corps ? { apresCreation: traduireApresCreation(route.apresCreation.corps, serveur.donnees.find((d) => d.nom === route.apresCreation!.donnee)!, serveur, () => undefined, route) } : {}),
+          ...(route.apresModification ? { apresModification: traduireApresCreation(route.apresModification.corps, serveur.donnees.find((d) => d.nom === route.apresModification!.donnee)!, serveur, () => undefined, route, 'modifier') } : {}),
           ...(route.apresCreation?.creations.length ? { creations: creationsRI(route.apresCreation) } : {}),
           ...(route.droitsServices?.length ? { droitsServices: route.droitsServices.map((d) => ({ serveur: d.serveur, actions: d.actions, ...(d.faire !== undefined ? { faire: simplifier(d.faire).replace(/_/g, '-') } : {}) })) } : {}),
           ...(route.cache ? { cache: route.cache.secondes } : {}),
@@ -2302,7 +2317,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'DateDuJour':
       return { type: 'dateDuJour', maintenant: expression.maintenant };
     case 'DateDecalee':
-      return { type: 'dateDecalee', date: valeur(expression.date), nombre: valeur(expression.nombre), unite: expression.unite, signe: expression.signe };
+      return { type: 'dateDecalee', date: valeur(expression.date), nombre: valeur(expression.nombre), unite: expression.unite as 'jours', signe: expression.signe };
     case 'JoursEntre':
       return { type: 'joursEntre', debut: valeur(expression.debut), fin: valeur(expression.fin) };
     case 'TestValeur':

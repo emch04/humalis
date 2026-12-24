@@ -10,7 +10,7 @@ import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTes
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import { analyserAppareilsConfiance, analyserCodeAvant, analyserMoyensDouble } from './double-authentification.js';
-import type { MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import type { UniteDeDate, MoyenDouble, NombreSurIcone, AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -62,6 +62,7 @@ import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserCo
 import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, estEvenementFenetre, lireEvenementFenetre, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import { analyserJournal, estJournal } from './journal.js';
+import { analyserJournalScelle, estJournalScelle } from './journal-scelle.js';
 import type {
   ChampEnvoye,
   Programme,
@@ -1454,6 +1455,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const receveurs: NonNullable<Serveur['receveurs']> = [];
   const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
   const requetesLibres: NonNullable<Serveur['requetesLibres']> = [];
+  const journauxScelles: NonNullable<Serveur['journauxScelles']> = [];
   // « directeur peut lire eleve » : les rôles sont peut-être déclarés dans un autre fichier (voir reunirServeurs).
   const rolesAttendus: { ligne: number }[] = [];
   const avecRoles = (): boolean | { ligne: number }[] => roles !== undefined || comptesDu !== undefined || (dansUnProjet && rolesAttendus);
@@ -1662,6 +1664,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
       }
       if (documentationApi) throw new ErreurSyntaxique(`« documentation de l'api » est déjà écrit ligne ${documentationApi.ligne}.`, token.ligne);
       documentationApi = { pour, ligne: token.ligne };
+    } else if (estJournalScelle(flux)) {
+      journauxScelles.push(analyserJournalScelle(flux, { chaqueLigne, regle: (f) => analyserRegle(f, avecRoles()) }));
     } else if (estJournal(flux)) {
       // « journal a partir de avertissement », « journal en json » : une fois, sous « serveur … : ».
       const lu = analyserJournal(flux, analyserExpression);
@@ -1765,7 +1769,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
   });
 
   completerServeur({ donnees, routes, champsCompte });
-  remplacerSesMembres(routes, rolesDans ? roles : undefined);
+  // Dans un projet, les rôles sont peut-être dans un autre fichier : « ses membres » se remplace une fois tous les fichiers lus.
+  if (!dansUnProjet) remplacerSesMembres([routes, journauxScelles], rolesDans ? roles : undefined);
 
   return {
     type: 'Serveur',
@@ -1779,6 +1784,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(receveurs.length ? { receveurs } : {}),
     ...(avantRequetes.length ? { avantRequetes } : {}),
     ...(requetesLibres.length ? { requetesLibres } : {}),
+    ...(journauxScelles.length ? { journauxScelles } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),
@@ -2225,6 +2231,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
   const resumes: ResumeServeur[] = [];
   let apresCreation: ApresCreation | undefined;
   let apresPaiement: ApresPaiement | undefined;
+  let apresModification: Route['apresModification'];
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
   let enveloppe: Route['enveloppe'];
@@ -2256,6 +2263,14 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
       flux.attendre('PONCTUATION', ':', 'deux-points après « est payee »');
       if (apresPaiement) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est payee » : il est déjà écrit ligne ${apresPaiement.ligne}.`, debutQuand.ligne);
       apresPaiement = { donnee, corps: analyserCorpsServeur(flux), ligne: debutQuand.ligne };
+    } else if ((flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) && estLeMot(flux.regarder(2), 'est') && (estLeMot(flux.regarder(3), 'modifie') || estLeMot(flux.regarder(3), 'modifiee'))) {
+      const debutQuand = flux.avancer();
+      const { nom: donnee } = flux.attendreNom('le nom de la donnée');
+      flux.avancer();
+      flux.avancer();
+      flux.attendre('PONCTUATION', ':', 'deux-points après « est modifie »');
+      if (apresModification) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est modifie » : il est déjà écrit ligne ${apresModification.ligne}.`, debutQuand.ligne);
+      apresModification = { donnee, corps: analyserCorpsServeur(flux), ligne: debutQuand.ligne };
     } else if (flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) {
       if (apresCreation) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est cree » : il est déjà écrit ligne ${apresCreation.ligne}.`, flux.actuel().ligne);
       apresCreation = analyserApresCreation(flux);
@@ -2332,7 +2347,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
     if (messageCreation) enveloppe.messageCreation = messageCreation;
     if (messageModification) enveloppe.messageModification = messageModification;
   }
-  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), ...(!enveloppe && messageCreation ? { messageCreation } : {}), ...(!enveloppe && messageModification ? { messageModification } : {}), regles, ...(fermees.length ? { fermees } : {}), ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
+  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), ...(!enveloppe && messageCreation ? { messageCreation } : {}), ...(!enveloppe && messageModification ? { messageModification } : {}), regles, ...(fermees.length ? { fermees } : {}), ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresModification ? { apresModification } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
 }
 
 /** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord ». */
@@ -2764,7 +2779,7 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
 
 /** « ses membres », dans une règle : tous les rôles du groupe. */
 const SES_MEMBRES = '§membres';
-function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
+export function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
   if (Array.isArray(noeud)) return noeud.forEach((n) => remplacerSesMembres(n, roles));
   if (!noeud || typeof noeud !== 'object') return;
   const n = noeud as { qui?: unknown; ligne?: number };
@@ -5896,17 +5911,23 @@ function finDeLaQuantite(flux: FluxTokens): number {
   return estMot(flux.regarder(1)) && est(i, '(') ? apresParenthese(i) : i;
 }
 
-/** Une valeur, suivie au besoin d'un décalage de date : « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». */
+/**
+ * Une valeur, suivie au besoin d'un décalage de date : « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». En heures ou en
+ * minutes, c'est un moment précis : « maintenant moins 1 heure ».
+ */
 function analyserFacteur(flux: FluxTokens): Expression {
   const valeur = analyserFacteurSeul(flux);
   const signe = estLeMot(flux.actuel(), 'plus') ? 1 : estLeMot(flux.actuel(), 'moins') ? -1 : 0;
   const unite = signe ? flux.regarder(finDeLaQuantite(flux)) : flux.regarder(2);
-  const UNITES: Record<string, 'jours' | 'semaines' | 'mois'> = { jour: 'jours', jours: 'jours', semaine: 'semaines', semaines: 'semaines', mois: 'mois' };
+  const UNITES: Record<string, UniteDeDate> = { jour: 'jours', jours: 'jours', semaine: 'semaines', semaines: 'semaines', mois: 'mois', heure: 'heures', heures: 'heures', minute: 'minutes', minutes: 'minutes' };
   const lue = estMot(unite) ? UNITES[normaliser(unite.original ?? unite.valeur)] : undefined;
   if (!signe || !(commenceUneValeur(flux.regarder(1)) || flux.regarder(1).valeur === '(') || !lue) return valeur;
   flux.avancer();
-  const nombre = analyserFacteurSeul(flux);
-  flux.avancer();
+  const lu = analyserFacteurSeul(flux);
+  // « 1 heure » se lit d'abord comme une mesure, son unité comprise.
+  const duree = lue === 'heures' || lue === 'minutes' ? dureeDeMesure(lu) : undefined;
+  if (!duree) flux.avancer();
+  const nombre = duree?.valeur ?? lu;
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
@@ -6024,7 +6045,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
     }
     return { type: 'DateDuJour', maintenant: false, ligne: token.ligne };
   }
-  if (estLeMot(token, 'maintenant') && ((!estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') || flux.liaisonA(1)?.valeur === 'a')) {
+  if (estLeMot(token, 'maintenant') && ((!estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') || flux.liaisonA(1)?.valeur === 'a' || estLeMot(flux.regarder(1), 'plus') || estLeMot(flux.regarder(1), 'moins'))) {
     flux.avancer();
     return { type: 'DateDuJour', maintenant: true, ligne: token.ligne };
   }

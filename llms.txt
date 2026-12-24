@@ -1676,6 +1676,7 @@ serveur "boutique" :
 - HUM-0732 Un droit de service sur une autre donnée : sert « produit », pas « commande »
 - HUM-0733 Un droit sur une action que la route n’a pas : n'a pas d'action « vendre ». Actions
 - HUM-0734 Un message que personne n’écoute : personne n'écoute « commande-validee »
+- HUM-4214 La personne connectée quand un autre serveur crée : un autre serveur du projet peut créer
 - HUM-0761 « avec animation » sur une cible qui ne l’anime pas : les lignes changent sans glisser
 - HUM-0806 « change d’adresse » sur une cible où la vue web est un cadre : un navigateur ne laisse pas lire l'adresse d'un autre site
 - HUM-0762 « en direct » sur le site statique : ici, la liste est lue une fois
@@ -1788,13 +1789,18 @@ serveur "boutique" :
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
 - HUM-1447 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
 - HUM-1705 Un statut de refus hors 400..599 : entre 400 et 599
-- HUM-1706 Un refus avec statut hors « avant chaque requete » : ne s'écrit que dans « avant chaque requete : »
+- HUM-1706 Un refus avec statut dans une action : ne s'écrit que dans « avant chaque requete : »
 - HUM-1707 Une route inconnue dans « avant chaque requete vers » : n'existe pas dans le serveur
 - HUM-1708 Lecture de « requete.* » hors « avant chaque requete » : ne s’écrit que dans « avant chaque requete : »
 - HUM-1709 Un champ inconnu sur « requete » : écris requete.entete
 - HUM-1710 Un nombre d’essais invalide dans « en file d’attente » : au moins 1
 - HUM-1711 Une file d’attente imbriquée : ne peut pas être imbriqué
 - HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
+- HUM-4215 La personne connectée dans un travail en file d’attente : se fait plus tard, sans personne connectée
+- HUM-4216 La personne connectée sur une création ouverte à tous : même sans se connecter : « utilisateur »
+- HUM-4217 Un décalage en heures ou en minutes dans une page : donne un moment précis, qui se calcule sur le serveur
+- HUM-4218 Deux « quand … est modifie » dans une route : n'a qu'un seul « quand … est modifie »
+- HUM-4219 La modification d’une autre donnée : elle ne voit pas la modification de
 - HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
 - HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
 - HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »
@@ -3260,6 +3266,7 @@ serveur "boutique" :
 - HUM-3947 On ne sait pas où chaque rôle est gardé : dites quelle donnée garde le rôle de chacun
 - HUM-3948 Aucun rôle nommé : nommez au moins un rôle
 - HUM-3949 « ses membres » sans rôles par groupe : « ses membres » demande des rôles par groupe
+- HUM-3949 « ses membres » quand les rôles sont dans un autre fichier : « ses membres » demande des rôles par groupe
 - HUM-3950 La donnée des membres n’existe pas : n'existe pas dans ce serveur : elle garde le compte
 - HUM-3951 La donnée des membres n’est pas rangée par groupe : dit qui est dans chaque boutique
 - HUM-3952 Il manque le compte ou le rôle : a besoin d'un champ « compte : texte »
@@ -3331,3 +3338,31 @@ serveur "boutique" :
 - HUM-4212 Une action ouverte puis fermée : contredit la règle de la ligne
 - HUM-4213 « propre » sur autre chose qu’un texte : « propre » vaut pour un texte
 - HUM-0439 « propre » sur une valeur du serveur : « propre » ne sert à rien ici
+- HUM-4220 Un type d’inscription sans son texte : on écrit ce que chaque type donne à lire
+- HUM-4221 La colonne du groupe écrite deux fois : la colonne du groupe est déjà écrite
+- HUM-4222 Une action écrite dans un journal scellé : un journal scellé ne fait que se lire
+- HUM-4223 Deux lignes pour dire qui lit le journal : qui lit ce journal est déjà écrit
+- HUM-4224 Un journal scellé du même nom qu’une donnée : donnez un autre nom à ce journal scellé
+- HUM-4225 Deux journaux scellés du même nom : est déjà déclaré ligne
+- HUM-4226 Un journal par groupe sans rôles par groupe : il demande des rôles par commande
+- HUM-4227 Un journal scellé sans type : ne dit pas ce qu'il garde
+- HUM-4228 Un nom de type qui ne convient pas : ne peut pas nommer un type d'inscription
+- HUM-4229 Un type écrit deux fois : est déjà écrit dans ce journal scellé
+- HUM-4230 Un nom de table qui ne convient pas au journal : ne peut pas nommer la table d'un journal scellé
+- HUM-4231 Une colonne sans table existante : dit où une table existante range le groupe du journal
+- HUM-4232 Un nom de colonne qui ne convient pas au journal : ne peut pas nommer la colonne d'un journal scellé
+- HUM-4233 Un journal scellé que personne ne lit : personne ne peut lire le journal scellé
+- HUM-4234 Un journal scellé qu’on voudrait changer : un journal scellé se lit, et rien d'autre
+- HUM-4235 Un journal scellé ouvert à tous : il ne s'ouvre pas à tout le monde
+- HUM-4236 Le journal d’une boutique lu sans rôle : dites quel rôle de cette boutique le lit
+- HUM-4237 Un journal commun lu par le rôle d’une boutique : et ce journal scellé est commun à toutes
+- HUM-4238 Une adresse qui ne dit pas de quelle boutique : l'adresse de ce journal scellé nomme sa boutique
+- HUM-4239 Une adresse variable pour un journal commun : commun à tous n'a pas de morceau variable
+- HUM-4240 Un journal scellé à l’adresse d’une route : l'adresse de « journal scelle trace » recouvre
+- HUM-4241 Une inscription sans « = » : dans un journal scellé, chaque valeur suit un « = »
+- HUM-4242 Une valeur donnée deux fois : est écrit deux fois dans cette inscription
+- HUM-4243 Une inscription d’un type inconnu : cette inscription demande l'un des types
+- HUM-4244 Un niveau qui n’existe pas : le niveau d'une inscription est
+- HUM-4245 Une inscription à laquelle il manque une valeur : lit « {total} »
+- HUM-4246 Une inscription dans un travail en file d’attente : va avec une action qui réussit ou échoue en entier
+- HUM-4247 Une inscription sans boutique : aucune fiche ici n'indique laquelle

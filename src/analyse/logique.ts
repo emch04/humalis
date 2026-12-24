@@ -12,7 +12,7 @@ import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
 import { enUniteDeBase, uniteDeMesure } from './unites.js';
-import type { Page, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, RequeteLibre, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
+import type { Page, Route, ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, RequeteLibre, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
@@ -22,6 +22,7 @@ import { proposerNom } from './suggestions.js';
 import { cheminTexte } from './physique.js';
 import { accepteUnSon } from '../cibles/commun/parole.js';
 import { serviceDesComptes } from './services.js';
+import { lireInscription } from './journal-scelle.js';
 import { formeIa, refusDonneeProches, refusEtiquettes, refusNombreProches } from './ia-outils.js';
 
 type Portee = Map<string, Donnee>;
@@ -112,6 +113,8 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
     const creation = route.apresCreation;
     const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
     if (creation?.corps && creee) parcourir(creation.corps, new Map([[creee.nom, creee]]));
+    const changee = serveur.donnees.find((d) => d.nom === route.apresModification?.donnee);
+    if (route.apresModification && changee) parcourir(route.apresModification.corps, new Map([[changee.nom, changee]]));
     for (const action of route.actions ?? []) {
       const d = serveur.donnees.find((x) => x.nom === action.donnee);
       parcourir(action.corps, d ? new Map([[d.nom, d]]) : new Map());
@@ -332,6 +335,10 @@ class Traduction {
   dansAvantRequete = false;
   /** Dans un bloc « quand on recoit » : « repondre », « refuser <statut> » et « requete.* » y sont permis. */
   dansRequeteLibre = false;
+  /** Dans « quand … est cree » : « refuser <statut> » y est permis, la création est annulée. */
+  dansCreation = false;
+  /** « quand … est cree » d'une route où l'on crée sans être connecté : qui peut le faire. */
+  creationSansPersonne: { par: 'tous' | 'service'; donnee: string; action: 'creer' | 'modifier' } | undefined;
   /** Dans un bloc « en file d'attente » : l'imbrication est interdite. */
   dansFileAttente = false;
 
@@ -369,7 +376,10 @@ class Traduction {
       return { genre: 'acces', objet: { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: nom }, champ };
     }
     if (nom === 'utilisateur') {
-      if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
+      if (this.dansFileAttente) this.erreur('le travail « en file d’attente » se fait plus tard, sans personne connectée : notez d’abord la valeur, par exemple « calcul auteur = utilisateur.id », puis employez « auteur ».', ligne);
+      else if (this.creationSansPersonne?.par === 'tous') this.erreur(`tout le monde peut ${this.creationSansPersonne.action === 'creer' ? 'créer' : 'modifier'} « ${this.creationSansPersonne.donnee} » sur cette route, même sans se connecter : « utilisateur » n’existe pas ici. Écrivez « connecte peut ${this.creationSansPersonne.action} ${this.creationSansPersonne.donnee} ».`, ligne);
+      else if (this.creationSansPersonne) this.erreur(`un autre serveur du projet peut ${this.creationSansPersonne.action === 'creer' ? 'créer' : 'modifier'} « ${this.creationSansPersonne.donnee} » sur cette route, sans personne connectée : « utilisateur » n’existe pas ici.`, ligne);
+      else if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
       return { genre: 'utilisateur', champ };
     }
     const donnee = portee.get(nom);
@@ -845,6 +855,24 @@ class Traduction {
     const depuisType = (type: TypeChamp | undefined): FormeTuple | undefined =>
       type?.genre === 'fiche' ? type.champs.map((champ) => depuisType(champ.type)) : undefined;
     return depuisType(this.typeChampServeur(expression, portee));
+  }
+
+  /** « creer action avec type = "boutique.creation" et nom = boutique.nom » : l'inscription part avec l'action, ou pas du tout. */
+  private sceller(journal: NonNullable<Serveur['journauxScelles']>[number], creation: Extract<InstructionServeur, { type: 'CreerFiche' }>['creation'], portee: Portee, ligne: number): InstructionServeurRI {
+    if (this.dansFileAttente || this.dansAvantRequete || this.dansWebsocket || this.dansSalon) this.erreur('une inscription au journal scellé va avec une action qui réussit ou échoue en entier : « quand … est cree : », « quand … est modifie : », une action, une tâche ou « quand on recoit … : ».', ligne);
+    const { type, niveau, cible, details } = lireInscription(journal, creation, ligne, this.erreur);
+    const fiches = [...portee.entries()].reverse();
+    const groupe = journal.par === undefined ? undefined
+      : fiches.find(([, d]) => d.par === journal.par)?.[0] !== undefined ? { fiche: fiches.find(([, d]) => d.par === journal.par)![0], champ: journal.par }
+        : fiches.find(([, d]) => d.nom === journal.par)?.[0] !== undefined ? { fiche: fiches.find(([, d]) => d.nom === journal.par)![0], champ: 'id' } : undefined;
+    if (journal.par !== undefined && !groupe) this.erreur(`le journal scellé « ${journal.nom} » est tenu par ${journal.par}, et aucune fiche ici n'indique laquelle.`, ligne);
+    const acteur: ValeurServeurRI = this.avecUtilisateur && !this.creationSansPersonne ? { genre: 'utilisateur', champ: 'id' } : { genre: 'valeur', valeur: this.dansRequeteLibre || this.creationSansPersonne?.par === 'tous' ? 'visiteur' : 'serveur' };
+    const [premiere] = portee.keys();
+    return {
+      type: 'sceller', journal: journal.nom, inscription: type, niveau, acteur,
+      cible: cible ? this.valeur(cible, portee) : premiere !== undefined ? { genre: 'champ', fiche: premiere, champ: 'id' } : { genre: 'valeur', valeur: '' },
+      details: details.map((d) => ({ nom: d.nom, valeur: this.valeur(d.valeur, portee) })), ...(groupe ? { groupe } : {}),
+    };
   }
 
   /** Une notification : si une fiche séparée est là, seuls les comptes de son groupe la reçoivent. */
@@ -1427,7 +1455,7 @@ class Traduction {
       }
       case 'Refuser':
         if (i.statut !== undefined) {
-          if (!this.dansAvantRequete && !this.dansRequeteLibre) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : ».`, i.ligne);
+          if ((!this.dansAvantRequete && !this.dansRequeteLibre && !this.dansCreation) || this.dansFileAttente) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : », « quand on recoit … : » et « quand … est cree : ».`, i.ligne);
           else if (!Number.isInteger(i.statut) || i.statut < 400 || i.statut > 599) {
             this.erreur(`le statut de « refuser avec » doit être un entier entre 400 et 599 (ici : ${i.statut}).`, i.ligne);
           }
@@ -1452,6 +1480,8 @@ class Traduction {
         };
       case 'CreerFiche': {
         const { creation } = i;
+        const scelle = this.serveur.journauxScelles?.find((j) => j.nom === creation.donnee);
+        if (scelle) return this.sceller(scelle, creation, portee, i.ligne);
         const liee = this.serveur.donnees.find((d) => d.nom === creation.donnee && !d.comptes);
         if (!liee) {
           this.erreur(`« creer ${creation.donnee} » : cette donnée n'existe pas. Données : ${this.serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, i.ligne);
@@ -1475,9 +1505,12 @@ class Traduction {
         // Un fichier n'arrive que par un envoi : une fiche créée ici n'en a pas.
         const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && !c.regle && c.type.genre !== 'fichier');
         if (manquants.length > 0) this.erreur(`« creer ${liee.nom} » : il manque ${manquants.map((c) => `« ${c.nom} »`).join(', ')}.`, i.ligne);
-        const groupe = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
+        const separee = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
+        // « roles … dans chaque boutique » : la boutique elle-même est le groupe des fiches rangées par boutique.
+        const leGroupe = separee !== undefined || liee.par === undefined || this.serveur.rolesDans?.groupe !== liee.par ? undefined : [...portee.entries()].reverse().find(([, d]) => d.nom === liee.par)?.[0];
+        const groupe = separee ?? leGroupe;
         if (liee.par !== undefined && groupe === undefined) this.erreur(`« creer ${liee.nom} » : cette donnée est séparée par ${liee.par}, et aucune fiche ici n'indique lequel.`, i.ligne);
-        return { type: 'creer', donnee: liee.nom, valeurs, ...(avecExpressions ? { verifier: true } : {}), ...(groupe !== undefined ? { groupeDe: groupe } : {}) };
+        return { type: 'creer', donnee: liee.nom, valeurs, ...(avecExpressions ? { verifier: true } : {}), ...(groupe !== undefined ? { groupeDe: groupe } : {}), ...(leGroupe !== undefined ? { groupeCle: 'id' as const } : {}) };
       }
       case 'EmailServeur': {
         if (!this.serveur.emails) this.erreur(`« envoyer email » demande la ligne « emails » dans le serveur "${this.serveur.nom}".`, i.ligne);
@@ -1551,8 +1584,17 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
   return new Traduction(serveur, erreur, true, new Set(parametres.keys()), parametres).corps(action.corps, new Map([[donnee.nom, donnee]]));
 }
 
-export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
-  return new Traduction(serveur, erreur, false).corps(corps, new Map([[donnee.nom, donnee]]));
+/**
+ * « quand commande est cree : », « quand commande est modifiee : » : la fiche écrite est connue, et « utilisateur » est la personne
+ * connectée qui l'écrit. Sur une route où l'on écrit sans se connecter, ou qu'un autre serveur du projet peut appeler seul, il n'y en a pas.
+ */
+export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur, route: Route, action: 'creer' | 'modifier' = 'creer'): InstructionServeurRI[] {
+  const traduction = new Traduction(serveur, erreur, true);
+  traduction.dansCreation = true;
+  const quiEcrit = route.regles.filter((r) => r.actions.includes(action) || (r.actions.includes('modifier') && !route.regles.some((x) => x.actions.includes(action))));
+  if (quiEcrit.some((r) => r.qui === 'tout_le_monde')) traduction.creationSansPersonne = { par: 'tous', donnee: donnee.nom, action };
+  else if (route.droitsServices?.some((d) => d.actions.includes(action))) traduction.creationSansPersonne = { par: 'service', donnee: donnee.nom, action };
+  return traduction.corps(corps, new Map([[donnee.nom, donnee]]));
 }
 
 /** Les lignes d'un document : chaque « {commande.total} » existe. */

@@ -4241,6 +4241,9 @@ class AnalysePage {
           if (estConnu(type) && type.genre !== 'texte') this.erreur(`une date s'écrit comme « aujourd'hui » ou « 2026-11-07 » ; ${decrire(date)} est ${decrireType(type)}.`, expression.ligne);
         }
         if (expression.type === 'DateDecalee') {
+          if (expression.unite === 'heures' || expression.unite === 'minutes') {
+            this.erreur(`« ${expression.signe > 0 ? 'plus' : 'moins'} … ${expression.unite} » donne un moment précis, qui se calcule sur le serveur (dans « quand … est cree : », une action ou une tâche). Dans une page, on décale une date de jours, de semaines ou de mois.`, expression.ligne);
+          }
           const nombre = this.typeDe(expression.nombre);
           if (estConnu(nombre) && nombre.genre !== 'nombre') this.erreur(`« ${expression.signe > 0 ? 'plus' : 'moins'} … ${expression.unite} » attend un nombre ; ${decrire(expression.nombre)} est ${decrireType(nombre)}.`, expression.ligne);
           return TEXTE;

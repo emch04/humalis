@@ -770,6 +770,7 @@ function verifierLigne(hote: HoteTableaux, racine: Expression | Test, colonnes: 
         voir(expression.test as Test);
         return;
       case 'DateDecalee':
+        if (expression.unite === 'heures' || expression.unite === 'minutes') return refuser('un décalage en heures ou en minutes', expression.ligne);
         voir(expression.date);
         voir(expression.nombre);
         return;

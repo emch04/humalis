@@ -226,7 +226,7 @@ export async function lireTablesExistantes(base: Requetes, tables: DescriptionTa
         table.identifiant = lue(id);
         if (!COMPATIBLES.identifiant.includes(table.identifiant.type)) {
           fautes.push('l\'identifiant « ' + colId + ' » de la table « ' + d.ecrite + ' » est de type ' + enClair(table.identifiant.type) + ' : il faut uuid, un entier ou un texte (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
-        } else if (ENTIERS.includes(table.identifiant.type) && !table.identifiant.parDefaut) {
+        } else if (ENTIERS.includes(table.identifiant.type) && !table.identifiant.parDefaut && !d.champs.some((c) => c.colonne === colId)) {
           fautes.push('l\'identifiant « ' + colId + ' » de la table « ' + d.ecrite + ' » est un entier sans valeur par défaut : Humalis ne choisit pas les numéros d\'une table existante ; donnez-lui une séquence (donnee ' + d.donnee + ', ligne ' + d.ligne + ').');
         }
         const unique = await base.query(
@@ -449,6 +449,19 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
     }
     return { colonnes, parametres };
   };
+  /** Un champ rangé dans une colonne de l'identifiant ne se change pas : la fiche deviendrait celle d'un autre. */
+  const sansIdentifiant = (vals: unknown[], valeurs: Record<string, unknown>): Record<string, unknown> => {
+    const restent = { ...valeurs };
+    for (const c of d.champs) {
+      const place = colonnesId.indexOf(c.colonne);
+      if (place < 0 || restent[c.champ] === undefined) continue;
+      if (String(pourLaColonne(typeDe(c), restent[c.champ])).toLowerCase() !== String(vals[place]).toLowerCase()) {
+        throw Object.assign(new Error('« ' + c.nom + ' » fait partie de l\'identifiant de cette fiche : il ne se change pas'), { statusCode: 400 });
+      }
+      delete restent[c.champ];
+    }
+    return restent;
+  };
   const stockage: StockageTable = {
     [MARQUE]: true,
     async listerAvec(filtres) {
@@ -487,7 +500,7 @@ export function creerStockageTable(base: Requetes, d: DescriptionTable): Stockag
     async modifier(id, valeurs) {
       const vals = idPour(id);
       if (vals === IMPOSSIBLE) return null;
-      const { colonnes, parametres } = ecrites(valeurs);
+      const { colonnes, parametres } = ecrites(sansIdentifiant(vals, valeurs));
       if (colonnes.length === 0) return stockage.trouver(id);
       const texte = 'UPDATE ' + nomTable + ' SET ' + colonnes.map((c, i) => c + ' = $' + (i + 1)).join(', ') + ' WHERE ' + clauseId(vals, colonnes.length + 1) + ' RETURNING ' + choix;
       const { rows } = await sql(texte, [...parametres, ...vals]);

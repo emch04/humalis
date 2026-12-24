@@ -56,6 +56,8 @@ const changer = (avant: string, apres: string, source = PROJET): string => {
   return source.replace(avant, apres);
 };
 
+const QUAND_SIGNALE = '    quand le serveur "commandes" signale "commande-validee" avec c :\n';
+const DROIT_CREER = '        le serveur "commandes" peut creer produit\n';
 const LIGNE_VALIDER = '            signaler "commande-validee" avec commande';
 const TACHE = '    tous les jours a 7 h :\n        pour chaque c dans commande :\n';
 
@@ -126,4 +128,5 @@ export const ENTREES_ERREURS_SERVICES: EntreeErreur[] = [
   entree('droit-service-donnee', 'sens', 'Un droit de service sur une autre donnée', 'Une route sert une donnée : le droit d’un service vise cette donnée.', 'Écris la donnée de la route.', changer('le serveur "commandes" peut faire "reserver" sur produit', 'le serveur "commandes" peut lire commande'), PROJET, 'sert « produit », pas « commande »'),
   entree('droit-service-faire-inconnu', 'sens', 'Un droit sur une action que la route n’a pas', 'Le droit d’action d’un service vise une action écrite dans la route.', 'Écris le nom d’une action de la route.', changer('le serveur "commandes" peut faire "reserver" sur produit', 'le serveur "commandes" peut faire "vendre" sur produit'), PROJET, 'n\'a pas d\'action « vendre ». Actions'),
   entree('message-sans-ecoute', 'avertissement', 'Un message que personne n’écoute', 'Aucun service du projet n’écrit « quand le serveur … signale … » pour ce message : il ne part nulle part.', 'Ajoute un « quand le serveur … signale … » dans le service qui doit le recevoir, ou retire « signaler ».', changer('    quand le serveur "commandes" signale "commande-validee" avec c :\n        noter c.quantite\n', ''), PROJET, 'personne n\'écoute « commande-validee »', { gravite: 'avertissement' }),
+  entree('creation-par-un-service', 'sens', 'La personne connectée quand un autre serveur crée', 'Un autre serveur du projet peut créer cette fiche sans personne connectée : « utilisateur » n’a alors personne à désigner.', 'Lis les champs de la fiche, ou retire « le serveur … peut creer … ».', changer(QUAND_SIGNALE, DROIT_CREER + '        quand produit est cree :\n            noter utilisateur.id\n' + QUAND_SIGNALE), changer(QUAND_SIGNALE, DROIT_CREER + '        quand produit est cree :\n            noter produit.nom\n' + QUAND_SIGNALE), 'un autre serveur du projet peut créer'),
 ];

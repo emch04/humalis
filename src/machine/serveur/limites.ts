@@ -26,7 +26,7 @@ function parcourir(liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 export function instructionsDuServeur(serveur: ServeurRI): InstructionServeurRI[] {
   const blocs: InstructionServeurRI[][] = [
     ...(serveur.taches ?? []).map((t) => t.corps),
-    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? [], r.apresCreation ?? []]),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? [], r.apresCreation ?? [], r.apresModification ?? []]),
     ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
   ];
   const toutes: InstructionServeurRI[] = [];
@@ -78,6 +78,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
   if (serveur.connexionGoogle || serveur.connexionApple) limites.push({ fonction: 'connexion avec Google ou Apple', traitement: 'refuse', explication: "Pas d'identifiants OAuth : la route répond « pas réglée », comme un serveur sans GOOGLE_CLIENT_ID. Connectez-vous avec un compte d'essai." });
   if (serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'))) limites.push({ fonction: 'fichiers des données', traitement: 'memoire', explication: "Les fichiers envoyés restent en mémoire, 256 Mo au plus pour tous, et disparaissent quand la machine s'arrête. Le vrai serveur les range sur le disque ou dans un seau S3 (HUMALIS_STOCKAGE)." });
   if (serveur.connexionCleAcces || serveur.doubleAuthentification) limites.push({ fonction: [serveur.doubleAuthentification ? 'double authentification' : '', serveur.connexionCleAcces ? 'clés d’accès' : ''].filter(Boolean).join(' et '), traitement: 'memoire', explication: "Les secrets à six chiffres et les clés d'accès sont gardés en mémoire et disparaissent quand la machine s'arrête. Une clé d'accès créée ici ne vaut que pour cette adresse (localhost) : le vrai serveur en demandera une autre." });
+  for (const j of serveur.journauxScelles ?? []) limites.push({ fonction: `journal scelle ${j.nom}`, traitement: 'refuse', explication: "La machine n'a pas de journal scellé : l'action se fait, sans son inscription, et l'adresse de lecture n'existe pas ici. Le vrai serveur garde et vérifie la chaîne." });
   if (serveur.passerelles?.length) limites.push({ fonction: 'passerelles de sources à jeton secret', traitement: 'refuse', explication: "Les secrets restent dans l'environnement du vrai serveur : la machine n'appelle pas ces API et répond 501." });
   return limites;
 }

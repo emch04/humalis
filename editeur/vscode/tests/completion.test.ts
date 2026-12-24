@@ -84,7 +84,7 @@ describe('completer : en début de ligne', () => {
     expect(libelles(completerA('serveur "s" :\n    donnee produit :\n        stock : ‸'))).toEqual(
       expect.arrayContaining(['texte', 'nombre', 'booléen', 'date']),
     );
-    expect(libelles(completerA(SERVEUR + '        ‸'))).toEqual(['tout le monde peut', 'connecté peut', 'seul admin peut', 'quand … est cree :']);
+    expect(libelles(completerA(SERVEUR + '        ‸'))).toEqual(['tout le monde peut', 'connecté peut', 'seul admin peut', 'quand … est cree :', 'quand … est modifie :']);
     expect(libelles(completerA(SERVEUR + '        connecte peut ‸'))).toEqual(['lire', 'créer', 'modifier', 'supprimer']);
     expect(libelles(completerA(SERVEUR + '        connecte peut lire ‸'))).toEqual(['produit', 'comptes']);
   });

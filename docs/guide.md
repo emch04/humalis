@@ -5798,7 +5798,11 @@ serveur "commerce" :
   `NOT NULL`, unique ensemble ; l'identifiant réunit les valeurs passées par `encodeURIComponent` et
   séparées par `|`, et un identifiant mal formé répond introuvable sans interroger la base).
 - `boutique : boutique` range l'identifiant d'une fiche ; avec `par boutique`, c'est le groupe.
-- `au depart maintenant` écrit l'instant de la création.
+- Une ligne par boutique (un abonnement, des réglages) : la même colonne sert d'identifiant et de
+  champ, `identifiant dans la colonne "shop_id"` puis `boutique : boutique dans la colonne "shop_id"`.
+  Ce champ s'écrit à la création et ne change plus. Une boutique n'a pas deux lignes.
+- `au depart maintenant` écrit l'instant de la création. Aucune requête ne le change ensuite, même
+  celle d'un admin ; une action ou une tâche du serveur le peut.
 - Si les comptes et sessions existent déjà dans la même base, les variables d'environnement écrites
   dans `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
   `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
@@ -5812,6 +5816,62 @@ serveur "commerce" :
 - `DATABASE_URL` doit donner une base PostgreSQL. `unique`, `index sur`, `en secret`, les champs
   renommés, les fiches de départ et les données synchronisées demandent une donnée que Humalis
   range lui-même.
+
+#### Un journal scellé des actions
+
+Pour savoir qui a fait quoi, et être sûr que personne n'a retouché la liste après coup :
+`journal scelle`. Chaque inscription porte l'empreinte de la précédente (le journal chaîné
+d'Astratra). Une ligne changée, ajoutée ou retirée au milieu se voit à la lecture.
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    journal scelle action par boutique a l'adresse "/boutiques/:boutique/journal" :
+        "boutique.creation" donne "Boutique {nom} créée" en anglais "Shop {nom} created"
+        "boutique.renommage" donne "Boutique renommée en {nom}" en anglais "Shop renamed to {nom}"
+        seul gerant peut lire action
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        quand boutique est cree :
+            creer action avec type = "boutique.creation" et nom = boutique.nom
+        quand boutique est modifiee :
+            creer action avec type = "boutique.renommage" et nom = boutique.nom
+    route "membres" :
+        seul gerant peut lire et modifier membre
+
+page "accueil" :
+    titre "Commerce"
+```
+
+- On y écrit avec `creer`, depuis `quand … est cree`, `quand … est modifie`, une action, une tâche
+  ou `quand on recoit`. L'inscription et l'action réussissent ou échouent ensemble.
+- Le serveur ajoute l'instant et l'auteur : l'identifiant du compte connecté, `serveur` pour une
+  tâche, `visiteur` sans compte. Ce n'est jamais une valeur envoyée.
+- `cible = …` nomme ce qui est visé (sinon, la fiche en cours). `niveau = "avertissement"` ou
+  `"critique"` le distingue (sinon `info`). Les autres valeurs sont gardées dans `meta`.
+- La lecture vérifie toute la chaîne et rend `{ intact, verifiees, rupture, entrees }` : les
+  cinquante dernières inscriptions, la plus récente d'abord, dans la langue de la personne.
+  `rupture` dit où la chaîne casse : `altered` (une ligne changée) ou `broken` (une ligne retirée
+  ou ajoutée). Sans `a l'adresse`, elle est à `/api/journaux/action/:boutique`.
+- Sans `par boutique`, il y a un seul journal pour tout le serveur.
+- Rien ne change ni n'efface une inscription par le serveur. Dans PostgreSQL et SQLite, la base le
+  refuse aussi.
+- `dans la table "audit"` emploie une table PostgreSQL qui existe déjà, avec les colonnes `seq`,
+  `type`, `actor`, `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at`
+  (un texte) et `hash`. `boutique dans la colonne "shop_id"` dit où est le groupe.
+
+Un journal scellé montre une retouche, il ne l'empêche pas. Dans une table tenue par Humalis, des
+dernières lignes retirées ou un journal vidé se voient aussi, car les inscriptions reçues sont
+comptées à part. Dans une table qui existait déjà, non. Et qui peut écrire dans la base peut ajouter
+une ligne à la fin ou refaire toute la chaîne : garde de temps en temps la dernière empreinte
+(`hash`) ailleurs, et compare.
 
 #### Un droit sur certaines fiches seulement
 
@@ -6133,6 +6193,124 @@ serveur "conges" :
 page "accueil" :
     titre "Congés"
 ```
+
+`utilisateur` y est la personne connectée qui crée la fiche : `utilisateur.id`, `utilisateur.email`,
+`utilisateur.role` et les champs du compte. Il vient de sa session, jamais de ce que l'application
+envoie. `refuser 409 "…"` choisit le statut de la réponse, entre 400 et 599 ; sans nombre, c'est 400.
+Un refus annule tout : la fiche, celles que le bloc a créées et ses changements.
+
+```humalis
+serveur "ateliers" :
+    roles animateur
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+        auteur : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            creer trace avec auteur = utilisateur.email et quoi = "Atelier {atelier.nom}"
+            calcul meme_nom = nombre de atelier ou nom est atelier.nom
+            si meme_nom est superieur a 1 :
+                refuser 409 "Un atelier porte déjà ce nom"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+Pour limiter les créations de chacun, on compte ses fiches ; la fiche en cours est déjà dans le
+compte. `maintenant moins 1 heure` donne un moment précis (`heures` et `minutes` se calculent sur le
+serveur ; `jours`, `semaines` et `mois` donnent un jour, sans heure). Attention : compter les fiches ne
+suffit que si personne ne peut les supprimer ni les quitter ; sinon, compte les passages, comme dans
+le second exemple.
+
+```humalis
+serveur "ateliers" :
+    donnee essai :
+        atelier : texte
+        fin : date
+    donnee atelier :
+        nom : texte
+        auteur : texte
+        cree_le : date au depart maintenant
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            calcul total = nombre de atelier ou auteur est utilisateur.id
+            calcul recents = nombre de atelier ou auteur est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si total est superieur a 10 ou recents est superieur a 5 :
+                refuser 429 "Trop d'ateliers créés, réessaie plus tard"
+            creer essai avec atelier = atelier.id et fin = maintenant plus 336 heures
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+Une création qui peut être refusée d'après d'autres fiches attend la fin de la précédente, même
+avec plusieurs exemplaires du serveur : dix créations envoyées ensemble ne passent pas la limite.
+Quand le bloc ne lit que les fiches de la personne (`auteur est utilisateur.id`), chacun n'attend
+que ses propres créations. Cela vaut pour cette route ; une action qui crée la même fiche a ses
+propres vérifications.
+
+Une limite qui compte les fiches gardées oublie celles qu'on supprime ou qu'on quitte : créer,
+supprimer, recommencer la contourne. Pour limiter les créations elles-mêmes, note chaque passage
+dans une donnée sans route, et compte les passages :
+
+```humalis
+serveur "ateliers" :
+    donnee passage :
+        compte : texte
+        cree_le : date au depart maintenant
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        connecte peut supprimer atelier
+        quand atelier est cree :
+            creer passage avec compte = utilisateur.id
+            calcul passages = nombre de passage ou compte est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si passages est superieur a 5 :
+                refuser 429 "Trop d'ateliers créés, réessaie plus tard"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+`quand … est modifie :` fait de même pour une modification reçue par la route : la fiche a déjà ses
+nouvelles valeurs, `utilisateur` est la personne qui modifie, et `refuser` remet tout comme avant.
+Un envoi sans aucun champ est refusé (400) : ce n'est pas une modification.
+
+```humalis
+serveur "ateliers" :
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut modifier atelier
+        quand atelier est modifie :
+            creer trace avec auteur = utilisateur.email et quoi = "Atelier renommé en {atelier.nom}"
+            si atelier.nom est "interdit" :
+                refuser "Ce nom est réservé"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+`changer` dans une action ou une tâche ne passe pas par ces deux blocs : ils gardent la route.
+
+Quand tout le monde peut créer la fiche, ou qu'un autre serveur du projet peut le faire, personne
+n'est forcément connecté : `utilisateur` n'existe pas, et le compilateur le dit. Dans un bloc
+`en file d'attente`, fait plus tard, range d'abord la valeur : `calcul auteur = utilisateur.id`.
 
 Deux dates se comparent avec `est superieur a`, `est inferieur a` et leurs formes `ou egal a`,
 entre elles ou avec `aujourd'hui`. `jours entre … et …` compte les jours, et `plus 3 jours`
@@ -10718,8 +10896,8 @@ d'authentification. Le code à six chiffres est ensuite demandé tout seul aprè
 
 Activer le code ou ajouter une clé redemande le mot de passe. L'écran d'activation donne dix codes
 de secours, à usage unique. Cinq codes faux ferment le compte un quart d'heure. Une clé d'accès
-ne demande pas de code : elle vaut déjà deux preuves. La connexion avec Google ou Apple n'en demande
-pas non plus : c'est le fournisseur qui vérifie la personne.
+ne demande pas de code : elle vaut déjà deux preuves. La connexion avec Google ou Apple le demande,
+comme le mot de passe : la même fenêtre s'ouvre, sauf sur un appareil de confiance.
 
 Sur le serveur, `ENCRYPTION_KEY` est obligatoire pour le code à six chiffres, et
 `WEBAUTHN_ALLOWED_ORIGINS` donne les adresses du site : la première fixe le domaine des clés.

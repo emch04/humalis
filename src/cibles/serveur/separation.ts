@@ -18,7 +18,7 @@ export const gardeAction = (qui: string) => `...acces.${qui.startsWith('role:') 
 /** Vrai si le serveur doit relire le compte à chaque requête. */
 export function compteRelu(serveur: ServeurRI): boolean {
   const droitsComptes = Object.values(serveur.routeComptes?.droits ?? {});
-  const droitsLibres = (serveur.requetesLibres ?? []).map((r) => r.qui);
+  const droitsLibres = [...(serveur.requetesLibres ?? []), ...(serveur.journauxScelles ?? [])].map((r) => r.qui);
   return Boolean(serveur.agents?.length) || Boolean(serveur.routesMcp?.length) || Boolean(serveur.changeDeRole) || Boolean(serveur.changeDeCompte) || droitsComptes.some((d) => d?.startsWith('role:')) || droitsLibres.some((d) => d?.startsWith('role:')) || serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) || [...(serveur.discussions ?? []), ...(serveur.salles ?? [])].some((x) => x.par);
 }
 

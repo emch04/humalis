@@ -23,18 +23,25 @@ export function champsDuServeur(donnee: Donnee, route?: Route): string[] {
 
 /**
  * Les champs que seul le serveur écrit, et que la requête ne peut changer ni à la création ni à la modification :
- * « auteur », le champ de séparation (« par compte », « par boutique »), les calculs (« calcule … », qu'un admin
- * peut corriger) et « paye »,
+ * « auteur », le champ de séparation (« par compte », « par boutique »), l'instant de la création (« au depart maintenant » : reculé par
+ * la requête, il ferait passer une limite « au plus cinq par heure »), les calculs (« calcule … », qu'un admin peut corriger) et « paye »,
  * écrit seulement quand le webhook signé confirme le paiement. Sinon un compte pourrait déplacer sa fiche chez un autre, se
  * dire auteur à la place d'un autre, changer un total calculé ou marquer une fiche payée sans payer.
  */
 export function champsFiges(donnee: Donnee, admin = false): string[] {
   return donnee.champs
-    .filter((c) => c.regle?.genre === 'auteur' || c.regle?.genre === 'groupe' || (!admin && (c.regle?.genre === 'nombreDe' || c.regle?.genre === 'somme')) || (c.regle?.genre === 'depart' && c.regle.paiement === true))
+    .filter((c) => c.regle?.genre === 'auteur' || c.regle?.genre === 'groupe' || (!admin && (c.regle?.genre === 'nombreDe' || c.regle?.genre === 'somme')) || (c.regle?.genre === 'depart' && (c.regle.paiement === true || c.regle.valeur.genre === 'maintenant')))
     .map((c) => camel(c.nom));
 }
 
 const champsDuSite = (donnee: Donnee) => donnee.champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom));
+
+/** « quand … est modifie » : un envoi sans aucun champ n'est pas une modification, et n'écrit pas « renommée » au journal. */
+export function refusModificationVide(donnee: Donnee): string {
+  const figes = champsFiges(donnee);
+  const libres = donnee.champs.filter((c) => c.type.genre !== 'fichier' && !figes.includes(camel(c.nom))).map((c) => camel(c.nom));
+  return libres.length === 1 ? `le champ « ${libres[0]} » manque` : `cette modification ne change rien : envoie au moins un champ (${libres.join(', ')})`;
+}
 
 /** Le dernier argument de verifierEnvoi ; rien si la donnée n'a pas de règle, pour que le code produit ne change pas. */
 export function reglesEnvoi(donnee: Donnee, route: Route, modification = false): string {
@@ -223,12 +230,12 @@ export function codeCerclesDuGroupe(serveur: ServeurRI, donnee: Donnee, groupeEx
  * sur l'ancienne liste. Une modification qui change la liste lue recalcule (« nombre de », « somme »),
  * sinon un panier créé avec un article à 1 € gardait ce total après qu'on y a mis des articles à 1 000 €.
  */
-export function codeEcritureModification(donnee: Donnee, route: Route, avecTransaction: boolean, serveur?: ServeurRI): string {
+export function codeEcritureModification(donnee: Donnee, route: Route, avecTransaction: boolean, serveur?: ServeurRI, apres?: { corps: string; annonce: boolean; cle?: string }): string {
   const nom = camel(donnee.nom);
   const paye = donnee.champs.find((c) => c.regle?.genre === 'depart' && c.regle.paiement === true);
   const montant = paye ? champsDuMontant(donnee, route) : [];
   const calculs = donnee.champs.filter((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe');
-  if (!avecTransaction || (montant.length === 0 && calculs.length === 0)) return `          const modifie = await stockages.${nom}.modifier(String(req.params.id), envoi.valeur);
+  if (!apres && (!avecTransaction || (montant.length === 0 && calculs.length === 0))) return `          const modifie = await stockages.${nom}.modifier(String(req.params.id), envoi.valeur);
 `;
   const entrees = [...new Set(calculs.flatMap((c) => (c.regle?.genre === 'somme' ? [c.regle.liste, ...(c.regle.plus !== undefined ? [c.regle.plus] : [])] : c.regle?.genre === 'nombreDe' ? [c.regle.liste] : [])))].map((n) => chaine(camel(n)));
   const groupe = donnee.par !== undefined && donnee.par !== 'compte' ? `avant?.[${chaine(camel(donnee.par))}] as string | undefined` : undefined;
@@ -250,15 +257,21 @@ ${recalcul.join('\n')}
             }
 `;
   const touche = [...new Set([...montant, ...entrees.map((e) => JSON.parse(e) as string)])];
-  return `          const modifie = await transaction(async (s) => {
-            const avant = await s.${nom}.trouver(String(req.params.id), true);
+  return `${apres ? '          const travail = nouveauTravail();\n' : ''}          const modifie = await transaction(async (s) => {
+${apres ? '            recommencer(travail);\n' : ''}            const avant = await s.${nom}.trouver(String(req.params.id), true);
             if (!avant) return null;
             const valeurs: Record<string, unknown> = { ...envoi.valeur };
 ${paye ? `            // Une fiche payée ne change plus ce qui fait son montant, sauf par un admin.
             if (avant[${chaine(camel(paye.nom))}] === true && ${JSON.stringify(touche)}.some((c) => c in valeurs) && !(${admin})) return 'payee' as const;
-` : ''}${blocCalculs}            return s.${nom}.modifier(String(req.params.id), valeurs);
+` : ''}${blocCalculs}${apres ? `            const modifiee = await s.${nom}.modifier(String(req.params.id), valeurs);
+            if (!modifiee) return null;
+${apres.corps}
+            return modifiee;
+          }${apres.cle ? `, ${apres.cle}` : ''});
+          if (modifie) terminer(travail${apres.annonce ? ', direct.annonce' : ''});
+` : `            return s.${nom}.modifier(String(req.params.id), valeurs);
           });
-${paye ? `          if (modifie === 'payee') {
+`}${paye ? `          if (modifie === 'payee') {
             res.status(409).json({ erreur: 'Cette fiche est payée : ce qui fait son montant ne change plus.' });
             return;
           }
@@ -280,6 +293,7 @@ export function codeCreation(
   annonceApresCreation = false,
   paramGroupe?: ParamGroupe,
   paramsChamps: { param: string; champ: string }[] = [],
+  cle?: string,
 ): string {
   const nom = camel(route.donnee);
   // Une donnée qui a un fichier : il est déjà reçu et rangé (src/humalis/fichiers.ts), la fiche le garde.
@@ -401,7 +415,7 @@ export function codeCreation(
       `            const cree = await s.${nom}.creer(recue);`,
       apresCreation,
       `            return cree;`,
-      `          });`,
+      `          }${cle ? `, ${cle}` : ''});`,
       `          terminer(travail${annonceApresCreation ? ', direct.annonce' : ''});`,
       `          res.status(201).json(${envelopper('cree')});`,
     );

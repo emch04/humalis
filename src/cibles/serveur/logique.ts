@@ -27,7 +27,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.journauxScelles?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.apresModification !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -38,7 +38,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
   let trouve = false;
-  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]), ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)])];
+  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresModification ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]), ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)])];
   for (const bloc of blocs) parcourir(bloc, (i) => { trouve ||= voir(i); });
   return trouve;
 }
@@ -786,7 +786,7 @@ class Ecriture {
         return `${r}noterHumalis(${chaine(lieuNote(i.ligne))}, [${i.valeurs.map((v) => `[${chaine(v.libelle)}, ${valeur(v.valeur)}${v.titre ? ', true' : ''}]`).join(', ')}]);`;
       case 'creer': {
         const liee = this.serveur.donnees.find((d) => d.nom === i.donnee)!;
-        const groupe = liee.par && i.groupeDe ? [`${chaine(camel(liee.par))}: ${fiche(i.groupeDe)}[${chaine(camel(liee.par))}]`] : [];
+        const groupe = liee.par && i.groupeDe ? [`${chaine(camel(liee.par))}: ${fiche(i.groupeDe)}[${chaine(i.groupeCle ?? camel(liee.par))}]`] : [];
         const envoyees = i.valeurs.map((v) => `[${chaine(camel(v.champ))}]: ${valeur(v.valeur)}`);
         if (!i.verifier && !aCompleter(liee)) {
           const valeurs = `{ ${[...envoyees, ...groupe].join(', ')} }`;
@@ -827,6 +827,11 @@ class Ecriture {
           `${r}}`,
         );
         return lignes.join('\n');
+      }
+      // Une inscription au journal scellé : dans la même transaction, elle reste ou part avec le reste.
+      case 'sceller': {
+        const details = i.details.map((d) => `${chaine(d.nom)}: ${valeur(d.valeur)} ?? null`).join(', ');
+        return `${r}await inscrire(s.${camel(i.journal)}!, SCELLES.${camel(i.journal)}!, ${i.groupe ? `enTexte(${valeur({ genre: 'champ', fiche: i.groupe.fiche, champ: i.groupe.champ })})` : "''"}, { type: ${chaine(i.inscription)}, acteur: enTexte(${valeur(i.acteur)}), cible: enTexte(${valeur(i.cible)}), niveau: ${chaine(i.niveau)}, details: { ${details} } });`;
       }
       // « envoyer … au client », « envoyer … a tous » : parti après la transaction, seulement si tout a réussi.
       case 'websocket':
@@ -909,12 +914,48 @@ ${new Ecriture(serveur).lignes(r.corps, '        ')}
 const slug = (nom: string) => simplifier(nom).replace(/_/g, '-');
 
 /** Les routes des actions d'une route : PATCH /faire/<action>/:id, le même chemin qu'une modification côté page. */
-export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string): string {
-  if (!route.apresCreation) return '';
+/** Vrai si le bloc lit « utilisateur ». */
+function employeUtilisateur(noeud: unknown): boolean {
+  if (!noeud || typeof noeud !== 'object') return false;
+  if (!Array.isArray(noeud) && (noeud as { genre?: unknown }).genre === 'utilisateur') return true;
+  return Object.values(noeud).some(employeUtilisateur);
+}
+
+/** Les lectures d'autres fiches, à n'importe quelle profondeur : leurs filtres, ou null quand on ne les connaît pas. */
+function lecturesDe(noeud: unknown, trouvees: (FiltreServeurRI[] | null)[] = []): (FiltreServeurRI[] | null)[] {
+  if (!noeud || typeof noeud !== 'object') return trouvees;
+  if (!Array.isArray(noeud)) {
+    const n = noeud as { filtres?: FiltreServeurRI[]; genre?: string };
+    if (Array.isArray(n.filtres)) trouvees.push(n.filtres);
+    else if (n.genre === 'filtreDonnee') trouvees.push(null);
+  }
+  for (const v of Object.values(noeud)) lecturesDe(v, trouvees);
+  return trouvees;
+}
+
+/**
+ * Une écriture qui peut être refusée d'après d'autres fiches (« au plus trois par personne », « ces dates sont déjà prises ») attend la
+ * fin de la précédente : sans cela, deux créations en même temps se liraient avant de s'écrire et passeraient toutes les deux. Quand
+ * toutes ses lectures sont celles de la personne, seules ses propres créations s'attendent.
+ */
+export function cleDEcriture(route: Route, corps: InstructionServeurRI[] | undefined): string | undefined {
+  if (!corps) return undefined;
+  let refuse = false;
+  parcourir(corps, (i) => { if (i.type === 'refuser') refuse = true; });
+  const lectures = refuse ? lecturesDe(corps) : [];
+  if (lectures.length === 0) return undefined;
+  const aLaPersonne = lectures.every((l) => l?.some((f) => f.operateur === 'egal' && f.valeur.genre === 'utilisateur' && f.valeur.champ === 'id'));
+  return aLaPersonne ? `${chaine(`ecrire ${route.donnee} par `)} + String((req as unknown as { user?: { id?: unknown } }).user?.id)` : chaine(`ecrire ${route.donnee}`);
+}
+
+export function codeApresEcriture(serveur: ServeurRI, route: Route, corps: InstructionServeurRI[] | undefined, ecrite: 'cree' | 'modifiee', par?: string): string {
+  if (!corps) return '';
   const nom = fiche(route.donnee);
   const groupe = par ? { champ: par, variable: nom } : undefined;
-  return `            const ${nom} = cree;
-${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
+  // « utilisateur » : la personne de la session vérifiée, jamais une valeur envoyée.
+  const moi = employeUtilisateur(corps) ? `            const moi = (req as unknown as { user: Record<string, unknown> }).user;\n` : '';
+  return `            const ${nom} = ${ecrite};
+${moi}${new Ecriture(serveur, groupe, false, undefined, true).lignes(corps, '            ')}`;
 }
 
 /** Vrai si un nœud RI serveur exécute un calcul d'optimisation (qui peut durer et sort de la transaction). */
@@ -959,7 +1000,7 @@ function contientAppelIa(liste: InstructionServeurRI[]): boolean {
 function contientEcriture(liste: InstructionServeurRI[]): boolean {
   let trouve = false;
   parcourir(liste, (i) => {
-    if (i.type === 'changer' || i.type === 'creer' || i.type === 'supprimer' || i.type === 'email' || i.type === 'notification' || i.type === 'activite' || i.type === 'fileAttente' || i.type === 'signaler' || i.type === 'faireService' || i.type === 'viderCache') trouve = true;
+    if (i.type === 'changer' || i.type === 'creer' || i.type === 'sceller' || i.type === 'supprimer' || i.type === 'email' || i.type === 'notification' || i.type === 'activite' || i.type === 'fileAttente' || i.type === 'signaler' || i.type === 'faireService' || i.type === 'viderCache') trouve = true;
   });
   return trouve;
 }
@@ -1396,7 +1437,7 @@ export function codeGestionnairesFileAttente(serveur: ServeurRI): string {
   const tachesFile: Extract<InstructionServeurRI, { type: 'fileAttente' }>[] = [];
   const blocs = [
     ...(serveur.taches ?? []).map((t) => t.corps),
-    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresModification ?? [], r.apresPaiement ?? []]),
     ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
     ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]),
     ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)]),
@@ -1884,13 +1925,17 @@ export const contient = (liste: unknown, valeur: unknown) => (Array.isArray(list
   ? (typeof valeur === 'object' && valeur !== null ? liste.some((v) => egalHumalis(v, valeur)) : liste.includes(valeur))
   : typeof liste === 'string' && liste.includes(enTexte(valeur)));
 
-export type Transaction<S> = <T>(corps: (s: S) => Promise<T>) => Promise<T>;
+/**
+ * Tout ou rien. Avec une clé, les transactions qui la partagent passent l'une après l'autre, même entre exemplaires du serveur : une
+ * limite (« au plus trois par personne ») se compte alors sur ce que la précédente a vraiment gardé.
+ */
+export type Transaction<S> = <T>(corps: (s: S) => Promise<T>, cle?: string) => Promise<T>;
 
 /**
  * Sans base : une transaction à la fois. Annulée, elle défait seulement ses propres écritures (journalMemoire),
  * jamais celles qu'une autre requête a faites pendant ce temps.
  */
-export function transactionMemoire<S extends Record<string, Stockage>>(stockages: S): Transaction<S> {
+export function transactionMemoire<S>(stockages: S): Transaction<S> {
   let file: Promise<unknown> = Promise.resolve();
   return <T>(corps: (s: S) => Promise<T>) => {
     const suite = file.then(async () => {
@@ -1908,18 +1953,24 @@ export function transactionMemoire<S extends Record<string, Stockage>>(stockages
 }
 
 export function transactionPostgres<S>(pool: pg.Pool, fabriquer: (client: pg.PoolClient) => S): Transaction<S> {
-  return async <T>(corps: (s: S) => Promise<T>) => {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const resultat = await corps(fabriquer(client));
-      await client.query('COMMIT');
-      return resultat;
-    } catch (erreur) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw erreur;
-    } finally {
-      client.release();
+  return async <T>(corps: (s: S) => Promise<T>, cle?: string) => {
+    for (let essai = 1; ; essai++) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Rendu par la base à la fin de la transaction, réussie ou non.
+        if (cle !== undefined) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [cle]);
+        const resultat = await corps(fabriquer(client));
+        await client.query('COMMIT');
+        return resultat;
+      } catch (erreur) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        // Un autre programme a écrit au même moment à la même place (journal scellé d'une table existante) : tout recommence, cinq fois au plus.
+        if (essai < 5 && (erreur as { rejouable?: unknown } | null)?.rejouable === true) continue;
+        throw erreur;
+      } finally {
+        client.release();
+      }
     }
   };
 }

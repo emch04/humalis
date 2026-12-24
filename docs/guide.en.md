@@ -5804,7 +5804,11 @@ serveur "commerce" :
   `NOT NULL` and unique together; the record id joins `encodeURIComponent` values with `|`, and a
   malformed id is treated as not found without querying the database).
 - `boutique : boutique` stores the identifier of a record; with `par boutique`, it is the group.
-- `au depart maintenant` writes the moment of creation.
+- One row per shop (a subscription, settings): the same column is both the identifier and a field,
+  `identifiant dans la colonne "shop_id"` then `boutique : boutique dans la colonne "shop_id"`.
+  That field is written on creation and never changes. A shop cannot have two rows.
+- `au depart maintenant` writes the moment of creation. No request changes it afterwards, not even an
+  admin's; an action or a task of the server can.
 - When accounts and sessions already exist in the same database, the environment variables
   documented in `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
   `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
@@ -5817,6 +5821,61 @@ serveur "commerce" :
   nothing, even across several tables.
 - `DATABASE_URL` must point to a PostgreSQL database. `unique`, `index sur`, `en secret`, renamed
   fields, starting records and synchronised data need data that Humalis stores itself.
+
+#### A sealed log of actions
+
+To know who did what, and to be sure nobody edited the list afterwards: `journal scelle`. Each entry
+carries the hash of the previous one (Astratra's chained log). A line changed, added or removed in
+the middle shows when the log is read.
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    journal scelle action par boutique a l'adresse "/boutiques/:boutique/journal" :
+        "boutique.creation" donne "Boutique {nom} créée" en anglais "Shop {nom} created"
+        "boutique.renommage" donne "Boutique renommée en {nom}" en anglais "Shop renamed to {nom}"
+        seul gerant peut lire action
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        quand boutique est cree :
+            creer action avec type = "boutique.creation" et nom = boutique.nom
+        quand boutique est modifiee :
+            creer action avec type = "boutique.renommage" et nom = boutique.nom
+    route "membres" :
+        seul gerant peut lire et modifier membre
+
+page "accueil" :
+    titre "Shop"
+```
+
+- Write to it with `creer`, from `quand … est cree`, `quand … est modifie`, an action, a task or
+  `quand on recoit`. The entry and the action succeed or fail together.
+- The server adds the time and the author: the identifier of the signed-in account, `serveur` for a
+  task, `visiteur` without an account. It is never a value sent by the client.
+- `cible = …` names the target (otherwise, the current record). `niveau = "avertissement"` or
+  `"critique"` marks it (otherwise `info`). Other values are kept in `meta`.
+- Reading checks the whole chain and returns `{ intact, verifiees, rupture, entrees }`: the last
+  fifty entries, newest first, in the person's language. `rupture` says where the chain breaks:
+  `altered` (a changed line) or `broken` (a removed or added line). Without `a l'adresse`, it is at
+  `/api/journaux/action/:boutique`.
+- Without `par boutique`, there is a single log for the whole server.
+- Nothing in the server changes or deletes an entry. In PostgreSQL and SQLite, the database refuses
+  it too.
+- `dans la table "audit"` uses an existing PostgreSQL table, with the columns `seq`, `type`, `actor`,
+  `target`, `level`, `message`, `meta`, `context`, `previous_hash`, `recorded_at` (a text) and
+  `hash`. `boutique dans la colonne "shop_id"` says where the group is.
+
+A sealed log shows an edit, it does not prevent it. In a table kept by Humalis, removed last lines or
+an emptied log show too, because the entries received are counted separately. In a table that already
+existed, they do not. And whoever can write to the database can add a line at the end or redo the
+whole chain: from time to time, keep the last hash (`hash`) elsewhere and compare.
 
 #### A right on some records only
 
@@ -6136,6 +6195,123 @@ serveur "conges" :
 page "accueil" :
     titre "Leave"
 ```
+
+There, `utilisateur` is the signed-in person who creates the record: `utilisateur.id`,
+`utilisateur.email`, `utilisateur.role` and the account fields. It comes from their session, never
+from what the application sends. `refuser 409 "…"` picks the response status, between 400 and 599;
+without a number, it is 400. A refusal undoes everything: the record, those the block created and
+its changes.
+
+```humalis
+serveur "ateliers" :
+    roles animateur
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+        auteur : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            creer trace avec auteur = utilisateur.email et quoi = "Workshop {atelier.nom}"
+            calcul meme_nom = nombre de atelier ou nom est atelier.nom
+            si meme_nom est superieur a 1 :
+                refuser 409 "A workshop already has this name"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+To limit how many records each person creates, count theirs; the current record is already in the
+count. `maintenant moins 1 heure` gives a precise moment (`heures` and `minutes` are computed on the
+server; `jours`, `semaines` and `mois` give a day, without a time). Careful: counting records is only
+enough if nobody can delete or leave them; otherwise, count the creations, as in the second example.
+
+```humalis
+serveur "ateliers" :
+    donnee essai :
+        atelier : texte
+        fin : date
+    donnee atelier :
+        nom : texte
+        auteur : texte
+        cree_le : date au depart maintenant
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        quand atelier est cree :
+            changer atelier.auteur par utilisateur.id
+            calcul total = nombre de atelier ou auteur est utilisateur.id
+            calcul recents = nombre de atelier ou auteur est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si total est superieur a 10 ou recents est superieur a 5 :
+                refuser 429 "Too many workshops, try again later"
+            creer essai avec atelier = atelier.id et fin = maintenant plus 336 heures
+
+page "accueil" :
+    titre "Workshops"
+```
+
+A creation that other records can refuse waits for the previous one to finish, even with several
+server instances: ten creations sent together do not get past the limit. When the block only reads
+the person's own records (`auteur est utilisateur.id`), each person only waits for their own
+creations. This holds for this route; an action that creates the same record has its own checks.
+
+A limit that counts the records still there forgets the ones people delete or leave: create, delete,
+start again goes around it. To limit the creations themselves, note each one in a data type without a
+route, and count those:
+
+```humalis
+serveur "workshops" :
+    donnee passage :
+        compte : texte
+        cree_le : date au depart maintenant
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        connecte peut supprimer atelier
+        quand atelier est cree :
+            creer passage avec compte = utilisateur.id
+            calcul passages = nombre de passage ou compte est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si passages est superieur a 5 :
+                refuser 429 "Too many workshops created, try again later"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+`quand … est modifie :` does the same for a change received by the route: the record already has its
+new values, `utilisateur` is the person making the change, and `refuser` puts everything back. A
+request without any field is refused (400): it is not a change.
+
+```humalis
+serveur "ateliers" :
+    donnee trace :
+        auteur : texte
+        quoi : texte
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut modifier atelier
+        quand atelier est modifie :
+            creer trace avec auteur = utilisateur.email et quoi = "Workshop renamed to {atelier.nom}"
+            si atelier.nom est "interdit" :
+                refuser "This name is reserved"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+`changer` in an action or a task does not go through these two blocks: they guard the route.
+
+When everyone can create the record, or when another server of the project can, nobody is
+necessarily signed in: `utilisateur` does not exist, and the compiler says so. In an
+`en file d'attente` block, done later, store the value first: `calcul auteur = utilisateur.id`.
 
 Two dates compare with `est superieur a`, `est inferieur a` and their `ou egal a` forms, with
 each other or with `aujourd'hui`. `jours entre … et …` counts the days, and `plus 3 jours` or
@@ -10603,8 +10779,8 @@ automatically after the password.
 
 Turning on the code or adding a passkey asks for the password again. The activation screen gives ten
 single-use recovery codes. Five wrong codes close the account for fifteen minutes. A passkey does not
-ask for a code: it already counts as two proofs. Signing in with Google or Apple does not either: the
-provider verifies the person.
+ask for a code: it already counts as two proofs. Signing in with Google or Apple does, just like the
+password: the same window opens, except on a trusted device.
 
 On the server, `ENCRYPTION_KEY` is required for the six-digit code, and `WEBAUTHN_ALLOWED_ORIGINS` gives
 the site's addresses: the first one sets the passkeys' domain.

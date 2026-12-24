@@ -106,6 +106,8 @@ const TOURNURES: string[] = [
   `(?<=${motversRegex('peut')}[ ]${motversRegex('lire')}[ ])${motversRegex('comptes')}`,
   `(?<=${motversRegex('peut')}[ ]${motversRegex('supprimer')}[ ])${motversRegex('comptes')}`,
   `(?<=[ ])${suite('cree')}(?=[ ]*:)`,
+  `(?<=[ ])${suite('modifie')}(?=[ ]*:)`,
+  `(?<=[ ])${suite('modifiee')}(?=[ ]*:)`,
   // Sous « quand … est cree : ».
   `(?<=^[ ]*${motversRegex('envoyer')}[ ])${motversRegex('email')}`,
   `(?<=[ ])${suite('aux', 'admins')}`,

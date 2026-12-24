@@ -28,6 +28,7 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     // en direct.
     for (const r of s.routes) lignes.push({ chemin: r.chemin ?? '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const rl of s.requetesLibres ?? []) lignes.push({ chemin: rl.chemin, service: s.nom });
+    for (const j of s.journauxScelles ?? []) lignes.push({ chemin: j.chemin, service: s.nom });
     for (const r of s.routesAgents ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const r of s.routesMcp ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     if (s.routesMcp?.length) {

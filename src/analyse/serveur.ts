@@ -8,6 +8,7 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
+import { lireInscription, verifierJournauxScelles } from './journal-scelle.js';
 import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 import { verifierTableExistante } from './tables-existantes.js';
@@ -375,7 +376,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
 
     if (route.droitAgent) {
       const da = route.droitAgent;
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresModification || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
       }
       if (da.qui === 'tout_le_monde') {
@@ -388,7 +389,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
 
     if (route.droitsMcp?.length) {
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresModification || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler « agent externe » et d’autres règles : écrivez une route dédiée pour les outils MCP.`, route.droitsMcp[0]!.ligne);
       }
       const mcpVus = new Set<string>();
@@ -516,9 +517,16 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
         const cible = serveur.donnees.find((d) => d.nom === donnee);
         if (cible) {
           for (const envoi of route.apresCreation.notifications ?? []) traduireNotification(envoi, cible, serveur, erreur);
-          if (route.apresCreation.corps) traduireApresCreation(route.apresCreation.corps, cible, serveur, erreur);
+          if (route.apresCreation.corps) traduireApresCreation(route.apresCreation.corps, cible, serveur, erreur, route);
         }
       }
+    }
+
+    if (route.apresModification) {
+      const { donnee, corps, ligne } = route.apresModification;
+      const cible = serveur.donnees.find((d) => d.nom === donnee);
+      if (donnee !== servie || !cible) erreur(`la route « ${route.adresse} » sert « ${servie ?? 'aucune donnée'} » : elle ne voit pas la modification de « ${donnee} ».`, ligne);
+      else traduireApresCreation(corps, cible, serveur, erreur, route, 'modifier');
     }
 
     if (servie !== undefined && !serveur.donnees.find((d) => d.nom === servie)?.comptes) {
@@ -663,6 +671,13 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
       if (dejaSignale) break;
     }
     for (const motif of motifs) motifsVus.push({ clef, route: route.adresse, motif });
+  }
+
+  // « journal scelle action … : » : sa propre adresse de lecture, qui ne recouvre celle d'aucune route.
+  for (const motif of verifierJournauxScelles(serveur, erreur, avertissement)) {
+    const autre = motifsVus.find((a) => motifsSeRecouvrent(motif, a.motif));
+    if (autre) erreur(`l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`, motif.ligne);
+    motifsVus.push({ clef: `scelle:${motif.ligne}`, motif });
   }
 
   // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : validation, droits et conflits.
@@ -929,6 +944,11 @@ function verifierConditionRegle(regle: Regle, donnee: Donnee | undefined, serveu
 function verifierCreationLiee(creation: CreationLiee, parent: string, serveur: Serveur, erreur: (message: string, ligne: number) => void): void {
   const { donnee, valeurs, dans, ligne } = creation;
   const liee = serveur.donnees.find((d) => d.nom === donnee);
+  const scelle = serveur.journauxScelles?.find((j) => j.nom === donnee);
+  if (scelle) {
+    lireInscription(scelle, creation, ligne, erreur);
+    return;
+  }
   if (!liee || liee.comptes) {
     erreur(`« creer ${donnee} » : cette donnée n'existe pas. Données : ${serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, ligne);
     return;

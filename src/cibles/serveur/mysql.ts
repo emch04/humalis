@@ -23,6 +23,11 @@ import { nouvelId, sansSeparateurs, type Enregistrement, type Stockage } from '.
 
 ${codeConnexionMysql(true)}
 type Ligne = Record<string, unknown>;
+/**
+ * Un nom de verrou a 64 caractères au plus, et vaut pour tout le serveur MySQL : la base y entre aussi. Deux clés qui tombent sur le même
+ * nom s'attendent l'une l'autre pour rien, sans autre effet.
+ */
+const NOM_DE_CLE = "CONCAT('humalis_', CRC32(CONCAT(COALESCE(DATABASE(), ''), ':', ?)))";
 type Resultat = { rows: Ligne[]; rowCount: number };
 
 /**
@@ -38,9 +43,11 @@ export interface BaseMysql {
   /** Une requête écrite pour MySQL, sans traduction : « ? » pour chaque valeur. */
   natif(texte: string, valeurs?: unknown[]): Promise<Resultat>;
   /** Tout ou rien : une erreur dans « faire » annule ce qui a été écrit. */
-  transaction<T>(faire: () => Promise<T>): Promise<T>;
+  transaction<T>(faire: () => Promise<T>, cle?: string): Promise<T>;
   /** Un seul serveur à la fois fait « travail » pour cette clé, même avec plusieurs exemplaires. */
   verrou<T>(cle: string, travail: () => Promise<T>): Promise<T>;
+  /** Le tour de préparation d'un exemplaire qui démarre : les autres attendent qu'il le rende. */
+  tour(): Promise<() => Promise<void>>;
   /** « expression » (une valeur JSON lue dans la base) vaut exactement la valeur JSON du paramètre : « 5 » n'est pas 5. */
   egalJson(expression: string): string;
   fermer(): Promise<void>;
@@ -139,8 +146,12 @@ export function lierParametres(texte: string, valeurs: readonly unknown[]): { te
 }
 
 /** Les tournures de PostgreSQL qui ont un équivalent direct : maintenant, les durées, les conversions « :: ». */
-export function versMysql(texte: string): string {
-  const traduit = texte.replace(/now\(\)\s*-\s*interval\s*'(\d+)\s*(second|minute|hour|day)s?'/gi, (_tout, nombre: string, unite: string) => '(UTC_TIMESTAMP(3) - INTERVAL ' + nombre + ' ' + unite.toUpperCase() + ')');
+export function versMysql(texte: string, mariadb = false): string {
+  // « … WHERE colonne = $5::jsonb » : MySQL comparerait un objet à du texte, et rien ne serait jamais égal (un compte ne se modifiait
+  // plus). Seulement dans la condition : avant elle, le même signe range une valeur.
+  const ou = texte.search(/\bWHERE\b/i);
+  const compare = ou === -1 ? texte : texte.slice(0, ou) + texte.slice(ou).replace(/([a-z_][a-z0-9_.]*)\s*=\s*(\$\d+)::jsonb\b/gi, (_tout, colonne: string, valeur: string) => (mariadb ? 'JSON_EQUALS(' + colonne + ', ' + valeur + ')' : colonne + ' = JSON_EXTRACT(' + valeur + ", '$')"));
+  const traduit = compare.replace(/now\(\)\s*-\s*interval\s*'(\d+)\s*(second|minute|hour|day)s?'/gi, (_tout, nombre: string, unite: string) => '(UTC_TIMESTAMP(3) - INTERVAL ' + nombre + ' ' + unite.toUpperCase() + ')');
   return horsChaines(traduit, (morceau) => morceau.replace(/\bnow\(\)/gi, 'UTC_TIMESTAMP(3)').replace(/::[a-z_]+(\[\])?/gi, ''));
 }
 
@@ -254,16 +265,19 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
     return { rows: [], rowCount: /^\s*INSERT\b/i.test(texte) && changees === 2 ? 1 : changees };
   };
 
-  /** Une forme de table ne se change jamais au milieu d'une transaction (MySQL la validerait d'office) : elle a sa connexion. */
+  /**
+   * Une forme de table ne se change jamais au milieu d'une transaction (MySQL la validerait d'office) : elle a sa connexion, hors de
+   * celles du serveur. Prise parmi elles, elle attendrait des demandes qui l'attendent elles-mêmes.
+   */
   const forme = async (texte: string, valeurs: unknown[] = []): Promise<Resultat> => {
-    const connexion = await pool.getConnection();
+    const connexion = await mysql.createConnection(connexionMysql(adresse));
     try {
       // Une forme de table qui attend une transaction ouverte abandonne vite, au lieu d'attendre un an.
       await connexion.query('SET SESSION lock_wait_timeout = 30');
       const [reponse] = (await connexion.query({ sql: texte, values: valeurs })) as unknown as [{ affectedRows?: number }];
       return { rows: [], rowCount: Number(reponse?.affectedRows ?? 0) };
     } finally {
-      connexion.release();
+      await connexion.end().catch(() => undefined);
     }
   };
 
@@ -299,7 +313,7 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
 
   /** Une requête sans RETURNING : traduite, puis jouée. */
   const jouer = (texte: string, valeurs: readonly unknown[]): Promise<Resultat> => {
-    const { texte: final, valeurs: lies } = lierParametres(traduireConflit(versMysql(texte)), valeurs);
+    const { texte: final, valeurs: lies } = lierParametres(traduireConflit(versMysql(texte, mariadb)), valeurs);
     return brut(final, lies);
   };
 
@@ -356,6 +370,53 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
     });
   };
 
+  const transiger = async <T>(faire: () => Promise<T>, cle?: string): Promise<T> => {
+    // Comme PostgreSQL : chaque lecture voit ce qui est validé. Un interblocage est rejoué, deux fois au plus.
+    for (let essai = 1; ; essai++) {
+      const connexion = await pool.getConnection();
+      let retenue = false;
+      try {
+        // Sur la connexion de la transaction : une création qui attend n'en prend pas une seconde. Le nom a 64 caractères au plus.
+        if (cle !== undefined) {
+          const [lignes] = (await connexion.query('SELECT GET_LOCK(' + NOM_DE_CLE + ', 60) AS pris', [cle])) as unknown as [Ligne[]];
+          if (Number(lignes[0]?.pris) !== 1) throw new Error('verrou « ' + cle + ' » non obtenu en 60 secondes');
+          retenue = true;
+        }
+        await connexion.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        await connexion.beginTransaction();
+        const resultat = await dans.run(connexion, faire);
+        await connexion.commit();
+        return resultat;
+      } catch (erreur) {
+        await connexion.rollback().catch(() => undefined);
+        const numero = (erreur as { errno?: number }).errno;
+        if (essai < 3 && (numero === 1213 || numero === 1205)) continue;
+        throw erreur;
+      } finally {
+        // Une connexion qui n'a pas pu rendre la clé est fermée : gardée, elle la retiendrait.
+        const rendue = !retenue || (await connexion.query('SELECT RELEASE_LOCK(' + NOM_DE_CLE + ')', [cle]).then(() => true, () => false));
+        if (rendue) connexion.release();
+        else connexion.destroy();
+      }
+    }
+  };
+
+  /** Les transactions qui demandent la même clé dans cet exemplaire : elles passent une à une, sans retenir de connexion pendant l'attente. */
+  const files = new Map<string, Promise<void>>();
+  const aSonTour = async <T>(cle: string, travail: () => Promise<T>): Promise<T> => {
+    const avant = files.get(cle);
+    let finir!: () => void;
+    const moi = new Promise<void>((ok) => (finir = ok));
+    files.set(cle, moi);
+    try {
+      await avant;
+      return await travail();
+    } finally {
+      finir();
+      if (files.get(cle) === moi) files.delete(cle);
+    }
+  };
+
   const base: BaseMysql = {
     mysql: true,
     mariadb,
@@ -371,27 +432,7 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
       return dernier;
     },
     natif: (texte, valeurs = []) => (/^\s*(CREATE|ALTER|DROP)\b/i.test(texte) ? forme(texte, valeurs) : brut(texte, valeurs)),
-    async transaction(faire) {
-      if (dans.getStore()) return faire();
-      // Comme PostgreSQL : chaque lecture voit ce qui est validé. Un interblocage est rejoué, deux fois au plus.
-      for (let essai = 1; ; essai++) {
-        const connexion = await pool.getConnection();
-        try {
-          await connexion.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-          await connexion.beginTransaction();
-          const resultat = await dans.run(connexion, faire);
-          await connexion.commit();
-          return resultat;
-        } catch (erreur) {
-          await connexion.rollback().catch(() => undefined);
-          const numero = (erreur as { errno?: number }).errno;
-          if (essai < 3 && (numero === 1213 || numero === 1205)) continue;
-          throw erreur;
-        } finally {
-          connexion.release();
-        }
-      }
-    },
+    transaction: (faire, cle) => (dans.getStore() ? faire() : cle === undefined ? transiger(faire) : aSonTour(cle, () => transiger(faire, cle))),
     async verrou(cle, travail) {
       // Un nom de verrou a 64 caractères au plus.
       const nom = cle.slice(0, 64);
@@ -407,6 +448,14 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
       } finally {
         connexion.release();
       }
+    },
+    async tour() {
+      // Sur une connexion à part : avec une seule connexion permise, la préparation s'attendrait elle-même. Fermée, elle rend le tour.
+      const connexion = await mysql.createConnection(connexionMysql(adresse));
+      connexion.on('error', () => undefined);
+      const [lignes] = (await connexion.query("SELECT GET_LOCK(CONCAT('humalis_demarrage:', LEFT(DATABASE(), 40)), 60) AS pris")) as unknown as [Ligne[]];
+      if (Number(lignes[0]?.pris) !== 1) console.warn('Un autre exemplaire prépare la base depuis plus d\'une minute : celui-ci démarre sans l\'attendre.');
+      return () => connexion.end().catch(() => undefined);
     },
     egalJson: (expression) => (mariadb ? 'JSON_EQUALS(' + expression + ', ?)' : expression + " = JSON_EXTRACT(?, '$')"),
     async fermer() {
@@ -485,8 +534,8 @@ export async function preparerTableMysql(base: BaseMysql, table: string, options
 }
 
 /** « tout ou rien » pour la logique du serveur : les mêmes stockages, dans une transaction de la base. */
-export function transactionMysql<S>(base: BaseMysql, stockages: S): <T>(corps: (s: S) => Promise<T>) => Promise<T> {
-  return (corps) => base.transaction(() => corps(stockages));
+export function transactionMysql<S>(base: BaseMysql, stockages: S): <T>(corps: (s: S) => Promise<T>, cle?: string) => Promise<T> {
+  return (corps, cle) => base.transaction(() => corps(stockages), cle);
 }
 
 /**

@@ -545,6 +545,8 @@ export interface Serveur {
   avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
   /** « quand on recoit POST "/v1/envoi" avec … : » : une adresse libre sur le serveur. */
   requetesLibres?: RequeteLibre[];
+  /** « journal scelle action par boutique : ». */
+  journauxScelles?: JournalScelle[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -599,6 +601,22 @@ export interface Serveur {
   fidelite?: Fidelite;
   /** Les lignes « directeur peut … » lues avant que des rôles soient connus : une erreur si aucun fichier n'en déclare. */
   rolesAttendus?: { ligne: number }[];
+  ligne: number;
+}
+
+/** « journal scelle action par boutique dans la table "audit" a l'adresse "/boutiques/:boutique/journal" : ». */
+export interface JournalScelle {
+  nom: string;
+  /** Un journal par groupe (« roles … dans chaque boutique »). */
+  par?: string;
+  /** Une table qui existe déjà. */
+  table?: { nom: string; ligne: number };
+  colonne?: { groupe: string; nom: string; ligne: number };
+  chemin?: string;
+  /** « "boutique.creation" donne "Boutique {nom} créée" en anglais "…" ». */
+  textes: { type: string; fr: string; en?: string; ligne: number }[];
+  /** « seul gerant peut lire action ». */
+  lecture?: Regle;
   ligne: number;
 }
 
@@ -812,6 +830,8 @@ export interface Route {
   regles: Regle[];
   /** « quand message est cree : … » : les e-mails que la création d'une fiche fait partir. */
   apresCreation?: ApresCreation;
+  /** « quand commande est modifiee : » : une modification reçue par cette route, vérifiée avant d'être gardée. */
+  apresModification?: { donnee: string; corps: InstructionServeur[]; ligne: number };
   /** « seul gerant peut faire "rembourser" sur commande : ». */
   actions?: ActionServeur[];
   apresPaiement?: ApresPaiement;
@@ -2891,12 +2911,15 @@ export interface DateDuJour {
   ligne: number;
 }
 
-/** « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». */
+/** Des jours, des semaines ou des mois donnent un jour ; des heures ou des minutes, un moment précis (sur le serveur). */
+export type UniteDeDate = 'jours' | 'semaines' | 'mois' | 'heures' | 'minutes';
+
+/** « aujourd'hui plus 3 jours », « livraison moins 1 semaine », « maintenant moins 1 heure ». */
 export interface DateDecalee {
   type: 'DateDecalee';
   date: Expression;
   nombre: Expression;
-  unite: 'jours' | 'semaines' | 'mois';
+  unite: UniteDeDate;
   /** 1 pour « plus », -1 pour « moins ». */
   signe: 1 | -1;
   ligne: number;

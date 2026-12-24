@@ -366,7 +366,7 @@ export class ConstructeurTableaux {
       case 'TestValeur':
         return { genre: 'test', test: this.test(e.test, colonnes, valeurs) };
       case 'DateDecalee':
-        return { genre: 'decalage', date: x(e.date), nombre: x(e.nombre), unite: e.unite, signe: e.signe };
+        return { genre: 'decalage', date: x(e.date), nombre: x(e.nombre), unite: e.unite as 'jours', signe: e.signe };
       default:
         throw new Error(`« ${e.type} » ne se calcule pas sur une ligne de tableau (ligne ${e.ligne}) : l'analyse aurait dû le refuser.`);
     }

@@ -10,7 +10,7 @@ import type { ConditionRegleRI, FiltreServeurRI, InstructionServeurRI, OperandeR
 import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { CSP_DOCUMENTATION, cheminDocumentationApi, genererOpenApi, pageDocumentation } from '../../cibles/serveur/openapi.js';
-import { champsFiges } from '../../cibles/serveur/regles.js';
+import { champsFiges, refusModificationVide } from '../../cibles/serveur/regles.js';
 import { horsBornes, porteDesLimites } from '../../cibles/serveur/bornes.js';
 import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
@@ -706,7 +706,7 @@ export class ServeurMemoire {
         return;
       }
       case 'refuser':
-        throw new Refus(enTexte(this.valeur(i.message, e)));
+        throw new Refus(enTexte(this.valeur(i.message, e)), i.statut);
       case 'fileAttente': {
         for (let essai = 0; essai < i.essais; essai++) {
           try {
@@ -732,9 +732,11 @@ export class ServeurMemoire {
         throw new Refus(IA_INDISPONIBLE);
       case 'proches':
         throw new Refus(SENS_INDISPONIBLE);
+      // Le journal scellé vit dans le vrai serveur (@astratra/security) : ici, l'action se fait sans sa trace (voir limites.ts).
+      case 'sceller': return;
       case 'creer': {
         const liee = this.donnee(i.donnee);
-        const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[camel(liee.par)] } : {};
+        const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[i.groupeCle ?? camel(liee.par)] } : {};
         let envoyees = Object.fromEntries(i.valeurs.map((v) => [camel(v.champ), this.valeur(v.valeur, e)]));
         if (i.verifier) {
           const schema = Object.fromEntries(liee.champs.filter((c) => Object.hasOwn(envoyees, camel(c.nom))).map((c) => [camel(c.nom), schemaDe(c.type)]));
@@ -935,7 +937,7 @@ export class ServeurMemoire {
     try {
       reponse = await this.aiguiller(contexte);
     } catch (erreur) {
-      if (erreur instanceof Refus) reponse = rep(400, { erreur: erreur.message });
+      if (erreur instanceof Refus) reponse = rep(erreur.statut, { erreur: erreur.message });
       else {
         const message = erreur instanceof Error ? erreur.message : String(erreur);
         this.options.journal?.(`Erreur du serveur : ${message}`);
@@ -1167,7 +1169,8 @@ export class ServeurMemoire {
       const action = methode === 'PATCH' ? 'modifier' : 'supprimer';
       const refus = gardeDe(action) ?? filtreCsrf(action);
       if (refus) return refus;
-      return this.transactions.enFile(() => {
+      const travail = nouveauTravail();
+      const faire = async (): Promise<Reponse> => {
         const v = visible(action, premier);
         if (!('fiche' in v)) return v;
         if (action === 'supprimer') {
@@ -1177,14 +1180,25 @@ export class ServeurMemoire {
         }
         const envoi = verifierEnvoi(schema, c.requete.corps, false, this.reglesEnvoi(donnee, route, c.moi?.role === 'admin'));
         if ('erreur' in envoi) return rep(400, { erreur: envoi.erreur });
+        if (route.apresModification && Object.keys(envoi.valeur).length === 0) return rep(400, { erreur: refusModificationVide(donnee) });
         const borne = this.plafondsModifies(donnee, v.fiche, envoi.valeur, c.moi);
         if (borne) return rep(400, { erreur: borne });
         const calcul = this.calculsModifies(donnee, v.fiche, envoi.valeur, c.moi);
         if (calcul) return rep(calcul.statut, { erreur: calcul.erreur });
         const modifie = stock.modifier(premier, envoi.valeur)!;
-        this.annoncerEcriture(route.donnee, donnee, modifie);
+        if (!route.apresModification) {
+          this.annoncerEcriture(route.donnee, donnee, modifie);
+          return rep(200, modifie);
+        }
+        await this.jouer(route.apresModification, { fiches: new Map([[route.donnee, modifie]]), locaux: new Map(), travail, moi: c.moi, groupeImpose: donnee.par ? { champ: donnee.par, fiche: modifie } : undefined });
+        noter(travail, route.donnee, donnee.par ? modifie[camel(donnee.par)] : undefined);
         return rep(200, modifie);
-      });
+      };
+      // « quand … est modifie » : la modification et ce que le bloc écrit, tout ou rien.
+      if (action === 'supprimer' || !route.apresModification) return this.transactions.enFile(faire);
+      const reponse = await this.transactions.executer(faire);
+      if (reponse.statut === 200) this.terminer(travail);
+      return reponse;
     }
     return rep(404, { erreur: "cette adresse n'existe pas sur ce serveur" });
   }
@@ -1254,7 +1268,7 @@ export class ServeurMemoire {
         }
         const cree = stock.creer(recue);
         if (route.apresCreation) await this.jouer(route.apresCreation, {
-          fiches: new Map([[route.donnee, cree]]), locaux: new Map(), travail,
+          fiches: new Map([[route.donnee, cree]]), locaux: new Map(), travail, moi: c.moi,
           groupeImpose: donnee.par ? { champ: donnee.par, fiche: cree } : undefined,
         });
         return cree;

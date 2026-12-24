@@ -45,7 +45,7 @@ export interface BaseDocuments {
   /** Les options d'une opération, avec la session de la transaction en cours s'il y en a une. */
   o<T extends object>(options?: T): T & { session?: ClientSession };
   /** Tout ou rien. Un conflit avec une autre transaction la fait rejouer : « faire » peut donc tourner deux fois. */
-  transaction<T>(faire: () => Promise<T>): Promise<T>;
+  transaction<T>(faire: () => Promise<T>, cle?: string): Promise<T>;
   /** Un seul serveur à la fois fait « travail » pour cette clé, même avec plusieurs exemplaires. */
   verrou<T>(cle: string, travail: () => Promise<T>): Promise<T>;
   fermer(): Promise<void>;
@@ -73,8 +73,14 @@ export async function ouvrirDocuments(adresse: string): Promise<BaseDocuments> {
     const session = dans.getStore();
     return (session ? { ...(options ?? {}), session } : { ...(options ?? {}) }) as T & { session?: ClientSession };
   };
-  const transaction = async <T>(faire: () => Promise<T>): Promise<T> => {
-    if (dans.getStore()) return faire();
+  const transaction = async <T>(corps: () => Promise<T>, cle?: string): Promise<T> => {
+    if (dans.getStore()) return corps();
+    // Deux transactions de même clé écrivent le même document : la seconde reçoit le conflit, et la base la rejoue après la première.
+    const faire = cle === undefined ? corps : async () => {
+      await db.collection<{ _id: string; expire: Date; par: string }>('humalis_verrous')
+        .updateOne({ _id: 'transaction:' + cle }, { $set: { expire: new Date(Date.now() + 60_000), par: randomUUID() } }, o({ upsert: true }));
+      return corps();
+    };
     const session = client.startSession();
     try {
       return (await session.withTransaction(() => dans.run(session, faire), { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } })) as T;
@@ -144,8 +150,8 @@ export async function ouvrirDocuments(adresse: string): Promise<BaseDocuments> {
 }
 
 /** « tout ou rien » pour la logique du serveur : les mêmes stockages, dans une transaction de la base. */
-export function transactionDocuments<S>(base: BaseDocuments, stockages: S): <T>(corps: (s: S) => Promise<T>) => Promise<T> {
-  return (corps) => base.transaction(() => corps(stockages));
+export function transactionDocuments<S>(base: BaseDocuments, stockages: S): <T>(corps: (s: S) => Promise<T>, cle?: string) => Promise<T> {
+  return (corps, cle) => base.transaction(() => corps(stockages), cle);
 }
 
 /** Un nom de champ sans « . » ni « $ » : il ne désigne jamais autre chose qu'un champ. */

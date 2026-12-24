@@ -1,4 +1,5 @@
 import { ModeleAAdapter } from '../commun/modele-a-adapter.js';
+import { ENSEMBLE_TS } from './ensemble.js';
 import { codeGardeDesMembres, codePremierMembre, MEMBRES_TS } from './membres.js';
 import { avecModuleRefus, avecRefusPersonnalises, REFUS_TS } from './refus.js';
 import { avecTablesExistantes, codeDemarrageTables, constanteTables, TABLES_TS } from './tables-existantes.js';
@@ -39,7 +40,7 @@ import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpSe
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE, TROUVER_CODE } from './pare-feu.js';
-import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeRequetesLibres, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
+import { avecChemins, pourLesTables, codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, cleDEcriture, codeApresEcriture, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeRequetesLibres, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
 import { symboliqueServeurMjs, NOMS_SYMBOLIQUE_SERVEUR } from './symbolique.js';
@@ -50,7 +51,8 @@ import { licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
 import { licencesTiercesSymbolique, lireSymboliqueWasm } from '../commun/symbolique-natif.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { avecFileAttente, FILE_ATTENTE_TS } from './file-attente.js';
-import { aCompleter, champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
+import { avecScelles, codeRoutesScellees, constanteScelles, constanteScellesExistants, importScelles, JOURNAL_SCELLE, preparationScellee, rangementsScelles } from './journal-scelle.js';
+import { aCompleter, champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, refusModificationVide, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
 import { PROTECTION } from './protection.js';
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
@@ -321,6 +323,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   fichiers.set('src/humalis/sqlite.ts', SQLITE);
   fichiers.set('src/humalis/mysql.ts', MYSQL);
   fichiers.set('src/humalis/postgres.ts', codeReglagesPostgres(true));
+  fichiers.set('src/humalis/ensemble.ts', ENSEMBLE_TS);
   if (serveur.projet) fichiers.set('src/humalis/services.ts', servicesTs(serveur, hybride));
   fichiers.set('src/humalis/documents.ts', documentsTs({ securite: avecSecurite(serveur), comptes: avecComptes(serveur), taches: Boolean(serveur.taches?.length), ia: avecIa(serveur) }));
   fichiers.set('src/humalis/envois.ts', ENVOIS);
@@ -393,6 +396,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   if (avecModuleRefus(serveur)) fichiers.set('src/humalis/refus.ts', REFUS_TS);
   if (avecLogique(serveur)) fichiers.set('src/humalis/logique.ts', LOGIQUE);
   if (avecFileAttente(serveur)) fichiers.set('src/humalis/file-attente.ts', FILE_ATTENTE_TS);
+  if (avecScelles(serveur)) fichiers.set('src/humalis/journal-scelle.ts', JOURNAL_SCELLE);
   if (avecApiExterne(serveur)) fichiers.set('src/humalis/api-externe.ts', codeApiExterne());
   if (serveur.documents?.length) fichiers.set('src/humalis/document.ts', DOCUMENT);
   if (avecNotifications(serveur)) fichiers.set('src/humalis/notifications.ts', NOTIFICATIONS);
@@ -574,8 +578,8 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false, versions:
         ...(serveur.fidelite ? { '@astratra/loyalty': v.loyalty } : {}),
         // @astratra/flags : le serveur recalcule la variante de chaque mesure d'expérience.
         ...(serveur.experiences?.length ? { '@astratra/flags': v.flags } : {}),
-        // @astratra/notify : les e-mails, et les notifications web (Web Push écrit dans le paquet, sans web-push).
-        ...(avecEmails(serveur) || avecNotifications(serveur) ? { '@astratra/notify': v.notify } : {}),
+        // @astratra/notify : les e-mails, les codes par SMS de la double authentification, et les notifications web (Web Push écrit dans le paquet, sans web-push).
+        ...(avecEmails(serveur) || avecNotifications(serveur) || serveur.doubleAuthentification ? { '@astratra/notify': v.notify } : {}),
         ...(avecEmails(serveur) ? { nodemailer: '10.6.6' } : {}),
         ...(bon ? { '@astratra/pdf': v.pdf } : {}),
         ...(avecIa(serveur) ? { '@astratra/resilience': v.resilience } : {}),
@@ -2051,23 +2055,32 @@ export interface PoolPostgres {
 export function creerStockagePostgres(pool: PoolPostgres, table: string, champs?: readonly string[], options?: OptionsIndexStockage): Stockage {
   // Le nom de la table est fixé par le compilateur ; on le vérifie quand même.
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error(\`nom de table invalide : \${table}\`);
+  const requetes: [string, string][] = [[table, \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`]];
+  for (const c of options?.uniques ?? []) {
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+      requetes.push([\`\${table}_uniq_\${c}\`, \`CREATE UNIQUE INDEX IF NOT EXISTS \${table}_uniq_\${c} ON \${table} ((data->>'\${c}')) WHERE data ? '\${c}' AND data->>'\${c}' IS NOT NULL\`]);
+    }
+  }
+  for (const cols of options?.index ?? []) {
+    if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
+      const nom = \`\${table}_idx_\${cols.join('_')}\`;
+      requetes.push([nom, \`CREATE INDEX IF NOT EXISTS \${nom} ON \${table} (\${cols.map((c) => \`(data->>'\${c}')\`).join(', ')})\`]);
+    }
+  }
   let prete: Promise<unknown> | undefined;
+  /**
+   * La table et ses index, une seule fois. Deux transactions qui les créent en même temps échoueraient toutes les deux ou l'une des
+   * deux : quand il manque quelque chose, elles passent l'une après l'autre. Un échec n'est pas gardé : la requête suivante réessaie.
+   */
   const preparer = () =>
     (prete ??= (async () => {
-      await pool.query(
-        \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`,
-      );
-      for (const c of options?.uniques ?? []) {
-        if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
-          await pool.query(\`CREATE UNIQUE INDEX IF NOT EXISTS \${table}_uniq_\${c} ON \${table} ((data->>'\${c}')) WHERE data ? '\${c}' AND data->>'\${c}' IS NOT NULL\`);
-        }
-      }
-      for (const cols of options?.index ?? []) {
-        if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
-          await pool.query(\`CREATE INDEX IF NOT EXISTS \${table}_idx_\${cols.join('_')} ON \${table} (\${cols.map((c) => \`(data->>'\${c}')\`).join(', ')})\`);
-        }
-      }
-    })());
+      const { rows } = await pool.query("SELECT count(*) AS n FROM unnest($1::text[]) AS o WHERE to_regclass(quote_ident(current_schema()) || '.' || o) IS NOT NULL", [requetes.map(([nom]) => nom)]);
+      if (Number(rows[0]?.n) === requetes.length) return;
+      await pool.query("SELECT pg_advisory_xact_lock(hashtextextended('humalis_tables', 0)); " + requetes.map(([, texte]) => texte).join('; '));
+    })().catch((erreur: unknown) => {
+      prete = undefined;
+      throw erreur;
+    }));
   const lire = (ligne: Record<string, unknown>): Enregistrement => {
     const donnees = (ligne.data ?? {}) as Record<string, unknown>;
     if (!champs) return { ...donnees, id: String(ligne.id) };
@@ -2488,8 +2501,8 @@ function decrireDroits(droits: Record<Action, QuiPeut | null>, conditions?: Reco
 }
 
 function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTempsReel = '', hybride = false): string {
-  const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
-  const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
+  const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.journauxScelles ?? []).map((j) => `\n    /** « journal scelle ${j.nom} » ; par défaut, en mémoire. */\n    ${camel(j.nom)}?: MagasinScelle;`).join('') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
+  const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || avecScelles(serveur) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
   const routesOrdonnees = avecCheminExact
     ? [...serveur.routes].sort((a, b) => {
         const segA = cheminDeRoute(a).split('/').filter(Boolean);
@@ -2637,9 +2650,9 @@ ${paramsChamps.length ? `          if (!trouve) { sansCache(res).status(404).jso
       });
 ${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${route.verificationHumaine ? ', verificationHumaine' : ''}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
         try {
-${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresCreation(serveur, route, donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps)}
+${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresEcriture(serveur, route, route.apresCreation, 'cree', donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps, cleDEcriture(route, route.apresCreation))}
         } catch (erreur) {
-${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreur instanceof Refus) { res.status(400).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
+${route.apresCreation || donneeRoute.membres === 'groupe' ? "          if (erreur instanceof Refus) { res.status(erreur.statut).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
         }
       });
       ${variable}.patch('/:id', ${garde('modifier')}${csrf('modifier')}, async (req, res, next) => {
@@ -2651,11 +2664,15 @@ ${verifParamsChamps('cible')}` : ''}          const envoi = verifierEnvoi(${sche
             res.status(400).json({ erreur: envoi.erreur });
             return;
           }
-${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur)}
+${route.apresModification ? `          if (Object.keys(envoi.valeur).length === 0) {
+            res.status(400).json({ erreur: ${JSON.stringify(refusModificationVide(donneeRoute))} });
+            return;
+          }
+` : ''}${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur, route.apresModification ? { corps: codeApresEcriture(serveur, route, route.apresModification, 'modifiee', donneeRoute.par), annonce: avecAnnonces(serveur), cle: cleDEcriture(route, route.apresModification) } : undefined)}
           if (modifie) res.json(${envelopperModif('modifie')});
           else res.status(404).json({ erreur: introuvable('${route.donnee}') });
         } catch (erreur) {
-          next(erreur);
+${route.apresModification ? "          if (erreur instanceof Refus) { res.status(erreur.statut).json({ erreur: erreur.message }); return; }\n" : ''}          next(erreur);
         }
       });
       ${variable}.delete('/:id', ${garde('supprimer')}${csrf('supprimer')}, async (req, res, next) => {
@@ -2677,7 +2694,7 @@ ${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}$
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
-  const google = avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : '')) + routeMotDePasse(serveur);
+  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur);
   const boutique = JSON.stringify(serveur.nom);
   const fidelite = serveur.fidelite ? routeFidelite(serveur.fidelite) : '';
   const avecBon = serveur.routes.some((r) => r.bon);
@@ -2708,12 +2725,12 @@ const personneDuCache = (req: unknown): string => {
 };` : ''}
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser, jsonDUnSeulEnvoi } from './humalis/compresser.js';
-import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications, sessionsAvecAppareils${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
+import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecScelles(serveur) ? "\nimport { creerScelleMemoire, inscrire, lireScelle, type JournalScelle, type MagasinScelle } from './humalis/journal-scelle.js';" : ''}${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${serveur.codeMotDePasse ? "\nimport { RefusProtection } from './humalis/protection.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${serveur.experiences?.length ? "\nimport { creerExperiencesMemoire, routesExperiences, type MagasinExperiences } from './humalis/experiences.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications, sessionsAvecAppareils${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${utiliseSymbolique(serveur) ? `import { ${NOMS_SYMBOLIQUE_SERVEUR.join(', ')} } from './humalis/symbolique.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne" + (employe(serveur, (i) => i.type === 'requeteExterne' && i.depuis !== undefined) ? ', nommerApiExterne' : '') + " } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/${serveur.rolesDans ? 'membres' : 'separation'}.js';\n${serveur.rolesDans ? `import { creerMembreAvec, dansLeGroupe, garderLesMembres${serveur.routes.some((r) => r.enveloppe?.avecRole) ? ', roleDansLeGroupe' : ''} } from './humalis/membres.js';\n` : ''}` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}${avecModuleRefus(serveur) ? `import { ${[...(avecRefusPersonnalises(serveur) ? ['contientOctetNul', 'formaterRefus'] : []), ...(serveur.routes.some((r) => r.enveloppe?.avecRole) ? ['ordonnerFiche', 'sansRoleEnvoye'] : []), ...(serveur.routes.some((r) => r.enveloppe?.message || r.enveloppe?.messageCreation || r.enveloppe?.messageModification) ? ['rendreMessage'] : [])].join(', ')} } from './humalis/refus.js';\n` : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
 
-export interface OptionsDuServeur {
+${constanteScelles(serveur)}export interface OptionsDuServeur {
   /** Le secret des sessions (au moins 32 caractères). */
   jwtSecret: string;
   usersStore: UsersStore;
@@ -2938,7 +2955,7 @@ ${serveur.routeMonCompte?.supprimer ? codeEffacerLesDonnees(serveur) : ''}/**
  * routes des données s'ajoutent par extendRoutes, avec les gardes du pack.
  */
 export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), ${avecFileAttente(serveur) ? 'fileAttente = creerFileAttenteMemoire(), baseDelaiFileAttenteMs = 1000, ' : ''}jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages, stockagesLecture${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.experiences?.length ? ', magasinExperiences = creerExperiencesMemoire()' : ''}${avecAgents(serveur) ? ', magasinConversations, magasinAccords, iaSimulee, verrouTours' : avecAccordsMcp(serveur) ? ', magasinAccords' : ''}${avecMcpServeur(serveur) ? ', magasinOAuth' : ''}${avecSens(serveur) ? ', magasinSens' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined, googleBureau = () => ({})' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' + (hybride ? ', jetonsComposites' : '') : ', revocations = createMemoryRevocationStore()'}, sante = async () => true${avecFichiers(serveur) ? ', rangement = rangementDeLEnvironnement()' : ''} }: OptionsDuServeur) {
-${avecAgents(serveur) ? "  let demanderAgentHumalis: (agent: string, question: string) => Promise<string> = async () => '';\n" : ''}${avecMcpServeur(serveur) ? '  let monterMcp: ((cible: express.Application) => void) | undefined;\n' : ''}${avecSens(serveur) ? codeSens(serveur, avecLogique(serveur)) : ''}  const ecritsRecemment = new Map<string, number>();
+${avecAgents(serveur) ? "  let demanderAgentHumalis: (agent: string, question: string) => Promise<string> = async () => '';\n" : ''}${avecMcpServeur(serveur) ? '  let monterMcp: ((cible: express.Application) => void) | undefined;\n' : ''}${avecSens(serveur) ? codeSens(serveur, avecLogique(serveur)) : ''}${(serveur.journauxScelles ?? []).map((j) => `  stockages.${camel(j.nom)} ??= creerScelleMemoire();\n`).join('')}  const ecritsRecemment = new Map<string, number>();
   const forcerPrincipal = new AsyncLocalStorage<boolean>();
   if (stockagesLecture) {
     const avecLecture = (principal: Stockage, lecture?: Stockage): Stockage => {
@@ -2952,11 +2969,11 @@ ${avecAgents(serveur) ? "  let demanderAgentHumalis: (agent: string, question: s
         ...(principal.instantane ? { instantane: () => principal.instantane!() } : {}),
       };
     };
-    const copie = { ...stockages } as Record<string, Stockage>;
+    const copie = { ...stockages } as ${avecScelles(serveur) ? 'unknown as ' : ''}Record<string, Stockage>;
     for (const [nom, lect] of Object.entries(stockagesLecture)) {
       if (copie[nom] && lect) copie[nom] = avecLecture(copie[nom], lect as Stockage);
     }
-    stockages = copie as OptionsDuServeur['stockages'];
+    stockages = copie as ${avecScelles(serveur) ? 'unknown as ' : ''}OptionsDuServeur['stockages'];
   }
 ${(() => {
   const avecSecrets = serveur.donnees.filter((d) => d.champs.some((c) => c.enSecret));
@@ -2992,13 +3009,13 @@ ${(() => {
     ...(base.instantane ? { instantane: () => base.instantane!() } : {}),
   });
   const envelopperStockages = (entree: OptionsDuServeur['stockages']): OptionsDuServeur['stockages'] => {
-    const sortie = { ...entree } as Record<string, Stockage>;
+    const sortie = { ...entree } as ${avecScelles(serveur) ? 'unknown as ' : ''}Record<string, Stockage>;
     for (const [nom, champs] of Object.entries(CHAMPS_SECRETS)) {
       if (sortie[nom]) sortie[nom] = envelopperStockage(sortie[nom], champs);
     }
-    return sortie as OptionsDuServeur['stockages'];
+    return sortie as ${avecScelles(serveur) ? 'unknown as ' : ''}OptionsDuServeur['stockages'];
   };
-  stockages = envelopperStockages(stockages);${avecLogique(serveur) ? '\n  const transactionBase = transaction;\n  transaction = (corps) => transactionBase((s) => corps(envelopperStockages(s)));' : ''}\n`;
+  stockages = envelopperStockages(stockages);${avecLogique(serveur) ? '\n  const transactionBase = transaction;\n  transaction = (corps, cle) => transactionBase((s) => corps(envelopperStockages(s)), cle);' : ''}\n`;
 })()}
 ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}${serveur.rolesDans ? codeGardeDesMembres(serveur) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
@@ -3229,7 +3246,7 @@ ${serveur.documentationApi ? `      // « documentation de l'api${serveur.docume
 ${serveur.experiences?.length ? "      // Les expériences : les mesures des pages et des applications, les résultats pour un admin.\n      app.use('/api/experiences', routesExperiences(magasinExperiences, acces));\n" : ''}${avecCache(serveur) ? "      // Une écriture (action, paiement, message d'un autre service) attend, avant de répondre, les vidages du cache qu'elle a lancés.\n      app.use(cacheHumalis.ecriture());\n" : ''}${avecRouteIa(serveur) ? routeIa(serveur) : ''}${avecNotifications(serveur) ? ROUTES_APPAREILS : ''}${codeCompleter(serveur)}${serveur.projet ? `      // Les messages reçus des autres services : ici, ils voient les fonctions qui complètent une fiche créée.
       Object.assign(receveurs, {
 ${codeReceveurs(serveur)}      } satisfies typeof receveurs);
-` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codeRequetesLibres(serveur)}${codePasserelles(serveur)}
+` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${codeRoutesScellees(serveur)}${routes}${codeRequetesLibres(serveur)}${codePasserelles(serveur)}
 ${fidelite}${avecPaiements(serveur) ? codeSurPaiement(serveur) : ''}${codeAgents(serveur)}${codeMcp(serveur, avecAgents(serveur))}${codeTaches(serveur)}${codeWebsockets(serveur)}${montageTempsReel}      // Une erreur venue d'une ligne Humalis est écrite avec cette ligne dans le journal.
       app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { journaliserErreur(erreur, \`\${req.method} \${req.path}\`); next(erreur); });
 ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { const e = (erreur ?? {}) as { statusCode?: unknown; status?: unknown }; const brut = Number(e.statusCode ?? e.status); const statut = Number.isInteger(brut) && brut >= 400 && brut < 600 ? brut : 500; if (statut >= 500) void rapporterErreur(erreur, req.path); next(erreur); });\n" : ''}      // Le dernier avant la réponse d'erreur.
@@ -3323,18 +3340,19 @@ import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
 import { hashPassword, isStrongPassword } from '@astratra/security';
 import { createPostgresUsersStore } from '@astratra/store-postgres';
 import pg from 'pg';
-import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
+import { nouveauClientPostgres, reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
 ${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${serveur.experiences?.length ? "import { creerExperiencesDocuments, creerExperiencesSql } from './humalis/experiences.js';\n" : ''}${avecTranscription(serveur) ? "import { reglageTranscription } from './humalis/transcription.js';\n" : ''}${avecAgents(serveur) ? "import { magasinAccordsPostgres, magasinAccordsSqlite, magasinConversationsPostgres, magasinConversationsSqlite, verifierReglagesAgents, verrouToursPartage } from './humalis/agents.js';\n" : ''}${(!avecAgents(serveur) && avecAccordsMcp(serveur)) || avecMcpServeur(serveur) ? `import { ${[...(!avecAgents(serveur) && avecAccordsMcp(serveur) ? ['magasinAccordsMcpPostgres', 'magasinAccordsMcpSqlite'] : []), ...(avecMcpServeur(serveur) ? ['magasinOAuthBase'] : [])].join(', ')} } from './humalis/mcp.js';\n` : ''}${avecSens(serveur) ? "import { magasinSensBase } from './humalis/sens.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
-import { ouvrirCoffre } from './humalis/coffre.js';${avecTablesExistantes(serveur) ? "\nimport { comptesExistants, creerStockageTable, lireTablesExistantes, verifierLesSessions, type DescriptionTable } from './humalis/tables.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
+import { ouvrirCoffre } from './humalis/coffre.js';${importScelles(serveur)}${avecTablesExistantes(serveur) ? "\nimport { comptesExistants, creerStockageTable, lireTablesExistantes, verifierLesSessions, type DescriptionTable } from './humalis/tables.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
 import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } from './humalis/renouvellements.js';
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
 import { creerStockageMemoire, creerStockagePostgres } from './humalis/stockage.js';
 import { creerStockageSqlite, ouvrirSqlite, preparerTableSqlite, transactionSqlite, type BaseSqlite } from './humalis/sqlite.js';${avecSynchro(serveur) ? "\nimport { creerJournalSqlite } from './humalis/synchro-sqlite.js';\nimport { creerJournalMysql } from './humalis/synchro-mysql.js';" : ''}
+import { creationsReprises, tourPostgres } from './humalis/ensemble.js';
 import { canalMysql, cheminJson, connexionMysql, creerStockageMysql, ouvrirMysql, preparerTableMysql, transactionMysql, type BaseMysql } from './humalis/mysql.js';
 import { canalDocuments, creerClesDocuments, creerComptesDocuments, creerEnvoisDocuments, creerRevocationsDocuments, creerSessionsDocuments, creerStockageDocuments, ouvrirDocuments, preparerCollection, transactionDocuments, type BaseDocuments${avecSecurite(serveur) ? ', creerSecuriteDocuments' : ''}${comptes ? ', creerJetonsDocuments' : ''}${serveur.taches?.length ? ', reclamerDocuments' : ''}${avecIa(serveur) ? ', compterDocuments' : ''} } from './humalis/documents.js';${avecSynchro(serveur) ? "\nimport { creerJournalDocuments } from './humalis/synchro-documents.js';" : ''}
 
-${avecTablesExistantes(serveur) ? `${constanteTables(serveur)}\n` : ''}function arreter(message: string): never {
+${avecTablesExistantes(serveur) ? `${constanteTables(serveur)}\n` : ''}${constanteScellesExistants(serveur)}function arreter(message: string): never {
   console.error(message);
   process.exit(1);
 }
@@ -3434,6 +3452,15 @@ if (!pool && !sqlite && !mysql && !documents) {
 // Les magasins du serveur (comptes, sessions, envois, coffre…) écrivent leurs requêtes une fois ; SQLite les
 // reçoit par la même porte, et traduit les quelques tournures qui lui manquent (versSqlite).
 const sql = (pool ?? sqlite ?? mysql) as unknown as pg.Pool | null;
+if (pool) creationsReprises(pool);
+// Plusieurs exemplaires lancés ensemble préparent la base l'un après l'autre (tables, premier administrateur, coffre).
+let rendreLeTour: () => Promise<void> = async () => undefined;
+try {
+  if (pool) rendreLeTour = await tourPostgres(nouveauClientPostgres(adresseBase!, pg as never) as unknown as pg.Client);
+  else if (mysql) rendreLeTour = await mysql.tour();
+} catch (erreur) {
+  arreter('La base ne répond pas : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
+}
 
 ${avecModuleCache(serveur) ? `// HUMALIS_CACHE_ADRESSE : Redis (ou Valkey) garde le cache et porte les annonces de tous les exemplaires.
 try {
@@ -3444,8 +3471,8 @@ try {
   arreter('HUMALIS_CACHE_ADRESSE : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
 }
 ` : ''}${demarrageTranscription(serveur)}${avecDirect(serveur) ? "if (pool) await direct.brancher(pool);\nelse if (mysql) direct.sonder(canalMysql(mysql));\nelse if (documents) direct.sonder(canalDocuments(documents));\ndirect.relayer(cacheHumalis);\n" : ''}const usersStore = ${avecTablesExistantes(serveur) ? 'comptesExistants(' : ''}(${serveur.projet && serveur.projet.comptes !== serveur.nom ? "createMemoryUsersStore()" : "documents ? creerComptesDocuments(documents) : sql ? createPostgresUsersStore({ pool: sql }) : createMemoryUsersStore()"}) as UsersStore${avecTablesExistantes(serveur) ? ')' : ''};
-${avecTablesExistantes(serveur) ? codeDemarrageTables(serveur) : ''}const stockages = {
-${stockages}
+${avecTablesExistantes(serveur) ? codeDemarrageTables(serveur) : ''}${preparationScellee(serveur)}const stockages = {
+${stockages}${rangementsScelles(serveur).map((l) => `\n  ${l},`).join('')}
 };
 // Les index, créés une fois au démarrage : sans eux, chaque lecture filtrée ou triée parcourt toute la table.
 // L'index des données sert les filtres (« ?produit=… ») et la séparation par groupe ; l'autre, l'ordre de création.
@@ -3465,8 +3492,13 @@ if (email && motDePasse && !(await usersStore.findByEmail(email))) {
   if (!isStrongPassword(motDePasse)) {
     arreter('HUMALIS_ADMIN_MOT_DE_PASSE est trop faible : 8 caractères minimum, avec majuscule, minuscule, chiffre et caractère spécial.');
   }
-  await usersStore.create({ email, role: 'admin', passwordHash: await hashPassword(motDePasse) });
-  console.log(\`Administrateur créé : \${email}\`);
+  try {
+    await usersStore.create({ email, role: 'admin', passwordHash: await hashPassword(motDePasse) });
+    console.log(\`Administrateur créé : \${email}\`);
+  } catch (erreur) {
+    // Un autre exemplaire vient de le créer : c'est ce qu'on voulait.
+    if (!(await usersStore.findByEmail(email))) throw erreur;
+  }
 }
 
 let session: ReglagesSession;
@@ -3485,7 +3517,7 @@ const port = Number(process.env.PORT ?? 3000);
 ${avecSecurite(serveur) ? `const magasinSecurite = documents ? creerSecuriteDocuments(documents) : sql ? creerMagasinSecuritePostgres(sql) : undefined;
 ${serveur.doubleAuthentification ? `// Après un changement d'ENCRYPTION_KEY, les secrets de la double authentification passent à la nouvelle clé.
 if (magasinSecurite) await reecrireSecretsDouble(magasinSecurite, process.env);
-` : ''}` : ''}${avecSens(serveur) ? ARRET_SENS : ''}${verifDemarrageAgents(serveur)}${verifDemarrageMcp(serveur)}const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents) } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql) } : {})${avecSecurite(serveur) ? ', ...(magasinSecurite ? { magasinSecurite } : {})' : ''}${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages, stockagesLecture${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => (d.table ? `${camel(d.nom)}: creerStockageTable(client, TABLES_EXISTANTES.${camel(d.nom)}!)` : `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`)), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecFileAttente(serveur) ? ', fileAttente: documents ? creerFileAttenteDocuments(documents) : pool ? creerFileAttentePostgres(pool) : sqlite ? creerFileAttenteSqlite(sqlite) : mysql ? creerFileAttenteMysql(mysql) : creerFileAttenteMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.experiences?.length ? ', ...(documents ? { magasinExperiences: creerExperiencesDocuments(documents) } : sql ? { magasinExperiences: creerExperiencesSql(sql) } : {})' : ''}${demarrerAgents(serveur)}${demarrerMcp(serveur, avecAgents(serveur))}${avecSens(serveur) ? demarrerSens(serveur) : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined, googleBureau: () => ({ id: process.env.GOOGLE_CLIENT_ID_BUREAU || undefined, secret: process.env.GOOGLE_CLIENT_SECRET_BUREAU || undefined })' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
+` : ''}` : ''}${avecSens(serveur) ? ARRET_SENS : ''}${verifDemarrageAgents(serveur)}${verifDemarrageMcp(serveur)}const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents) } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql) } : {})${avecSecurite(serveur) ? ', ...(magasinSecurite ? { magasinSecurite } : {})' : ''}${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages, stockagesLecture${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => (d.table ? `${camel(d.nom)}: creerStockageTable(client, TABLES_EXISTANTES.${camel(d.nom)}!)` : `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`)), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : []), ...rangementsScelles(serveur, true)].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecFileAttente(serveur) ? ', fileAttente: documents ? creerFileAttenteDocuments(documents) : pool ? creerFileAttentePostgres(pool) : sqlite ? creerFileAttenteSqlite(sqlite) : mysql ? creerFileAttenteMysql(mysql) : creerFileAttenteMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.experiences?.length ? ', ...(documents ? { magasinExperiences: creerExperiencesDocuments(documents) } : sql ? { magasinExperiences: creerExperiencesSql(sql) } : {})' : ''}${demarrerAgents(serveur)}${demarrerMcp(serveur, avecAgents(serveur))}${avecSens(serveur) ? demarrerSens(serveur) : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined, googleBureau: () => ({ id: process.env.GOOGLE_CLIENT_ID_BUREAU || undefined, secret: process.env.GOOGLE_CLIENT_SECRET_BUREAU || undefined })' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
 ${avecVerificationHumaine(serveur) ? '// « avec verification humaine » : dit tout de suite si le .env ne la règle pas.\nannoncerVerificationHumaine();\n' : ''}// HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
@@ -3502,7 +3534,8 @@ const classeAvec = <T extends Function>(base: T, prototype: object): T => {
 const auditeur = createServer({ IncomingMessage: classeAvec(IncomingMessage, prototypes.request), ServerResponse: classeAvec(ServerResponse, prototypes.response) }, app as unknown as RequestListener);${avecWebsockets(serveur) ? `
 // Les websockets et les salons : leurs demandes de connexion (« Upgrade ») passent par ce serveur HTTP.
 (app as unknown as { brancherWebsockets?: (serveurHttp: unknown) => void }).brancherWebsockets?.(auditeur);` : ''}
-${codeConnexionsDuRelais('auditeur')}if (ecoute) auditeur.listen(port, ecoute, pret);
+${codeConnexionsDuRelais('auditeur')}await rendreLeTour();
+if (ecoute) auditeur.listen(port, ecoute, pret);
 else auditeur.listen(port, pret);
 ${codeArret()}`;
 }
@@ -4719,6 +4752,19 @@ function avecInscriptionParFournisseur(serveur: ServeurRI, code: string): string
     const lecture = `          const compte = await usersStore.findByEmail(profil.email);\n          if (!compte) {\n            res.status(403).json({ erreur: ${fournisseur === 'Google' ? '"ce compte Google' : 'profil.relayEmail'}`;
     if (!resultat.includes(lecture)) continue;
     resultat = resultat.replace(lecture, lecture.replace('const compte = await usersStore.findByEmail(profil.email);', `const trouve = (await usersStore.findByEmail(profil.email)) ?? (await comptes.compteParFournisseur(profil.email, '${lien}', profil.subject));\n          const compte = trouve ? await comptes.ouvrirParFournisseur(trouve) : null;`));
+  }
+  return resultat;
+}
+
+/** « double authentification » avec « connexion google » ou « connexion apple » : le compte garde sa deuxième étape, et ne se lie qu'après elle. */
+function avecEtapeApresFournisseur(serveur: ServeurRI, code: string): string {
+  if (!serveur.doubleAuthentification) return code;
+  let resultat = code;
+  for (const [present, debut, lien] of [[serveur.connexionGoogle, '          const lie = compte.googleSubject ===', 'googleSubject'], [serveur.connexionApple, '          const lie = lieA ===', 'appleSubject']] as const) {
+    if (!present) continue;
+    const parties = resultat.split(debut);
+    if (parties.length !== 2) throw new Error(`La route de connexion n'a plus l'endroit où demander la deuxième étape (${lien}).`);
+    resultat = parties.join(`          // Un compte qui a le code le donne aussi après ${lien === 'googleSubject' ? 'Google' : 'Apple'}.\n          if (await securite.apresFournisseur(res.req as never, res as never, compte as never, ['${lien}', profil.subject])) return;\n${debut}`);
   }
   return resultat;
 }
