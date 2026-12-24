@@ -15,7 +15,11 @@ export function verifierRolesParGroupe(serveur: Serveur, erreur: Erreur): void {
   const { groupe, selon, ligne } = dans;
   const roles = serveur.roles ?? [];
   const membre = serveur.donnees.find((d) => d.nom === selon);
-  if (roles.length === 0) erreur(`nommez au moins un rôle : roles gerant et vendeur dans chaque ${groupe} selon ${selon}`, ligne);
+  if (roles.length === 0) {
+    // Les conseils qui suivent citent les rôles : sans aucun rôle, ils ne diraient rien.
+    erreur(`nommez au moins un rôle : roles gerant et vendeur dans chaque ${groupe} selon ${selon}`, ligne);
+    return;
+  }
   if (!membre) {
     erreur(`la donnée « ${selon} » n'existe pas dans ce serveur : elle garde le compte, la ${groupe} et le rôle de chacun.${proposerNom(selon, serveur.donnees.map((d) => d.nom))}`, ligne);
     return;
@@ -47,8 +51,10 @@ export function verifierRolesParGroupe(serveur: Serveur, erreur: Erreur): void {
     }
     if (donnee && dedans(donnee.nom)) {
       if (route.cache) erreur(`« en cache » garderait une réponse après un changement de rôle : les données d'une ${groupe} se lisent toujours sur le serveur.`, route.ligne);
-      if (route.droitsMcp?.length) erreur(`un agent externe ne sait pas encore dans quelle ${groupe} il agit.`, route.ligne);
     }
+    // Un agent externe a sa propre route, sans règle : la donnée qu'il touche est dans son droit.
+    const externe = route.droitsMcp?.find((d) => dedans(d.donnee));
+    if (externe) erreur(`un agent externe ne sait pas encore dans quelle ${groupe} il agit.`, externe.ligne);
   }
   for (const libre of serveur.requetesLibres ?? []) {
     if (rolesDe(libre.qui).length && !libre.chemin.toLowerCase().split('/').includes(`:${groupe}`)) erreur(`« ${rolesDe(libre.qui).join(', ')} » est un rôle dans une ${groupe} : l'adresse doit dire laquelle, par exemple « /${groupe}s/:${groupe}/… ».`, libre.ligneDroit ?? libre.ligne);
@@ -63,7 +69,9 @@ export function verifierRolesParGroupe(serveur: Serveur, erreur: Erreur): void {
   prevenus(serveur);
   if (serveur.agents?.length) erreur(`les agents ne savent pas encore dans quelle ${groupe} ils agissent quand un compte peut être dans plusieurs.`, serveur.agents[0]!.ligne);
   if (serveur.inscriptionLibre && roles.includes(serveur.inscriptionLibre.role)) erreur(`« ${serveur.inscriptionLibre.role} » est un rôle dans une ${groupe} : l'inscription donne un compte simple (« inscription libre comme membre »), et la ${groupe} donne le rôle.`, serveur.inscriptionLibre.ligne);
-  if (serveur.salons?.length) erreur(`un salon ou une discussion ne sait pas encore dans quelle ${groupe} parle chacun.`, ligne);
+  // Une discussion ou une salle réunit des rôles : ceux du compte, alors qu'ici chacun change de rôle d'un groupe à l'autre.
+  const parle = serveur.salons?.[0] ?? serveur.discussions?.find((d) => d.entre.some((r) => roles.includes(r))) ?? serveur.salles?.find((s) => [...s.pour, ...(s.animateurs ?? [])].some((r) => roles.includes(r)));
+  if (parle) erreur(`un salon ou une discussion ne sait pas encore dans quelle ${groupe} parle chacun.`, parle.ligne);
 }
 
 /** Dans une page, un rôle par groupe ne se lit pas : la page ne sait pas de quelle boutique il s'agit. Le serveur, lui, vérifie toujours. */
