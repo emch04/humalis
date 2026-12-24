@@ -93,6 +93,7 @@ object LecturesGardees {
     /** La réponse gardée ; en mémoire, elle est là sans attendre. */
     suspend fun lue(cle: String): LectureGardee? {
         memoire[cle]?.let { return it }
+        val partie = epoque
         val lue = withContext(fichiers) {
             try {
                 val fichier = File(dossier(), cle)
@@ -109,7 +110,9 @@ object LecturesGardees {
                 LectureGardee(lireJson(clair.substringAfter('\n')), lueA)
             } catch (e: Exception) { null }
         }
-        if (lue != null) memoire[cle] = lue
+        // La session s'est fermée pendant la lecture du fichier : ce qu'il disait n'est plus à personne ici.
+        if (lue == null || partie != epoque) return null
+        memoire[cle] = lue
         return lue
     }
 
@@ -230,7 +233,8 @@ object LecturesGardees {
         enCours++
         try {
             val lue = Serveur.appel(adresse, id = id, source = source, filtres = filtres, dans = dans, suivi = { etat = it; suivi?.invoke(it) }, prive = { prive = it })
-            if (cle != null) { if (prive || etat.statut == "introuvable") oublier(cle) else garder(cle, lue, partie) }
+            // Une réponse vide n'est pas une valeur : la garder viderait la page à sa prochaine ouverture.
+            if (cle != null) { if (prive || lue == null || etat.statut == "introuvable") oublier(cle) else garder(cle, lue, partie) }
             return lue
         } catch (e: ErreurHumalis) {
             if (cle != null && e.statut in listOf(401, 403, 404, 410)) oublier(cle)
@@ -439,9 +443,11 @@ object LecturesGardees {
         val partie = epoque
         var prive = false
         return try {
-            Serveur.appel(adresse, id = id, source = source, filtres = filtres, dans = dans, prive = { prive = it }).also { if (prive) vaines[cle] = System.currentTimeMillis() else garder(cle, it, partie) }
+            // Réservée (« no-store »), vide ou introuvable : rien ne se garde, et ce qui l'était d'avant s'en va.
+            Serveur.appel(adresse, id = id, source = source, filtres = filtres, dans = dans, prive = { prive = it }).also { if (prive || it == null) { oublier(cle); vaines[cle] = System.currentTimeMillis() } else garder(cle, it, partie) }
         } catch (e: ErreurHumalis) {
-            if (coupure(e)) interrompu = true else { oublier(cle); vaines[cle] = System.currentTimeMillis() }
+            // Un droit retiré efface ; « trop de demandes » demande seulement d'attendre.
+            if (coupure(e)) interrompu = true else { if (e.statut in listOf(401, 403, 404, 410)) oublier(cle); vaines[cle] = System.currentTimeMillis() }
             gardee?.valeur
         }
     }
