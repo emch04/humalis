@@ -46,10 +46,10 @@ func compte(_ x: String) -> ValeurHumalis { .fiche(["data": .fiche(["token": .te
 @MainActor enum Vus { static var liste: [String] = [] }
 let s = Session.commun
 s.quandOuverte = { Vus.liste.append(Session.commun.compteGarde ?? "personne") }
-func pause() async { try? await Task.sleep(for: .milliseconds(200)) }
-await s.ouvrirSession(compte("a")); await pause(); dire("A", Vus.liste.joined(separator: " "))
-await s.seDeconnecter(); await pause(); dire("sortie", Vus.liste.joined(separator: " "))
-await s.ouvrirSession(compte("b")); await pause(); dire("B", Vus.liste.joined(separator: " "))`)).toEqual(ATTENDU);
+func souffler() async { try? await Task.sleep(for: .milliseconds(200)) }
+await s.ouvrirSession(compte("a")); await souffler(); dire("A", Vus.liste.joined(separator: " "))
+await s.seDeconnecter(); await souffler(); dire("sortie", Vus.liste.joined(separator: " "))
+await s.ouvrirSession(compte("b")); await souffler(); dire("B", Vus.liste.joined(separator: " "))`)).toEqual(ATTENDU);
   }, 300_000);
 });
 
