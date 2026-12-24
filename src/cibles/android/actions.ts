@@ -32,6 +32,8 @@ export interface HoteActions {
   refuser(message: string): void;
   /** Un son d'un jeu, recopié dans assets/ : son nom. */
   ressource?(chemin: string): string;
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret. */
+  copieReservee?(valeur: Valeur): boolean;
   /** Dans une page ou un composant : « vieHumalis » y dit si la page est toujours là. */
   page?: true;
 }
@@ -306,7 +308,8 @@ export class EcrivainActions {
         return;
       }
       case 'copie':
-        e.ligne(`copier(${this.v.t(a.texte ?? a.valeur)}, ${a.message === null ? 'null' : chaineKotlin(a.message)})`);
+        // « texte » : le message dans chaque langue ; ce qui se copie est la valeur.
+        e.ligne(`copier(${this.v.t(a.valeur)}, ${a.message === null ? 'null' : a.texte ? this.v.t(a.texte) : chaineKotlin(a.message)}${this.hote.copieReservee?.(a.valeur) ? ', secret = true' : ''})`);
         return;
       case 'partage': {
         const lien = a.lien && 'externe' in a.lien ? ` + "\\n" + ${chaineKotlin(a.lien.externe)}` : '';

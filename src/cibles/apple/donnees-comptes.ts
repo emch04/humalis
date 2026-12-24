@@ -1827,7 +1827,7 @@ private struct CodesSecoursHumalis: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
         BoutonCompteHumalis(titre: copie ? "Copié" : "Copier", principal: false) {
-            copier(codes.joined(separator: "\n"), message: nil)
+            copier(codes.joined(separator: "\n"), message: nil, secret: true)
             copie = true
         }
         BoutonCompteHumalis(titre: "J’ai gardé ces codes") { fin() }

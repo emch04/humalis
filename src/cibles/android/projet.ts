@@ -1101,6 +1101,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     route: (page, parametres, filtres) => routeKotlin(routes.get(page)!, parametres, filtres),
     partages,
     partagesHorsLigne: new Set(application.partages.filter((p) => p.horsLigne).map((p) => p.nom)),
+    partagesSecrets: new Set(application.partages.filter((p) => p.secret).map((p) => p.nom)),
     fonctions,
     composants: new Map(application.composants.map((c) => [c.nom, c.parametres])),
     composantsExternes: new Set(application.composantsExternes.map((c) => c.nom)),

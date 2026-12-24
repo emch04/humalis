@@ -984,7 +984,7 @@ fun CodesDeSecours(codes: List<String>, explication: String = "Gardez ces codes 
             for (c in codes) Text(c, fontFamily = FontFamily.Monospace)
         }
     }
-    OutlinedButton(onClick = { copier(codes.joinToString("\n"), null); copie = true }, modifier = Modifier.fillMaxWidth()) { Text(if (copie) "Copié" else "Copier") }
+    OutlinedButton(onClick = { copier(codes.joinToString("\n"), null, secret = true); copie = true }, modifier = Modifier.fillMaxWidth()) { Text(if (copie) "Copié" else "Copier") }
     Button(onClick = fin, modifier = Modifier.fillMaxWidth()) { Text("J’ai gardé ces codes") }
 }
 

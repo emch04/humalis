@@ -20,6 +20,8 @@ export interface HoteActions {
   /** Dans une fonction qui rend un nombre entier : « rendre » donne un long (src/cibles/commun/entiers-natifs.ts). */
   retourEntier?: { ou: string; ouRien: boolean };
   refuser(quoi: string): void;
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret. */
+  copieReservee?(valeur: Valeur): boolean;
   /** Un avertissement à la ligne de l'action en cours (son fichier et sa ligne dans le message de la compilation). */
   avertir?(message: string, ligne?: number): void;
   /** La ligne de l'action, quand elle la connaît (« transcrire ») : le refus la nomme. */
@@ -416,7 +418,7 @@ export class EcrivainActions {
         return;
       case 'copie': {
         const message = a.message === null ? 'null' : a.texte ? this.x.enTexte(a.texte) : chaineCs(a.message);
-        e.ligne(`Messages.Copier(${this.x.enTexte(a.valeur)}, ${message});`);
+        e.ligne(`Messages.Copier(${this.x.enTexte(a.valeur)}, ${message}${this.hote.copieReservee?.(a.valeur) ? ', secret: true' : ''});`);
         return;
       }
       case 'partage': {

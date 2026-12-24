@@ -589,14 +589,45 @@ private struct PlaceAgrandieHumalis: Layout {
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
 }
 
-@MainActor func copier(_ texte: String, message: String?) {
+/** Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session. */
+@MainActor enum ValeursReservees {
+    private static var textes: [String] = []
+    static func noter(_ v: ValeurHumalis) {
+        switch v {
+        case .texte(let t): if t.count >= 8, !textes.contains(t) { textes.append(t); if textes.count > 300 { textes.removeFirst() } }
+        case .fiche(let f): for (_, x) in f { noter(x) }
+        case .liste(let l): for x in l { noter(x) }
+        default: break
+        }
+    }
+    static func contient(_ texte: String) -> Bool { textes.contains { texte.contains($0) } }
+    static func oublier() { textes = [] }
+}
+
+/**
+ * « secret » : la copie reste sur cet appareil (ni presse-papiers partagé, ni historique) et s'efface au bout de deux minutes. Une valeur
+ * réservée par le serveur se reconnaît seule ; une copie ordinaire reste comme d'habitude.
+ */
+@MainActor func copier(_ texte: String, message: String?, secret: Bool = false) {
+    let reserve = secret || ValeursReservees.contient(texte)
     #if os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(texte, forType: .string)
+    let presse = NSPasteboard.general
+    if reserve { presse.prepareForNewContents(with: .currentHostOnly) } else { presse.clearContents() }
+    presse.setString(texte, forType: .string)
+    if reserve {
+        // Le signe que lisent les historiques de presse-papiers : ne pas garder.
+        presse.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        let ici = presse.changeCount
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(120))
+            if NSPasteboard.general.changeCount == ici { NSPasteboard.general.clearContents() }
+        }
+    }
     #elseif os(watchOS) || os(tvOS)
     // La montre et la télévision n'ont pas de presse-papier.
     #else
-    UIPasteboard.general.string = texte
+    if reserve { UIPasteboard.general.setItems([["public.utf8-plain-text": texte]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]) }
+    else { UIPasteboard.general.string = texte }
     #endif
     if let message { Messages.commun.afficher(message, .reussite) }
 }
@@ -1201,6 +1232,7 @@ ${ADRESSES_SWIFT.trim()}
                 return nil
             }
             let json = source == nil ? try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) : try lireReponse(donnees, enveloppe: source?.enveloppe)
+            if let json, (reponse.value(forHTTPHeaderField: "Cache-Control") ?? "").lowercased().contains("no-store") { ValeursReservees.noter(json) }
             suivi?(EtatRequete(statut: .repos))
             guard let json else { return nil }
             let recue = suivre(json, dans)
@@ -1810,6 +1842,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     var quandPersonnePartie: [@MainActor () -> Void] = []
     private func personnePartie() {
         JetonsRequetes.fins += 1
+        ValeursReservees.oublier()
         for partie in quandPersonnePartie { partie() }
     }
 

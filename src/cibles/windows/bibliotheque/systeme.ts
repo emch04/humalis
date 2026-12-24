@@ -299,11 +299,24 @@ public static class Messages
     }
 
     /// <summary>« copier … » : le presse-papiers, puis un message.</summary>
-    public static void Copier(string texte, string? message)
+    /// « secret » : ni dans l'historique du presse-papiers, ni dans celui du nuage ; une valeur réservée par le serveur se reconnaît seule.
+    public static void Copier(string texte, string? message, bool secret = false)
     {
-        try { Clipboard.SetText(texte); }
+        try { Poser(texte, secret || ValeursReservees.Contient(texte)); }
         catch (Exception) { Afficher("Le presse-papiers n'est pas disponible.", "erreur"); return; }
         if (message is not null) Afficher(message, "reussite");
+    }
+
+    /// <summary>Les trois formats que Windows lit pour laisser une copie hors de son historique et du nuage.</summary>
+    internal static void Poser(string texte, bool secret)
+    {
+        if (!secret) { Clipboard.SetText(texte); return; }
+        var copie = new DataObject();
+        copie.SetText(texte);
+        copie.SetData("ExcludeClipboardContentFromMonitorProcessing", new System.IO.MemoryStream(new byte[4]));
+        copie.SetData("CanIncludeInClipboardHistory", new System.IO.MemoryStream(new byte[4]));
+        copie.SetData("CanUploadToCloudClipboard", new System.IO.MemoryStream(new byte[4]));
+        Clipboard.SetDataObject(copie, true);
     }
 
     /// <summary>« telecharger … en csv » : la personne choisit où enregistrer le fichier.</summary>

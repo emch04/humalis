@@ -22,6 +22,8 @@ const INCONNU_SWIFT: TypeValeur = { genre: 'inconnu' };
 
 /** Ce que les actions demandent à la page qui les écrit. */
 export interface HotePage {
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret. */
+  copieReservee?(valeur: Valeur): boolean;
   /** Une fonction dont le type de retour n'est pas connu : ce qu'elle rend devient une valeur souple. */
   retourSouple?: boolean;
   /** Le nom de la fonction écrite, pour le message d'un « rend nombre entier ». */
@@ -442,7 +444,7 @@ export class EcrivainActions {
         return;
       case 'copie': {
         const message = a.message === null ? 'nil' : a.texte ? this.v.texte(a.texte) : chaineSwift(a.message);
-        e.ligne(`copier(${this.v.enTexte(a.valeur)}, message: ${message})`);
+        e.ligne(`copier(${this.v.enTexte(a.valeur)}, message: ${message}${this.hote.copieReservee?.(a.valeur) ? ', secret: true' : ''})`);
         return;
       }
       case 'partage':

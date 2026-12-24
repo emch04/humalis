@@ -440,6 +440,7 @@ public static partial class Serveur
             // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
             var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;
             var lue = vide ? null : source is null ? V.LireJson(corps) : ReponseHumalis.Lire(corps, source.Enveloppe);
+            if (lue is not null && reponse.Headers.CacheControl?.NoStore == true) ValeursReservees.Noter(lue);
             suivi?.Changer("repos");
             if (vide) return null;
             var recue = Suivre(lue, dans);
@@ -524,6 +525,20 @@ public static partial class Serveur
         paiementOuvert = false;
         return true;
     }
+}
+
+/// <summary>Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session.</summary>
+public static class ValeursReservees
+{
+    private static readonly List<string> textes = new();
+    public static void Noter(object? v)
+    {
+        if (v is string t) { if (t.Length >= 8 && !textes.Contains(t)) { textes.Add(t); if (textes.Count > 300) textes.RemoveAt(0); } }
+        else if (v is Fiche f) foreach (var x in f.Values) Noter(x);
+        else if (v is System.Collections.IEnumerable l) foreach (var x in l) Noter(x);
+    }
+    public static bool Contient(string texte) => textes.Exists(texte.Contains);
+    public static void Oublier() => textes.Clear();
 }
 
 /// <summary>Qui est connecté : toujours lu sur /auth/me du serveur, jamais deviné par l'application.</summary>
@@ -667,7 +682,7 @@ public static class Session
     public static int Fins { get; private set; }
     /// <summary>Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte.</summary>
     public static event Action? PersonnePartie;
-    private static void SignalerDepart() { Fins++; PersonnePartie?.Invoke(); }
+    private static void SignalerDepart() { Fins++; ValeursReservees.Oublier(); PersonnePartie?.Invoke(); }
     /// <summary>Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer.</summary>
     internal static void VerifierEncoreLa(int depart) { if (depart != Fins) throw new OperationCanceledException("La session est finie."); }
 

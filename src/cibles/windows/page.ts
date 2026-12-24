@@ -4,6 +4,7 @@
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
+import { copieReservee, nomsSecrets } from '../commun/copie-reservee.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte } from '../commun/dictee-web.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
@@ -46,6 +47,8 @@ import { EcrivainDessin, type DemandeDessinCs } from './page-dessinee.js';
 export interface ContexteWindows {
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Map<string, Lieu>;
+  /** « memorisee en secret ». */
+  partagesSecrets?: Set<string>;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
   filsSuivis?: boolean;
   /** L'opacité au repos du bord réglable d'un bloc de ces classes, si le CSS la dit. */
@@ -162,6 +165,11 @@ export class GenerateurBloc implements HoteActions {
 
   avertir(message: string, ligne = this.ligne): void {
     if (!this.ctx.diagnostics.some((d) => d.ligne === ligne && d.message === message)) this.ctx.diagnostics.push({ gravite: 'avertissement', ligne, message });
+  }
+
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret : la copie ne traîne pas. */
+  copieReservee(valeur: Valeur): boolean {
+    return copieReservee(valeur, new Set([...nomsSecrets(this.ecran.etat), ...(this.ctx.partagesSecrets ?? [])]), (this.secrets ??= champsSecrets(this.ecran.vue)));
   }
 
   refuser(quoi: string): void {

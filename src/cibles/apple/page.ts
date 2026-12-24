@@ -5,6 +5,7 @@
  */
 import { actionsDeLaLigne, appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
+import { copieReservee, nomsSecrets } from '../commun/copie-reservee.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
@@ -266,6 +267,11 @@ export class GenerateurPage implements HotePage {
   nomEtatRequete(nom: string): string {
     // L'état d'une variable partagée est partagé aussi : un composant lit celui de la requête d'un autre.
     return this.estPartagee(nom) ? `Partage.commun.etat${majuscule(nomSwift(nom))}` : `etat${majuscule(nomSwift(nom))}`;
+  }
+
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret : la copie ne traîne pas. */
+  copieReservee(valeur: Valeur): boolean {
+    return copieReservee(valeur, nomsSecrets(this.ecran.etat, this.app.partages), (this.secrets ??= champsSecrets(this.ecran.vue)));
   }
 
   estPartagee(nom: string): boolean {

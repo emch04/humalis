@@ -1485,9 +1485,12 @@ fun ConfirmationHumalis() {
 
 // ─── Le système ────────────────────────────────────────────────────────────
 
-fun copier(texte: String, message: String?) {
+/** « secret » : la bulle d'Android ne montre pas ce qui vient d'être copié ; une valeur réservée par le serveur se reconnaît seule. */
+fun copier(texte: String, message: String?, secret: Boolean = false) {
     val presse = Appli.contexte.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    presse.setPrimaryClip(ClipData.newPlainText("texte", texte))
+    val copie = ClipData.newPlainText("texte", texte)
+    if (secret || ValeursReservees.contient(texte)) copie.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    presse.setPrimaryClip(copie)
     if (message != null) Messages.afficher(message, "reussite")
 }
 
@@ -1879,7 +1882,21 @@ ${NOMS_DE_CHAMPS_KT}
 
 ${REPONSES_KT}
 
-private class Reponse(val code: Int, val corps: String, val cookies: List<String>)
+private class Reponse(val code: Int, val corps: String, val cookies: List<String>, val reservee: Boolean = false)
+
+/** Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session. */
+object ValeursReservees {
+    private val textes = LinkedHashSet<String>()
+    @Synchronized fun noter(v: Any?) {
+        when (v) {
+            is String -> if (v.length >= 8) { textes.add(v); if (textes.size > 300) textes.remove(textes.first()) }
+            is Map<*, *> -> v.values.forEach { noter(it) }
+            is Iterable<*> -> v.forEach { noter(it) }
+        }
+    }
+    @Synchronized fun contient(texte: String): Boolean = textes.any { it in texte }
+    @Synchronized fun oublier() = textes.clear()
+}
 
 ${ADRESSES_KT.trim()}
 
@@ -1964,7 +1981,7 @@ object Serveur {
             val code = connexion.responseCode
             val flux = if (code >= 400) connexion.errorStream else connexion.inputStream
             val texte = flux?.use { String(octetsBornes(it), Charsets.UTF_8) } ?: ""
-            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList())
+            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList(), (connexion.getHeaderField("Cache-Control") ?: "").contains("no-store", ignoreCase = true))
         } finally {
             connexion.disconnect()
         }
@@ -2475,6 +2492,7 @@ object Serveur {
             // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
             val vide = r.corps.isBlank() || sansReponse
             val lue = if (vide) null else if (source == null) lireJson(r.corps) else lireReponse(r.corps, source.enveloppe)
+            if (r.reservee) ValeursReservees.noter(lue)
             suivi?.invoke(EtatRequete())
             if (vide) return null
             val recue = suivre(lue, dans)
@@ -2641,7 +2659,7 @@ object Session {
         private set
     /** Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte. */
     val quandPersonnePartie = mutableListOf<() -> Unit>()
-    private fun personnePartie() { fins++; quandPersonnePartie.forEach { it() } }
+    private fun personnePartie() { fins++; ValeursReservees.oublier(); quandPersonnePartie.forEach { it() } }
     /** Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer. */
     fun verifierEncoreLa(depart: Int) { if (depart != fins) throw java.util.concurrent.CancellationException("La session est finie.") }
 

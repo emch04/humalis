@@ -761,6 +761,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
+    partagesSecrets: new Set(application.partages.filter((p) => p.secret).map((p) => p.nom)),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(options.mesurer ? { mesurer: true } : {}),
     fonctions: fonctionsConnues(application),
