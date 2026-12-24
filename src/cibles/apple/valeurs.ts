@@ -636,6 +636,10 @@ export class Valeurs {
       case 'themeAutomatique':
         // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
+      case 'horsLigne':
+        return { code: 'HorsLigneHumalis.commun.oui', type: BOOLEEN, opt: false };
+      case 'derniereLecture':
+        return { code: 'HorsLigneHumalis.commun.derniereLecture', type: TEXTE, opt: true };
       case 'langueAutomatique':
         return { code: 'Langues.commun.automatique', type: BOOLEEN, opt: false };
       case 'experience':

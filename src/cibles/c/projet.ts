@@ -87,6 +87,8 @@ const NOMS_VALEURS: Partial<Record<Valeur['type'], string>> = {
   themeSombre: '« theme est sombre »',
   themeAutomatique: '« theme est automatique »',
   langueAutomatique: '« langue est automatique »',
+  horsLigne: '« hors ligne »',
+  derniereLecture: '« derniere lecture »',
   experience: '« l\'experience … » (la cible « programme » sans --natif la tire)',
 };
 

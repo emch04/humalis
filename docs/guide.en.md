@@ -10710,6 +10710,34 @@ longer be reached, even while someone is using it. There is nothing to write:
 
 On the website and in the desktop application, this applies to a `session astratra` source.
 
+The application then shows a message: “The server is not answering. Data from …”. To say it your
+own way, write `si hors ligne :` (“if offline”). The message no longer shows:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil
+
+page "accueil" :
+    titre "Home"
+    si hors ligne :
+        si derniere lecture est rien :
+            texte "Offline"
+        sinon :
+            texte "Offline · last read at {heure de derniere lecture}"
+```
+
+- `si hors ligne :` is true when the server no longer answers; `sinon :` is its opposite. The
+  condition can be written wherever a test can: `"gris" si hors ligne sinon "noir"`.
+- `derniere lecture` (“last read”) is the moment of the last successful read, to the minute. It is
+  the same on every page. It is `rien` (“nothing”) if the server never answered, and is erased with
+  the session.
+- Both require `pages gardees sur l'appareil`.
+- On the website, a reserved page opened during the outage waits for the server before showing. The
+  message stays for that page only: it cannot say anything yet.
+
 ### Changes made offline
 
 Someone changes their name in a tunnel, or reads a notification while the server is down: the

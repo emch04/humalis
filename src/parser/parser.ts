@@ -5320,6 +5320,13 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     return { type: 'Comparaison', gauche: { type: 'ThemeSombre', ligne: debut.ligne }, operateur: sombre !== Boolean(pas) ? 'vrai' : 'faux', ligne: debut.ligne };
   }
 
+  // « hors ligne » : le serveur n'est plus atteint.
+  if (estLeMot(flux.actuel(), 'hors') && estLeMot(flux.regarder(1), 'ligne')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    return { type: 'Comparaison', gauche: { type: 'HorsLigne', ligne: debut.ligne }, operateur: 'vrai', ligne: debut.ligne };
+  }
+
   // « langue est automatique » : la personne n'a pas choisi, la langue suit celle de l'appareil.
   if (estLeMot(flux.actuel(), 'langue') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'est' && estLeMot(flux.regarder(2 + pas), 'automatique')) {
     const debut = flux.avancer();
@@ -6161,6 +6168,12 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     flux.avancer();
     return { type: 'Horodatage', partie: estLeMot(token, 'jour') ? 'jour' : 'heure', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  // « derniere lecture » : l'instant de la dernière lecture réussie du serveur.
+  if (estLeMot(token, 'derniere') && estLeMot(flux.regarder(1), 'lecture')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'DerniereLecture', ligne: token.ligne };
   }
   if (estLeMot(token, 'fuseau') && estLeMot(flux.regarder(1), 'horaire')) {
     flux.avancer();

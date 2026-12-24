@@ -456,6 +456,10 @@ export class ExpressionsCs {
         return 'Apparence.Sombre';
       case 'themeAutomatique':
         return 'Apparence.Automatique';
+      case 'horsLigne':
+        return 'HorsLigneHumalis.Oui';
+      case 'derniereLecture':
+        return 'HorsLigneHumalis.DerniereLecture';
       case 'langueAutomatique':
         return 'Langues.Automatique';
       case 'experience':

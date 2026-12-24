@@ -147,6 +147,7 @@ object Coffre {
     fun ecrire(nom: String, valeur: String) { garde[nom] = valeur }
     fun effacer(nom: String) { garde.remove(nom) }
 }
+object Memoire { private val v = HashMap<String, Any?>(); fun lire(cle: String, depart: Any?): Any? = v[cle] ?: depart; fun ecrire(cle: String, valeur: Any?) { v[cle] = valeur } }
 object Configuration { const val SERVEUR = "${base}"; const val LANGUE_ENVOYEE = "fr"; val ERREUR_DE_L_API: String? = "message" }
 class MessageHumalis(val texte: String)
 object Messages { val dits = mutableListOf<String>(); val enCours = mutableListOf<MessageHumalis>(); fun afficher(t: String, g: String, persistant: Boolean = false) { dits.add(t); if (persistant) enCours.add(MessageHumalis(t)) } }

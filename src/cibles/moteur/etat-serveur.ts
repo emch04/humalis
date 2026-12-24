@@ -3,6 +3,7 @@
  * ligne, et se relisent seules à son retour (la règle : src/cibles/commun/etat-serveur-js.ts). Écrit dans serveur.js.
  */
 import type { Application } from '../../ri/types.js';
+import { parleHorsLigne, type PhrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { REGLE_ETAT_JS } from '../commun/etat-serveur-js.js';
 
 /** Les API avec la session du compte : ce sont elles que les pages gardées lisent. */
@@ -15,7 +16,7 @@ const changer = (texte: string, avant: string, apres: string): string => {
 
 /** Chaque appel vers une API suivie dit s'il a eu une réponse. */
 export function appelsAvecEtat(code: string, source: string): string {
-  let t = changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }));');
+  let t = changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }), options.method);');
   // Une page réservée s'ouvre sans le serveur : elle l'attend, au lieu de croire la personne partie.
   t = changer(t, 'relireSession({ doux = false,', 'relireSession({ attendre = false, doux = false,');
   return changer(t, "      const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });", `      const demander = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });\n      const lancer = attendre ? () => jusquAuServeur(SOURCES[${JSON.stringify(source)}], demander) : demander;`);
@@ -59,7 +60,7 @@ function relireApres() {
 export function relireApresRefus(relire) { aRelire.add(relire); nettoyer(() => aRelire.delete(relire)); }
 `;
 
-export const etatServeurJs = (envois: boolean): string => `${REGLE_ETAT_JS}${String.raw`
+export const etatServeurJs = (envois: boolean, phrases: PhrasesHorsLigne): string => `${REGLE_ETAT_JS}${String.raw`
 /** Une question sans réponse au bout de 3 secondes est un échec ; une lecture muette depuis 2,5 secondes la fait poser. */
 const DELAI_QUESTION = 3000, SILENCE = 2500;
 class ServeurCoupe extends TypeError {}
@@ -80,13 +81,13 @@ async function sansServeur(reponse, source) {
   return relaisMuet(503, suivre(await reponse.clone().json().catch(() => undefined), source.erreur));
 }
 /** Un appel de cette page vers une API suivie : a-t-elle répondu ? Un refus est une réponse. */
-async function noterLAppel(url, attente) {
+async function noterLAppel(url, attente, methode = 'GET') {
   const source = Object.values(SOURCES).find((s) => s.compte && String(url).startsWith(s.base + '/'));
   if (!source) return attente;
   const suivi = leSuivi(source);
   try {
     const reponse = await attente;
-    if (await sansServeur(reponse, source)) noterEchec(suivi); else noterReussite(suivi);
+    if (await sansServeur(reponse, source)) noterEchec(suivi); else { LUEnoterReussite(suivi); }
     return reponse;
   } catch (erreur) { noterEchec(suivi); throw erreur; }
 }
@@ -129,7 +130,7 @@ async function jusquAuServeur(source, demander) {
     const reponse = await Promise.race([lue, revenu]);
     clearTimeout(silence);
     if (reponse) { suivi.retours.delete(reprendre); return reponse; }
-    if (reponse === undefined) { direHorsLigne(suivi, null); await revenu; }
+    if (reponse === undefined) { suivi.sansPage = true; direHorsLigne(suivi, null); await revenu; suivi.sansPage = false; }
   }
 }
 /** Attend de savoir : rend la main si le serveur répond, lève ServeurCoupe s'il est hors ligne. */
@@ -175,7 +176,7 @@ function direHorsLigne(suivi, lueA) {
   montrerAvis(suivi);
 }
 function montrerAvis(suivi) {
-  const montre = suivi.avis === null ? undefined : [...(globalThis.document?.querySelectorAll?.('.humalis-message') ?? [])].find((m) => m.cleHumalis?.endsWith('\n' + suivi.avis));
+PHRASE  const montre = suivi.avis === null ? undefined : [...(globalThis.document?.querySelectorAll?.('.humalis-message') ?? [])].find((m) => m.cleHumalis?.endsWith('\n' + suivi.avis));
   if (!suivi.etat.horsLigne && suivi.etat.echecs.length === 0) suivi.date = undefined;
   if (!suivi.etat.affiche) { montre?.remove(); suivi.avis = null; return; }
   if (suivi.date === undefined) return;
@@ -209,4 +210,26 @@ const pourChacun = (faire) => { for (const source of Object.values(SOURCES)) if 
 globalThis.addEventListener?.('offline', () => pourChacun((suivi) => { const etait = suivi.etat.horsLigne; suivi.etat.reseau(false, Date.now()); if (!etait) couper(suivi); }));
 globalThis.addEventListener?.('online', () => pourChacun((suivi) => suivi.etat.reseau(true, Date.now())));
 globalThis.document?.addEventListener?.('visibilitychange', () => { if (!document.hidden) pourChacun((suivi) => suivi.etat.demander(Date.now())); });
-`.replace('VIDER', () => (envois ? '  await viderLesEnvois();\n' : ''))}`;
+`.replace('VIDER', () => (envois ? '  await viderLesEnvois();\n' : ''))
+  .replace('LUE', () => (parleHorsLigne(phrases) ? "if (methode === 'GET' && reponse.ok && !String(url).startsWith(source.base + '/auth/')) noterLecture(); " : ''))
+  .replace('PHRASE', () => (parleHorsLigne(phrases) ? `  noterHorsLigne([...suivis.values()].some((s) => s.etat.affiche), derniereLue);\n${phrases.condition ? "  // Dit par le programme : « si hors ligne ». Une page qui attend le serveur pour s'ouvrir, elle, ne peut encore rien montrer.\n  if (!suivi.sansPage && suivi.avis === null) return;\n" : ''}` : ''))}${parleHorsLigne(phrases) ? DERNIERE_LECTURE_JS : ''}`;
+
+const DERNIERE_LECTURE_JS = String.raw`
+/** « derniere lecture » : à la minute, la même sur toutes les pages. Elle est à la personne connectée. */
+const CLE_LECTURE = 'humalis:derniere-lecture';
+let derniereLue = null;
+try { derniereLue = sessionStorage.getItem(CLE_LECTURE); } catch { /* La mémoire suffit. */ }
+function noterLecture() {
+  const lue = new Date().toISOString();
+  if (derniereLue?.slice(0, 16) === lue.slice(0, 16)) return;
+  derniereLue = lue;
+  try { sessionStorage.setItem(CLE_LECTURE, lue); } catch { /* La mémoire suffit. */ }
+  noterHorsLigne([...suivis.values()].some((s) => s.etat.affiche), derniereLue);
+}
+noterHorsLigne(false, derniereLue);
+globalThis.addEventListener?.('humalis:fin-de-session', () => {
+  derniereLue = null;
+  try { sessionStorage.removeItem(CLE_LECTURE); } catch { /* Rien à effacer. */ }
+  noterHorsLigne([...suivis.values()].some((s) => s.etat.affiche), null);
+});
+`;

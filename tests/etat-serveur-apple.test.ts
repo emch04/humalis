@@ -4,6 +4,7 @@ import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { avecSwift, jouerSwift } from './aide-serveur-natif.js';
 import { atelier, serveurCoupe, type ServeurCoupe } from './aide-serveur-coupe.js';
+import { atelierHorsLigne } from './aide-si-hors-ligne.js';
 import { PAGE_SWIFT } from './aide-page-swift.js';
 
 /** Le serveur tombe pendant l'usage, sur iPhone, iPad et Mac : le vrai transport produit, devant un vrai serveur qu'on arrête. */
@@ -13,7 +14,7 @@ beforeEach(async () => { s = await serveurCoupe(); });
 afterEach(async () => { await s.couper().catch(() => {}); });
 const app = () => pourLaCible(compiler(atelier(s.base)).application!, 'apple');
 const AVIS = '@MainActor func avis() -> String { let l = Messages.commun.liste.map(\\.texte).filter { $0.contains("ne répond pas") }; return "\\(l.count) avis" + (l.first?.contains("Données du") == true ? ", daté" : "") }\nfunc depuis(_ d: Date) -> Double { Date().timeIntervalSince(d) }';
-const jouer = (programme: string, commandes: Record<string, () => unknown> = {}) => jouerSwift(app(), `${PAGE_SWIFT}\n${AVIS}\nEnvoisDesSources.commun.demarrer()\nawait ouvrirCompte("ada")\n${programme}`, {
+const jouer = (programme: string, commandes: Record<string, () => unknown> = {}, application = app()) => jouerSwift(application, `${PAGE_SWIFT}\n${AVIS}\nEnvoisDesSources.commun.demarrer()\nawait ouvrirCompte("ada")\n${programme}`, {
   couper: s.couper, rallumer: s.rallumer, neuf: s.neuf, muet: () => { s.suite.muet = true; }, parler: () => { s.suite.muet = false; }, lent: () => { s.suite.lenteur = 1400; }, renommer: () => { s.compte('ada').nom = 'Neuve'; }, relais: () => { s.suite.relais = 502; }, ...commandes,
 });
 
@@ -83,5 +84,17 @@ let q = Page(); await q.charger(); dire("bob voit " + q.vue)
 await demander("rallumer"); EtatDuServeur.reseau(true); await attendre(1500); await ouvrirCompte("bob"); let r = Page(); await r.charger(); dire("bob voit " + r.vue)`);
     expect(lues).toEqual(['hors ligne true', 'fait', 'bob voit rien, -1 non lues, ', 'bob voit bob au départ, 3 non lues, a1 a2 a3']);
     expect(s.faits).toEqual([]);
+  }, 240_000);
+
+  it('« si hors ligne » et « derniere lecture » : la page le sait, et plus aucun message ne s’affiche', async () => {
+    const lues = await jouer(`
+let h = HorsLigneHumalis.commun
+dire(h.oui ? "hors ligne" : "en ligne")
+let p = Page(); await p.charger(); let lue = h.derniereLecture; dire("lu à la minute : \\(lue?.prefix(16) == maintenant().prefix(16))")
+await demander("couper"); await attendre(2100); await p.charger(); while !h.oui { await attendre(50) }; await attendre(300)
+dire("hors ligne : \\(h.oui), \\(avis())"); dire("la dernière lecture reste : \\(h.derniereLecture == lue)")
+await demander("rallumer"); while h.oui { await attendre(50) }; dire("de retour : \\(!h.oui)")
+await Session.commun.seDeconnecter(); dire("sortie : " + (h.derniereLecture ?? "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'apple'));
+    expect(lues).toEqual(['en ligne', 'lu à la minute : true', 'hors ligne : true, 0 avis', 'la dernière lecture reste : true', 'de retour : true', 'sortie : rien']);
   }, 240_000);
 });

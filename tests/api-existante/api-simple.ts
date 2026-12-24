@@ -109,7 +109,7 @@ public static class Coffre { static readonly Dictionary<string, string> d = new(
 public static class Messages { public static readonly List<string> Dits = new(); static readonly HashSet<string> restent = new(); public static bool EstMontre(string t, string g) => restent.Contains(t); public static void Retirer(string t, string g) => restent.Remove(t); public static void Afficher(string t, string g = "info", bool persistant = false) { Dits.Add(t); if (persistant) restent.Add(t); Console.WriteLine("message : " + t); } }
 public static class UI { public static void PasserDevant() { } public static Task OuvrirExterne(string u) => Task.CompletedTask; public static void Lancer(Func<Task> f) => _ = f(); }
 public static class Routeur { public static object? Page = "accueil"; }
-public static class Memoire { public static string Dossier = System.IO.Path.Combine(Environment.CurrentDirectory, "donnees"); }
+public static class Memoire { static readonly Dictionary<string, object?> v = new(); public static object? Lire(string c) => v.GetValueOrDefault(c); public static void Ecrire(string c, object? x) => v[c] = x; public static string Dossier = System.IO.Path.Combine(Environment.CurrentDirectory, "donnees"); }
 public interface ISuspendre { void Suspendre(); void Reprendre(); }
 public static class Limites { public static string? Faute(string a, string v, string? i, Fiche e) => null; }
 public sealed class Signal { public object? Valeur; public Signal(object? v = null) { Valeur = v; } public object? Lire() => Valeur; public void Ecrire(object? v) { Valeur = v; } }

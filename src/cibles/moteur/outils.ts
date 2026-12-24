@@ -44,7 +44,7 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'horsLigne', 'derniereLecture', 'noterHorsLigne', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
@@ -214,6 +214,14 @@ const mouvementReduit = () => animationsReduites.v;
 const themeSombre = () => (themeChoisi.v ? themeChoisi.v === 'sombre' : schemaSombre.v);
 /** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */
 const themeAutomatique = () => !themeChoisi.v;
+/** « hors ligne » et « derniere lecture » : ce que l'état du serveur affiche (serveur.js) ; sans API à compte, ce que dit le navigateur. */
+const horsLigneVu = signal(false), lectureVue = signal(null);
+let suiviParLeServeur = false;
+const horsLigne = () => horsLigneVu.v;
+const derniereLecture = () => lectureVue.v;
+function noterHorsLigne(oui, lecture) { suiviParLeServeur = true; horsLigneVu.v = oui; lectureVue.v = lecture; }
+for (const nom of ['online', 'offline']) globalThis.addEventListener?.(nom, () => { if (!suiviParLeServeur) horsLigneVu.v = nom === 'offline'; });
+if (globalThis.navigator?.onLine === false) horsLigneVu.v = true;
 
 /** L'onglet suit le premier titre, quand il change. */
 function titreDeLaPage(f) {

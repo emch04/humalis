@@ -25,6 +25,8 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const bouchons: Record<string, string> = {
     signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; globalThis.__page?.boites?.push(s); return s; }', lecture: '(f) => ({ get v() { return f(); } })', calcul: '(f) => f', jourLocal: '(t) => t',
     ecouter: '(element, genre, f) => { globalThis.__page.evenements.push([genre, f]); }', soumettre: '(element, f) => { globalThis.__page.evenements.push(["soumission", f]); }', effet: '(f) => { globalThis.__page.effets.push(f); f(); }', modele: '(element, champ) => { globalThis.__page.champs.push(champ); }',
+    horsLigne: '() => globalThis.__page.horsLigne?.[0] ?? false', derniereLecture: '() => globalThis.__page.horsLigne?.[1] ?? null', noterHorsLigne: '(...a) => { globalThis.__page.horsLigne = a; }',
+    heureLocaleHumalis: '(t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })',
     afficherMessage: '(...a) => { globalThis.__page.messages.push([a[1] ?? "info", String(a[0])]); }', confirmer: 'async () => true',
     // Les listes, comme outils.js les change : ces quatre-là suffisent aux pages jouées devant un vrai serveur.
     ...(reel ? { egauxHumalis: '(a, b) => JSON.stringify(a) === JSON.stringify(b)', elementHumalis: '(rang, l) => l[rang - 1]', avecElementHumalis: '(l, rang, v) => l.map((x, i) => (i === rang - 1 ? v : x))', retirerPremier: '(l, v) => { const i = l.findIndex((x) => JSON.stringify(x) === JSON.stringify(v)); return l.filter((_, j) => j !== i); }' } : {}),
@@ -40,7 +42,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     if (!['moteur', 'outils'].includes(nomModule!)) ecrire(`${nomModule}.js`, importes!.split(',').map((x) => `export const ${x.trim().split(' as ')[0]} = () => ({});`).join('\n'));
   }
   ecrire('moteur.js', module([...noms('moteur'), 'signal', 'nettoyer']));
-  ecrire('outils.js', module([...noms('outils'), 'afficherMessage']));
+  ecrire('outils.js', module([...noms('outils'), 'afficherMessage', 'noterHorsLigne']));
   for (const autre of [...page.matchAll(/from '\.\.\/humalis\/([\w-]+)\.js'/g)].map((m) => m[1]!)) if (!['serveur', 'moteur', 'outils'].includes(autre)) ecrire(`${autre}.js`, module(noms(autre)));
   ecrire('page.js', page.replaceAll("'../humalis/", "'./"));
 

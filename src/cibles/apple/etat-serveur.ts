@@ -2,6 +2,7 @@
  * « pages gardees sur l'appareil », sur iPhone, iPad et Mac : quand le serveur n'est plus atteint, l'application passe seule hors
  * ligne, et relit seule la page ouverte à son retour. La règle est celle de src/cibles/commun/etat-serveur-js.ts.
  */
+import { parleHorsLigne, type PhrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { LECTURES_FAITES_SWIFT } from './envois-sources.js';
 
 export const ETAT_SERVEUR_SWIFT = String.raw`// Produit par Humalis : le serveur est-il joignable ?
@@ -268,10 +269,35 @@ const changer = (texte: string, avant: string, apres: string, ou: string): strin
   return texte.replace(avant, () => apres);
 };
 
-export const etatServeurSwift = (envois: boolean): string => ETAT_SERVEUR_SWIFT.replace('                VIDER\n', () => (envois ? '                await EnvoisDesSources.commun.reessayer()\n' : ''));
+/** « si hors ligne » et « derniere lecture » : ce que l'écran en lit. */
+const HORS_LIGNE_SWIFT = `
+/** « hors ligne » et « derniere lecture », tels que l'écran les montre. */
+@MainActor @Observable final class HorsLigneHumalis {
+    static let commun = HorsLigneHumalis()
+    private static let cle = "humalis:derniere-lecture"
+    private(set) var oui = false
+    /** À la minute, la même sur toutes les pages, et encore connue à la prochaine ouverture ; effacée avec la session. */
+    private(set) var derniereLecture = UserDefaults.standard.string(forKey: cle)
+    private init() {}
+
+    func suivre() { if oui != EtatDuServeur.affiche { oui = EtatDuServeur.affiche } }
+    func lue() {
+        let instant = maintenant()
+        if derniereLecture?.prefix(16) == instant.prefix(16) { return }
+        derniereLecture = instant
+        UserDefaults.standard.set(instant, forKey: Self.cle)
+    }
+    func oublier() {
+        derniereLecture = nil
+        UserDefaults.standard.removeObject(forKey: Self.cle)
+    }
+}
+`;
+
+export const etatServeurSwift = (envois: boolean, phrases: PhrasesHorsLigne): string => (parleHorsLigne(phrases) ? ETAT_SERVEUR_SWIFT.replace('import Network\n', 'import Network\nimport Observation\n') + HORS_LIGNE_SWIFT : ETAT_SERVEUR_SWIFT).replace('                VIDER\n', () => (envois ? '                await EnvoisDesSources.commun.reessayer()\n' : ''));
 
 /** Serveur.swift : chaque appel d'un serveur suivi passe par son état ; la question est la plus petite lecture qui existe. */
-export function serveurSwiftAvecEtat(code: string): string {
+export function serveurSwiftAvecEtat(code: string, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'Serveur.swift');
   let t = c(code, '    private func lancer(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {\n        // Seules les lectures sont rejouées : un envoi rejoué pourrait commander deux fois.\n        let essais = requete.httpMethod == "GET" ? (source?.essais ?? 0) : 0\n', `    /** Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui. */
     private func relaisMuet(_ donnees: Data, _ statut: Int, _ source: SourceHumalis?) -> Bool {
@@ -290,8 +316,8 @@ export function serveurSwiftAvecEtat(code: string): string {
 
     private func lancer(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {
         guard let etat = EtatDuServeur.de(source) else { return try await lancerSeul(requete, source: source, suivi: false) }
-        return try await etat.suivre(lecture: requete.httpMethod == "GET", { [self] in try await lancerSeul(requete, source: source, suivi: true) }, muet: { [self] in relaisMuet($0, $1.statusCode, source) })
-    }
+        ${parleHorsLigne(phrases) ? 'let recu =' : 'return'} try await etat.suivre(lecture: requete.httpMethod == "GET", { [self] in try await lancerSeul(requete, source: source, suivi: true) }, muet: { [self] in relaisMuet($0, $1.statusCode, source) })
+${parleHorsLigne(phrases) ? '        if requete.httpMethod == "GET", (200..<300).contains(recu.1.statusCode), requete.url?.path.hasSuffix("/auth/me") != true { HorsLigneHumalis.commun.lue() }\n        return recu\n' : ''}    }
 
     private func lancerSeul(_ requete: URLRequest, source: SourceHumalis?, suivi: Bool) async throws -> (Data, HTTPURLResponse) {
         // Seules les lectures sont rejouées : un envoi rejoué pourrait commander deux fois. Un serveur suivi répond de sa panne lui-même.
@@ -302,13 +328,13 @@ export function serveurSwiftAvecEtat(code: string): string {
 }
 
 /** LecturesGardees.swift : hors ligne, ce qui est gardé tout de suite ; le message suit l'état ; la page ouverte se relit au retour. */
-export function lecturesSwiftAvecEtat(code: string, envois: boolean): string {
+export function lecturesSwiftAvecEtat(code: string, envois: boolean, phrases: PhrasesHorsLigne): string {
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'LecturesGardees.swift');
   let t = c(envois ? code : avecLecturesFaites(code), '        let ouvert = avis.flatMap { texte in Messages.commun.liste.first { $0.texte == texte } }\n        let texte', '        // Pas encore affiché : ce qui est gardé se montre, sans message.\n        if EtatDuServeur.horsLigne, !EtatDuServeur.affiche { aDire = (true, lueA ?? aDire.date); return }\n        let ouvert = avis.flatMap { texte in Messages.commun.liste.first { $0.texte == texte } }\n        let texte');
   t = c(t, '    private var guet = false\n', `    /** Une lecture a manqué pendant que l'affichage tenait encore : elle se dira quand il changera. */
     private var aDire: (oui: Bool, date: Date?) = (false, nil)
     func etatChange() {
-        if EtatDuServeur.affiche { if aDire.oui { let date = aDire.date; aDire = (false, nil); direHorsLigne(date) } }
+${parleHorsLigne(phrases) ? '        HorsLigneHumalis.commun.suivre()\n' : ''}        if EtatDuServeur.affiche { if aDire.oui { let date = aDire.date; aDire = (false, nil); direHorsLigne(date) } }
         else if !EtatDuServeur.horsLigne { aDire = (false, nil); if avisDeCoupure { effacerAvis() } }
     }
     private var avisDeCoupure = false
@@ -346,6 +372,8 @@ export function lecturesSwiftAvecEtat(code: string, envois: boolean): string {
         }
 
         private func refaireLeChargement() async {`);
+  if (phrases.condition) t = c(t, '        // Pas encore affiché : ce qui est gardé se montre, sans message.\n', '        // Dit par le programme : « si hors ligne ».\n        if EtatDuServeur.horsLigne { return }\n        // Pas encore affiché : ce qui est gardé se montre, sans message.\n');
+  if (parleHorsLigne(phrases)) t = c(t, '        epoque.suivante()\n', '        epoque.suivante()\n        HorsLigneHumalis.commun.oublier()\n');
   return t;
 }
 

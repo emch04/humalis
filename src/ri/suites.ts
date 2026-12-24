@@ -113,6 +113,8 @@ function valeurPure(v: Valeur, fonctions: ReadonlyMap<string, FonctionRI>, visit
     case 'voix':
     case 'themeSombre':
     case 'themeAutomatique':
+    case 'horsLigne':
+    case 'derniereLecture':
     case 'langueAutomatique':
       return true;
     case 'texte': {

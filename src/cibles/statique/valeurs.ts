@@ -370,6 +370,10 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'themeAutomatique':
       // Le thème suit celui du système (humalis.js), relu à chaque dessin.
       return 'themeAutomatique()';
+    case 'horsLigne':
+      return 'horsLigne()';
+    case 'derniereLecture':
+      return 'derniereLecture()';
     case 'langueAutomatique':
       // La personne n'a pas choisi sa langue (humalis.js), relu à chaque dessin.
       return 'langueAutomatique()';
@@ -747,7 +751,11 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'themeSombre':
     case 'themeAutomatique':
     case 'langueAutomatique':
+    case 'horsLigne':
       return false;
+    // Le HTML de départ n'a encore rien lu.
+    case 'derniereLecture':
+      return null;
     // La variante dépend de la personne : le HTML de départ ne la connaît pas (la place reste vide).
     case 'experience':
       return undefined;

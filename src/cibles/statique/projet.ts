@@ -829,6 +829,8 @@ function humalisJs(
     'mouvementReduit',
     'themeSombre',
     'themeAutomatique',
+    'horsLigne',
+    'derniereLecture',
     'cliquer',
     'focaliser',
     'retirerPremier',
@@ -1219,6 +1221,10 @@ ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l
   schemaSombre?.addEventListener('change', () => actualiser());
   /** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */
   const themeAutomatique = () => !document.documentElement.dataset.theme;
+  /** « hors ligne » : ce que dit le navigateur. Rien n'est lu avec un compte ici : « derniere lecture » reste sans valeur. */
+  const horsLigne = () => globalThis.navigator?.onLine === false;
+  const derniereLecture = () => null;
+  for (const nom of ['online', 'offline']) globalThis.addEventListener?.(nom, () => actualiser());
 
   /** Les minuteries de la page existent tant que leur condition est vraie ; « arreter » les arrête pour de bon. */
   function reglerMinuteries() {
