@@ -154,7 +154,7 @@ public static class EnvoisDesSources
     private const string CleDuCoffre = "humalis.envois-sources";
     private static readonly TimeSpan Duree = TimeSpan.FromDays(${JOURS_ENVOIS_GARDES});
     private const int EssaisMax = 8;
-    private const string Attendra = "Pas de réseau : ce sera envoyé dès que la connexion revient.";
+    private static string Attendra => "Pas de réseau : ce sera envoyé dès que la connexion revient.";
     /// <summary>Le serveur ne répond déjà plus, d'après les lectures des pages (LecturesGardees).</summary>
     public static Func<bool> Muet { get; set; } = () => false;
     private static readonly double[] Attentes = { 5, 15, 30, 60, 300 };

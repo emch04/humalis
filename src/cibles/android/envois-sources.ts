@@ -140,7 +140,7 @@ object EnvoisDesSources {
     private const val CLE = "humalis.envois-sources"
     private const val DUREE = ${JOURS_ENVOIS_GARDES}L * 24 * 3_600_000
     private const val ESSAIS = 8
-    private const val ATTENDRA = "Pas de réseau : ce sera envoyé dès que la connexion revient."
+    private val ATTENDRA: String get() = "Pas de réseau : ce sera envoyé dès que la connexion revient."
     /** Le serveur ne répond déjà plus, d'après les lectures des pages (LecturesGardees). */
     var muet: () -> Boolean = { false }
     private val ATTENTES = longArrayOf(5_000, 15_000, 30_000, 60_000, 300_000)

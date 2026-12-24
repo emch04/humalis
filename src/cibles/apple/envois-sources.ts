@@ -192,7 +192,7 @@ private enum FichiersDesEnvois {
     static let commun = EnvoisDesSources()
     enum Issue { case parti, coupure, attend(raison: String, compte: Bool), refus(ErreurHumalis) }
     private static let duree: TimeInterval = ${JOURS_ENVOIS_GARDES} * 24 * 3600
-    private static let attendra = "Pas de réseau : ce sera envoyé dès que la connexion revient."
+    private static var attendra: String { "Pas de réseau : ce sera envoyé dès que la connexion revient." }
     /** Le serveur ne répond déjà plus, d'après les lectures des pages (LecturesGardees). */
     var muet: @MainActor () -> Bool = { false }
     private static let essaisMax = 8, attentes: [TimeInterval] = [5, 15, 30, 60, 300]
@@ -313,7 +313,7 @@ private enum FichiersDesEnvois {
             r.file.remove(at: place)
             ranger(ici, r)
             if let refus {
-                if e.numero != neuf { Messages.commun.afficher("Un envoi gardé a été refusé : \(refus)", .erreur) }
+                if e.numero != neuf { Messages.commun.afficher("Un envoi gardé a été refusé : " + refus, .erreur) }
                 relireLesPages()
             }
         }
