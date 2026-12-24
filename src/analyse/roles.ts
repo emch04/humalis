@@ -3,6 +3,7 @@
  * rôle employé dans le programme doit être déclaré. « admin » existe toujours
  * et passe partout ; « connecte » n'est pas un rôle, c'est un état.
  */
+import { rolesParGroupeDansLesPages } from './roles-par-groupe.js';
 import type { Programme } from '../parser/ast.js';
 import type { Diagnostic } from './erreurs.js';
 import { simplifier } from './elements.js';
@@ -48,4 +49,5 @@ export function verifierRoles(programme: Programme, diagnostics: Diagnostic[]): 
     Object.values(noeud).forEach(visiter);
   };
   visiter(programme);
+  rolesParGroupeDansLesPages(programme, programme.serveurs, erreur);
 }

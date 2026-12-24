@@ -11,7 +11,7 @@ type Donnee = ServeurRI['donnees'][number];
 export type ActionSeparee = 'lire' | 'creer' | 'modifier' | 'supprimer';
 
 export const conditionsDe = (route: Route, action: ActionSeparee) => route.conditions?.[action] ?? [];
-export const estSeparee = (donnee: Donnee, route: Route) => donnee.par !== undefined || Object.values(route.conditions ?? {}).some((c) => c.length > 0);
+export const estSeparee = (donnee: Donnee, route: Route) => donnee.par !== undefined || donnee.membres !== undefined || Object.values(route.conditions ?? {}).some((c) => c.length > 0);
 
 export const gardeAction = (qui: string) => `...acces.${qui.startsWith('role:') ? `roles(${JSON.stringify(qui.slice(5).split(','))})` : qui === 'admin' ? 'seulAdmin' : qui === 'tout_le_monde' ? 'toutLeMonde' : 'connecte'}`;
 
@@ -37,7 +37,7 @@ const rolesDe = (qui: string): string => (qui.startsWith('role:') ? JSON.stringi
 
 /** Les réglages d'une route séparée, écrits une fois au-dessus de ses gestionnaires. */
 export function constantesSeparation(variable: string, donnee: Donnee, route: Route): string {
-  const separation = donnee.par ? `{ champ: ${JSON.stringify(camel(donnee.par))}, parCompte: ${donnee.par === 'compte'} }` : 'null';
+  const separation = donnee.membres === 'groupe' ? "{ champ: 'id', parCompte: false, membres: true }" : donnee.par ? `{ champ: ${JSON.stringify(camel(donnee.par))}, parCompte: ${donnee.par === 'compte'}${donnee.membres ? ', membres: true' : ''} }` : 'null';
   const regles = (['lire', 'creer', 'modifier', 'supprimer'] as const).map((action) => {
     const conditions = conditionsDe(route, action);
     if (conditions.length === 0) return `${action}: undefined`;
@@ -76,10 +76,14 @@ ${controleGroupe}`;
 }
 
 /** Une fiche hors de portée est « introuvable » : on ne révèle pas qu'elle existe ailleurs. */
-export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionSeparee, champGroupe?: string, paramGroupe?: ParamGroupe): string {
+export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionSeparee, champGroupe?: string, paramGroupe?: ParamGroupe, membres = false): string {
   return `${codePortee(variable, action, paramGroupe)}          const visible = await stockages.${donnee}.trouver(String(req.params.id));
           if (!visible || !dansPortee(visible, portee)) {
-            sansCache(res).status(404).json({ erreur: introuvable('${nomDonnee}') });
+${membres ? `            if (dansLeGroupe(req, visible, separation${variable})) {
+              res.status(403).json({ erreur: REFUS_FICHES });
+              return;
+            }
+` : ''}            sansCache(res).status(404).json({ erreur: introuvable('${nomDonnee}') });
             return;
           }
 ${action !== 'lire' && champGroupe !== undefined ? `          res.locals.groupeDirect = visible[${JSON.stringify(camel(champGroupe))}];\n` : ''}`;

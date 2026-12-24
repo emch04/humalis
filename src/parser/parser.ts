@@ -1423,6 +1423,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let appareilsConfiance: Serveur['appareilsConfiance'];
   let codeMotDePasse: number | undefined;
   let roles: string[] | undefined;
+  let rolesDans: Serveur['rolesDans'];
   let emails: Serveur['emails'];
   let invitations: Serveur['invitations'];
   let motDePasseOublie: Serveur['motDePasseOublie'];
@@ -1701,6 +1702,15 @@ function analyserServeur(flux: FluxTokens): Serveur {
       roles = [];
       while (!flux.verifier('FIN_LIGNE') && !flux.estFini()) {
         const mot = flux.avancer();
+        // « … dans chaque boutique selon membre » : le même compte est gérant ici, vendeur là.
+        if (motDe(mot) === 'dans' && estLeMot(flux.actuel(), 'chaque')) {
+          flux.avancer();
+          const groupe = flux.attendreNom('ce qui réunit les personnes : roles gerant et vendeur dans chaque boutique selon membre').nom;
+          if (!estLeMot(flux.actuel(), 'selon')) throw new ErreurSyntaxique(`dites quelle donnée garde le rôle de chacun : roles ${roles.join(', ')} dans chaque ${groupe} selon membre`, token.ligne);
+          flux.avancer();
+          rolesDans = { groupe, selon: flux.attendreNom('la donnée qui garde le rôle de chacun : … selon membre').nom, ligne: token.ligne };
+          break;
+        }
         if (motDe(mot) !== 'et' && mot.valeur !== ',') roles.push(motDe(mot));
       }
     } else if (estLeMot(token, 'emails')) {
@@ -1728,6 +1738,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   });
 
   completerServeur({ donnees, routes, champsCompte });
+  remplacerSesMembres(routes, rolesDans ? roles : undefined);
 
   return {
     type: 'Serveur',
@@ -1752,6 +1763,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(appareilsConfiance ? { appareilsConfiance } : {}),
     ...(codeMotDePasse !== undefined ? { codeMotDePasse } : {}),
     ...(roles?.length ? { roles } : {}),
+    ...(rolesDans ? { rolesDans } : {}),
     ...(taches.length ? { taches } : {}),
     ...(websockets.length ? { websockets } : {}),
     ...(salons.length ? { salons } : {}),
@@ -2638,6 +2650,19 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
   };
 }
 
+/** « ses membres », dans une règle : tous les rôles du groupe. */
+const SES_MEMBRES = '§membres';
+function remplacerSesMembres(noeud: unknown, roles: string[] | undefined): void {
+  if (Array.isArray(noeud)) return noeud.forEach((n) => remplacerSesMembres(n, roles));
+  if (!noeud || typeof noeud !== 'object') return;
+  const n = noeud as { qui?: unknown; ligne?: number };
+  if (n.qui === `role:${SES_MEMBRES}`) {
+    if (!roles?.length) throw new ErreurSyntaxique('« ses membres » demande des rôles par groupe : roles gerant et vendeur dans chaque boutique selon membre', n.ligne ?? 1);
+    n.qui = `role:${roles.join(',')}`;
+  }
+  Object.values(noeud).forEach((v) => remplacerSesMembres(v, roles));
+}
+
 /** La faute d'une règle qui ne dit pas qui agit. */
 export const QUI_PEUT_AGIR = 'qui peut agir ? Écrivez « tout le monde », « connecte » ou « seul admin », puis « peut … »';
 
@@ -2651,6 +2676,8 @@ function analyserRegle(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
   // « seul son auteur peut modifier note » : la personne qui a créé la fiche, et elle seule.
   const auteur = mots.join(' ') === 'seul son auteur';
   if (auteur) mots.splice(0, mots.length, 'connecte');
+  // « ses membres peuvent lire boutique » : chaque rôle de cette boutique (remplacé à la fin du serveur, une fois ses rôles connus).
+  if (mots.join(' ') === 'ses membres') mots.splice(0, mots.length, 'seuls', SES_MEMBRES);
   const seul = mots[0] === 'seul' || mots[0] === 'seuls';
   const nommes = mots.slice(seul ? 1 : 0).filter((m) => m !== 'et' && m !== ',' && m !== 'admin');
   const qui: Qui | undefined = (

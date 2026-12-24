@@ -613,7 +613,7 @@ export interface ServeurRI {
    * `table` : « dans la table "orders" », une table qui existe déjà (tables-existantes.ts) ; ses champs ont alors leur
    * `colonne` (« dans la colonne "name" », sinon leur nom) et leur `ligne`, que nomment les refus du démarrage.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
+  donnees: { nom: string; /** « dans chaque boutique » : une fiche de ce groupe (« fiche »), ou le groupe lui-même (« groupe »). */ membres?: 'fiche' | 'groupe'; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
   /** « comme demande » : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
   iaSchemas?: { nom: string; schema: SchemaIa }[];
   /** « classer … parmi […] » : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
@@ -709,6 +709,8 @@ export interface ServeurRI {
   codeMotDePasse?: boolean;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
+  /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle est relu à chaque requête dans la donnée « membre ». */
+  rolesDans?: { groupe: string; selon: string };
   /** « paiements ». */
   paiements?: boolean;
   /** « connecte peut demander a ia ». */

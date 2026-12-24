@@ -27,7 +27,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || Boolean(serveur.requetesLibres?.length) || Boolean(serveur.rolesDans) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -603,7 +603,7 @@ class Ecriture {
    * personne : vrai dans une action lancée par quelqu'un (« req » existe) ; ses calculs ne lisent alors que ce
    * qu'elle pourrait lire. Sans personne (paiement, tâche), ils restent dans le groupe de la fiche créée.
    */
-  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false, private readonly annonce?: string, private readonly avecRequete = personne) {}
+  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string; cle?: string }, private readonly personne = false, private readonly annonce?: string, private readonly avecRequete = personne) {}
 
   private groupeDe(donnee: string, variable: string): string {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
@@ -613,7 +613,7 @@ class Ecriture {
   /** Une action sur une fiche séparée ne parcourt que son groupe. */
   private egalDuGroupe(donnee: string): string[] {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
-    return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(camel(par))}]`] : [] as string[];
+    return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(this.groupeImpose.cle ?? camel(par))}]`] : [] as string[];
   }
 
   /**
@@ -918,7 +918,7 @@ function contientEcriture(liste: InstructionServeurRI[]): boolean {
 export function codeActions(serveur: ServeurRI, route: Route, variable: string, paramGroupe?: ParamGroupe): string {
   const donnee = serveur.donnees.find((d) => d.nom === route.donnee)!;
   const nomFiche = fiche(route.donnee);
-  const groupe = donnee.par ? { champ: donnee.par, variable: nomFiche } : undefined;
+  const groupe = donnee.membres === 'groupe' ? { champ: serveur.rolesDans!.groupe, variable: nomFiche, cle: 'id' } : donnee.par ? { champ: donnee.par, variable: nomFiche } : undefined;
   return (route.actions ?? [])
     .map((action) => {
       const fn = `executerAction_${variable}_${simplifier(action.nom)}`;
@@ -946,14 +946,20 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string, 
         ? `        // Le calcul long (IA, transcription, optimisation) tourne hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
         const s = stockages;
         const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible);
-        if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+        if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
         const empreinteAvant = JSON.stringify(${nomFiche});
         const travail = nouveauTravail();
 ${ecriture.lignes(corpsAvantTx, '        ')}
         const resultat = await transaction(async (s) => {
           recommencer(travail);
           const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
-          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+          if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
           if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus(${chaine(raisonConflit)}), { statut: 409 });
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
@@ -962,7 +968,10 @@ ${ecriture.lignes(corpsDansTx, '          ')}
         const resultat = await transaction(async (s) => {
           recommencer(travail);
           const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
-          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+          if (!${nomFiche}${donnee.par || donnee.membres ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) ${donnee.membres ? `{
+            if (req && dansLeGroupe(req as never, ${nomFiche}, separation${variable})) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+            return null;
+          }` : 'return null;'}
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`;
@@ -972,7 +981,7 @@ ${ecriture.lignes(corpsDansTx, '          ')}
         const moi: Record<string, unknown> = moiRecu ?? {};
         void moi;
         void req;
-${donnee.par ? `        const portee = moiRecu ? porteeDe(moiRecu as never, separation${variable}, undefined) : null;
+${donnee.par || donnee.membres ? `        const portee = moiRecu ? porteeDe(moiRecu as never, separation${variable}, undefined) : null;
         if (moiRecu && !portee) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
 ${paramGroupe ? `        if (portee && req && typeof req === 'object' && 'params' in req) {
           const groupeAdresse = String((req as { params?: Record<string, unknown> }).params?.[${chaine(paramGroupe.param)}] ?? '');
@@ -1016,7 +1025,7 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
 /** Une page lit « en direct », ou une route est « en cache » : les écritures s'annoncent (et vident le cache partout). */
 export const avecAnnonces = (serveur: ServeurRI): boolean => serveur.routes.some((r) => r.direct || r.cache !== undefined) || (serveur.passerelles ?? []).some((p) => p.cache !== undefined);
 
-export function codeResumes(route: Route, variable: string, separee: boolean, enCache = '', paramGroupe?: ParamGroupe): string {
+export function codeResumes(route: Route, variable: string, separee: boolean, enCache = '', paramGroupe?: ParamGroupe, enMembres?: string): string {
   return (route.resumes ?? [])
     .map((resume) => `      ${variable}.get('/${slug(resume.nom)}', lecturePrivee, ${gardeAction(resume.qui)}${enCache}, async (req, res, next) => {
         try {
@@ -1025,7 +1034,11 @@ ${separee ? `          const portee = porteeDe(moiDe(req), separation${variable}
             res.status(403).json({ erreur: REFUS_FICHES });
             return;
           }
-${paramGroupe ? `          const groupeAdresse = String(req.params[${chaine(paramGroupe.param)}] ?? '');
+${enMembres ? `          if (portee.test) {
+            res.status(400).json({ erreur: ${chaine(`précisez « ${enMembres} »`)} });
+            return;
+          }
+` : ''}${paramGroupe ? `          const groupeAdresse = String(req.params[${chaine(paramGroupe.param)}] ?? '');
           if (portee.egal[${chaine(paramGroupe.champ)}] !== undefined && portee.egal[${chaine(paramGroupe.champ)}] !== groupeAdresse) {
             sansCache(res).status(404).json({ erreur: introuvable(${chaine(paramGroupe.donnee)}) });
             return;

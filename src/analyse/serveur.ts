@@ -11,6 +11,7 @@ import { lireCapture } from './capture-erreurs.js';
 import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 import { verifierTableExistante } from './tables-existantes.js';
+import { verifierRolesParGroupe } from './roles-par-groupe.js';
 import { analyserCheminServeur, motifDeRequeteLibre, motifsDeRoute, motifsSeRecouvrent, verifierAdresseReservee, type MotifRoute } from './adresses-serveur.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -48,6 +49,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
     if (donnee.table) verifierTableExistante(donnee, serveur, erreur);
   }
+  verifierRolesParGroupe(serveur, erreur);
 
   for (const donnee of serveur.donnees) {
     for (const champ of donnee.champs) {

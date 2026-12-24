@@ -564,6 +564,8 @@ export interface Serveur {
   codeMotDePasse?: number;
   /** « roles directeur, enseignant et parent ». */
   roles?: string[];
+  /** « roles gerant et vendeur dans chaque boutique selon membre » : le rôle vaut dans une boutique, et la donnée « membre » dit qui y est. */
+  rolesDans?: { groupe: string; selon: string; ligne: number };
   /** « compte : » puis ses champs. */
   champsCompte?: { nom: string; type: TypeChamp; ligne: number }[];
   /** « paiements » : le service se branche dans le .env. `ancien` : la forme d'avant (« paiements par stripe »), encore acceptée. */
