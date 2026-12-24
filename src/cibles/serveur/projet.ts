@@ -2051,23 +2051,32 @@ export interface PoolPostgres {
 export function creerStockagePostgres(pool: PoolPostgres, table: string, champs?: readonly string[], options?: OptionsIndexStockage): Stockage {
   // Le nom de la table est fixé par le compilateur ; on le vérifie quand même.
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error(\`nom de table invalide : \${table}\`);
+  const requetes: [string, string][] = [[table, \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`]];
+  for (const c of options?.uniques ?? []) {
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+      requetes.push([\`\${table}_uniq_\${c}\`, \`CREATE UNIQUE INDEX IF NOT EXISTS \${table}_uniq_\${c} ON \${table} ((data->>'\${c}')) WHERE data ? '\${c}' AND data->>'\${c}' IS NOT NULL\`]);
+    }
+  }
+  for (const cols of options?.index ?? []) {
+    if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
+      const nom = \`\${table}_idx_\${cols.join('_')}\`;
+      requetes.push([nom, \`CREATE INDEX IF NOT EXISTS \${nom} ON \${table} (\${cols.map((c) => \`(data->>'\${c}')\`).join(', ')})\`]);
+    }
+  }
   let prete: Promise<unknown> | undefined;
+  /**
+   * La table et ses index, une seule fois. Deux transactions qui les créent en même temps échoueraient toutes les deux ou l'une des
+   * deux : quand il manque quelque chose, elles passent l'une après l'autre. Un échec n'est pas gardé : la requête suivante réessaie.
+   */
   const preparer = () =>
     (prete ??= (async () => {
-      await pool.query(
-        \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`,
-      );
-      for (const c of options?.uniques ?? []) {
-        if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
-          await pool.query(\`CREATE UNIQUE INDEX IF NOT EXISTS \${table}_uniq_\${c} ON \${table} ((data->>'\${c}')) WHERE data ? '\${c}' AND data->>'\${c}' IS NOT NULL\`);
-        }
-      }
-      for (const cols of options?.index ?? []) {
-        if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
-          await pool.query(\`CREATE INDEX IF NOT EXISTS \${table}_idx_\${cols.join('_')} ON \${table} (\${cols.map((c) => \`(data->>'\${c}')\`).join(', ')})\`);
-        }
-      }
-    })());
+      const { rows } = await pool.query("SELECT count(*) AS n FROM unnest($1::text[]) AS o WHERE to_regclass(quote_ident(current_schema()) || '.' || o) IS NOT NULL", [requetes.map(([nom]) => nom)]);
+      if (Number(rows[0]?.n) === requetes.length) return;
+      await pool.query("SELECT pg_advisory_xact_lock(hashtextextended('humalis_tables', 0)); " + requetes.map(([, texte]) => texte).join('; '));
+    })().catch((erreur: unknown) => {
+      prete = undefined;
+      throw erreur;
+    }));
   const lire = (ligne: Record<string, unknown>): Enregistrement => {
     const donnees = (ligne.data ?? {}) as Record<string, unknown>;
     if (!champs) return { ...donnees, id: String(ligne.id) };
