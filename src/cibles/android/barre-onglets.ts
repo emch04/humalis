@@ -29,10 +29,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -153,7 +156,14 @@ fun BoxScope.BarreOngletsHumalis(onglets: List<OngletHumalis>, choisi: Int, page
                     Box {
                         val nom = if (la) o.pleine ?: o.icone else o.icone
                         val sienne = nom?.let { IconesDessinees.table[it] }
-                        if (sienne != null) Canvas(Modifier.size(26.dp)) { sienne.peindre(this, Rect(Offset.Zero, size), encre) }
+                        if (sienne != null) Canvas(Modifier.size(26.dp)) {
+                            // Comme sur iPhone et sur le site : le dessin donne la forme, la barre donne la couleur.
+                            drawIntoCanvas { toile ->
+                                toile.saveLayer(Rect(Offset.Zero, size), Paint().apply { colorFilter = ColorFilter.tint(encre, BlendMode.SrcIn) })
+                                sienne.peindre(this, Rect(Offset.Zero, size), encre)
+                                toile.restore()
+                            }
+                        }
                         else if (o.dessin != null) { val peintre = rememberVectorPainter(o.dessin); Canvas(Modifier.size(26.dp)) { with(peintre) { draw(size, colorFilter = ColorFilter.tint(encre)) } } }
                         if (o.badge != null) Box(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-4).dp).defaultMinSize(18.dp, 18.dp).clip(RoundedCornerShape(9.dp)).drawBehind { drawRect(Color(0xFFD91E26)) }.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                             Text(o.badge, color = Color.White, fontSize = with(LocalDensity.current) { 11.dp.toSp() }, fontWeight = FontWeight.SemiBold, lineHeight = with(LocalDensity.current) { 18.dp.toSp() }, maxLines = 1)

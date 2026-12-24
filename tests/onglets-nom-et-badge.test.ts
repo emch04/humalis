@@ -79,6 +79,16 @@ describe('un onglet a un nom traduit et un badge', () => {
       expect(app).toMatch(/LocalBarreOnglets provides if \(barreVisible\)/);
       expect(app).not.toMatch(/NavigationBar \{/);
     });
+    it('la barre est posée droit dans la page : une colonne autour d’elle la remettait en haut de l’écran', () => {
+      for (const p of [dessinee, simple]) {
+        const lus = lire(p.fichiers as never, 'OngletsLus.kt');
+        expect(lus).toMatch(/\n    barre\(listOf\(/);
+        expect(lus).not.toMatch(/ColonneHumalis|Column|Box/);
+      }
+    });
+    it('les icônes de la barre prennent sa couleur, même quand leur fichier est écrit en noir', () => {
+      expect(lire(dessinee.fichiers as never, 'BarreOnglets.kt')).toMatch(/ColorFilter\.tint\(encre, BlendMode\.SrcIn\)[\s\S]{0,200}sienne\.peindre/);
+    });
     it('une application simple garde la barre d’Android, avec le badge (« 99+ » au-delà de 99, comme partout)', () => {
       expect(lire(simple.fichiers as never, 'MainActivity.kt')).toContain('badgeHumalis(lus[1].second)?.let { Badge { Text(it) } }');
       expect(lire(simple.fichiers as never, 'Interface.kt')).toMatch(/fun badgeHumalis\(t: String\): String\? \{[^\n]*"99\+"/);
