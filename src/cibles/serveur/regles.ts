@@ -5,7 +5,7 @@
  */
 import type { RegleChampRI, ServeurRI, ValeurLieeRI } from '../../ri/types.js';
 import { camel, pascal } from '../web/noms.js';
-import { codePortee } from './separation.js';
+import { codePortee, type ParamGroupe } from './separation.js';
 
 const chaine = (texte: string) => JSON.stringify(texte);
 const cle = (champ: string) => `fiche[${chaine(camel(champ))}]`;
@@ -41,6 +41,7 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
   const serveur = champsDuServeur(donnee, route);
   const site = champsDuSite(donnee);
   const nonVides = donnee.champs.filter((c) => c.nonVide).map((c) => camel(c.nom));
+  const propres = donnee.champs.filter((c) => c.propre).map((c) => camel(c.nom));
   // Le champ que « creer … dans … » remplit sur cette route est écrit par le serveur : un admin peut le corriger.
   const dans = (route.creations ?? []).flatMap((c) => (c.dans !== undefined ? [camel(c.dans)] : []));
   const fixes = [...new Set([...champsFiges(donnee), ...dans])];
@@ -53,13 +54,13 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
   const bornes = Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : [])));
   const avecBornes = Object.keys(bornes).length > 0;
   const defauts = codeParDefaut(donnee);
-  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && !avecBornes && !defauts) return '';
-  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''}${defauts && !modification ? `, parDefaut: ${defauts}` : ''} }`;
+  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && propres.length === 0 && !avecBornes && !defauts) return '';
+  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${propres.length > 0 ? `, propres: ${JSON.stringify(propres)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''}${defauts && !modification ? `, parDefaut: ${defauts}` : ''} }`;
 }
 
 /** « par defaut … » : l'objet des valeurs prises quand la création ne les envoie pas (aujourd'hui : calculé à l'appel). */
 export function codeParDefaut(donnee: Donnee): string {
-  const lignes = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [`${JSON.stringify(camel(c.nom))}: ${c.regle.valeur.genre === 'aujourdhui' ? 'new Date().toISOString().slice(0, 10)' : JSON.stringify(c.regle.valeur.valeur)}`] : []));
+  const lignes = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [`${JSON.stringify(camel(c.nom))}: ${valeurFixeJs(c.regle.valeur)}`] : []));
   return lignes.length ? `{ ${lignes.join(', ')} }` : '';
 }
 
@@ -100,7 +101,7 @@ export const aCompleter = (donnee: Donnee) => donnee.champs.some((c) => (decide(
 function fonctionCompleter(donnee: Donnee): string {
   const lignes: string[] = [];
   for (const { nom, regle } of donnee.champs) {
-    if (regle?.genre === 'depart') lignes.push(`        ${cle(nom)} = ${regle.valeur.genre === 'aujourdhui' ? "new Date().toISOString().slice(0, 10)" : JSON.stringify(regle.valeur.valeur)};`);
+    if (regle?.genre === 'depart') lignes.push(`        ${cle(nom)} = ${valeurFixeJs(regle.valeur)};`);
   }
   for (const { nom, regle } of donnee.champs) {
     if (regle?.genre !== 'auPlus') continue;
@@ -139,7 +140,13 @@ export const noms = importsVerifier;
 
 function valeurLiee(valeur: ValeurLieeRI, parent: string): string {
   if (valeur.genre === 'champ') return `${parent}[${chaine(camel(valeur.champ))}]`;
+  return valeurFixeJs(valeur);
+}
+
+/** « aujourd'hui » : le jour ; « maintenant » : l'instant, au moment où la fiche est écrite. */
+function valeurFixeJs(valeur: Exclude<ValeurLieeRI, { genre: 'champ' }>): string {
   if (valeur.genre === 'aujourdhui') return 'new Date().toISOString().slice(0, 10)';
+  if (valeur.genre === 'maintenant') return 'new Date().toISOString()';
   return JSON.stringify(valeur.valeur);
 }
 
@@ -262,23 +269,65 @@ ${paye ? `          if (modifie === 'payee') {
 ` : ''}`;
 }
 
-export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, schema: string, emails: string, separee?: string, apresCreation = '', annonceApresCreation = false): string {
+export function codeCreation(
+  serveur: ServeurRI,
+  route: Route,
+  donnee: Donnee,
+  schema: string,
+  emails: string,
+  separee?: string,
+  apresCreation = '',
+  annonceApresCreation = false,
+  paramGroupe?: ParamGroupe,
+  paramsChamps: { param: string; champ: string }[] = [],
+): string {
   const nom = camel(route.donnee);
   // Une donnée qui a un fichier : il est déjà reçu et rangé (src/humalis/fichiers.ts), la fiche le garde.
   const fichier = donnee.champs.find((c) => c.type.genre === 'fichier');
-  const verifier = `const envoi = verifierEnvoi(${schema}, req.body, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
+  const champsParamSchema = paramsChamps.filter((p) => {
+    const ch = donnee.champs.find((c) => camel(c.nom) === p.champ);
+    return ch !== undefined && ch.regle === undefined;
+  });
+  const corpsBrut = route.enveloppe?.avecRole ? 'sansRoleEnvoye(req.body)' : 'req.body';
+  const corpsAValider =
+    champsParamSchema.length > 0
+      ? `({ ...(${corpsBrut} && typeof ${corpsBrut} === 'object' && !Array.isArray(${corpsBrut}) ? (${corpsBrut} as Record<string, unknown>) : {}), ${champsParamSchema.map((p) => `${chaine(p.champ)}: String(req.params[${chaine(p.param)}] ?? '')`).join(', ')} })`
+      : corpsBrut;
+  const verifier = `const envoi = verifierEnvoi(${schema}, ${corpsAValider}, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
+  const champsOrdre = donnee.champs.map((c) => camel(c.nom));
+  const msgCreation = route.enveloppe?.messageCreation ?? route.enveloppe?.message;
+  const roleCreation = route.enveloppe?.avecRole
+    ? donnee.membres === 'groupe'
+      ? JSON.stringify(serveur.roles![0]!)
+      : `roleDansLeGroupe(req, f, separation${separee ?? ''})`
+    : undefined;
+  const envelopper = (expr: string) => {
+    const env = route.enveloppe;
+    if (!env || (!env.avecRole && !msgCreation)) {
+      return env?.fiche ? `{ ${chaine(env.fiche)}: ${expr} }` : expr;
+    }
+    const ficheExpr = env.avecRole
+      ? `ordonnerFiche(f, ${JSON.stringify(champsOrdre)}, ${roleCreation})`
+      : 'f';
+    if (msgCreation) {
+      return `((f) => { const rendue = ${ficheExpr}; return { ${chaine(env.fiche!)}: rendue, message: rendreMessage(req, ${JSON.stringify(msgCreation)}, rendue) }; })(${expr})`;
+    }
+    return env.fiche
+      ? `((f) => ({ ${chaine(env.fiche)}: ${ficheExpr} }))(${expr})`
+      : `((f) => ${ficheExpr})(${expr})`;
+  };
   const creations = route.creations ?? [];
-  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '') {
+  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '' && paramsChamps.length === 0) {
     return `          ${verifier}
           if ('erreur' in envoi) res.status(400).json({ erreur: envoi.erreur });
-          else res.status(201).json(await stockages.${nom}.creer(envoi.valeur));`;
+          else res.status(201).json(${envelopper(`await stockages.${nom}.creer(envoi.valeur)`)});`;
   }
   const groupe = separee !== undefined && donnee.par !== undefined;
   const champGroupe = donnee.par !== undefined ? chaine(camel(donnee.par)) : '';
   const lignes = [
     ...(separee !== undefined
       ? [
-          `${codePortee(separee, 'creer').trimEnd()}`,
+          `${codePortee(separee, 'creer', paramGroupe).trimEnd()}`,
           ...(groupe
             ? [
                 `          const groupe = groupeACreer(req, portee, separation${separee}!);`,
@@ -308,6 +357,7 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
     );
   } else lignes.push(`          const recue: Record<string, unknown> = envoi.valeur;`);
   if (groupe) lignes.push(`          recue[${champGroupe}] = groupe.valeur;`);
+  for (const pc of paramsChamps) lignes.push(`          recue[${chaine(pc.champ)}] = String(req.params[${chaine(pc.param)}] ?? '');`);
   // « seul son auteur peut … » : le compte qui crée la fiche, jamais une valeur envoyée.
   for (const c of donnee.champs) if (c.regle?.genre === 'auteur') lignes.push(`          recue[${chaine(camel(c.nom))}] = moiDe(req)?.id;`);
   if (separee !== undefined) {
@@ -353,7 +403,7 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
       `            return cree;`,
       `          });`,
       `          terminer(travail${annonceApresCreation ? ', direct.annonce' : ''});`,
-      `          res.status(201).json(cree);`,
+      `          res.status(201).json(${envelopper('cree')});`,
     );
   } else if (creations.length > 0) {
     lignes.push(
@@ -362,9 +412,9 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
       `            await toutAnnuler();`,
       `            throw erreur;`,
       `          }`,
-      `          res.status(201).json(cree);`,
+      `          res.status(201).json(${envelopper('cree')});`,
     );
-  } else lignes.push(`          const cree = await stockages.${nom}.creer(recue);`, `          res.status(201).json(cree);`);
+  } else lignes.push(`          const cree = await stockages.${nom}.creer(recue);`, `          res.status(201).json(${envelopper('cree')});`);
   if (emails !== '') lignes.push(`          // La réponse est partie : un e-mail raté ne fait pas échouer la création.`, emails);
   return lignes.join('\n');
 }

@@ -1095,7 +1095,7 @@ export class GenerateurMoteur extends GenerateurPage {
   /** « calcul proches = les 5 plus proches de … parmi article » : relu par le serveur quand le texte change. */
   private ecrireRecherchesSens(e: Ecrivain): void {
     for (const r of this.ecran.recherchesSens ?? []) {
-      e.repere(r.ligne).ligne(`effet(() => serveur.prochesHumalis(${chaine(this.ecran.nom + ':' + r.variable)}, ${chaine('/api/' + r.adresse)}, ${expressionJs(r.texte, this.contexte)}, ${r.nombre}, (liste) => { ${this.lu(r.variable)} = liste; }));`);
+      e.repere(r.ligne).ligne(`effet(() => serveur.prochesHumalis(${chaine(this.ecran.nom + ':' + r.variable)}, ${chaine(r.adresse.startsWith('/') ? r.adresse : '/api/' + r.adresse)}, ${expressionJs(r.texte, this.contexte)}, ${r.nombre}, (liste) => { ${this.lu(r.variable)} = liste; }));`);
     }
   }
 

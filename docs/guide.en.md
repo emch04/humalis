@@ -5707,7 +5707,8 @@ page "accueil" :
 - An `admin` always passes.
 - `inviter … comme directeur` creates an account with that role.
 - The role is stored in the session: if it changes, it counts at the next login, or at once
-  with `changer role` (below).
+  with `changer role` (below). `personne ne peut supprimer livre` (nobody can
+  delete) closes an action that `modifier` would open.
 
 #### Separating data by group or by account
 
@@ -5736,6 +5737,86 @@ serveur "commerce" :
   A member who invites brings the person into their own group.
   `seul gerant peut creer comptes` says who may invite.
 - An `en direct` page is only told about changes in its own group.
+
+#### A role in each group
+
+The same person can run one shop and be only a seller in another. `dans chaque` (in each) gives the
+role group by group, and `selon` (according to) names the data that says who is where:
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+    route "membres" :
+        ses membres peuvent lire membre
+        seul gerant peut modifier membre
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        ses membres peuvent lire commande
+        seul gerant peut modifier commande
+```
+
+- The server reads the role again on every request: a role taken away stops working at the next one.
+- A shop the person does not belong to answers "not found" (404), like a shop that does not exist.
+  In their own shop, without the right role, they get 403.
+- `ses membres` (its members) covers every role of the shop.
+- Whoever creates a shop becomes its first named role, here `gerant`, in the same transaction.
+- A shop always keeps at least one `gerant`: the last one can neither leave nor change role.
+- With no shop in the address, a list gathers the person's shops; to create, they name the shop if
+  they have several.
+- An `admin` of the server does not enter a shop they are not a member of.
+- A page does not know which shop is meant: it displays according to the server's answer, and the
+  server is what protects.
+
+#### A database that already exists
+
+An application already in service has its tables. `dans la table` (in the table) and
+`dans la colonne` (in the column) say where Humalis reads and writes; it never creates, changes or
+deletes those tables or their columns.
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee boutique dans la table "shops" :
+        nom : texte dans la colonne "name"
+        creeLe : date dans la colonne "created_at" au depart maintenant
+    donnee commande par boutique dans la table "public.orders" :
+        identifiant dans la colonne "order_id"
+        boutique : boutique dans la colonne "shop_id"
+        total : nombre
+    route "commandes" :
+        seul gerant peut lire commande
+        seul gerant peut modifier commande
+```
+
+- Without `dans la colonne`, a field uses the column of its own name. The identifier is `id`, or
+  `identifiant dans la colonne "…"`: a uuid, an integer numbered by the database, or a text. For a
+  composite key: `identifiant dans les colonnes "shop_id" et "account_id"` (each column must be
+  `NOT NULL` and unique together; the record id joins `encodeURIComponent` values with `|`, and a
+  malformed id is treated as not found without querying the database).
+- `boutique : boutique` stores the identifier of a record; with `par boutique`, it is the group.
+- `au depart maintenant` writes the moment of creation.
+- When accounts and sessions already exist in the same database, the environment variables
+  documented in `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
+  `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
+  `HUMALIS_JWT_AUDIENCE`) adapt the server without ever altering existing tables.
+- At startup the server compares the program with the database. A missing table or column, a type
+  that does not fit, a required column the program does not fill: it refuses to start and lists
+  everything that is wrong, with the lines of the program.
+- A column the program does not name is never read, returned or written.
+- Filters, calculations and summaries use the database and its indexes. An action does all or
+  nothing, even across several tables.
+- `DATABASE_URL` must point to a PostgreSQL database. `unique`, `index sur`, `en secret`, renamed
+  fields, starting records and synchronised data need data that Humalis stores itself.
 
 #### A right on some records only
 
@@ -6103,6 +6184,84 @@ The page reads it like a route: `envoyer requete vers "commandes/resume" dans re
 `regroupe par`, you get a single record (`resume.recette`); with it, one line per value. If the
 data is separated by group, a manager only counts their own. The server reads the lines one by
 one to calculate: very large tables will need measuring.
+
+#### Exact path and response
+
+By default, `route "commandes" :` listens on `/api/commandes` and returns a plain JSON array or record. To match an existing API, add `a l'adresse "…"` and `repondre dans "…"`:
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur
+    donnee boutique :
+        nom : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" a l'adresse "/shops" :
+        seuls gerant et vendeur peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops"
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        seuls gerant et vendeur peuvent lire commande
+        seul gerant peut modifier commande
+        repondre dans "orders" et "order"
+```
+
+- `a l'adresse "…"` replaces `/api/<name>`. Pages and generated apps (web, Apple, Android, Windows) that call the route by its name (`"commandes"`) follow the new path, and OpenAPI does too.
+- A `:boutique` segment maps to the group (`par boutique`) or a field on the record; another group returns 404, and crafted path segments (`..`, `%2f`, null byte) are rejected (400).
+- `repondre dans "orders"` wraps lists (`{"orders":[…]}`); `repondre dans "orders" et "order"` wraps single records as well (`{"order":…}`).
+- On a server with per-group roles, `avec le role` appends the role re-read on every request (`id`, then fields in program order, then `role`, never trusting client input), and `et message "…" en anglais "…"` (as well as `message a la creation "…"`) adds a message alongside a single record (never on a list).
+- `refus dans "message"` replaces the `erreur` key on all server refusals; `texte du refus introuvable`, `interdit`, `donnees` (with `{champs}`), `session` and `csrf`, with optional `en anglais "…"`, customise refusal messages according to `Accept-Language` (French by default; session and CSRF keep the package shape). `texte propre` trims and collapses whitespace and rejects control characters.
+- Overlapping paths, or paths already owned by the server (`/auth/…`, `/health`, `/sante`, `/openapi.json`, `/documentation`), fail to compile with the line number.
+
+```humalis
+serveur "commerce" :
+    refus dans "message"
+    texte du refus introuvable "Introuvable." en anglais "Not found."
+    texte du refus interdit "Accès refusé." en anglais "Access denied."
+    texte du refus donnees "Données invalides : {champs}." en anglais "Invalid data: {champs}."
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique dans la table "shops" :
+        nom : texte propre de 1 a 80 caracteres dans la colonne "name"
+        cree_le : date dans la colonne "created_at" au depart maintenant
+    donnee membre par boutique dans la table "memberships" :
+        identifiant dans les colonnes "shop_id" et "account_id"
+        boutique : boutique dans la colonne "shop_id"
+        compte : texte dans la colonne "account_id"
+        role : texte
+    route "boutiques" a l'adresse "/shops" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops" et "shop" avec le role et message "Boutique renommée en {nom}." en anglais "Shop renamed to {nom}."
+        message a la creation "Boutique {nom} créée." en anglais "Shop {nom} created."
+```
+
+For a custom endpoint that is not tied to a data table, use `quand on recoit`:
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee trace :
+        titre : texte
+    route "traces" a l'adresse "/v1/traces" :
+        seul gerant peut lire trace
+    quand on recoit POST "/v1/envoi" avec titre : texte :
+        tout le monde peut l'appeler
+        si titre est "doublon" :
+            refuser 409 "Already received"
+        creer trace avec titre = titre
+        repondre 202 avec fiche avec recu vrai
+    quand on recoit GET "/v1/etat/:code" :
+        connecte peut l'appeler
+        repondre 200 avec fiche avec code code
+    quand on recoit DELETE "/v1/cache" :
+        seul gerant peut l'appeler
+        repondre 204
+```
+
+- Supported methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- Access rules: `tout le monde peut l'appeler`, `connecte peut l'appeler`, `seul … peut l'appeler` (`seuls … et … peuvent l'appeler`). Without a rule, the endpoint is denied to everyone (403).
+- Server protections (anti-CSRF check with session cookies, body size limits, rate limits, security headers) stay enabled by default.
 
 #### A scheduled task
 

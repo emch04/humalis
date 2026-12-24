@@ -11,14 +11,15 @@ type Donnee = ServeurRI['donnees'][number];
 export type ActionSeparee = 'lire' | 'creer' | 'modifier' | 'supprimer';
 
 export const conditionsDe = (route: Route, action: ActionSeparee) => route.conditions?.[action] ?? [];
-export const estSeparee = (donnee: Donnee, route: Route) => donnee.par !== undefined || Object.values(route.conditions ?? {}).some((c) => c.length > 0);
+export const estSeparee = (donnee: Donnee, route: Route) => donnee.par !== undefined || donnee.membres !== undefined || Object.values(route.conditions ?? {}).some((c) => c.length > 0);
 
 export const gardeAction = (qui: string) => `...acces.${qui.startsWith('role:') ? `roles(${JSON.stringify(qui.slice(5).split(','))})` : qui === 'admin' ? 'seulAdmin' : qui === 'tout_le_monde' ? 'toutLeMonde' : 'connecte'}`;
 
 /** Vrai si le serveur doit relire le compte à chaque requête. */
 export function compteRelu(serveur: ServeurRI): boolean {
   const droitsComptes = Object.values(serveur.routeComptes?.droits ?? {});
-  return Boolean(serveur.agents?.length) || Boolean(serveur.routesMcp?.length) || Boolean(serveur.changeDeRole) || Boolean(serveur.changeDeCompte) || droitsComptes.some((d) => d?.startsWith('role:')) || serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) || [...(serveur.discussions ?? []), ...(serveur.salles ?? [])].some((x) => x.par);
+  const droitsLibres = (serveur.requetesLibres ?? []).map((r) => r.qui);
+  return Boolean(serveur.agents?.length) || Boolean(serveur.routesMcp?.length) || Boolean(serveur.changeDeRole) || Boolean(serveur.changeDeCompte) || droitsComptes.some((d) => d?.startsWith('role:')) || droitsLibres.some((d) => d?.startsWith('role:')) || serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) || [...(serveur.discussions ?? []), ...(serveur.salles ?? [])].some((x) => x.par);
 }
 
 /** Les champs de groupe que porte un compte : « par boutique » oui, « par compte » non. */
@@ -36,7 +37,7 @@ const rolesDe = (qui: string): string => (qui.startsWith('role:') ? JSON.stringi
 
 /** Les réglages d'une route séparée, écrits une fois au-dessus de ses gestionnaires. */
 export function constantesSeparation(variable: string, donnee: Donnee, route: Route): string {
-  const separation = donnee.par ? `{ champ: ${JSON.stringify(camel(donnee.par))}, parCompte: ${donnee.par === 'compte'} }` : 'null';
+  const separation = donnee.membres === 'groupe' ? "{ champ: 'id', parCompte: false, membres: true }" : donnee.par ? `{ champ: ${JSON.stringify(camel(donnee.par))}, parCompte: ${donnee.par === 'compte'}${donnee.membres ? ', membres: true' : ''} }` : 'null';
   const regles = (['lire', 'creer', 'modifier', 'supprimer'] as const).map((action) => {
     const conditions = conditionsDe(route, action);
     if (conditions.length === 0) return `${action}: undefined`;
@@ -49,21 +50,40 @@ export function constantesSeparation(variable: string, donnee: Donnee, route: Ro
 `;
 }
 
+export interface ParamGroupe {
+  param: string;
+  champ: string;
+  donnee: string;
+}
+
 /** Le début d'un gestionnaire : ce que cette personne peut atteindre, ou un refus. */
-export function codePortee(variable: string, action: ActionSeparee): string {
+export function codePortee(variable: string, action: ActionSeparee, paramGroupe?: ParamGroupe): string {
+  const controleGroupe = paramGroupe
+    ? `          const groupeAdresse = String(req.params[${JSON.stringify(paramGroupe.param)}] ?? '');
+          if (portee.egal[${JSON.stringify(paramGroupe.champ)}] !== undefined && portee.egal[${JSON.stringify(paramGroupe.champ)}] !== groupeAdresse) {
+            sansCache(res).status(404).json({ erreur: introuvable(${JSON.stringify(paramGroupe.donnee)}) });
+            return;
+          }
+          portee.egal[${JSON.stringify(paramGroupe.champ)}] = groupeAdresse;
+`
+    : '';
   return `          const portee = porteeDe(moiDe(req), separation${variable}, regles${variable}.${action});
           if (!portee) {
             res.status(403).json({ erreur: REFUS_FICHES });
             return;
           }
-`;
+${controleGroupe}`;
 }
 
 /** Une fiche hors de portée est « introuvable » : on ne révèle pas qu'elle existe ailleurs. */
-export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionSeparee, champGroupe?: string): string {
-  return `${codePortee(variable, action)}          const visible = await stockages.${donnee}.trouver(String(req.params.id));
+export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionSeparee, champGroupe?: string, paramGroupe?: ParamGroupe, membres = false): string {
+  return `${codePortee(variable, action, paramGroupe)}          const visible = await stockages.${donnee}.trouver(String(req.params.id));
           if (!visible || !dansPortee(visible, portee)) {
-            sansCache(res).status(404).json({ erreur: introuvable('${nomDonnee}') });
+${membres ? `            if (dansLeGroupe(req, visible, separation${variable})) {
+              res.status(403).json({ erreur: REFUS_FICHES });
+              return;
+            }
+` : ''}            sansCache(res).status(404).json({ erreur: introuvable('${nomDonnee}') });
             return;
           }
 ${action !== 'lire' && champGroupe !== undefined ? `          res.locals.groupeDirect = visible[${JSON.stringify(camel(champGroupe))}];\n` : ''}`;
