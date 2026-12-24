@@ -1956,12 +1956,16 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             personne = lue
             if let octets = try? JSONEncoder().encode(lue) { Coffre.ecrire(Session.clePersonne, octets) }
         case .visiteur:
-            // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : sa session est finie, comme après un refus.
-            if personne != nil || compteGarde != nil { oublier() }
+            let quelquUn = personne != nil || compteGarde != nil
             personne = nil
             compteGarde = nil
             Coffre.effacer(Session.cleCompte)
             Coffre.effacer(Session.clePersonne)
+            // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : ce qui était à lui s'en va. Seul un refus efface le jeton.
+            if quelquUn {
+                for fermee in quandSessionFermee { fermee() }
+                personnePartie()
+            }
         case .refus:
             let etaitConnecte = personne != nil
             if jeton != nil || jetonRenouvellement != nil || compteGarde != nil { oublier() }

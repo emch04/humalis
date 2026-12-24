@@ -751,8 +751,11 @@ public static class Session
                     personne.Ecrire(lue);
                     break;
                 case Lecture.Visiteur:
+                    var etaitLa = personne.Valeur is Fiche || Coffre.Lire(ClePersonne) is not null;
                     Coffre.Effacer(ClePersonne);
                     personne.Ecrire(null);
+                    // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : ce qui était à lui s'en va. Seul un refus efface le jeton.
+                    if (etaitLa) { SessionFermee?.Invoke(); SignalerDepart(); }
                     break;
                 case Lecture.Refus:
                     var etaitConnecte = personne.Valeur is Fiche;

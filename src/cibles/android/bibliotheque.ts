@@ -2783,11 +2783,12 @@ object Session {
                 Coffre.ecrire(CLE_PERSONNE, versJson(lue))
             }
             Lecture.VISITEUR -> {
-                // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : sa session est finie, comme après un refus.
-                if (personne != null || compteGarde != null) oublier()
+                val quelquUn = personne != null || compteGarde != null
                 personne = null
                 Coffre.effacer(CLE_COMPTE)
                 Coffre.effacer(CLE_PERSONNE)
+                // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : ce qui était à lui s'en va. Seul un refus efface le jeton.
+                if (quelquUn) { quandSessionFermee.forEach { it() }; personnePartie() }
             }
             Lecture.REFUS -> {
                 val etaitConnecte = personne != null
