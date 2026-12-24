@@ -375,15 +375,24 @@ extension View {
 @MainActor final class JetonsRequetes {
     /** Celui des variables partagées : une demande d'un composant rend dépassée celle d'un autre. */
     static let partages = JetonsRequetes()
-    private var derniers: [String: Int] = [:]
+    /** Combien de fois quelqu'un est parti d'ici (Session) : une réponse demandée avant ne s'écrit plus après. */
+    static var fins = 0
+    private var derniers: [String: (jeton: Int, fins: Int)] = [:]
 
     func nouveau(_ variable: String) -> Int {
-        let jeton = (derniers[variable] ?? 0) + 1
-        derniers[variable] = jeton
+        let jeton = (derniers[variable]?.jeton ?? 0) + 1
+        derniers[variable] = (jeton, Self.fins)
         return jeton
     }
 
-    func estDernier(_ variable: String, _ jeton: Int) -> Bool { derniers[variable] == jeton }
+    func estDernier(_ variable: String, _ jeton: Int) -> Bool { derniers[variable].map { $0 == (jeton, Self.fins) } ?? false }
+
+    /** Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer. */
+    static func verifierEncoreLa(_ depart: Int, _ recu: URL? = nil) throws {
+        guard depart != fins else { return }
+        if let recu { try? FileManager.default.removeItem(at: recu) }
+        throw ErreurHumalis.annulee
+    }
 }
 `;
 
@@ -580,14 +589,45 @@ private struct PlaceAgrandieHumalis: Layout {
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
 }
 
-@MainActor func copier(_ texte: String, message: String?) {
+/** Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session. */
+@MainActor enum ValeursReservees {
+    private static var textes: [String] = []
+    static func noter(_ v: ValeurHumalis) {
+        switch v {
+        case .texte(let t): if t.count >= 8, !textes.contains(t) { textes.append(t); if textes.count > 300 { textes.removeFirst() } }
+        case .fiche(let f): for (_, x) in f { noter(x) }
+        case .liste(let l): for x in l { noter(x) }
+        default: break
+        }
+    }
+    static func contient(_ texte: String) -> Bool { textes.contains { texte.contains($0) } }
+    static func oublier() { textes = [] }
+}
+
+/**
+ * « secret » : la copie reste sur cet appareil (ni presse-papiers partagé, ni historique) et s'efface au bout de deux minutes. Une valeur
+ * réservée par le serveur se reconnaît seule ; une copie ordinaire reste comme d'habitude.
+ */
+@MainActor func copier(_ texte: String, message: String?, secret: Bool = false) {
+    let reserve = secret || ValeursReservees.contient(texte)
     #if os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(texte, forType: .string)
+    let presse = NSPasteboard.general
+    if reserve { presse.prepareForNewContents(with: .currentHostOnly) } else { presse.clearContents() }
+    presse.setString(texte, forType: .string)
+    if reserve {
+        // Le signe que lisent les historiques de presse-papiers : ne pas garder.
+        presse.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        let ici = presse.changeCount
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(120))
+            if NSPasteboard.general.changeCount == ici { NSPasteboard.general.clearContents() }
+        }
+    }
     #elseif os(watchOS) || os(tvOS)
     // La montre et la télévision n'ont pas de presse-papier.
     #else
-    UIPasteboard.general.string = texte
+    if reserve { UIPasteboard.general.setItems([["public.utf8-plain-text": texte]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]) }
+    else { UIPasteboard.general.string = texte }
     #endif
     if let message { Messages.commun.afficher(message, .reussite) }
 }
@@ -1192,6 +1232,7 @@ ${ADRESSES_SWIFT.trim()}
                 return nil
             }
             let json = source == nil ? try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) : try lireReponse(donnees, enveloppe: source?.enveloppe)
+            if let json, (reponse.value(forHTTPHeaderField: "Cache-Control") ?? "").lowercased().contains("no-store") { ValeursReservees.noter(json) }
             suivi?(EtatRequete(statut: .repos))
             guard let json else { return nil }
             let recue = suivre(json, dans)
@@ -1249,6 +1290,8 @@ ${ADRESSES_SWIFT.trim()}
             return try await envoi()
         } catch {
             // La page a été quittée, ou montre l'erreur elle-même (l'état de sa variable) : il n'y a rien à dire.
+            // Une session finie pendant la demande non plus.
+            if case ErreurHumalis.annulee = error { return nil }
             if !muet && !Task.isCancelled { dire(error) }
             return nil
         }
@@ -1414,7 +1457,9 @@ ${ADRESSES_SWIFT.trim()}
 
     func telechargerBonOuEchouer(_ adresse: String, id: String) async throws -> Bool {
         let r = try requete(adresse + "/" + id + "/bon", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [])
+        let session = JetonsRequetes.fins
         let (donnees, reponse) = try await envoyerRequete(r, source: nil)
+        try JetonsRequetes.verifierEncoreLa(session)
         guard (200..<300).contains(reponse.statusCode) else { throw refus(donnees, code: reponse.statusCode, source: nil) }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bon-\(Serveur.nomDeFichier(id)).pdf")
         do { try donnees.write(to: url) } catch { throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.") }
@@ -1443,8 +1488,10 @@ ${ADRESSES_SWIFT.trim()}
     func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws -> Bool {
         var r = try requete(adresse, methode: "GET", id: nil, envoi: nil, source: source, filtres: [])
         if source.session { r = await identifiee(r) }
+        let session = JetonsRequetes.fins
         let depuis = PreuveRecenteHumalis.commun.combien
         var (recu, http) = try await telechargerVersFichier(r)
+        try JetonsRequetes.verifierEncoreLa(session, recu)
         if http.statusCode == 401, source.session, let jeton = try await jetonNeuf(r, Self.debutDe(recu), source: source) {
             try? FileManager.default.removeItem(at: recu)
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
@@ -1460,6 +1507,7 @@ ${ADRESSES_SWIFT.trim()}
             try? FileManager.default.removeItem(at: recu)
             throw await refusDe(corps, code: http.statusCode, source: source)
         }
+        try JetonsRequetes.verifierEncoreLa(session, recu)
         // Un dossier à part : le nom reste celui demandé, sans écraser un autre téléchargement.
         let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("telechargement-\(UUID().uuidString)", isDirectory: true)
         let destination = dossier.appendingPathComponent(Serveur.nomDeFichierSur(nom))
@@ -1518,19 +1566,23 @@ ${ADRESSES_SWIFT.trim()}
         }
         defer { if temporaire { try? FileManager.default.removeItem(at: corps) } }
         progression?(0)
-        let suivi = SuiviEnvoi { valeur in Task { @MainActor in progression?(valeur) } }
+        let depart = JetonsRequetes.fins
+        let suivi = SuiviEnvoi { valeur in Task { @MainActor in if depart == JetonsRequetes.fins { progression?(valeur) } } }
         let depuis = PreuveRecenteHumalis.commun.combien
         var (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+        try JetonsRequetes.verifierEncoreLa(depart)
         // Une session expirée : elle se renouvelle et l'envoi repart une fois (le serveur a refusé avant de garder le fichier).
         if http.statusCode == 401, avecSession, let jeton = try await jetonNeuf(r, donnees, source: source) {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+            try JetonsRequetes.verifierEncoreLa(depart)
         }
         if PreuveRecenteHumalis.commun.demandee(donnees, http, source: source) {
             try await PreuveRecenteHumalis.commun.assurer(depuis: depuis)
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+            try JetonsRequetes.verifierEncoreLa(depart)
         }
         guard (200..<300).contains(http.statusCode) else {
             if let source { throw await refusDe(donnees, code: http.statusCode, source: source) }
@@ -1786,8 +1838,16 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
     var quandSessionFermee: [@MainActor () -> Void] = []
+    /** Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte. */
+    var quandPersonnePartie: [@MainActor () -> Void] = []
+    private func personnePartie() {
+        JetonsRequetes.fins += 1
+        ValeursReservees.oublier()
+        for partie in quandPersonnePartie { partie() }
+    }
 
     private func oublier() {
+        let quelquUn = personne != nil || compteGarde != nil
         ouverture += 1
         coupee = false
         fermerLesReponses?()
@@ -1799,6 +1859,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
         for fermee in quandSessionFermee { fermee() }
+        if quelquUn { personnePartie() }
     }
 
     /** Une requête vers le serveur de la session (aussi pour Connexions.swift). */
@@ -1895,6 +1956,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             personne = lue
             if let octets = try? JSONEncoder().encode(lue) { Coffre.ecrire(Session.clePersonne, octets) }
         case .visiteur:
+            // Quelqu'un était connu, le serveur dit qu'il n'y a plus personne : sa session est finie, comme après un refus.
+            if personne != nil || compteGarde != nil { oublier() }
             personne = nil
             compteGarde = nil
             Coffre.effacer(Session.cleCompte)
@@ -2019,7 +2082,10 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             await relire()
             if case .texte = corps["data"]["appareil"], let compteGarde { Coffre.ecrire(Session.cleCompteAppareil, Data(compteGarde.utf8)) }
             // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
-            if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
+            if avant != nil, compteGarde != avant {
+                for fermee in quandSessionFermee { fermee() }
+                personnePartie()
+            }
         }.value
     }
 
@@ -2160,8 +2226,19 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         await Task {
             // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
             let adieu = requete("/auth/logout", methode: "POST", corps: [:])
+            let suite = jetonRenouvellement
             oublier()
-            if let adieu { _ = try? await ReponseBorneeHumalis.lire(adieu, Serveur.commun.sessionReseau, octetsMax: 8_388_608) }
+            func partir(_ r: URLRequest?) async -> (Data, HTTPURLResponse)? {
+                guard let r, let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return nil }
+                return (donnees, http)
+            }
+            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
+            if await partir(adieu)?.1.statusCode == 401, let suite, let (donnees, http) = await partir(requete("/auth/refresh", methode: "POST", corps: ["refreshToken": suite])), (200..<300).contains(http.statusCode),
+               case .texte(let dernier)? = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["data"]["token"] {
+                var encore = requete("/auth/logout", methode: "POST", corps: [:])
+                encore?.setValue("Bearer \(dernier)", forHTTPHeaderField: "Authorization")
+                _ = await partir(encore)
+            }
             await relire(voulue: true)
         }.value
     }

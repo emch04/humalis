@@ -299,11 +299,24 @@ public static class Messages
     }
 
     /// <summary>« copier … » : le presse-papiers, puis un message.</summary>
-    public static void Copier(string texte, string? message)
+    /// « secret » : ni dans l'historique du presse-papiers, ni dans celui du nuage ; une valeur réservée par le serveur se reconnaît seule.
+    public static void Copier(string texte, string? message, bool secret = false)
     {
-        try { Clipboard.SetText(texte); }
+        try { Poser(texte, secret || ValeursReservees.Contient(texte)); }
         catch (Exception) { Afficher("Le presse-papiers n'est pas disponible.", "erreur"); return; }
         if (message is not null) Afficher(message, "reussite");
+    }
+
+    /// <summary>Les trois formats que Windows lit pour laisser une copie hors de son historique et du nuage.</summary>
+    internal static void Poser(string texte, bool secret)
+    {
+        if (!secret) { Clipboard.SetText(texte); return; }
+        var copie = new DataObject();
+        copie.SetText(texte);
+        copie.SetData("ExcludeClipboardContentFromMonitorProcessing", new System.IO.MemoryStream(new byte[4]));
+        copie.SetData("CanIncludeInClipboardHistory", new System.IO.MemoryStream(new byte[4]));
+        copie.SetData("CanUploadToCloudClipboard", new System.IO.MemoryStream(new byte[4]));
+        Clipboard.SetDataObject(copie, true);
     }
 
     /// <summary>« telecharger … en csv » : la personne choisit où enregistrer le fichier.</summary>
@@ -526,20 +539,21 @@ public abstract class BlocHumalis
     /// <summary>Relit tout ce que la page a lu sur le serveur (au retour d'un paiement), sans rejouer ses autres actions.</summary>
     public virtual Task RelireTout() => Task.WhenAll(relances.Values.Select(relance => relance()));
 
-    private readonly Dictionary<string, int> jetons = new();
+    private readonly Dictionary<string, (int Jeton, int Fins)> jetons = new();
     /// <summary>Ceux des variables partagées (« partage:… ») : une demande d'une page rend dépassée celle d'une autre.</summary>
-    private static readonly Dictionary<string, int> jetonsPartages = new();
-    private Dictionary<string, int> JetonsDe(string variable) => variable.StartsWith("partage:") ? jetonsPartages : jetons;
+    private static readonly Dictionary<string, (int Jeton, int Fins)> jetonsPartages = new();
+    private Dictionary<string, (int Jeton, int Fins)> JetonsDe(string variable) => variable.StartsWith("partage:") ? jetonsPartages : jetons;
 
     /// <summary>Chaque requête reçoit un numéro : une réponse arrivée après une plus récente ne remplace rien.</summary>
     protected int Jeton(string variable)
     {
         var d = JetonsDe(variable);
-        d[variable] = d.GetValueOrDefault(variable) + 1;
-        return d[variable];
+        d[variable] = (d.GetValueOrDefault(variable).Jeton + 1, Session.Fins);
+        return d[variable].Jeton;
     }
 
-    protected bool EstDernier(string variable, int jeton) => JetonsDe(variable).GetValueOrDefault(variable) == jeton;
+    /// <summary>Faux aussi quand la personne qui l'a demandée est partie entre-temps : sa réponse ne s'écrit pas chez une autre.</summary>
+    protected bool EstDernier(string variable, int jeton) => JetonsDe(variable).GetValueOrDefault(variable) == (jeton, Session.Fins);
 
     /// <summary>Une fenêtre (« fenetre "Détails" : ») posée sur la page, ouverte par « montrer ».</summary>
     protected FrameworkElement Fenetre(string id, string titre, Func<UIElement?> corps, bool obligatoire = false, string? description = null)

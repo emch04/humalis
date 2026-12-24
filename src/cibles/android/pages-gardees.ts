@@ -77,6 +77,27 @@ class EntreeHumalis : ViewModel() {
         private set
 
     override fun onCleared() { quittee = true; finir() }
+
+    init { vivantes.add(this) }
+
+    /** La session s'est fermée : revenue à l'écran, cette page repart de zéro. */
+    private fun vider() { finir(); filtres.clear() }
+
+    companion object {
+        private val vivantes = java.util.Collections.newSetFromMap(java.util.WeakHashMap<EntreeHumalis, Boolean>())
+
+        /** Toutes les pages, sauf celle à l'écran : sa garde décide, et rien ne se vide sous le doigt. */
+        internal fun viderLesCouvertes() { for (page in vivantes.toList()) if (!page.devant.value) page.vider() }
+    }
+}
+
+/**
+ * Les pages d'un compte ne reviennent pas devant une autre personne : ni celles de l'historique, ni la pile de chaque onglet
+ * mise de côté, que la navigation rendrait telle quelle.
+ */
+fun oublierLesPages(nav: NavHostController, onglets: List<String>) {
+    onglets.forEach { nav.clearBackStack(it) }
+    EntreeHumalis.viderLesCouvertes()
 }
 
 val LocalEntreeHumalis = staticCompositionLocalOf<EntreeHumalis?> { null }

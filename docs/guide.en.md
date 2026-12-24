@@ -5377,8 +5377,9 @@ page "cart_page" :
 A shared variable filled by a request (`envoyer requete … dans profil`) goes
 back to its starting value when the session ends: sign-out, expiry, account
 deletion or a change of account, in memory as on the device. Nothing private
-stays on the sign-in screen. What the person chose themselves (a theme, a filter)
-stays.
+stays on the sign-in screen. The other shared variables (a draft, a search) start
+over then too, except those written `memorisee`: a chosen theme stays. Signing in
+clears nothing: what a visitor chose before entering is still there afterwards.
 
 ### Keeping a value for next time
 

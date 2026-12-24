@@ -1640,7 +1640,7 @@ public static class CompteSecurise
         Button copier = null!;
         copier = Bouton("Copier", false, () =>
         {
-            try { Clipboard.SetText(texte); copier.Content = "Copié"; }
+            try { Messages.Poser(texte, true); copier.Content = "Copié"; }
             catch (Exception) { fenetre.Dire("Le presse-papiers n'est pas disponible."); }
         });
         fenetre.Corps.Children.Add(copier);

@@ -7,6 +7,7 @@ import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import type { ConditionsRecues, CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
+import { copieReservee, nomsSecrets } from '../commun/copie-reservee.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte } from '../commun/dictee-web.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
@@ -62,6 +63,8 @@ export interface ContexteAndroid {
   partages: Map<string, string>;
   /** Les variables partagées « avec hors ligne ». */
   partagesHorsLigne: Set<string>;
+  /** « memorisee en secret ». */
+  partagesSecrets?: Set<string>;
   fonctions: FonctionsConnues;
   composants: Map<string, { nom: string; type: unknown }[]>;
   /** Les modules JavaScript sans vue Kotlin : refusés une fois par la vérification du projet. */
@@ -199,6 +202,11 @@ export class GenerateurPage implements HoteActions {
   /** Les lignes d'une fonction, dans « actionHumalis » s'il le faut. */
   private protegees(lignes: string[], refuse: boolean): string[] {
     return refuse ? ['    actionHumalis {', ...lignes.map((l) => (l ? `    ${l}` : l)), '    }'] : lignes;
+  }
+
+  /** « copier … » d'un mot de passe tapé ou d'une variable gardée en secret : la copie ne traîne pas. */
+  copieReservee(valeur: Valeur): boolean {
+    return copieReservee(valeur, new Set([...nomsSecrets(this.ecran.etat), ...(this.app.partagesSecrets ?? [])]), (this.secrets ??= champsSecrets(this.ecran.vue)));
   }
 
   refuser(message: string): void {

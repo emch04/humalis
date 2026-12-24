@@ -1,10 +1,11 @@
+import { enCommentaire } from '../commun/commentaire.js';
 import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { DROITS_MISES_A_JOUR, MISES_A_JOUR_SWIFT, PAQUET_SPARKLE, reglagesMisesAJour } from './mises-a-jour.js';
 import { misesAJourNatives } from '../commun/mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
@@ -282,7 +283,7 @@ function donneesSwift(types: Types): string {
   return e.texte();
 }
 
-function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set(), lusDehors: ReadonlySet<string> = new Set()): string {
+function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set(), lusDehors: ReadonlySet<string> = new Set(), personnelles: Set<string> = new Set()): string {
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les variables partagées entre les pages.');
   e.ligne('import SwiftUI');
@@ -313,6 +314,7 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
     e.bloc('private init() {', () => {
       // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
       if (privees.size) e.ligne('Session.commun.quandSessionFermee.append { Partage.commun.oublierDonneesDuServeur() }');
+      if (personnelles.size || (privees.size && etats.size)) e.ligne('Session.commun.quandPersonnePartie.append { Partage.commun.oublierLaPersonne() }');
       for (const p of partages.filter((x) => x.memorisee || x.horsLigne)) e.ligne(`if let lue: ${types.swift(p.type, p.facultatif)} = Memoire.lire(${chaineSwift(`${cle}:partage:${simplifier(p.nom)}`)}${p.secret ? ', secret: true' : ''}${p.horsLigne ? ', fichier: true' : ''}) { ${nomSwift(p.nom)} = lue }`);
       if (groupe) e.ligne('relireDuGroupe()');
       if (groupe) e.ligne(`GroupeHumalis.oublierSauf([${partages.filter((x) => !x.secret && !x.locale?.chiffree && lusDehors.has(x.nom)).map((x) => chaineSwift(`partage:${simplifier(x.nom)}`)).join(', ')}])`);
@@ -325,6 +327,17 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
           const initiale = v.expr(p.initiale, p.type);
           e.ligne(`${nomSwift(p.nom)} = ${p.facultatif ? v.versOpt(initiale, p.type) : v.vers(initiale, p.type)}`);
         }
+      });
+    }
+    if (personnelles.size || (privees.size && etats.size)) {
+      e.ligne();
+      e.ligne('/** Quelqu\'un est parti : ce qu\'il avait rempli lui-même, et l\'état de ses demandes, repartent de zéro. */');
+      e.bloc('func oublierLaPersonne() {', () => {
+        for (const p of partages.filter((x) => personnelles.has(x.nom))) {
+          const initiale = v.expr(p.initiale, p.type);
+          e.ligne(`${nomSwift(p.nom)} = ${p.facultatif ? v.versOpt(initiale, p.type) : v.vers(initiale, p.type)}`);
+        }
+        for (const nom of etats) e.ligne(`etat${nomSwift(nom).charAt(0).toUpperCase()}${nomSwift(nom).slice(1)} = EtatRequete()`);
       });
     }
     if (groupe) {
@@ -492,7 +505,7 @@ function preparationsSwift(application: Application, app: ContexteApple, portee:
     };
     const corps = new Ecrivain();
     corps.indenter(() => corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, p.actions)));
-    return `    /** « ${p.page.replace(/\*\//g, '')} » */\n    private static func page${i + 1}() async {\n${corps.texte()}    }`;
+    return `    /** « ${enCommentaire(p.page)} » */\n    private static func page${i + 1}() async {\n${corps.texte()}    }`;
   });
   const reperes = reperesDesPreparations(application).map((nom) => enValeurSwift(portee.variables.get(nom)!.code));
   return `// Produit par Humalis : les pages préparées d'avance, sans écran (« preparer »).
@@ -783,7 +796,8 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne('self.ancre = ancre');
     });
     e.ligne();
-    e.bloc('/** Un lien du menu : la pile repart de cette page. */\n  func allerAuMenu(_ route: Route) {', () => {
+    e.bloc('/** Un lien du menu, ou venu d\'une autre application : la pile repart de cette page. Un onglet s\'ouvre à sa place. */\n  func allerAuMenu(_ route: Route) {', () => {
+      if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); return }');
       e.ligne('avant = [:]');
       e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
       e.ligne('entreeOuverte = route');
@@ -903,7 +917,8 @@ function lienProfondSwift(e: Ecrivain, application: Application, app: ContexteAp
       e.ligne(`let morceaux = ${parLeSchema}`);
     }
     e.ligne('if let fragment = url.fragment(percentEncoded: false), fragment.hasPrefix("jeton=") { Session.commun.jetonDeLien = String(fragment.dropFirst(6)) }');
-    e.ligne('if morceaux.isEmpty { chemin = []; return }');
+    // La page d'entrée a l'adresse « / » : « magasin://accueil » l'ouvre aussi, comme sur Android.
+    e.ligne(`if morceaux.isEmpty || morceaux == [${chaineSwift(simplifier(entree.nom))}] { allerAuMenu(.accueilHumalis); return }`);
     for (const ecran of application.ecrans.filter((x) => x !== entree)) {
       const info = app.pages.get(ecran.nom)!;
       // « /collections/:slug » : un morceau fixe se compare, un « : » reçoit un paramètre, dans l'ordre.
@@ -1689,7 +1704,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
 
   // Les variables partagées peuvent citer des types de fiches : avant Donnees.swift.
   portee.variables.clear();
-  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom)))), valeursLuesDehors(application)));
+  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom)))), valeursLuesDehors(application), aUneConnexion(application) ? partagesDeLaPersonne(application) : undefined));
 
   if (avecDonneesLocales(application)) {
     ecrire('Humalis/DonneesLocales.swift', DONNEES_LOCALES_SWIFT);

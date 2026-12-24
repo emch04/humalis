@@ -1,10 +1,24 @@
 /**
  * Les variables partagées remplies par une réponse du serveur ou d'une source (« envoyer requete … dans profil ») : à la fin de la
  * session (déconnexion, expiration, suppression ou changement de compte), elles reprennent leur valeur de départ, en mémoire et
- * sur l'appareil. Rien de privé ne reste sur l'écran de connexion. Ce que la personne a choisi elle-même (un thème, un filtre)
- * n'est rempli par aucune requête : cela reste.
+ * sur l'appareil. Rien de privé ne reste sur l'écran de connexion. Ce qui doit rester d'une personne à l'autre (un thème) s'écrit
+ * « memorisee ».
  */
 import type { Application } from '../../ri/types.js';
+
+/** L'application a une connexion : quelqu'un y entre, et en sort. */
+export const aUneConnexion = (application: Application): boolean =>
+  application.sources.some((s) => s.session) || application.ecrans.some((e) => e.reservee) || /"type":"(?:connexion(?:Google|Apple)?|ouvertureSession|deconnexion|suppressionCompte)"/.test(JSON.stringify([application.ecrans, application.composants, application.disposition]));
+
+/**
+ * Les autres variables partagées, celles que la personne a remplies en se servant de l'application (un brouillon, une recherche, une
+ * pièce jointe) : quand quelqu'un s'en va vraiment, elles repartent de zéro aussi. « memorisee » dit qu'une valeur reste sur l'appareil :
+ * elle reste. Une connexion n'en efface aucune : la formule choisie avant d'entrer est encore là après.
+ */
+export function partagesDeLaPersonne(application: Application): Set<string> {
+  const duServeur = partagesDuServeur(application);
+  return new Set(application.partages.filter((p) => !p.locale && !p.memorisee && !p.horsLigne && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
+}
 
 export function partagesDuServeur(application: Application): Set<string> {
   const partages = new Set(application.partages.filter((p) => !p.locale).map((p) => p.nom));

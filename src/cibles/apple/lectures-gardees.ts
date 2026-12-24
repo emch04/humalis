@@ -266,7 +266,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         do {
             let lue = try await Serveur.commun.appel(adresse, comme: ValeurHumalis.self, id: id, source: source, filtres: filtres, dans: dans, suivi: { etat = $0; suivi?($0) }, prive: { prive = $0 })
             if let cle {
-                if prive || etat.statut == .introuvable { oublier(cle) } else if let lue { garder(cle, lue, partie) }
+                if !prive, etat.statut != .introuvable, let lue { garder(cle, lue, partie) } else { oublier(cle) }
             }
             return lue
         } catch {
@@ -498,10 +498,11 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         var prive = false
         do {
             let lue = try await Serveur.commun.appel(adresse, comme: ValeurHumalis.self, id: id, source: source, filtres: filtres, dans: dans, prive: { prive = $0 })
-            if prive { vaines[cle] = Date() } else if let lue { garder(cle, lue, partie) }
+            // Réservée (« no-store »), vide ou introuvable : rien ne se garde, et ce qui l'était d'avant s'en va.
+            if !prive, let lue { garder(cle, lue, partie) } else { oublier(cle); vaines[cle] = Date() }
             return rendre(lue)
         } catch {
-            if coupure(error) { interrompu = true } else if retiree(error) { oublier(cle); vaines[cle] = Date() }
+            if coupure(error) { interrompu = true } else { if retiree(error) { oublier(cle) }; vaines[cle] = Date() }
             return rendre(gardee?.valeur)
         }
     }

@@ -252,7 +252,7 @@ public static class LecturesGardees
         try
         {
             var lue = await Serveur.Appel(adresse, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi, prive: p => prive = p, introuvable: raison => introuvable = raison);
-            if (cle is not null) { if (prive || introuvable is not null) Oublier(cle); else Garder(cle, lue, partie); }
+            if (cle is not null) { if (prive || lue is null || introuvable is not null) Oublier(cle); else Garder(cle, lue, partie); }
             return new Retour(lue, null, introuvable);
         }
         catch (ErreurHumalis e)
@@ -488,12 +488,13 @@ public static class LecturesGardees
         try
         {
             var lue = await Serveur.Appel(adresse, id: id, source: source, filtres: filtres, dans: dans, prive: p => prive = p);
-            if (prive) vaines[cle] = DateTime.UtcNow; else Garder(cle, lue, partie);
+            // Réservée (« no-store »), vide ou introuvable : rien ne se garde, et ce qui l'était d'avant s'en va.
+            if (prive || lue is null) { Oublier(cle); vaines[cle] = DateTime.UtcNow; } else Garder(cle, lue, partie);
             return lue;
         }
         catch (ErreurHumalis e)
         {
-            if (Coupure(e)) interrompu = true; else if (e.Statut is 401 or 403 or 404 or 410) { Oublier(cle); vaines[cle] = DateTime.UtcNow; }
+            if (Coupure(e)) interrompu = true; else { if (e.Statut is 401 or 403 or 404 or 410) Oublier(cle); vaines[cle] = DateTime.UtcNow; }
             return gardee?.Valeur;
         }
     }

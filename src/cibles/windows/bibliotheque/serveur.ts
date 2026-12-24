@@ -259,8 +259,10 @@ public static partial class Serveur
     public static async Task<bool> TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
     {
         var uri = Adresse(adresse, null, source, null);
+        var session = Session.Fins;
         var depuis = PreuveRecente.Combien;
         var reponse = await EnFlux(uri, source);
+        if (session != Session.Fins) { reponse.Dispose(); Session.VerifierEncoreLa(session); }
         if (!reponse.IsSuccessStatusCode)
         {
             var corps = await reponse.Content.ReadAsStringAsync();
@@ -286,11 +288,13 @@ public static partial class Serveur
                 await using var entree = await reponse.Content.ReadAsStreamAsync();
                 await using var sortie = System.IO.File.Create(chemin);
                 await entree.CopyToAsync(sortie);
+                Session.VerifierEncoreLa(session);
                 return true;
             }
-            catch (Exception)
+            catch (Exception e)
             {
                 try { System.IO.File.Delete(chemin); } catch (Exception) { }
+                if (e is OperationCanceledException && session != Session.Fins) throw;
                 throw new ErreurHumalis(PasDeReponse, sansReseau: true);
             }
         }
@@ -436,6 +440,7 @@ public static partial class Serveur
             // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
             var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;
             var lue = vide ? null : source is null ? V.LireJson(corps) : ReponseHumalis.Lire(corps, source.Enveloppe);
+            if (lue is not null && reponse.Headers.CacheControl?.NoStore == true) ValeursReservees.Noter(lue);
             suivi?.Changer("repos");
             if (vide) return null;
             var recue = Suivre(lue, dans);
@@ -520,6 +525,20 @@ public static partial class Serveur
         paiementOuvert = false;
         return true;
     }
+}
+
+/// <summary>Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session.</summary>
+public static class ValeursReservees
+{
+    private static readonly List<string> textes = new();
+    public static void Noter(object? v)
+    {
+        if (v is string t) { if (t.Length >= 8 && !textes.Contains(t)) { textes.Add(t); if (textes.Count > 300) textes.RemoveAt(0); } }
+        else if (v is Fiche f) foreach (var x in f.Values) Noter(x);
+        else if (v is System.Collections.IEnumerable l) foreach (var x in l) Noter(x);
+    }
+    public static bool Contient(string texte) => textes.Exists(texte.Contains);
+    public static void Oublier() => textes.Clear();
 }
 
 /// <summary>Qui est connecté : toujours lu sur /auth/me du serveur, jamais deviné par l'application.</summary>
@@ -659,8 +678,17 @@ public static class Session
     /// <summary>La session est finie (déconnexion, expiration) : les variables partagées lues sur le serveur s'effacent.</summary>
     public static event Action? SessionFermee;
 
+    /// <summary>Combien de fois quelqu'un est parti d'ici : une réponse demandée avant ne s'écrit plus après.</summary>
+    public static int Fins { get; private set; }
+    /// <summary>Quelqu'un était là et n'y est plus (une sortie, une session finie, un autre compte) ; jamais pour un visiteur qui se connecte.</summary>
+    public static event Action? PersonnePartie;
+    private static void SignalerDepart() { Fins++; ValeursReservees.Oublier(); PersonnePartie?.Invoke(); }
+    /// <summary>Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer.</summary>
+    internal static void VerifierEncoreLa(int depart) { if (depart != Fins) throw new OperationCanceledException("La session est finie."); }
+
     private static void Oublier()
     {
+        var quelquUn = personne.Valeur is Fiche || Coffre.Lire(ClePersonne) is not null;
         ouverture++;
         coupee = false;
         FermerLesReponses?.Invoke();
@@ -670,6 +698,7 @@ public static class Session
         Coffre.Effacer(ClePersonne);
         personne.Ecrire(null);
         SessionFermee?.Invoke();
+        if (quelquUn) SignalerDepart();
     }
 
     private static bool SessionGardee => Coffre.Lire(CleJeton) is not null || Coffre.Lire(CleRenouvellement) is not null;
@@ -863,7 +892,7 @@ public static class Session
         await demande;
         if (V.Champ(donnees, "appareil") is string && personne.Valeur is Fiche lui) Coffre.Ecrire(CleCompteAppareil, V.T(V.Champ(lui, "id")));
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
-        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
+        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) { SessionFermee?.Invoke(); SignalerDepart(); }
     }
 
     /// <summary>Une réponse de forme inconnue, sans les jetons de la session.</summary>
@@ -972,8 +1001,26 @@ public static class Session
     {
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
         using var adieu = Requete("/auth/logout", HttpMethod.Post, new Fiche());
+        var suite = Coffre.Lire(CleRenouvellement);
         Oublier();
-        try { using var _ = await http.SendAsync(adieu); } catch (Exception) { }
+        try
+        {
+            using var reponse = await http.SendAsync(adieu);
+            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
+            if ((int)reponse.StatusCode == 401 && suite is not null)
+            {
+                using var renouveler = Requete("/auth/refresh", HttpMethod.Post, V.FicheDe(("refreshToken", suite)));
+                using var neuf = await http.SendAsync(renouveler);
+                if (neuf.IsSuccessStatusCode && V.Champ(V.Champ(V.LireJson(await neuf.Content.ReadAsStringAsync()), "data"), "token") is string dernier)
+                {
+                    using var encore = Requete("/auth/logout", HttpMethod.Post, new Fiche());
+                    encore.Headers.Remove("Authorization");
+                    encore.Headers.TryAddWithoutValidation("Authorization", "Bearer " + dernier);
+                    using var _ = await http.SendAsync(encore);
+                }
+            }
+        }
+        catch (Exception) { }
         demande = Relire(voulue: true);
         await demande;
     }

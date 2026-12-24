@@ -4,7 +4,7 @@ import { vibrationKt } from './vibration.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -650,6 +650,11 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('val portee = gestesHumalis');
       e.ligne('androidx.compose.runtime.SideEffect { Routes.ouverte = java.lang.ref.WeakReference(nav) }');
       e.ligne('val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route');
+      e.bloc('androidx.compose.runtime.DisposableEffect(nav) {', () => {
+        e.ligne(`val fermee = { oublierLesPages(nav, ${onglets.length ? `listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})` : 'emptyList()'}) }`);
+        e.ligne('Session.quandSessionFermee.add(fermee)');
+        e.ligne('onDispose { Session.quandSessionFermee.remove(fermee) }');
+      });
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
       const dessinsDuProjet = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
       // La route d'un onglet, sans ses filtres : « problemes?id={id} » s'ouvre par « problemes ».
@@ -1102,6 +1107,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     route: (page, parametres, filtres) => routeKotlin(routes.get(page)!, parametres, filtres),
     partages,
     partagesHorsLigne: new Set(application.partages.filter((p) => p.horsLigne).map((p) => p.nom)),
+    partagesSecrets: new Set(application.partages.filter((p) => p.secret).map((p) => p.nom)),
     fonctions,
     composants: new Map(application.composants.map((c) => [c.nom, c.parametres])),
     composantsExternes: new Set(application.composantsExternes.map((c) => c.nom)),
@@ -1311,6 +1317,15 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       if (privees.length) {
         e.ligne('init { Session.quandSessionFermee += { oublierDonneesDuServeur() } }');
         e.bloc('fun oublierDonneesDuServeur() {', () => { for (const p of privees) e.ligne(`${nomKotlin(p.nom)} = ${valeurs.x(p.initiale)}`); });
+      }
+      // Quelqu'un est parti : ce qu'il avait rempli lui-même aussi, et l'état de ses demandes.
+      const personnelles = aUneConnexion(application) ? application.partages.filter((p) => partagesDeLaPersonne(application).has(p.nom)) : [];
+      if (personnelles.length || (privees.length && etatsPartages.size)) {
+        e.ligne('init { Session.quandPersonnePartie += { oublierLaPersonne() } }');
+        e.bloc('fun oublierLaPersonne() {', () => {
+          for (const p of personnelles) e.ligne(`${nomKotlin(p.nom)} = ${valeurs.x(p.initiale)}`);
+          for (const nom of etatsPartages) e.ligne(`${nomEtatRequete(nom)} = EtatRequete()`.replace('Partage.', ''));
+        });
       }
     });
     ecrireCode('Partage.kt', e.texte());
@@ -1697,7 +1712,11 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       return corps.texte();
     }));
     const activitePrincipale = `${dossierCode}/MainActivity.kt`;
-    fichiers.set(activitePrincipale, fichiers.get(activitePrincipale)!.replace('        setContent { ApplicationHumalis() }', '        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)\n        setContent { ApplicationHumalis() }'));
+    // Quoi que l'application pose autour de sa première page (« ouverture », « vibration legere au toucher »).
+    const lancement = '\n        setContent { ';
+    const activite = fichiers.get(activitePrincipale)!;
+    if (!activite.includes(lancement)) throw new Error("MainActivity.kt a changé : les pages préparées ne savent plus où démarrer.");
+    fichiers.set(activitePrincipale, activite.replace(lancement, () => `\n        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)${lancement}`));
   }
   const avecGardes = avecEnvois || [...fichiers.values()].some((f) => /\bappel(Reussi)?OuGarder\(/.test(f));
   if (avecGardes) ecrireCode('Envois.kt', kotlin(paquet, ENVOIS_KT));

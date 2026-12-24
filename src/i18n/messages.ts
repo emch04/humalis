@@ -49,6 +49,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'Cet appareil ne permet pas cet enregistrement.', en: 'This device does not allow this recording.' },
   { fr: 'Le format demandé ne peut pas être enregistré.', en: 'The requested format cannot be recorded.' },
   { fr: 'L\'enregistrement a échoué.', en: 'The recording failed.' },
+  { fr: "La déconnexion n'est pas finie : le serveur ne répond pas. Elle se terminera toute seule dès qu'il répondra.", en: 'Sign-out is not finished: the server is not responding. It will complete by itself as soon as it answers.' },
   { fr: 'Votre session a expiré. Connectez-vous de nouveau.', en: 'Your session has expired. Sign in again.' },
   // « sinon sur le serveur » : la personne sait que sa question quitte l'appareil.
   { fr: "L'IA de l'appareil n'est pas disponible : votre question est envoyée au serveur.", en: 'The on-device AI is not available: your question is sent to the server.' },

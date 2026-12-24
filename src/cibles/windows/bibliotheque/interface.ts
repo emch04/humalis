@@ -785,6 +785,8 @@ public static class UI
             if (tache is not null) await tache;
         }
         catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }
+        // Le geste d'une session finie pendant sa demande : il s'arrête là, il n'y a rien à dire.
+        catch (OperationCanceledException) { }
         catch (Exception e)
         {
             // Rattrapée pour ne pas fermer l'application, mais signalée : journal avec la ligne Humalis, et « quand une erreur arrive ».

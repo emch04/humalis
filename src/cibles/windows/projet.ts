@@ -4,7 +4,7 @@ import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
-import { partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
 import { CODE_DESSINE_CS, MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { experiencesCs } from '../commun/experiences-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -438,8 +438,16 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
     }
     // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
     const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
+    // Quelqu'un est parti : ce qu'il avait rempli lui-même aussi.
+    const personnelles = aUneConnexion(application) ? application.partages.filter((p) => partagesDeLaPersonne(application).has(p.nom)) : [];
+    if (privees.length || personnelles.length) e.ligne(`static Partage() { ${privees.length ? 'Session.SessionFermee += OublierDonneesDuServeur; ' : ''}${personnelles.length ? 'Session.PersonnePartie += OublierLaPersonne; ' : ''}}`);
+    if (personnelles.length) {
+      e.ligne('public static void OublierLaPersonne()');
+      e.ligne('{');
+      e.indenter(() => { for (const p of personnelles) e.ligne(`${nomCs(p.nom)}.Ecrire(${p.facultatif ? '(object?)null' : x.expr(p.initiale)});`); });
+      e.ligne('}');
+    }
     if (privees.length) {
-      e.ligne('static Partage() { Session.SessionFermee += OublierDonneesDuServeur; }');
       e.ligne('public static void OublierDonneesDuServeur()');
       e.ligne('{');
       e.indenter(() => { for (const p of privees) e.ligne(`${nomCs(p.nom)}.Ecrire(${p.facultatif ? '(object?)null' : x.expr(p.initiale)});`); });
@@ -753,6 +761,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
+    partagesSecrets: new Set(application.partages.filter((p) => p.secret).map((p) => p.nom)),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(options.mesurer ? { mesurer: true } : {}),
     fonctions: fonctionsConnues(application),

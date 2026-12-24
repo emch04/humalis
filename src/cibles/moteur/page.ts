@@ -742,8 +742,14 @@ export class GenerateurMoteur extends GenerateurPage {
           ...(suivi ? [`temoin: ${suivi}`] : []),
         ];
         const appel = `await televerser(${this.lu(action.variable)}, ${adresseJs(action, x, chaine)}, { ${options.join(', ')} }, ${action.resultat !== undefined ? this.lu(action.resultat) : 'null'})`;
-        if (action.resultat !== undefined) e.ligne(`${this.lu(action.resultat)} = ${appel};`);
-        else e.ligne(`${appel};`);
+        if (action.resultat !== undefined) {
+          // Comme une autre réponse : celle d'une session finie, ou d'un envoi dépassé, ne s'écrit pas.
+          const derniere = this.derniere(e, action.resultat);
+          const recue = derniere.replace('$derniere', '$recue');
+          e.ligne(`const ${recue} = ${appel};`);
+          e.ligne(`if (!${derniere}()) return;`);
+          e.ligne(`${this.lu(action.resultat)} = ${recue};`);
+        } else e.ligne(`${appel};`);
         this.apresAppel(e, true, suivi);
         return true;
       }
