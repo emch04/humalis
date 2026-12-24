@@ -86,6 +86,13 @@ describe('un onglet a un nom traduit et un badge', () => {
         expect(lus).not.toMatch(/ColonneHumalis|Column|Box/);
       }
     });
+    it('un onglet touché montre sa page, même si celle d’un autre onglet avait été ouverte par-dessus par le menu', () => {
+      for (const p of [dessinee, simple]) {
+        const app = lire(p.fichiers as never, 'MainActivity.kt');
+        expect(app).toMatch(/ouvrirOngletHumalis\(nav, listOf\([^)]*\), /);
+        expect(app).toMatch(/fun ouvrirOngletHumalis[\s\S]*restoreState = true \}[\s\S]*nav\.currentDestination\?\.route[\s\S]*popUpTo\(nav\.graph\.id\)/);
+      }
+    });
     it('les icônes de la barre prennent sa couleur, même quand leur fichier est écrit en noir', () => {
       expect(lire(dessinee.fichiers as never, 'BarreOnglets.kt')).toMatch(/ColorFilter\.tint\(encre, BlendMode\.SrcIn\)[\s\S]{0,200}sienne\.peindre/);
     });
