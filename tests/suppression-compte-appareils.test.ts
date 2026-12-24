@@ -101,8 +101,8 @@ describe('les applications natives : la base du compte supprimé quitte l’appa
 
   it('Android', () => {
     const code = natif(genererProjetAndroid(pourLaCible(application(), 'android'), options));
-    expect(code).toContain('compte?.let { quandCompteSupprime?.invoke(it) }');
-    expect(code).toContain('Session.quandCompteSupprime = { compte -> for (locale in toutes) locale.oublierCompte(compte) }');
+    expect(code).toContain('compte?.let { for (oublierAussi in quandCompteSupprime) oublierAussi(it) }');
+    expect(code).toContain('Session.quandCompteSupprime.add { compte -> for (locale in toutes) locale.oublierCompte(compte) }');
     expect(code).toContain('effacerBaseLocale(Appli.contexte, reglages.nom + ":" + compte, reglages.chiffree)');
     expect(code).toContain('SQLiteDatabase.deleteDatabase(File(dossier, "humalis-locale-${code}.db"))');
     expect(code).toContain('.deleteEntry("humalis.locale.${code}")');

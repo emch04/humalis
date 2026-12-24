@@ -48,7 +48,7 @@ describe('le bouton quitte l’écran pendant que la session change', () => {
     fun compte(x: String) = mapOf("token" to "jeton-" + x, "refreshToken" to "suite-" + x)
     var fermees = 0; var effacees = ""
     Session.quandSessionFermee.add { fermees++ }
-    Session.quandCompteSupprime = { effacees += it }
+    Session.quandCompteSupprime.add { effacees += it }
     fun dire(quoi: String, fin: String = "") = println("§" + quoi + " : " + (Session.compteGarde ?: "personne") + ", " + (Coffre.lire("humalis.jeton") ?: "rien") + ", " + fermees + " fermée" + fin)
     // La portée d'un composant : elle se ferme quand il quitte l'écran.
     suspend fun quitter(pendant: String = "", action: suspend () -> Unit) {
