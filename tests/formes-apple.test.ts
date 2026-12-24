@@ -129,6 +129,33 @@ page "accueil" :
     expect(sorties).toEqual(['lignes', 'total']);
   });
 
+  it('un calcul commun ne compte que si la forme s’en sert : les composants les portent tous', () => {
+    const p = apple(`variable conversation = "" avec partagee
+variable brouillon = "" avec partagee
+variable total = 2 avec partagee
+variable reste = 1 avec partagee
+calcul resume = "{conversation} et {brouillon}"
+calcul somme = total + reste
+calcul affichage = "{somme} en tout"
+
+composant "Repos" :
+    texte "Rien"
+
+composant "Compte" :
+    texte affichage
+
+widget "w" avec taille petite :
+    Repos
+    Compte
+
+page "accueil" :
+    titre "Accueil"
+    texte resume
+`);
+    const sorties = [...p.lire('Essai/Humalis/Partage.swift').matchAll(/GroupeHumalis\.ecrire\("partage:(\w+)"/g)].map((m) => m[1]).sort();
+    expect(sorties).toEqual(['reste', 'total']);
+  });
+
   it('page dans la barre du système : un MenuBarExtra sur Mac, et l’application ne s’y ouvre pas', () => {
     const p = apple(`page "rapide" dans la barre du systeme avec icone "clock" :\n    titre "Rapide"\n${P}`);
     const app = p.lire('Essai/EssaiApp.swift');
