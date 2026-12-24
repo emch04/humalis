@@ -152,6 +152,12 @@ if (!existante) await sql("UPDATE humalis_scelles_rangs SET rang = 4500 WHERE cl
 const longue = await lire(L); r.longue = [longue.intact, longue.verifiees, longue.entrees.length, longue.entrees[0].meta.nom, (await Promise.all(Array.from({ length: 5 }, () => etat(L)))).every((e) => e[0] && e[1] === 4500)];
 await garde(false); await sql('UPDATE ' + T + " SET message = 'autre' WHERE " + G + ' = $1 AND hash = $2', [L, lignes[4400].at(-1)]); r.auBout = await etat(L); await garde(true);
 if (genre === 'postgres') {
+  // D'autres exemplaires démarrent pendant que celui-ci inscrit : ni eux, ni ses actions n'échouent. L'un d'eux trouve la garde levée : il la remet.
+  const D = await Promise.all(Array.from({ length: 8 }, (_, i) => creer('Charge ' + i))), codes = new Set(); let fini = false;
+  const charge = Promise.all(D.map(async (id) => { for (let i = 0; !fini; i++) codes.add((await renommer(id, 'N' + i)).statut); }));
+  r.exemplaires = []; const premier = serveur;
+  for (let i = 0; i < 5; i++) { if (i === 3) await sql('ALTER TABLE ' + T + ' DISABLE TRIGGER USER'); const autre = await demarrer(); r.exemplaires.push(await etat(D[0]).then((e) => e[0] && autre.enfant.exitCode === null)); await autre.fin(); }
+  fini = true; await charge; serveur = premier; r.codes = [...codes]; r.gardeRemise = await essayer('DELETE FROM ' + T);
   // La sauvegarde se restaure par-dessus un journal scellé, et sa garde revient.
   const C = await creer('Copie'); await remplir(C, 3); await serveur.fin(); const env = { ...process.env, ...reglages };
   const dit = execFileSync('node', ['scripts/sauvegarder.mjs', 'copie.jsonl.gz'], { env, encoding: 'utf8' }); const fichier = /Sauvegarde écrite : (\S+)/.exec(dit)[1];
@@ -207,6 +213,7 @@ describe('le journal scellé attaqué par sa base', () => {
       } else expect(r.partage).toEqual([200, 200, 200, true, 7, null]);
       expect(r.longue).toEqual([true, 4500, 50, 'n4500', true]);
       expect(r.auBout).toEqual([false, 4402 - 1, 'altered']);
+      if (genre === 'postgres') expect([r.exemplaires, r.codes, r.gardeRemise]).toEqual([[true, true, true, true, true], [200], 'refusé']);
       if (genre === 'postgres') expect([r.restauration, r.gardeApres, r.copie]).toEqual([true, ['refusé', 'refusé'], [true, 3, null]]);
       expect(r.erreurs).toBe(false);
     }, 300_000);

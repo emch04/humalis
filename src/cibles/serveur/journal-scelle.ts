@@ -236,14 +236,23 @@ export async function preparerScellesSql(base: BaseSql, tables: string[], genre:
   const rangs = 'CREATE TABLE IF NOT EXISTS humalis_scelles_rangs (cle TEXT PRIMARY KEY, rang BIGINT NOT NULL)';
   const formes = tables.map((t) => 'CREATE TABLE IF NOT EXISTS ' + t + ' (groupe TEXT NOT NULL, rang BIGINT NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, target TEXT NOT NULL, level TEXT NOT NULL, message TEXT NOT NULL, meta TEXT NOT NULL, context TEXT NOT NULL, previous_hash TEXT NOT NULL, recorded_at TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (groupe, rang), UNIQUE (groupe, previous_hash))');
   if (genre === 'postgres') {
-    // Deux exemplaires qui démarrent ensemble passent l'un après l'autre.
+    const refus = ' EXECUTE FUNCTION humalis_scelle_refus()';
+    const parLigne = ' FOR EACH ROW', parGeste = ' FOR EACH STATEMENT';
+    // Vider la table d'un coup ne passe pas par ses lignes, et le compte des inscriptions reçues ne s'efface ni ne recule.
+    const gardes: [table: string, nom: string, quand: string][] = [
+      ...tables.map((t): [string, string, string] => [t, t + '_garde', 'BEFORE UPDATE OR DELETE ON ' + t + parLigne + refus]),
+      ...[...tables, 'humalis_scelles_rangs'].map((t): [string, string, string] => [t, t + '_vider', 'BEFORE TRUNCATE ON ' + t + parGeste + refus]),
+      ['humalis_scelles_rangs', 'humalis_scelles_rangs_garde', 'BEFORE DELETE ON humalis_scelles_rangs' + parLigne + refus],
+      ['humalis_scelles_rangs', 'humalis_scelles_rangs_recul', 'BEFORE UPDATE ON humalis_scelles_rangs' + parLigne + ' WHEN (NEW.rang <= OLD.rang OR NEW.cle <> OLD.cle)' + refus],
+    ];
+    // Tout est déjà en place : rien à verrouiller. Un exemplaire qui démarre ne gêne pas celui qui inscrit en ce moment.
+    const { rows } = await base.query("SELECT count(*) AS n FROM unnest($1::text[], $2::text[]) AS g(t, nom) JOIN pg_trigger d ON d.tgrelid = to_regclass(quote_ident(current_schema()) || '.' || g.t) AND d.tgname = g.nom AND d.tgenabled <> 'D'", [gardes.map(([t]) => t), gardes.map(([, nom]) => nom)]);
+    if (Number(rows[0]?.n) === gardes.length) return;
+    // Deux exemplaires qui démarrent ensemble passent l'un après l'autre. Les tables se retiennent dans l'ordre d'une inscription : le compte, puis le journal.
     await base.query(["SELECT pg_advisory_xact_lock(hashtextextended('humalis_tables', 0))", rangs, ...formes,
+      'LOCK TABLE ' + ['humalis_scelles_rangs', ...tables].join(', ') + ' IN ACCESS EXCLUSIVE MODE',
       "CREATE OR REPLACE FUNCTION humalis_scelle_refus() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''journal scellé : une inscription ne se change pas et ne s''''efface pas''; END'",
-      ...tables.flatMap((t) => ['DROP TRIGGER IF EXISTS ' + t + '_garde ON ' + t, 'CREATE TRIGGER ' + t + '_garde BEFORE UPDATE OR DELETE ON ' + t + ' FOR EACH ROW EXECUTE FUNCTION humalis_scelle_refus()']),
-      // Vider la table d'un coup ne passe pas par ses lignes, et le compte des inscriptions reçues ne s'efface ni ne recule.
-      ...[...tables, 'humalis_scelles_rangs'].flatMap((t) => ['DROP TRIGGER IF EXISTS ' + t + '_vider ON ' + t, 'CREATE TRIGGER ' + t + '_vider BEFORE TRUNCATE ON ' + t + ' FOR EACH STATEMENT EXECUTE FUNCTION humalis_scelle_refus()']),
-      'DROP TRIGGER IF EXISTS humalis_scelles_rangs_garde ON humalis_scelles_rangs', 'CREATE TRIGGER humalis_scelles_rangs_garde BEFORE DELETE ON humalis_scelles_rangs FOR EACH ROW EXECUTE FUNCTION humalis_scelle_refus()',
-      'DROP TRIGGER IF EXISTS humalis_scelles_rangs_recul ON humalis_scelles_rangs', 'CREATE TRIGGER humalis_scelles_rangs_recul BEFORE UPDATE ON humalis_scelles_rangs FOR EACH ROW WHEN (NEW.rang <= OLD.rang OR NEW.cle <> OLD.cle) EXECUTE FUNCTION humalis_scelle_refus()',
+      ...gardes.flatMap(([t, nom, quand]) => ['DROP TRIGGER IF EXISTS ' + nom + ' ON ' + t, 'CREATE TRIGGER ' + nom + ' ' + quand]),
     ].join('; '));
     return;
   }
