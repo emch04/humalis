@@ -10694,6 +10694,22 @@ reads and 40 MB remain, for 30 days.
 The sentence applies to iPhone, iPad, Mac, Android and Windows applications. On the website, a
 page already shows the last known answer of a source while the tab is open.
 
+With `pages gardees sur l'appareil`, the application notices by itself that the server can no
+longer be reached, even while someone is using it. There is nothing to write:
+
+- The device has no network at all: offline at once. Otherwise it takes three failures in a row
+  without an answer, within thirty seconds. Calls that fail together count as one. A refusal from
+  the server is an answer; a relay answering 502, 503 or 504 in its place is not.
+- From the first failure, a small question goes to the server after one second, then after three.
+  A real outage therefore shows in about five seconds; a short gap does not show at all.
+- Offline, each page shows at once what is kept, without waiting. The question goes again after
+  5 seconds, 15 seconds, then every 30; and at once when the network is back or when the person
+  returns to the application. Nothing is sent in the background.
+- On return, the kept changes leave first, then the open page is read again, once. The message
+  stays at least five seconds, so that it does not flicker.
+
+On the website and in the desktop application, this applies to a `session astratra` source.
+
 ### Changes made offline
 
 Someone changes their name in a tunnel, or reads a notification while the server is down: the

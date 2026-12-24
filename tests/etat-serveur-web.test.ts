@@ -157,6 +157,21 @@ describe('le système et la personne', () => {
     dire('visibilitychange');
     await vi.waitFor(() => expect(lectures()).toBe(3), 1500);
   }, 25_000);
+  it('une page réservée ouverte sans le serveur l’attend : la personne n’est pas renvoyée à la connexion', async () => {
+    const source = atelier(s.base);
+    globalThis.fetch = vrai;
+    await s.couper();
+    const p = await pageJouable(source, () => ({}), 'accueil', undefined, { cookie: () => cookie, garde });
+    let prete = false;
+    const attente = p.preparer({ attendre: true }).then(() => { prete = true; });
+    await vi.waitFor(() => expect(p.messages.map(([, t]) => t)).toEqual(['Le serveur ne répond pas.']), 8000);
+    expect(prete).toBe(false);
+    await s.rallumer();
+    await attente;
+    await p.charger();
+    const partages = (await import(/* @vite-ignore */ p.adresses.partages)) as Record<string, { v: any }>;
+    expect(partages.compte!.v.profil.nom).toBe('ada au départ');
+  }, 25_000);
   it('le compte change hors ligne : l’autre ne voit rien de ce qui était gardé', async () => {
     const p = await ouvrir();
     await s.couper();

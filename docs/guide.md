@@ -10810,6 +10810,22 @@ sont jamais gardées. Il reste au plus 400 lectures et 40 Mo, pendant 30 jours.
 La phrase vaut dans les applications iPhone, iPad, Mac, Android et Windows. Sur le site, une page
 montre déjà la dernière réponse connue d'une source, tant que l'onglet est ouvert.
 
+Avec `pages gardees sur l'appareil`, l'application s'aperçoit seule que le serveur n'est plus
+atteint, même pendant qu'on s'en sert. Il n'y a rien à écrire :
+
+- L'appareil n'a aucun réseau : hors ligne tout de suite. Sinon, il faut trois échecs de suite
+  sans réponse, en trente secondes. Des appels ratés ensemble comptent pour un. Un refus du
+  serveur est une réponse ; un relais qui répond 502, 503 ou 504 à sa place n'en est pas une.
+- Dès le premier échec, une petite question part au serveur au bout d'une seconde, puis de trois.
+  Une vraie panne se voit donc en cinq secondes environ ; un petit trou ne se voit pas.
+- Hors ligne, chaque page montre aussitôt ce qui est gardé, sans attendre. La question repart
+  après 5 secondes, 15 secondes, puis toutes les 30 ; et tout de suite quand le réseau revient ou
+  quand la personne revient sur l'application. Rien ne part en arrière-plan.
+- Au retour, les modifications gardées partent d'abord, puis la page ouverte se relit, une fois.
+  Le message reste au moins cinq secondes, pour ne pas clignoter.
+
+Sur le site et l'application de bureau, cela vaut pour une source `session astratra`.
+
 ### Les modifications faites hors ligne
 
 Quelqu'un change son nom dans un tunnel, ou lit une notification pendant que le serveur est en

@@ -14,15 +14,19 @@ const changer = (texte: string, avant: string, apres: string): string => {
 };
 
 /** Chaque appel vers une API suivie dit s'il a eu une réponse. */
-export const appelsAvecEtat = (code: string): string =>
-  changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }));');
+export function appelsAvecEtat(code: string, source: string): string {
+  let t = changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }));');
+  // Une page réservée s'ouvre sans le serveur : elle l'attend, au lieu de croire la personne partie.
+  t = changer(t, 'relireSession({ doux = false,', 'relireSession({ attendre = false, doux = false,');
+  return changer(t, "      const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });", `      const demander = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });\n      const lancer = attendre ? () => jusquAuServeur(SOURCES[${JSON.stringify(source)}], demander) : demander;`);
+}
 
 /** Le transport des sources : une lecture attend le verdict au lieu d'insister ; hors ligne, elle rend ce que l'onglet connaît. */
 export function sourcesAvecEtat(code: string, envois: boolean): string {
   let t = changer(code, 'if (tentative < essais && [429, 502, 503, 504].includes(reponse.status)) {', 'if (tentative < essais && [429, 502, 503, 504].includes(reponse.status) && !(source.compte && relaisMuet(reponse.status, suivre(corps, source.erreur)))) {');
   t = changer(t, 'if (tentative < essais) { await attendre(', 'if (tentative < essais && !source.compte) { await attendre(');
   t = changer(t, 'attente = executerSource(', 'attente = executerSuivie(');
-  t = changer(t, "  try {\n    const { url, entetes } = appelPret(adresse, options, appel, source);", "  try {\n    // La personne insiste (« Réessayer », « recharger ») : la question part tout de suite.\n    if (lecture && appel.contourner && horsLigneDe(source)) await interroger(leSuivi(source));\n    const { url, entetes } = appelPret(adresse, options, appel, source);");
+  t = changer(t, "    cle = (source.session ? 'session' : 'public') + ' ' + url;\n", "    cle = (source.session ? 'session' : 'public') + ' ' + url;\n    // La personne insiste (« Réessayer », « recharger »), ou son geste lit ce que l'onglet ne connaît pas : la question part tout de suite.\n    if (lecture && horsLigneDe(source) && (appel.contourner || (!appel.deja && !dernieresReponses.has(cle)))) await interroger(leSuivi(source));\n");
   const connue = 'extraire(connue, source, appel, actuelle)';
   t = changer(t, '    const message = await messageDeLErreur(erreur, source);', `    if (lecture && erreur instanceof ServeurCoupe) {
       // Ce que l'onglet connaît déjà vaut mieux qu'un échec, et ce n'en est pas un.
@@ -64,7 +68,7 @@ const horsLigneDe = (source) => source.compte === true && leSuivi(source).etat.h
 function leSuivi(source) {
   let suivi = suivis.get(source.base);
   if (!suivi) {
-    suivis.set(source.base, suivi = { base: source.base, etat: new EtatServeur(), minuteur: undefined, question: null, coupes: new Set(), revenus: new Set(), avis: null, date: undefined, ditA: 0 });
+    suivis.set(source.base, suivi = { base: source.base, etat: new EtatServeur(), minuteur: undefined, question: null, coupes: new Set(), revenus: new Set(), retours: new Set(), avis: null, date: undefined, ditA: 0 });
     if (globalThis.navigator?.onLine === false) { suivi.etat.reseau(false, Date.now()); planifier(suivi); }
   }
   return suivi;
@@ -110,6 +114,23 @@ VIDER  if (suivi.etat.horsLigne) return;
   suivi.revenus.clear();
   for (const reprendre of attendent) reprendre();
   if (etait) relireApres();
+  const ouvertures = [...suivi.retours];
+  suivi.retours.clear();
+  for (const reprendre of ouvertures) reprendre();
+}
+/** Sans le serveur, on ne sait pas qui est là : la question attend sa réponse, et le message dit pourquoi. */
+async function jusquAuServeur(source, demander) {
+  const suivi = leSuivi(source);
+  for (;;) {
+    let reprendre;
+    const revenu = new Promise((oui) => { reprendre = () => oui(null); suivi.retours.add(reprendre); });
+    const silence = setTimeout(() => void interroger(suivi), SILENCE);
+    const lue = demander().then(async (reponse) => ((await sansServeur(reponse, source)) ? undefined : reponse), () => undefined);
+    const reponse = await Promise.race([lue, revenu]);
+    clearTimeout(silence);
+    if (reponse) { suivi.retours.delete(reprendre); return reponse; }
+    if (reponse === undefined) { direHorsLigne(suivi, null); await revenu; }
+  }
 }
 /** Attend de savoir : rend la main si le serveur répond, lève ServeurCoupe s'il est hors ligne. */
 function verdict(suivi) {
@@ -155,7 +176,7 @@ function direHorsLigne(suivi, lueA) {
 }
 function montrerAvis(suivi) {
   const montre = suivi.avis === null ? undefined : [...(globalThis.document?.querySelectorAll?.('.humalis-message') ?? [])].find((m) => m.cleHumalis?.endsWith('\n' + suivi.avis));
-  if (!suivi.etat.horsLigne) suivi.date = undefined;
+  if (!suivi.etat.horsLigne && suivi.etat.echecs.length === 0) suivi.date = undefined;
   if (!suivi.etat.affiche) { montre?.remove(); suivi.avis = null; return; }
   if (suivi.date === undefined) return;
   const texte = 'Le serveur ne répond pas.' + (suivi.date === null ? '' : ' Données du ' + new Date(suivi.date).toLocaleString(langueDesRequetes(), { dateStyle: 'short', timeStyle: 'short' }) + '.');

@@ -80,7 +80,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     /** Ce que garde une variable de la page. */
     valeur: (nom: string) => etat.boites[[...page.matchAll(/const (\w+) = signal\(/g)].findIndex((m) => m[1] === nom)]?.v,
     /** La session lue une première fois, comme au chargement du site. */
-    preparer: async () => { await ((await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { relireSession?: () => Promise<void> }).relireSession?.(); },
+    preparer: async (o?: { attendre: boolean }) => { await ((await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { relireSession?: (o?: object) => Promise<void> }).relireSession?.(o); },
     /** « quand la page se charge », que le moteur joue une fois la page posée. */
     charger: async () => options?.auChargement?.(),
     /** Joue l'événement d'une ligne de liste (« quandCliqueLire »), sur cet élément et ce rang. */

@@ -62,7 +62,7 @@ ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== un
 ${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? etatServeurJs(envois) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
-  return etat ? appelsAvecEtat(code) : code;
+  return etat ? appelsAvecEtat(code, sourceSession!.nom) : code;
 }
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {
