@@ -5736,6 +5736,45 @@ serveur "commerce" :
   `seul gerant peut creer comptes` says who may invite.
 - An `en direct` page is only told about changes in its own group.
 
+#### A role in each group
+
+The same person can run one shop and be only a seller in another. `dans chaque` (in each) gives the
+role group by group, and `selon` (according to) names the data that says who is where:
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+    route "membres" :
+        ses membres peuvent lire membre
+        seul gerant peut modifier membre
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        ses membres peuvent lire commande
+        seul gerant peut modifier commande
+```
+
+- The server reads the role again on every request: a role taken away stops working at the next one.
+- A shop the person does not belong to answers "not found" (404), like a shop that does not exist.
+  In their own shop, without the right role, they get 403.
+- `ses membres` (its members) covers every role of the shop.
+- Whoever creates a shop becomes its first named role, here `gerant`, in the same transaction.
+- A shop always keeps at least one `gerant`: the last one can neither leave nor change role.
+- With no shop in the address, a list gathers the person's shops; to create, they name the shop if
+  they have several.
+- An `admin` of the server does not enter a shop they are not a member of.
+- A page does not know which shop is meant: it displays according to the server's answer, and the
+  server is what protects.
+
 #### A database that already exists
 
 An application already in service has its tables. `dans la table` (in the table) and

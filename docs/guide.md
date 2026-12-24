@@ -5731,6 +5731,45 @@ serveur "commerce" :
   `seul gerant peut creer comptes` dit qui peut inviter.
 - Une page `en direct` n'est prévenue que des changements de son groupe.
 
+#### Un rôle dans chaque groupe
+
+La même personne peut tenir une boutique et n'être que vendeuse dans une autre. `dans chaque`
+donne le rôle groupe par groupe, et `selon` nomme la donnée qui dit qui est où :
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur dans chaque boutique selon membre
+    donnee boutique :
+        nom : texte
+    donnee membre par boutique :
+        compte : texte
+        role : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" :
+        connecte peut creer boutique
+        ses membres peuvent lire boutique
+        seul gerant peut modifier boutique
+    route "membres" :
+        ses membres peuvent lire membre
+        seul gerant peut modifier membre
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        ses membres peuvent lire commande
+        seul gerant peut modifier commande
+```
+
+- Le serveur relit le rôle à chaque requête : un rôle retiré ne sert plus dès la requête suivante.
+- Une boutique où la personne n'est pas répond « introuvable » (404), comme une boutique qui
+  n'existe pas. Dans la sienne, sans le bon rôle, elle reçoit 403.
+- `ses membres` vaut pour tous les rôles de la boutique.
+- Qui crée une boutique en devient le premier rôle nommé, ici `gerant`, dans la même transaction.
+- Une boutique garde toujours au moins un `gerant` : le dernier ne peut ni partir ni changer de rôle.
+- Sans boutique dans l'adresse, une liste réunit celles de la personne ; pour créer, elle nomme la
+  boutique si elle en a plusieurs.
+- Un `admin` du serveur n'entre pas dans une boutique dont il n'est pas membre.
+- Une page ne sait pas de quelle boutique il s'agit : elle affiche selon la réponse du serveur, et
+  c'est le serveur qui protège.
+
 #### Une base qui existe déjà
 
 Une application déjà en service a ses tables. `dans la table` et `dans la colonne` disent où
