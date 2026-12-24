@@ -1,4 +1,5 @@
 import { ModeleAAdapter } from '../commun/modele-a-adapter.js';
+import { ENSEMBLE_TS } from './ensemble.js';
 import { codeGardeDesMembres, codePremierMembre, MEMBRES_TS } from './membres.js';
 import { avecModuleRefus, avecRefusPersonnalises, REFUS_TS } from './refus.js';
 import { avecTablesExistantes, codeDemarrageTables, constanteTables, TABLES_TS } from './tables-existantes.js';
@@ -322,6 +323,7 @@ function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map
   fichiers.set('src/humalis/sqlite.ts', SQLITE);
   fichiers.set('src/humalis/mysql.ts', MYSQL);
   fichiers.set('src/humalis/postgres.ts', codeReglagesPostgres(true));
+  fichiers.set('src/humalis/ensemble.ts', ENSEMBLE_TS);
   if (serveur.projet) fichiers.set('src/humalis/services.ts', servicesTs(serveur, hybride));
   fichiers.set('src/humalis/documents.ts', documentsTs({ securite: avecSecurite(serveur), comptes: avecComptes(serveur), taches: Boolean(serveur.taches?.length), ia: avecIa(serveur) }));
   fichiers.set('src/humalis/envois.ts', ENVOIS);
@@ -576,8 +578,8 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false, versions:
         ...(serveur.fidelite ? { '@astratra/loyalty': v.loyalty } : {}),
         // @astratra/flags : le serveur recalcule la variante de chaque mesure d'expérience.
         ...(serveur.experiences?.length ? { '@astratra/flags': v.flags } : {}),
-        // @astratra/notify : les e-mails, et les notifications web (Web Push écrit dans le paquet, sans web-push).
-        ...(avecEmails(serveur) || avecNotifications(serveur) ? { '@astratra/notify': v.notify } : {}),
+        // @astratra/notify : les e-mails, les codes par SMS de la double authentification, et les notifications web (Web Push écrit dans le paquet, sans web-push).
+        ...(avecEmails(serveur) || avecNotifications(serveur) || serveur.doubleAuthentification ? { '@astratra/notify': v.notify } : {}),
         ...(avecEmails(serveur) ? { nodemailer: '10.6.6' } : {}),
         ...(bon ? { '@astratra/pdf': v.pdf } : {}),
         ...(avecIa(serveur) ? { '@astratra/resilience': v.resilience } : {}),
@@ -3338,7 +3340,7 @@ import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
 import { hashPassword, isStrongPassword } from '@astratra/security';
 import { createPostgresUsersStore } from '@astratra/store-postgres';
 import pg from 'pg';
-import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
+import { nouveauClientPostgres, reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
 ${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${serveur.experiences?.length ? "import { creerExperiencesDocuments, creerExperiencesSql } from './humalis/experiences.js';\n" : ''}${avecTranscription(serveur) ? "import { reglageTranscription } from './humalis/transcription.js';\n" : ''}${avecAgents(serveur) ? "import { magasinAccordsPostgres, magasinAccordsSqlite, magasinConversationsPostgres, magasinConversationsSqlite, verifierReglagesAgents, verrouToursPartage } from './humalis/agents.js';\n" : ''}${(!avecAgents(serveur) && avecAccordsMcp(serveur)) || avecMcpServeur(serveur) ? `import { ${[...(!avecAgents(serveur) && avecAccordsMcp(serveur) ? ['magasinAccordsMcpPostgres', 'magasinAccordsMcpSqlite'] : []), ...(avecMcpServeur(serveur) ? ['magasinOAuthBase'] : [])].join(', ')} } from './humalis/mcp.js';\n` : ''}${avecSens(serveur) ? "import { magasinSensBase } from './humalis/sens.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
 import { ouvrirCoffre } from './humalis/coffre.js';${importScelles(serveur)}${avecTablesExistantes(serveur) ? "\nimport { comptesExistants, creerStockageTable, lireTablesExistantes, verifierLesSessions, type DescriptionTable } from './humalis/tables.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
@@ -3346,6 +3348,7 @@ import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } f
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
 import { creerStockageMemoire, creerStockagePostgres } from './humalis/stockage.js';
 import { creerStockageSqlite, ouvrirSqlite, preparerTableSqlite, transactionSqlite, type BaseSqlite } from './humalis/sqlite.js';${avecSynchro(serveur) ? "\nimport { creerJournalSqlite } from './humalis/synchro-sqlite.js';\nimport { creerJournalMysql } from './humalis/synchro-mysql.js';" : ''}
+import { creationsReprises, tourPostgres } from './humalis/ensemble.js';
 import { canalMysql, cheminJson, connexionMysql, creerStockageMysql, ouvrirMysql, preparerTableMysql, transactionMysql, type BaseMysql } from './humalis/mysql.js';
 import { canalDocuments, creerClesDocuments, creerComptesDocuments, creerEnvoisDocuments, creerRevocationsDocuments, creerSessionsDocuments, creerStockageDocuments, ouvrirDocuments, preparerCollection, transactionDocuments, type BaseDocuments${avecSecurite(serveur) ? ', creerSecuriteDocuments' : ''}${comptes ? ', creerJetonsDocuments' : ''}${serveur.taches?.length ? ', reclamerDocuments' : ''}${avecIa(serveur) ? ', compterDocuments' : ''} } from './humalis/documents.js';${avecSynchro(serveur) ? "\nimport { creerJournalDocuments } from './humalis/synchro-documents.js';" : ''}
 
@@ -3449,6 +3452,15 @@ if (!pool && !sqlite && !mysql && !documents) {
 // Les magasins du serveur (comptes, sessions, envois, coffre…) écrivent leurs requêtes une fois ; SQLite les
 // reçoit par la même porte, et traduit les quelques tournures qui lui manquent (versSqlite).
 const sql = (pool ?? sqlite ?? mysql) as unknown as pg.Pool | null;
+if (pool) creationsReprises(pool);
+// Plusieurs exemplaires lancés ensemble préparent la base l'un après l'autre (tables, premier administrateur, coffre).
+let rendreLeTour: () => Promise<void> = async () => undefined;
+try {
+  if (pool) rendreLeTour = await tourPostgres(nouveauClientPostgres(adresseBase!, pg as never) as unknown as pg.Client);
+  else if (mysql) rendreLeTour = await mysql.tour();
+} catch (erreur) {
+  arreter('La base ne répond pas : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
+}
 
 ${avecModuleCache(serveur) ? `// HUMALIS_CACHE_ADRESSE : Redis (ou Valkey) garde le cache et porte les annonces de tous les exemplaires.
 try {
@@ -3480,8 +3492,13 @@ if (email && motDePasse && !(await usersStore.findByEmail(email))) {
   if (!isStrongPassword(motDePasse)) {
     arreter('HUMALIS_ADMIN_MOT_DE_PASSE est trop faible : 8 caractères minimum, avec majuscule, minuscule, chiffre et caractère spécial.');
   }
-  await usersStore.create({ email, role: 'admin', passwordHash: await hashPassword(motDePasse) });
-  console.log(\`Administrateur créé : \${email}\`);
+  try {
+    await usersStore.create({ email, role: 'admin', passwordHash: await hashPassword(motDePasse) });
+    console.log(\`Administrateur créé : \${email}\`);
+  } catch (erreur) {
+    // Un autre exemplaire vient de le créer : c'est ce qu'on voulait.
+    if (!(await usersStore.findByEmail(email))) throw erreur;
+  }
 }
 
 let session: ReglagesSession;
@@ -3517,7 +3534,8 @@ const classeAvec = <T extends Function>(base: T, prototype: object): T => {
 const auditeur = createServer({ IncomingMessage: classeAvec(IncomingMessage, prototypes.request), ServerResponse: classeAvec(ServerResponse, prototypes.response) }, app as unknown as RequestListener);${avecWebsockets(serveur) ? `
 // Les websockets et les salons : leurs demandes de connexion (« Upgrade ») passent par ce serveur HTTP.
 (app as unknown as { brancherWebsockets?: (serveurHttp: unknown) => void }).brancherWebsockets?.(auditeur);` : ''}
-${codeConnexionsDuRelais('auditeur')}if (ecoute) auditeur.listen(port, ecoute, pret);
+${codeConnexionsDuRelais('auditeur')}await rendreLeTour();
+if (ecoute) auditeur.listen(port, ecoute, pret);
 else auditeur.listen(port, pret);
 ${codeArret()}`;
 }
