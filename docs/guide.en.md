@@ -6103,6 +6103,59 @@ The page reads it like a route: `envoyer requete vers "commandes/resume" dans re
 data is separated by group, a manager only counts their own. The server reads the lines one by
 one to calculate: very large tables will need measuring.
 
+#### Exact path and response
+
+By default, `route "commandes" :` listens on `/api/commandes` and returns a plain JSON array or record. To match an existing API, add `a l'adresse "…"` and `repondre dans "…"`:
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur
+    donnee boutique :
+        nom : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" a l'adresse "/shops" :
+        seuls gerant et vendeur peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops"
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        seuls gerant et vendeur peuvent lire commande
+        seul gerant peut modifier commande
+        repondre dans "orders" et "order"
+```
+
+- `a l'adresse "…"` replaces `/api/<name>`. Pages and generated apps (web, Apple, Android, Windows) that call the route by its name (`"commandes"`) follow the new path, and OpenAPI does too.
+- A `:boutique` segment maps to the group (`par boutique`) or a field on the record; another group returns 404, and crafted path segments (`..`, `%2f`, null byte) are rejected (400).
+- `repondre dans "orders"` wraps lists (`{"orders":[…]}`); `repondre dans "orders" et "order"` wraps single records as well (`{"order":…}`).
+- Overlapping paths, or paths already owned by the server (`/auth/…`, `/health`, `/sante`, `/openapi.json`, `/documentation`), fail to compile with the line number.
+
+For a custom endpoint that is not tied to a data table, use `quand on recoit`:
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee trace :
+        titre : texte
+    route "traces" a l'adresse "/v1/traces" :
+        seul gerant peut lire trace
+    quand on recoit POST "/v1/envoi" avec titre : texte :
+        tout le monde peut l'appeler
+        si titre est "doublon" :
+            refuser 409 "Already received"
+        creer trace avec titre = titre
+        repondre 202 avec fiche avec recu vrai
+    quand on recoit GET "/v1/etat/:code" :
+        connecte peut l'appeler
+        repondre 200 avec fiche avec code code
+    quand on recoit DELETE "/v1/cache" :
+        seul gerant peut l'appeler
+        repondre 204
+```
+
+- Supported methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- Access rules: `tout le monde peut l'appeler`, `connecte peut l'appeler`, `seul … peut l'appeler` (`seuls … et … peuvent l'appeler`). Without a rule, the endpoint is denied to everyone (403).
+- Server protections (anti-CSRF check with session cookies, body size limits, rate limits, security headers) stay enabled by default.
+
 #### A scheduled task
 
 ```humalis

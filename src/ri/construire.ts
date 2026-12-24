@@ -46,7 +46,8 @@ import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/
 import { formeIa, numeroEtiquettes } from '../analyse/ia-outils.js';
 import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { parametresDuChemin } from '../analyse/adresses-serveur.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
@@ -484,6 +485,16 @@ function outilsIaDuServeur(ri: ServeurRI, serveur: Serveur, programme: Programme
 function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   const captureErreurs = serveur.captureErreurs ? lireCapture('serveur', serveur.captureErreurs, () => undefined) : undefined;
   const avantRequetes = serveur.avantRequetes?.length ? serveur.avantRequetes.map((a) => traduireAvantRequete(a, serveur, () => undefined)) : undefined;
+  const requetesLibres = serveur.requetesLibres?.length
+    ? serveur.requetesLibres.map((rl) => ({
+        methode: rl.methode,
+        chemin: rl.chemin,
+        ...(rl.qui !== undefined ? { qui: rl.qui } : {}),
+        ...(rl.parametres?.length ? { parametres: rl.parametres.map((p) => ({ nom: p.nom, type: p.type })) } : {}),
+        corps: traduireRequeteLibre(rl, parametresDuChemin(rl.chemin), serveur, () => undefined),
+        ligne: rl.ligne,
+      }))
+    : undefined;
   const fidelite = serveur.fidelite;
   const donneesComptes = new Set(serveur.donnees.filter((d) => d.comptes).map((d) => d.nom));
   const routeComptes = serveur.routes.find((r) => donneesComptes.has(r.regles[0]?.donnee ?? '') && !r.regles[0].soi);
@@ -529,6 +540,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   return {
     ...(captureErreurs ? { captureErreurs } : {}),
     ...(avantRequetes?.length ? { avantRequetes } : {}),
+    ...(requetesLibres?.length ? { requetesLibres } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     nom: serveur.nom,
@@ -546,6 +558,8 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
         const direct = analyse.directs.has(adresseNormalisee(route.adresse));
         return {
           adresse: route.adresse,
+          ...(route.chemin !== undefined ? { chemin: route.chemin } : {}),
+          ...(route.enveloppe ? { enveloppe: { liste: route.enveloppe.liste, ...(route.enveloppe.fiche !== undefined ? { fiche: route.enveloppe.fiche } : {}) } } : {}),
           donnee: route.regles[0].donnee,
           droits,
           ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}),
@@ -565,8 +579,8 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           ligne: route.ligne,
         };
       }),
-    ...(routeComptes ? { routeComptes: { adresse: routeComptes.adresse, droits: droitsDeRoute(routeComptes), ligne: routeComptes.ligne } } : {}),
-    ...(routeMonCompte ? { routeMonCompte: { adresse: routeMonCompte.adresse, ligne: routeMonCompte.ligne, lire: actionsSurSoi.has('lire'), supprimer: actionsSurSoi.has('supprimer') } } : {}),
+    ...(routeComptes ? { routeComptes: { adresse: routeComptes.adresse, ...(routeComptes.chemin !== undefined ? { chemin: routeComptes.chemin } : {}), droits: droitsDeRoute(routeComptes), ligne: routeComptes.ligne } } : {}),
+    ...(routeMonCompte ? { routeMonCompte: { adresse: routeMonCompte.adresse, ...(routeMonCompte.chemin !== undefined ? { chemin: routeMonCompte.chemin } : {}), ligne: routeMonCompte.ligne, lire: actionsSurSoi.has('lire'), supprimer: actionsSurSoi.has('supprimer') } } : {}),
     ...(serveur.emails ? { emails: true } : {}),
     ...(serveur.invitations ? { invitations: serveur.invitations.page } : {}),
     ...(serveur.inscriptionLibre ? { inscriptionLibre: serveur.inscriptionLibre } : {}),
@@ -748,7 +762,8 @@ class Construction {
       if (instruction.type === 'Variable' && instruction.calcul && instruction.valeur.type === 'PlusProches') {
         const p = instruction.valeur;
         etat.push({ nom: instruction.nom, type: this.analyse.types.get(instruction) ?? INCONNU, initiale: { type: 'liste', elements: [] }, ligne: instruction.ligne });
-        recherchesSens.push({ variable: instruction.nom, adresse: adresseNormalisee(this.analyse.recherchesSens.get(p) ?? p.donnee), donnee: p.donnee, nombre: p.nombre, texte: this.valeur(p.texte), ligne: instruction.ligne });
+        const brute = this.analyse.recherchesSens.get(p) ?? p.donnee;
+        recherchesSens.push({ variable: instruction.nom, adresse: brute.startsWith('/') ? brute : adresseNormalisee(brute), donnee: p.donnee, nombre: p.nombre, texte: this.valeur(p.texte), ligne: instruction.ligne });
         continue;
       }
       if (instruction.type === 'Variable' && instruction.calcul) {

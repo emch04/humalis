@@ -26,7 +26,8 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     // Les routes du temps réel (« interne » : discussions, présence, appels, réunions) comprises : leur adresse est
     // celle que le service sert. Elles manquaient : par le relais, tout le temps réel répondait 404, sauf les listes
     // en direct.
-    for (const r of s.routes) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    for (const r of s.routes) lignes.push({ chemin: r.chemin ?? '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    for (const rl of s.requetesLibres ?? []) lignes.push({ chemin: rl.chemin, service: s.nom });
     for (const r of s.routesAgents ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const r of s.routesMcp ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     if (s.routesMcp?.length) {
@@ -42,7 +43,7 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     for (const x of s.salons ?? []) lignes.push({ chemin: '/humalis/salons/' + x.nom, service: s.nom });
     for (const w of s.websockets ?? []) lignes.push({ chemin: '/ws/' + w.nom, service: s.nom });
     // Les routes servies hors des données : « son compte » (route « moi ») et la liste des comptes (admin).
-    for (const r of [s.routeMonCompte, s.routeComptes]) if (r) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    for (const r of [s.routeMonCompte, s.routeComptes]) if (r) lignes.push({ chemin: r.chemin ?? '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     // Ce que l'analyse permet dans un seul service du projet.
     if (s.droitIa !== undefined) lignes.push({ chemin: '/auth/ia', service: s.nom });
     if (s.paiements) lignes.push({ chemin: '/paiements', service: s.nom });

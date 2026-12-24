@@ -588,7 +588,7 @@ export class GenerateurPage implements HoteActions {
       // du texte ; Compose annule la lecture précédente quand le texte change.
       for (const r of this.ecran.recherchesSens ?? []) {
         const texte = this.valeurs.t(r.texte);
-        e.ligne(`LaunchedEffect(${texte}) { delay(300); Serveur.proches(${chaineKotlin('/api/' + r.adresse)}, ${texte}, ${r.nombre})?.let { ${nomKotlin(r.variable)} = it } }`);
+        e.ligne(`LaunchedEffect(${texte}) { delay(300); Serveur.proches(${chaineKotlin(r.adresse.startsWith('/') ? r.adresse : '/api/' + r.adresse)}, ${texte}, ${r.nombre})?.let { ${nomKotlin(r.variable)} = it } }`);
       }
       // Une fenêtre se ferme avec la page qu'une autre couvre ; un bloc caché ou montré le reste.
       const posees = new Set(fenetresDe(this.ecran.vue));

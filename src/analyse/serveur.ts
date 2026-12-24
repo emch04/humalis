@@ -8,8 +8,9 @@ import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
-import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireRequeteLibre, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
+import { analyserCheminServeur, motifDeRequeteLibre, motifsDeRoute, motifsSeRecouvrent, verifierAdresseReservee, type MotifRoute } from './adresses-serveur.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -339,6 +340,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   }
 
   const adresses = new Map<string, number>();
+  const motifsVus: { clef: string; motif: MotifRoute }[] = [];
   const servies = new Set<string>();
   const nomsActions = new Map<string, number>();
   for (const route of serveur.routes) {
@@ -350,10 +352,22 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     if (!route.interne && !/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i.test(route.adresse)) {
       erreur(`« ${route.adresse} » ne peut pas servir d’adresse à une route : écris des lettres sans accent, des chiffres et des tirets, par exemple route "commandes".`, route.ligne);
     }
+    const estDonnee = !route.droitAgent && !route.droitsMcp?.length;
+    let parametresChemin: string[] = [];
+    if (route.chemin !== undefined) {
+      const lu = analyserCheminServeur(route.chemin, route.ligne, { pourRouteDonnee: estDonnee });
+      if ('erreur' in lu) {
+        erreur(lu.erreur, lu.ligne);
+      } else {
+        parametresChemin = lu.ok.parametres;
+        const reservee = verifierAdresseReservee(lu.ok, serveur, route.ligne);
+        if (reservee) erreur(reservee, route.ligne);
+      }
+    }
 
     if (route.droitAgent) {
       const da = route.droitAgent;
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.droitsMcp?.length) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe || route.droitsMcp?.length) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
       }
       if (da.qui === 'tout_le_monde') {
@@ -366,7 +380,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
 
     if (route.droitsMcp?.length) {
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.enveloppe) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler « agent externe » et d’autres règles : écrivez une route dédiée pour les outils MCP.`, route.droitsMcp[0]!.ligne);
       }
       const mcpVus = new Set<string>();
@@ -519,6 +533,100 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     }
     if (route.cache && (serveur.donnees.find((d) => d.nom === servie)?.comptes)) {
       erreur(`les comptes ne se gardent pas en cache : retirez « en cache pendant » de la route « ${route.adresse} ».`, route.cache.ligne);
+    }
+    if (route.enveloppe) {
+      const INTERDITES = new Set(['__proto__', 'constructor', 'prototype']);
+      for (const cle of [route.enveloppe.liste, ...(route.enveloppe.fiche !== undefined ? [route.enveloppe.fiche] : [])]) {
+        if (cle.trim() === '') {
+          erreur(`« repondre dans » demande un nom de clé non vide (par exemple repondre dans "orders").`, route.enveloppe.ligne);
+        } else if (INTERDITES.has(cle)) {
+          erreur(`« ${cle} » ne peut pas servir de clé dans « repondre dans » : choisissez un autre nom.`, route.enveloppe.ligne);
+        }
+      }
+    }
+    if (parametresChemin.length > 0 && servie !== undefined) {
+      const donneeServie = serveur.donnees.find((d) => d.nom === servie);
+      if (donneeServie) {
+        const connus = [
+          ...(donneeServie.par && donneeServie.par !== 'compte' ? [donneeServie.par] : []),
+          ...donneeServie.champs.map((c) => c.nom),
+        ];
+        const clesConnues = new Set(connus.map((n) => simplifier(n)));
+        for (const param of parametresChemin) {
+          if (!clesConnues.has(simplifier(param))) {
+            erreur(
+              `dans l'adresse « ${route.chemin} » de la route « ${route.adresse} », le morceau « :${param} » ne correspond ni au groupe ni à un champ de « ${donneeServie.nom} ». Connus : ${connus.join(', ') || 'aucun'}.${proposerNom(param, connus)}`,
+              route.ligne,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Détection des adresses qui se recouvrent entre routes du serveur.
+  for (const route of serveur.routes) {
+    if (route.interne) continue;
+    const clef = `route:${route.adresse}:${route.ligne}`;
+    const motifs = motifsDeRoute(route, serveur);
+    let dejaSignale = false;
+    for (const motif of motifs) {
+      for (const autre of motifsVus) {
+        if (autre.clef === clef) continue;
+        if (motifsSeRecouvrent(motif, autre.motif)) {
+          if (!dejaSignale) {
+            erreur(
+              `l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`,
+              motif.ligne,
+            );
+            dejaSignale = true;
+          }
+          break;
+        }
+      }
+      if (dejaSignale) break;
+    }
+    for (const motif of motifs) motifsVus.push({ clef, motif });
+  }
+
+  // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : validation, droits et conflits.
+  for (const rl of serveur.requetesLibres ?? []) {
+    let paramsChemin: string[] = [];
+    const lu = analyserCheminServeur(rl.chemin, rl.ligne);
+    if ('erreur' in lu) {
+      erreur(lu.erreur, lu.ligne);
+    } else {
+      paramsChemin = lu.ok.parametres;
+      const reservee = verifierAdresseReservee(lu.ok, serveur, rl.ligne);
+      if (reservee) erreur(reservee, rl.ligne);
+    }
+    const vusParams = new Set(paramsChemin.map((p) => simplifier(p)));
+    for (const p of rl.parametres ?? []) {
+      const cle = simplifier(p.nom);
+      if (vusParams.has(cle)) {
+        erreur(`le paramètre « ${p.nom} » est déjà déclaré dans « quand on recoit ${rl.methode} "${rl.chemin}" ».`, p.ligne);
+      }
+      vusParams.add(cle);
+    }
+    if (!rl.qui) {
+      avertissement(`personne ne peut appeler « ${rl.methode} ${rl.chemin} » : cette adresse sera refusée à tout le monde. Ajoutez « tout le monde peut l'appeler », « connecte peut l'appeler » ou « seul … peut l'appeler ».`, rl.ligne);
+    }
+    traduireRequeteLibre(rl, paramsChemin, serveur, erreur);
+
+    const motif = motifDeRequeteLibre(rl);
+    if (motif) {
+      const clef = `libre:${rl.methode}:${rl.chemin}:${rl.ligne}`;
+      for (const autre of motifsVus) {
+        if (autre.clef === clef) continue;
+        if (motifsSeRecouvrent(motif, autre.motif)) {
+          erreur(
+            `l'adresse de ${motif.libelle} recouvre celle de ${autre.motif.libelle} (ligne ${autre.motif.ligne}) : choisissez des adresses qui ne se recouvrent pas.`,
+            motif.ligne,
+          );
+          break;
+        }
+      }
+      motifsVus.push({ clef, motif });
     }
   }
 

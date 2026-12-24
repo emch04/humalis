@@ -239,7 +239,8 @@ export function outilsIaDuProgramme(programme: Pick<Programme, 'pages' | 'serveu
 export const numeroEtiquettes = (toutes: readonly string[][], etiquettes: readonly string[]): number => toutes.findIndex((e) => JSON.stringify(e) === JSON.stringify(etiquettes));
 
 /** La route qui liste une donnée (la première qui a « … peut lire donnee »), pour « les N plus proches » d'une page. */
-export function routeQuiLit(serveur: { routes: { adresse: string; regles: { donnee: string; actions: string[]; parIdentifiant?: boolean }[] }[] }, donnee: string): string | undefined {
+export function routeQuiLit(serveur: { routes: { adresse: string; chemin?: string; regles: { donnee: string; actions: string[]; parIdentifiant?: boolean }[] }[] }, donnee: string): string | undefined {
   // « … peut lire article par identifiant » ne permet pas de lister : la recherche ne passe pas par elle.
-  return serveur.routes.find((r) => r.regles.some((x) => simplifier(x.donnee) === simplifier(donnee) && x.actions.includes('lire') && !x.parIdentifiant))?.adresse;
+  const route = serveur.routes.find((r) => r.regles.some((x) => simplifier(x.donnee) === simplifier(donnee) && x.actions.includes('lire') && !x.parIdentifiant));
+  return route ? (route.chemin ?? route.adresse) : undefined;
 }

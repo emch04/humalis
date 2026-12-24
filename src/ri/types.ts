@@ -505,6 +505,7 @@ type InstructionServeurSeule =
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'fileAttente'; nom: string; essais: number; fiches: string[]; locaux: string[]; corps: InstructionServeurRI[] }
   | { type: 'refuser'; message: ValeurServeurRI; statut?: number }
+  | { type: 'repondre'; statut: number; valeur?: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
@@ -581,6 +582,15 @@ export interface ServeurRI {
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
   /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
   avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
+  /** « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" avec … : ». */
+  requetesLibres?: {
+    methode: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    chemin: string;
+    qui?: QuiPeut;
+    parametres?: { nom: string; type: TypeChamp }[];
+    corps: InstructionServeurRI[];
+    ligne: number;
+  }[];
   captureErreurs?: CaptureRI;
   /** Version du projet (site.version), pour erreur.version sur le serveur. */
   version?: string;
@@ -619,6 +629,10 @@ export interface ServeurRI {
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {
     adresse: string;
+    /** « a l'adresse "/shops/:boutique/orders" » : remplace /api/<adresse>. */
+    chemin?: string;
+    /** « repondre dans "orders" » ou « repondre dans "orders" et "order" » : enveloppe JSON des listes et des fiches. */
+    enveloppe?: { liste: string; fiche?: string };
     donnee: string;
     /** Une route du temps réel : servie par src/cibles/serveur/temps-reel.ts, pas par le code ordinaire des routes. */
     interne?: string;
@@ -660,12 +674,12 @@ export interface ServeurRI {
     ligne: number;
   }[];
   /** « seul admin peut lire comptes » : la route des comptes de la connexion, servie par les packs et non par une table. */
-  routeComptes?: { adresse: string; droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; ligne: number };
+  routeComptes?: { adresse: string; chemin?: string; droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; ligne: number };
   /**
    * « connecte peut lire son compte » : une liste d'une seule fiche, celle de la personne connectée (`lire`).
    * « connecte peut supprimer son compte » : la personne supprime son propre compte (`supprimer`).
    */
-  routeMonCompte?: { adresse: string; ligne: number; lire: boolean; supprimer: boolean };
+  routeMonCompte?: { adresse: string; chemin?: string; ligne: number; lire: boolean; supprimer: boolean };
   /** « emails ». */
   emails?: boolean;
   /** « invitations vers "bienvenue" » : la page qu'ouvre le lien. */

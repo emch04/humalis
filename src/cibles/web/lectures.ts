@@ -19,7 +19,7 @@ export interface LectureDuChargement {
 /** Les adresses (« /api/produits ») des routes du serveur que tout le monde peut lire. */
 export function routesPubliques(application: Application): Set<string> {
   return new Set(
-    application.serveurs.flatMap((s) => s.routes.filter((r) => r.droits.lire === 'tout_le_monde').map((r) => `/api/${r.adresse.replace(/^\/+/, '')}`)),
+    application.serveurs.flatMap((s) => s.routes.filter((r) => r.droits.lire === 'tout_le_monde').map((r) => r.chemin ?? `/api/${r.adresse.replace(/^\/+/, '')}`)),
   );
 }
 

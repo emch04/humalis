@@ -5,7 +5,7 @@
  */
 import type { RegleChampRI, ServeurRI, ValeurLieeRI } from '../../ri/types.js';
 import { camel, pascal } from '../web/noms.js';
-import { codePortee } from './separation.js';
+import { codePortee, type ParamGroupe } from './separation.js';
 
 const chaine = (texte: string) => JSON.stringify(texte);
 const cle = (champ: string) => `fiche[${chaine(camel(champ))}]`;
@@ -262,23 +262,43 @@ ${paye ? `          if (modifie === 'payee') {
 ` : ''}`;
 }
 
-export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, schema: string, emails: string, separee?: string, apresCreation = '', annonceApresCreation = false): string {
+export function codeCreation(
+  serveur: ServeurRI,
+  route: Route,
+  donnee: Donnee,
+  schema: string,
+  emails: string,
+  separee?: string,
+  apresCreation = '',
+  annonceApresCreation = false,
+  paramGroupe?: ParamGroupe,
+  paramsChamps: { param: string; champ: string }[] = [],
+): string {
   const nom = camel(route.donnee);
   // Une donnée qui a un fichier : il est déjà reçu et rangé (src/humalis/fichiers.ts), la fiche le garde.
   const fichier = donnee.champs.find((c) => c.type.genre === 'fichier');
-  const verifier = `const envoi = verifierEnvoi(${schema}, req.body, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
+  const champsParamSchema = paramsChamps.filter((p) => {
+    const ch = donnee.champs.find((c) => camel(c.nom) === p.champ);
+    return ch !== undefined && ch.regle === undefined;
+  });
+  const corpsAValider =
+    champsParamSchema.length > 0
+      ? `({ ...(req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {}), ${champsParamSchema.map((p) => `${chaine(p.champ)}: String(req.params[${chaine(p.param)}] ?? '')`).join(', ')} })`
+      : 'req.body';
+  const verifier = `const envoi = verifierEnvoi(${schema}, ${corpsAValider}, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
+  const envelopper = (expr: string) => (route.enveloppe?.fiche ? `{ ${chaine(route.enveloppe.fiche)}: ${expr} }` : expr);
   const creations = route.creations ?? [];
-  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '') {
+  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '' && paramsChamps.length === 0) {
     return `          ${verifier}
           if ('erreur' in envoi) res.status(400).json({ erreur: envoi.erreur });
-          else res.status(201).json(await stockages.${nom}.creer(envoi.valeur));`;
+          else res.status(201).json(${envelopper(`await stockages.${nom}.creer(envoi.valeur)`)});`;
   }
   const groupe = separee !== undefined && donnee.par !== undefined;
   const champGroupe = donnee.par !== undefined ? chaine(camel(donnee.par)) : '';
   const lignes = [
     ...(separee !== undefined
       ? [
-          `${codePortee(separee, 'creer').trimEnd()}`,
+          `${codePortee(separee, 'creer', paramGroupe).trimEnd()}`,
           ...(groupe
             ? [
                 `          const groupe = groupeACreer(req, portee, separation${separee}!);`,
@@ -308,6 +328,7 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
     );
   } else lignes.push(`          const recue: Record<string, unknown> = envoi.valeur;`);
   if (groupe) lignes.push(`          recue[${champGroupe}] = groupe.valeur;`);
+  for (const pc of paramsChamps) lignes.push(`          recue[${chaine(pc.champ)}] = String(req.params[${chaine(pc.param)}] ?? '');`);
   // « seul son auteur peut … » : le compte qui crée la fiche, jamais une valeur envoyée.
   for (const c of donnee.champs) if (c.regle?.genre === 'auteur') lignes.push(`          recue[${chaine(camel(c.nom))}] = moiDe(req)?.id;`);
   if (separee !== undefined) {
@@ -353,7 +374,7 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
       `            return cree;`,
       `          });`,
       `          terminer(travail${annonceApresCreation ? ', direct.annonce' : ''});`,
-      `          res.status(201).json(cree);`,
+      `          res.status(201).json(${envelopper('cree')});`,
     );
   } else if (creations.length > 0) {
     lignes.push(
@@ -362,9 +383,9 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
       `            await toutAnnuler();`,
       `            throw erreur;`,
       `          }`,
-      `          res.status(201).json(cree);`,
+      `          res.status(201).json(${envelopper('cree')});`,
     );
-  } else lignes.push(`          const cree = await stockages.${nom}.creer(recue);`, `          res.status(201).json(cree);`);
+  } else lignes.push(`          const cree = await stockages.${nom}.creer(recue);`, `          res.status(201).json(${envelopper('cree')});`);
   if (emails !== '') lignes.push(`          // La réponse est partie : un e-mail raté ne fait pas échouer la création.`, emails);
   return lignes.join('\n');
 }

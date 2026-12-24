@@ -970,13 +970,13 @@ export class ServeurMemoire {
       }
     }
     for (const route of this.serveur.routes) {
-      const base = `/api/${route.adresse.replace(/^\/+/, '')}`;
+      const base = route.chemin ?? `/api/${route.adresse.replace(/^\/+/, '')}`;
       if (chemin === base || chemin.startsWith(`${base}/`)) return this.route(c, route, chemin.slice(base.length).split('/').filter(Boolean));
     }
-    if (this.serveur.routeMonCompte?.lire && chemin === `/api/${this.serveur.routeMonCompte.adresse.replace(/^\/+/, '')}`) return this.monCompte(c);
+    if (this.serveur.routeMonCompte?.lire && chemin === (this.serveur.routeMonCompte.chemin ?? `/api/${this.serveur.routeMonCompte.adresse.replace(/^\/+/, '')}`)) return this.monCompte(c);
     const comptes = this.serveur.routeComptes;
     if (comptes) {
-      const base = `/api/${comptes.adresse.replace(/^\/+/, '')}`;
+      const base = comptes.chemin ?? `/api/${comptes.adresse.replace(/^\/+/, '')}`;
       if (chemin === base || chemin.startsWith(`${base}/`)) return this.routeComptes(c, chemin.slice(base.length).split('/').filter(Boolean));
     }
     return rep(404, { erreur: "cette adresse n'existe pas sur ce serveur" });

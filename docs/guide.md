@@ -6101,6 +6101,59 @@ Sans `regroupe par`, on obtient une seule fiche (`resume.recette`) ; avec, une l
 Si la donnée est séparée par groupe, un gérant ne compte que le sien. Le serveur lit les lignes
 une à une pour calculer : sur de très grosses tables, ce sera à mesurer.
 
+#### L'adresse et la réponse exactes
+
+Par défaut, `route "commandes" :` répond à `/api/commandes` et renvoie un tableau JSON ou une fiche nue. Pour suivre une API qui existe déjà, ajoute `a l'adresse "…"` et `repondre dans "…"` :
+
+```humalis
+serveur "commerce" :
+    roles gerant et vendeur
+    donnee boutique :
+        nom : texte
+    donnee commande par boutique :
+        total : nombre
+    route "boutiques" a l'adresse "/shops" :
+        seuls gerant et vendeur peuvent lire boutique
+        seul gerant peut modifier boutique
+        repondre dans "shops"
+    route "commandes" a l'adresse "/shops/:boutique/orders" :
+        seuls gerant et vendeur peuvent lire commande
+        seul gerant peut modifier commande
+        repondre dans "orders" et "order"
+```
+
+- `a l'adresse "…"` remplace `/api/<nom>`. Les pages et les applications produites (site, Apple, Android, Windows) qui appellent la route par son nom (`"commandes"`) suivent la nouvelle adresse, et la documentation OpenAPI aussi.
+- Un morceau `:boutique` correspond au groupe (`par boutique`) ou à un champ de la donnée ; une autre boutique renvoie 404, et un morceau piégé (`..`, `%2f`, octet nul) est refusé (400).
+- `repondre dans "orders"` enveloppe les listes (`{"orders":[…]}`) ; `repondre dans "orders" et "order"` enveloppe aussi les fiches (`{"order":…}`).
+- Deux adresses qui se recouvrent, ou une adresse déjà prise par le serveur (`/auth/…`, `/health`, `/sante`, `/openapi.json`, `/documentation`), sont refusées à la compilation.
+
+Pour une adresse libre qui ne correspond pas à une donnée, utilise `quand on recoit` :
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee trace :
+        titre : texte
+    route "traces" a l'adresse "/v1/traces" :
+        seul gerant peut lire trace
+    quand on recoit POST "/v1/envoi" avec titre : texte :
+        tout le monde peut l'appeler
+        si titre est "doublon" :
+            refuser 409 "Déjà reçu"
+        creer trace avec titre = titre
+        repondre 202 avec fiche avec recu vrai
+    quand on recoit GET "/v1/etat/:code" :
+        connecte peut l'appeler
+        repondre 200 avec fiche avec code code
+    quand on recoit DELETE "/v1/cache" :
+        seul gerant peut l'appeler
+        repondre 204
+```
+
+- Méthodes acceptées : `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+- Droits : `tout le monde peut l'appeler`, `connecte peut l'appeler`, `seul … peut l'appeler` (`seuls … et … peuvent l'appeler`). Sans règle, l'adresse est refusée à tout le monde (403).
+- Les protections du serveur (preuve anti-CSRF avec une session, limite de taille du corps, limites de débit, en-têtes) restent actives par défaut.
+
 #### Une tâche planifiée
 
 ```humalis

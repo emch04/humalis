@@ -1450,6 +1450,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let comptesDu: Serveur['comptesDu'];
   const receveurs: NonNullable<Serveur['receveurs']> = [];
   const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
+  const requetesLibres: NonNullable<Serveur['requetesLibres']> = [];
   // « directeur peut lire eleve » : les rôles sont peut-être déclarés dans un autre fichier (voir reunirServeurs).
   const rolesAttendus: { ligne: number }[] = [];
   const avecRoles = (): boolean | { ligne: number }[] => roles !== undefined || comptesDu !== undefined || (dansUnProjet && rolesAttendus);
@@ -1477,6 +1478,67 @@ function analyserServeur(flux: FluxTokens): Serveur {
       }
       flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
       avantRequetes.push({ ...(route !== undefined ? { route } : {}), corps: analyserCorpsServeur(flux), ligne: token.ligne });
+      return;
+    }
+    // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : une adresse libre.
+    if (estLeMot(token, 'quand') && estLeMot(flux.regarder(1), 'on') && estLeMot(flux.regarder(2), 'recoit')) {
+      const exemple = 'quand on recoit POST "/v1/envoi" avec titre : texte :';
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      const verbeJeton = flux.avancer();
+      const methode = (verbeJeton.original ?? verbeJeton.valeur).toUpperCase();
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(methode)) {
+        throw new ErreurSyntaxique(`méthode HTTP inconnue « ${verbeJeton.original ?? verbeJeton.valeur} » : écrivez GET, POST, PUT, PATCH ou DELETE. Par exemple : ${exemple}`, verbeJeton.ligne);
+      }
+      const chemin = flux.attendre('CHAINE', undefined, `l'adresse entre guillemets : ${exemple}`).valeur;
+      const parametres: { nom: string; type: TypeChamp; ligne: number }[] = [];
+      if (estLeMot(flux.actuel(), 'avec')) {
+        flux.avancer();
+        do {
+          const champ = flux.attendreNom('le nom de la valeur attendue');
+          flux.attendre('PONCTUATION', ':', 'deux-points entre le nom de la valeur et son type (titre : texte)');
+          parametres.push({ nom: champ.nom, type: analyserTypeChamp(flux), ligne: champ.ligne });
+        } while (flux.accepter('MOT_CLE', 'et'));
+      }
+      flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
+      let qui: Qui | undefined;
+      let ligneDroit: number | undefined;
+      const rolesOption = avecRoles();
+      const corps = analyserCorpsServeur(flux, (f) => {
+        let i = 0;
+        while (true) {
+          const t = f.regarder(i);
+          if (t.type === 'FIN_LIGNE' || t.type === 'FIN_FICHIER' || t.type === 'DEDENT') return false;
+          if ((estLeMot(t, 'peut') || estLeMot(t, 'peuvent')) && estLeMot(f.regarder(i + 1), 'appeler')) break;
+          i++;
+        }
+        const ligne = f.actuel().ligne;
+        const mots: string[] = [];
+        for (let k = 0; k < i; k++) mots.push(motDe(f.avancer()));
+        f.avancer(); // peut / peuvent
+        f.avancer(); // appeler
+        const seul = mots[0] === 'seul' || mots[0] === 'seuls';
+        const nommes = mots.slice(seul ? 1 : 0).filter((m) => m !== 'et' && m !== ',' && m !== 'admin');
+        const lu: Qui | undefined = (
+          { 'tout monde': 'tout_le_monde', connecte: 'connecte', 'utilisateur connecte': 'connecte', 'seul admin': 'admin', admin: 'admin' } as Record<string, Qui>
+        )[mots.join(' ')] ?? (nommes.length > 0 && (seul || rolesOption) ? (`role:${nommes.join(',')}` as Qui) : undefined);
+        if (!lu) throw new ErreurSyntaxique('qui peut appeler cette adresse ? Écrivez « tout le monde peut l\'appeler », « connecte peut l\'appeler » ou « seul … peut l\'appeler ».', ligne);
+        if (lu.startsWith('role:') && !seul && Array.isArray(rolesOption)) rolesOption.push({ ligne });
+        if (qui !== undefined) throw new ErreurSyntaxique(`qui peut appeler cette adresse est déjà écrit ligne ${ligneDroit}.`, ligne);
+        qui = lu;
+        ligneDroit = ligne;
+        return true;
+      });
+      requetesLibres.push({
+        type: 'RequeteLibre',
+        methode: methode as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+        chemin,
+        ...(parametres.length ? { parametres } : {}),
+        ...(qui !== undefined ? { qui, ligneDroit } : {}),
+        corps,
+        ligne: token.ligne,
+      });
       return;
     }
     // « quand le serveur "commandes" signale "commande-validee" avec c : » : un message d'un autre service.
@@ -1678,6 +1740,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
     ...(avantRequetes.length ? { avantRequetes } : {}),
+    ...(requetesLibres.length ? { requetesLibres } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),
@@ -2047,6 +2110,11 @@ const ACTIONS_DONNEE: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'
 function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[] = false): Route {
   const debut = flux.avancer();
   const adresse = flux.attendre('CHAINE', undefined, "l'adresse de la route entre guillemets").valeur;
+  let chemin: string | undefined;
+  if (estLeMot(flux.actuel(), 'adresse')) {
+    flux.avancer();
+    chemin = flux.attendre('CHAINE', undefined, 'l’adresse exacte entre guillemets : route "commandes" a l\'adresse "/shops/:boutique/orders" :').valeur;
+  }
   flux.attendre('PONCTUATION', ':', "deux-points après l'adresse de la route");
   const regles: Regle[] = [];
   const actions: ActionServeur[] = [];
@@ -2055,6 +2123,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
   let apresPaiement: ApresPaiement | undefined;
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
+  let enveloppe: Route['enveloppe'];
   let droitAgent: DroitAgent | undefined;
   const droitsMcp: DroitAgentExterne[] = [];
   chaqueLigne(flux, () => {
@@ -2074,6 +2143,17 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
     } else if (flux.verifier('MOT_CLE', 'quand') || estLeMot(flux.actuel(), 'quand')) {
       if (apresCreation) throw new ErreurSyntaxique(`une route n'a qu'un seul « quand … est cree » : il est déjà écrit ligne ${apresCreation.ligne}.`, flux.actuel().ligne);
       apresCreation = analyserApresCreation(flux);
+    } else if (estLeMot(flux.actuel(), 'repondre')) {
+      const ligne = flux.actuel().ligne;
+      flux.avancer();
+      flux.attendre('MOT_CLE', 'dans', 'on écrit : repondre dans "orders" (ou repondre dans "orders" et "order")');
+      const liste = flux.attendre('CHAINE', undefined, 'le nom de la clé entre guillemets : repondre dans "orders"').valeur;
+      let fiche: string | undefined;
+      if (flux.accepter('MOT_CLE', 'et')) {
+        fiche = flux.attendre('CHAINE', undefined, 'le nom de la clé pour une fiche entre guillemets : repondre dans "orders" et "order"').valeur;
+      }
+      if (enveloppe) throw new ErreurSyntaxique(`« repondre dans » est déjà écrit pour cette route, ligne ${enveloppe.ligne}.`, ligne);
+      enveloppe = { liste, ...(fiche !== undefined ? { fiche } : {}), ligne };
     } else if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       droitsServices.push(analyserDroitService(flux));
     } else if (estLeMot(flux.actuel(), 'agent') && estLeMot(flux.regarder(1), 'externe')) {
@@ -2089,7 +2169,7 @@ function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[
       } else throw new ErreurSyntaxique('« … peut demander a ia » s’écrit directement dans le serveur, pas dans une route.', lue.ligne);
     }
   });
-  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
+  return { type: 'Route', adresse, ...(chemin !== undefined ? { chemin } : {}), ...(enveloppe ? { enveloppe } : {}), regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
 }
 
 /** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord ». */
