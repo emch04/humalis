@@ -34,8 +34,10 @@ type Compte = { nom: string; avis: { id: string; titre: string; lue: boolean }[]
 export async function serveurCoupe() {
   const recus: Recu[] = [], faits: string[] = [], cles = new Map<string, unknown>(), perimes = new Set<string>(), comptes = new Map<string, Compte>();
   /** Le prochain envoi : exécuté, mais sa réponse se perd ; ou refusé avec ce statut. */
-  const suite: { perdre?: number; refuser?: [number, unknown][]; lenteur?: number } = {};
+  const suite: { perdre?: number; refuser?: [number, unknown][]; lenteur?: number; /** Accepte la connexion et ne répond jamais ; ou un relais répond à sa place. */ muet?: boolean; relais?: number } = {};
   const compte = (id: string): Compte => comptes.get(id) ?? comptes.set(id, { nom: `${id} au départ`, avis: ['a1', 'a2', 'a3'].map((x) => ({ id: x, titre: `Avis ${x}`, lue: false })) }).get(id)!;
+  /** Les petites questions « es-tu là ? », et l'heure de chacune. */
+  const questions: number[] = [];
   let port = 0, serveur: Server;
   const traiter = (): Server => createServer((req, res) => {
     let texte = '';
@@ -43,6 +45,9 @@ export async function serveurCoupe() {
       const rendre = (statut: number, d: unknown): void => { res.writeHead(statut, { 'content-type': 'application/json', connection: 'close' }); res.end(JSON.stringify(d)); };
       const jeton = /^Bearer jeton-(\w+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /qui=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
       const qui = jeton.replace(/\d+$/, ''), adresse = req.url!.split('?')[0]!, permis = qui !== '' && !perimes.has(jeton), corps = texte ? JSON.parse(texte) : undefined;
+      if (adresse === '/auth/me') questions.push(Date.now());
+      if (suite.muet) return;
+      if (suite.relais) { res.writeHead(suite.relais, { connection: 'close' }); return void res.end('<html>'); }
       if (adresse === '/auth/me') return permis ? rendre(200, { data: { id: qui } }) : rendre(401, {});
       if (adresse === '/auth/refresh') { const s = /suite-(\w+)/.exec(texte)?.[1]; return s && !perimes.has(`suite-${s}`) ? rendre(200, { data: { token: `jeton-${s}9`, refreshToken: `suite-${s}` } }) : rendre(401, {}); }
       if (adresse.startsWith('/auth/')) return rendre(200, { data: {} });
@@ -72,9 +77,9 @@ export async function serveurCoupe() {
   const couper = async (): Promise<void> => { serveur.closeAllConnections(); await new Promise<void>((fin) => serveur.close(() => fin())); };
   await rallumer();
   return {
-    base: `http://127.0.0.1:${port}`, port, recus, faits, perimes, comptes, compte, suite, couper, rallumer,
+    base: `http://127.0.0.1:${port}`, port, recus, faits, questions, perimes, comptes, compte, suite, couper, rallumer,
     /** Oublie ce qui a été reçu et fait, garde les comptes. */
-    neuf: () => { recus.length = 0; faits.length = 0; },
+    neuf: () => { recus.length = 0; faits.length = 0; questions.length = 0; },
   };
 }
 export type ServeurCoupe = Awaited<ReturnType<typeof serveurCoupe>>;

@@ -32,7 +32,6 @@ const lecturesDesVariables = new Map();
 /** Les retouches des envois déjà partis : une réponse demandée avant leur départ ne les connaît pas encore. */
 let parties = [];
 let depart = null, relanceEnvois, echecsDeSuite = 0;
-const aRelire = new Set();
 const cleEnvois = (compte) => 'humalis-envois-source:' + compte;
 function lireEnvois(compte) {
   try {
@@ -132,14 +131,6 @@ function viderLesEnvois(neuf) {
     return { issues, coupe };
   }).finally(() => { depart = null; }));
 }
-/** Un refus : l'écran montrait ce que le serveur n'a pas voulu. Les lectures de la page se refont. */
-let relectureDemandee = false;
-function relireApres() {
-  if (relectureDemandee) return;
-  relectureDemandee = true;
-  setTimeout(() => { relectureDemandee = false; for (const relire of [...aRelire]) void relire(); }, 0);
-}
-export function relireApresRefus(relire) { aRelire.add(relire); nettoyer(() => aRelire.delete(relire)); }
 /**
  * « … hors ligne » : l'envoi est d'abord gardé, puis tenté. Rend vrai s'il est parti ou s'il attend ; faux s'il est refusé (« lever » :
  * « si erreur » reçoit la raison).

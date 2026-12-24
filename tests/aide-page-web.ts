@@ -57,7 +57,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   const garde = reel?.garde;
   vi.stubGlobal('localStorage', garde ? new Proxy({ getItem: (c: string) => garde.get(c) ?? null, setItem: (c: string, v: string) => void garde.set(c, v), removeItem: (c: string) => void garde.delete(c) }, { ownKeys: () => [...garde.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }) : { getItem: () => null, setItem: () => {}, removeItem: () => {} });
-  vi.stubGlobal('document', { cookie: 'astratra_csrf=x' });
+  vi.stubGlobal('document', { cookie: 'astratra_csrf=x', hidden: false, addEventListener: (nom: string, f: () => void) => globalThis.addEventListener?.(nom, f) });
   const vraiFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (url: string, o: RequestInit = {}) => {
     if (reel) return vraiFetch(url, { ...o, headers: { ...Object.fromEntries(new Headers(o.headers)), cookie: o.credentials === 'omit' ? '' : reel.cookie() } });

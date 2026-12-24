@@ -713,7 +713,7 @@ export class GenerateurMoteur extends GenerateurPage {
               if (action.suite) this.ecrireActions(e, action.suite, locales, modif);
             }, '};');
             if (suivie) e.ligne(`${this.relances(action.resultat)}.${camel(action.resultat)} = $charger${n};`);
-            if (action.pose && this.auChargement && !this.chargementRelisible) e.ligne(`relireApresRefus(() => $charger${n}(true));`);
+            if ((action.pose || (action.garde && action.source !== undefined)) && this.auChargement && !this.chargementRelisible) e.ligne(`relireApresRefus(() => $charger${n}());`);
             e.ligne(`await $charger${n}();`);
             if (action.direct) e.ligne(`enDirect(${chaine(action.adresse)}, () => $charger${n}(true));`);
           } else this.reponse(e, action.resultat, appel);

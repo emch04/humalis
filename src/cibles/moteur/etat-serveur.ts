@@ -1,0 +1,191 @@
+/**
+ * « pages gardees sur l'appareil », sur le web et le bureau : quand le serveur n'est plus atteint, les pages passent seules hors
+ * ligne, et se relisent seules à son retour (la règle : src/cibles/commun/etat-serveur-js.ts). Écrit dans serveur.js.
+ */
+import type { Application } from '../../ri/types.js';
+import { REGLE_ETAT_JS } from '../commun/etat-serveur-js.js';
+
+/** Les API avec la session du compte : ce sont elles que les pages gardées lisent. */
+export const surveille = (application: Application): boolean => application.pagesGardees !== undefined && application.sources.some((s) => s.session);
+
+const changer = (texte: string, avant: string, apres: string): string => {
+  if (!texte.includes(avant)) throw new Error(`serveur.js a changé : « ${avant.trim().slice(0, 60)} » n'y est plus (état du serveur).`);
+  return texte.replace(avant, () => apres);
+};
+
+/** Chaque appel vers une API suivie dit s'il a eu une réponse. */
+export const appelsAvecEtat = (code: string): string =>
+  changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }));');
+
+/** Le transport des sources : une lecture attend le verdict au lieu d'insister ; hors ligne, elle rend ce que l'onglet connaît. */
+export function sourcesAvecEtat(code: string, envois: boolean): string {
+  let t = changer(code, 'if (tentative < essais && [429, 502, 503, 504].includes(reponse.status)) {', 'if (tentative < essais && [429, 502, 503, 504].includes(reponse.status) && !(source.compte && relaisMuet(reponse.status, suivre(corps, source.erreur)))) {');
+  t = changer(t, 'if (tentative < essais) { await attendre(', 'if (tentative < essais && !source.compte) { await attendre(');
+  t = changer(t, 'attente = executerSource(', 'attente = executerSuivie(');
+  t = changer(t, "  try {\n    const { url, entetes } = appelPret(adresse, options, appel, source);", "  try {\n    // La personne insiste (« Réessayer », « recharger ») : la question part tout de suite.\n    if (lecture && appel.contourner && horsLigneDe(source)) await interroger(leSuivi(source));\n    const { url, entetes } = appelPret(adresse, options, appel, source);");
+  const connue = 'extraire(connue, source, appel, actuelle)';
+  t = changer(t, '    const message = await messageDeLErreur(erreur, source);', `    if (lecture && erreur instanceof ServeurCoupe) {
+      // Ce que l'onglet connaît déjà vaut mieux qu'un échec, et ce n'en est pas un.
+      const connue = dernieresReponses.get(cle);
+      direHorsLigne(leSuivi(source), lues.get(cle) ?? null);
+      if (connue !== undefined) { appel.suivi?.(REPOS); return ${envois ? `avecRetouches(${connue}, appel, cle, Infinity)` : connue}; }
+    }
+    const message = await messageDeLErreur(erreur, source);`);
+  t = changer(t, "if (!appel.silencieux) dire(message, 'erreur', appel.relancer);", "if (!appel.silencieux && !(lecture && erreur instanceof ServeurCoupe)) dire(message, 'erreur', appel.relancer);");
+  t = changer(t, '  dernieresReponses.set(cle, valeur);', '  dernieresReponses.set(cle, valeur); lues.set(cle, Date.now());');
+  return changer(t, 'const dernieresReponses = new Map();', "const dernieresReponses = new Map();\n/** L'heure de chacune, pour dire de quand datent les données. */\nconst lues = new Map();");
+}
+
+/** Les envois gardés attendent le même verdict, et partent les premiers au retour. */
+export function envoisAvecEtat(code: string): string {
+  let t = changer(code, '      const debut = Date.now(), issue = await tenterLEnvoi(e)', '      if (horsLigneDe(SOURCES[e.source])) { coupe = true; break; }\n      const debut = Date.now(), issue = await tenterLEnvoi(e)');
+  t = changer(t, 'const attendre = avant.length === 0 && globalThis.navigator?.onLine !== false;', 'const attendre = avant.length === 0 && globalThis.navigator?.onLine !== false && !horsLigneDe(SOURCES[source]);');
+  return changer(t, `if ((await viderLesEnvois()).coupe) throw new TypeError("Le serveur n'a pas répondu.");`, 'if ((await viderLesEnvois()).coupe) {\n    if (!SOURCES[source].compte) throw new TypeError("Le serveur n\'a pas répondu.");\n    await verdict(leSuivi(SOURCES[source]));\n  }');
+}
+
+/** Un refus, ou le retour du serveur : les lectures de la page ouverte se refont, une fois. */
+export const RELIRE_JS = String.raw`
+const aRelire = new Set();
+let relectureDemandee = false;
+function relireApres() {
+  if (relectureDemandee) return;
+  relectureDemandee = true;
+  setTimeout(() => { relectureDemandee = false; for (const relire of [...aRelire]) void relire(); }, 0);
+}
+export function relireApresRefus(relire) { aRelire.add(relire); nettoyer(() => aRelire.delete(relire)); }
+`;
+
+export const etatServeurJs = (envois: boolean): string => `${REGLE_ETAT_JS}${String.raw`
+/** Une question sans réponse au bout de 3 secondes est un échec ; une lecture muette depuis 2,5 secondes la fait poser. */
+const DELAI_QUESTION = 3000, SILENCE = 2500;
+class ServeurCoupe extends TypeError {}
+const suivis = new Map();
+const horsLigneDe = (source) => source.compte === true && leSuivi(source).etat.horsLigne;
+function leSuivi(source) {
+  let suivi = suivis.get(source.base);
+  if (!suivi) {
+    suivis.set(source.base, suivi = { base: source.base, etat: new EtatServeur(), minuteur: undefined, question: null, coupes: new Set(), revenus: new Set(), avis: null, date: undefined, ditA: 0 });
+    if (globalThis.navigator?.onLine === false) { suivi.etat.reseau(false, Date.now()); planifier(suivi); }
+  }
+  return suivi;
+}
+/** Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui. */
+const relaisMuet = (statut, phrase) => statut === 502 || statut === 504 || (statut >= 520 && statut <= 530) || (statut === 503 && !(typeof phrase === 'string' && phrase !== ''));
+async function sansServeur(reponse, source) {
+  if (reponse.status !== 503) return relaisMuet(reponse.status, '');
+  return relaisMuet(503, suivre(await reponse.clone().json().catch(() => undefined), source.erreur));
+}
+/** Un appel de cette page vers une API suivie : a-t-elle répondu ? Un refus est une réponse. */
+async function noterLAppel(url, attente) {
+  const source = Object.values(SOURCES).find((s) => s.compte && String(url).startsWith(s.base + '/'));
+  if (!source) return attente;
+  const suivi = leSuivi(source);
+  try {
+    const reponse = await attente;
+    if (await sansServeur(reponse, source)) noterEchec(suivi); else noterReussite(suivi);
+    return reponse;
+  } catch (erreur) { noterEchec(suivi); throw erreur; }
+}
+function noterEchec(suivi, question = false) {
+  const etait = suivi.etat.horsLigne;
+  suivi.etat.echec(Date.now(), question);
+  if (!etait && suivi.etat.horsLigne) couper(suivi);
+  planifier(suivi);
+}
+/** Hors ligne : les lectures qui attendaient rendent ce qui est gardé. */
+function couper(suivi) {
+  suivi.revenus.clear();
+  for (const abandonner of [...suivi.coupes]) abandonner();
+  suivi.coupes.clear();
+}
+function noterReussite(suivi) {
+  const etait = suivi.etat.horsLigne;
+  if (suivi.etat.reussite(Date.now())) void retour(suivi, etait);
+  planifier(suivi);
+}
+/** Le serveur est revenu : ce qui attend part, puis la page ouverte se relit, une fois. */
+async function retour(suivi, etait) {
+VIDER  if (suivi.etat.horsLigne) return;
+  const attendent = [...suivi.revenus];
+  suivi.revenus.clear();
+  for (const reprendre of attendent) reprendre();
+  if (etait) relireApres();
+}
+/** Attend de savoir : rend la main si le serveur répond, lève ServeurCoupe s'il est hors ligne. */
+function verdict(suivi) {
+  if (suivi.etat.horsLigne) return Promise.reject(new ServeurCoupe());
+  if (suivi.etat.echecs.length === 0) return Promise.resolve();
+  return new Promise((oui, non) => {
+    const abandonner = () => non(new ServeurCoupe());
+    suivi.coupes.add(abandonner);
+    suivi.revenus.add(() => { suivi.coupes.delete(abandonner); oui(); });
+  });
+}
+/** Une petite question au serveur. N'importe quelle réponse de sa part suffit, même « connecte-toi ». */
+function interroger(suivi) {
+  if (suivi.etat.enQuestion) return suivi.question;
+  suivi.etat.poser();
+  return (suivi.question = (async () => {
+    const source = Object.values(SOURCES).find((s) => s.base === suivi.base), controle = new AbortController(), minuteur = setTimeout(() => controle.abort(), DELAI_QUESTION);
+    let repond = false;
+    try { repond = !(await sansServeur(await globalThis.fetch(suivi.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal }), source)); } catch { /* Pas de réponse. */ }
+    finally { clearTimeout(minuteur); }
+    if (repond) noterReussite(suivi); else if (suivi.etat.enQuestion) noterEchec(suivi, true);
+    return repond;
+  })());
+}
+/** La prochaine question, et l'affichage qui suit quand il a assez duré. Rien derrière un autre onglet. */
+function planifier(suivi) {
+  clearTimeout(suivi.minuteur);
+  montrerAvis(suivi);
+  const t = Date.now(), cachee = globalThis.document?.hidden === true, retard = suivi.etat.retard(t);
+  const quand = [...(suivi.etat.prochaine === null || cachee ? [] : [Math.max(0, suivi.etat.prochaine - t)]), ...(retard === null ? [] : [retard])];
+  if (quand.length === 0) return;
+  suivi.minuteur = setTimeout(() => {
+    suivi.etat.montrer(Date.now());
+    if (suivi.etat.prochaine !== null && suivi.etat.prochaine <= Date.now() && globalThis.document?.hidden !== true) void interroger(suivi);
+    planifier(suivi);
+  }, Math.min(...quand));
+  suivi.minuteur?.unref?.();
+}
+/** Un seul message, qui dit de quand datent les données et reste jusqu'au retour. Fermé par la personne, il ne revient pas avant une minute. */
+function direHorsLigne(suivi, lueA) {
+  if (lueA !== null || suivi.date === undefined) suivi.date = lueA;
+  montrerAvis(suivi);
+}
+function montrerAvis(suivi) {
+  const montre = suivi.avis === null ? undefined : [...(globalThis.document?.querySelectorAll?.('.humalis-message') ?? [])].find((m) => m.cleHumalis?.endsWith('\n' + suivi.avis));
+  if (!suivi.etat.horsLigne) suivi.date = undefined;
+  if (!suivi.etat.affiche) { montre?.remove(); suivi.avis = null; return; }
+  if (suivi.date === undefined) return;
+  const texte = 'Le serveur ne répond pas.' + (suivi.date === null ? '' : ' Données du ' + new Date(suivi.date).toLocaleString(langueDesRequetes(), { dateStyle: 'short', timeStyle: 'short' }) + '.');
+  if (suivi.avis !== null && (suivi.avis === texte || !montre) && (montre || Date.now() - suivi.ditA < 60000)) return;
+  montre?.remove();
+  suivi.avis = texte; suivi.ditA = Date.now();
+  afficherMessage(texte, 'info', { persistant: true });
+}
+/** Une lecture d'une API suivie. Un petit trou ne se voit pas : elle attend le verdict, puis se refait une fois. */
+async function executerSuivie(url, options, entetes, source, lecture, rend) {
+  if (!lecture || !source.compte) return executerSource(url, options, entetes, source, lecture, rend);
+  const suivi = leSuivi(source);
+  for (let refaite = false; ; refaite = true) {
+    if (suivi.etat.horsLigne) throw new ServeurCoupe();
+    const silence = setTimeout(() => void interroger(suivi), SILENCE);
+    let abandonner;
+    const coupe = new Promise((_, non) => { abandonner = () => non(new ServeurCoupe()); suivi.coupes.add(abandonner); });
+    try { return await Promise.race([executerSource(url, options, entetes, source, lecture, rend), coupe]); }
+    catch (erreur) {
+      if (erreur instanceof ServeurCoupe || (erreur instanceof ErreurSource && !relaisMuet(erreur.code, erreur.message))) throw erreur;
+      clearTimeout(silence);
+      noterEchec(suivi);
+      await verdict(suivi);
+      if (refaite) throw erreur;
+    } finally { clearTimeout(silence); suivi.coupes.delete(abandonner); }
+  }
+}
+/** Le système dit que le réseau part ou revient, ou la personne revient sur la page. */
+const pourChacun = (faire) => { for (const source of Object.values(SOURCES)) if (source.compte) { const suivi = leSuivi(source); faire(suivi); planifier(suivi); } };
+globalThis.addEventListener?.('offline', () => pourChacun((suivi) => { const etait = suivi.etat.horsLigne; suivi.etat.reseau(false, Date.now()); if (!etait) couper(suivi); }));
+globalThis.addEventListener?.('online', () => pourChacun((suivi) => suivi.etat.reseau(true, Date.now())));
+globalThis.document?.addEventListener?.('visibilitychange', () => { if (!document.hidden) pourChacun((suivi) => suivi.etat.demander(Date.now())); });
+`.replace('VIDER', () => (envois ? '  await viderLesEnvois();\n' : ''))}`;

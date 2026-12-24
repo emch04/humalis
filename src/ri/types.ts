@@ -1325,7 +1325,7 @@ export interface Gestionnaire {
   /** « glisse vers la gauche » : le sens du geste. */
   sens?: 'gauche' | 'droite' | 'haut' | 'bas';
   millisecondes?: number;
-  /** Un chargement qui se rejoue sans conséquence : il se refait quand un envoi « hors ligne » est refusé. */
+  /** Un chargement qui se rejoue sans conséquence : il se refait quand un envoi « hors ligne » est refusé, et au retour du serveur. */
   relisible?: true;
   /** L'événement n'est actif que tant que ce test est vrai. */
   tantQue?: Test;

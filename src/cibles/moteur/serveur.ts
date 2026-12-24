@@ -11,6 +11,7 @@ import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
 import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
+import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
 import { envoisGardesJs, sourcesAvecEnvois } from './envois-gardes.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
@@ -34,7 +35,10 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
   // Les routes d'agents que les pages appellent : leurs demandes en attente reviennent à l'ouverture de la page.
   const routesAgents = new Map<string, string>();
   if (avecParlerAgent) JSON.stringify([application.ecrans, application.composants], (_cle, v: { type?: string; route?: string; agent?: string } | unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
-  return `// Produit par Humalis : les requêtes et la session des pages.
+  const envois = application.envoisGardes !== undefined, etat = surveille(application);
+  const simple = avecRend ? SOURCES_AVEC_REND : SOURCES, avecEnvois = envois ? sourcesAvecEnvois(simple) : simple;
+  const transport = etat ? sourcesAvecEtat(avecEnvois, envois) : avecEnvois;
+  const code = `// Produit par Humalis : les requêtes et la session des pages.
 import { signal, nettoyer } from './moteur.js';
 import { afficherMessage } from './outils.js';
 ${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '@astratra/client';\n" : ''}${session && avecSecuriteWeb(application) ? "import { creerCompteSecurise } from './compte-securise.js';\n" : ''}${session && sourceSession ? "import { suivreLaSession } from './session-active.js';\n" : ''}
@@ -51,13 +55,14 @@ ${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `${NOMS_DE_CHAMPS_JS}
 ${REPONSES_JS}
-const SOURCES = {\n${configuration}\n};\n${adresses}\n${application.envoisGardes ? sourcesAvecEnvois(avecRend ? SOURCES_AVEC_REND : SOURCES) : avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
+const SOURCES = {\n${configuration}\n};\n${adresses}\n${transport}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
 ${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
-${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.envoisGardes ? envoisGardesJs(application) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
+${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? etatServeurJs(envois) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
+  return etat ? appelsAvecEtat(code) : code;
 }
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {

@@ -81,7 +81,11 @@ export function garderLesLectures(application: Application): Application {
   const ecrans: Ecran[] = [...application.ecrans, ...application.composants].filter((e) => !exclues.has(e));
   for (const e of ecrans) for (const g of chargements(e)) parcourir(g.actions, (a) => { if (gardable(a)) auChargement.add(modele(a)); });
 
-  for (const e of ecrans) for (const g of chargements(e)) marquer(g.actions, gardable);
+  for (const e of ecrans) for (const g of chargements(e)) {
+    marquer(g.actions, gardable);
+    // Au retour du serveur, tout le chargement se refait.
+    if (application.sources.some((s) => s.session) && rejouable(g.actions)) g.relisible = true;
+  }
   objets([ecrans, application.disposition], (o) => {
     const a = o as unknown as Action;
     if (a.type === 'requete' && a.garde === undefined && gardable(a) && auChargement.has(modele(a))) a.garde = 'noter';

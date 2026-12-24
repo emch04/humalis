@@ -229,6 +229,8 @@ export const MESSAGES: Versions[] = [
   { fr: 'Pas de réseau : ce sera envoyé dès que la connexion revient.', en: 'No network: this will be sent as soon as the connection is back.' },
   { fr: 'Des envois trop anciens ont été effacés.', en: 'Requests kept for too long were erased.' },
   { fr: 'Un envoi gardé a été refusé : ', en: 'A kept request was refused: ' },
+  { fr: 'Le serveur ne répond pas.', en: 'The server is not answering.' },
+  { fr: ' Données du ', en: ' Data from ' },
   { fr: "Cet envoi n'a pas pu être gardé sur cet appareil.", en: 'This request could not be kept on this device.' },
   { fr: 'la connexion avec Google a été refusée', en: 'Google sign-in was refused' },
   { fr: "La connexion avec Apple n'est pas encore réglée sur le serveur.", en: 'Apple sign-in is not set up on the server yet.' },
