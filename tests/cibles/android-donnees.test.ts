@@ -122,7 +122,8 @@ describe('Android — une donnée locale', () => {
     // Se déconnecter efface le compte de l'appareil avant d'attendre le serveur.
     const serveur = kt(f, 'Serveur');
     expect(serveur).toMatch(/private fun oublier\(\) \{[^}]*Coffre\.effacer\(CLE_COMPTE\)/);
-    expect(serveur).toMatch(/suspend fun seDeconnecter\(\)[^}]*oublier\(\)\n[^}]*brut\("\/auth\/logout"[^}]*relire\(voulue = true\)/);
+    expect(serveur).toMatch(/suspend fun seDeconnecter\(\)[^\n]*\n(?:(?!\n    \}\n)[\s\S])*?\n        oublier\(\)\n(?:(?!\n    \}\n)[\s\S])*direAdieu\(fini\)(?:(?!\n    \}\n)[\s\S])*relire\(voulue = true\)/);
+    expect(serveur).toMatch(/private suspend fun direAdieu\((?:(?!\n    \}\n)[\s\S])*brut\("\/auth\/logout"/);
   });
 
   it('sans route : une base pour l\'appareil, ni réseau ni WorkManager', () => {
