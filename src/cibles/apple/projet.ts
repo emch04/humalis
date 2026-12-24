@@ -1693,9 +1693,10 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, envoisSources: application.envoisGardes !== undefined, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift, ...(textesDesOnglets ? { ongletsLus: true } : {}) } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}), ...(aUneConnexion(application) ? { voile: true } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
-    // La page en cours, pour « erreur.page ».
+    // La page en cours, pour « erreur.page » : dans le « didSet » que la pile des pages a déjà (Swift n'en accepte qu'un).
+    const suiviDeLaPile = 'didSet { if chemin.count < oldValue.count {';
     for (const [chemin, code] of fichiers) {
-      if (code.includes('var chemin: [Route] = []')) fichiers.set(chemin, code.replace('var chemin: [Route] = []', 'var chemin: [Route] = [] { didSet { CaptureErreurs.page = chemin.last.map { String(describing: $0) } ?? "" } }'));
+      if (typeof code === 'string' && code.includes(suiviDeLaPile)) fichiers.set(chemin, code.replace(suiviDeLaPile, 'didSet { CaptureErreurs.page = chemin.last.map { String(describing: $0) } ?? ""; if chemin.count < oldValue.count {'));
     }
     codeApplication = codeApplication.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { CaptureErreurs.installer() }`);
   }
