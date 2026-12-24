@@ -11,6 +11,7 @@ import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
 import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
+import { envoisGardesJs, sourcesAvecEnvois } from './envois-gardes.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
   const { application, session, sessionDuServeur } = o;
@@ -50,13 +51,13 @@ ${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `${NOMS_DE_CHAMPS_JS}
 ${REPONSES_JS}
-const SOURCES = {\n${configuration}\n};\n${adresses}\n${avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
+const SOURCES = {\n${configuration}\n};\n${adresses}\n${application.envoisGardes ? sourcesAvecEnvois(avecRend ? SOURCES_AVEC_REND : SOURCES) : avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
 ${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
-${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
+${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.envoisGardes ? envoisGardesJs(application) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
 }
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {

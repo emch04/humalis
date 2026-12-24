@@ -3,6 +3,7 @@
  * chaque cible que ce qui la concerne : « utiliser style "…" sur apple » (ou « sur windows »), « et sur apple style "…" »,
  * « sur application : », « sur site : ».
  */
+import { garderLesEnvois } from './envois-gardes.js';
 import { garderLesLectures } from './lectures-gardees.js';
 import type { Application } from './types.js';
 
@@ -103,5 +104,5 @@ export function pourLaCible(application: Application, cible: string): Applicatio
     if (!adaptee.disposition.entete && !adaptee.disposition.pied) delete adaptee.disposition;
   }
   // « pages gardees sur l'appareil » : sur ce qui reste pour cette cible, les lectures gardées et les pages préparées.
-  return garderLesLectures(adaptee);
+  return garderLesEnvois(garderLesLectures(adaptee));
 }

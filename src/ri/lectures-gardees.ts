@@ -156,7 +156,7 @@ function marquer(actions: Action[], gardable: (a: Action) => a is Requete): void
 }
 
 /** Rejouer ce chargement donne le même état : aucun envoi, et rien qui s'ajoute à ce qui est déjà là. */
-function rejouable(actions: Action[]): boolean {
+export function rejouable(actions: Action[]): boolean {
   let oui = true;
   const posees = new Set<string>();
   parcourir(actions, (a) => {

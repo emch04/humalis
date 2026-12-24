@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { vi } from 'vitest';
 import { compiler } from '../src/compilateur.js';
+import { pourLaCible } from '../src/ri/plateforme.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
 export type Reponse = { statut?: number; corps?: unknown; /** La réponse telle quelle. */ texte?: string; coupure?: true; attente?: number };
@@ -12,11 +13,11 @@ export type Reponse = { statut?: number; corps?: unknown; /** La réponse telle 
  * Une page du site produit, jouée sans navigateur : ses événements et son vrai transport (src/humalis/serveur.js), devant
  * des réponses choisies. Le dessin est remplacé par le strict nécessaire ; les signaux, eux, gardent leur valeur.
  */
-export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown, entetes?: Headers) => Reponse, nom = 'accueil', composant?: { nom: string; proprietes: Record<string, unknown> }) {
+export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown, entetes?: Headers) => Reponse, nom = 'accueil', composant?: { nom: string; proprietes: Record<string, unknown> }, /** Un vrai serveur : le cookie de la personne, et ce que le navigateur garde d'une ouverture à l'autre. */ reel?: { cookie: () => string; garde: Map<string, string> }) {
   const compilation = compiler(source);
   const fautes = compilation.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
   if (!compilation.application || fautes.length) throw new Error(fautes.join('\n'));
-  const fichiers = genererProjetMoteur(compilation.application, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' });
+  const fichiers = genererProjetMoteur(reel ? pourLaCible(compilation.application, 'web') : compilation.application, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' });
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-page-web-'));
   // Un composant se joue comme une page : sa fonction reçoit ses propriétés, que l'essai peut changer.
   const page = (composant ? (fichiers.get('src/humalis/composants.js') as string).replaceAll("from './", "from '../humalis/") : fichiers.get(`src/couches/${nom}.js`)) as string;
@@ -25,6 +26,9 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; globalThis.__page?.boites?.push(s); return s; }', lecture: '(f) => ({ get v() { return f(); } })', calcul: '(f) => f', jourLocal: '(t) => t',
     ecouter: '(element, genre, f) => { globalThis.__page.evenements.push([genre, f]); }', soumettre: '(element, f) => { globalThis.__page.evenements.push(["soumission", f]); }', effet: '(f) => { globalThis.__page.effets.push(f); f(); }', modele: '(element, champ) => { globalThis.__page.champs.push(champ); }',
     afficherMessage: '(...a) => { globalThis.__page.messages.push([a[1] ?? "info", String(a[0])]); }', confirmer: 'async () => true',
+    // Les listes, comme outils.js les change : ces quatre-là suffisent aux pages jouées devant un vrai serveur.
+    ...(reel ? { egauxHumalis: '(a, b) => JSON.stringify(a) === JSON.stringify(b)', elementHumalis: '(rang, l) => l[rang - 1]', avecElementHumalis: '(l, rang, v) => l.map((x, i) => (i === rang - 1 ? v : x))', retirerPremier: '(l, v) => { const i = l.findIndex((x) => JSON.stringify(x) === JSON.stringify(v)); return l.filter((_, j) => j !== i); }' } : {}),
+    ...(reel ? { chaque: '(r, liste, g, faire) => { globalThis.__page.boucles.push(faire); }' } : {}),
     planificateur: '() => (f) => { globalThis.__page.planifiees.push(f); return () => {}; }',
   };
   const ecrire = (chemin: string, texte: string) => writeFileSync(join(dossier, chemin), texte);
@@ -47,13 +51,16 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     rejoue = true;
     try { for (const f of etat.effets) f(); } finally { rejoue = false; }
   };
-  const etat = { rejouer, boites: [] as { v: unknown }[], champs: [] as { v: unknown }[], messages: [] as [string, string][], evenements: [] as [string, (...a: unknown[]) => unknown][], effets: [] as (() => void)[], planifiees: [] as (() => unknown)[] };
+  const etat = { rejouer, boites: [] as { v: unknown }[], champs: [] as { v: unknown }[], messages: [] as [string, string][], evenements: [] as [string, (...a: unknown[]) => unknown][], effets: [] as (() => void)[], planifiees: [] as (() => unknown)[], boucles: [] as ((r: unknown, element: unknown, rang: unknown) => void)[] };
   const recus: [string, string, unknown][] = [];
   vi.stubGlobal('__page', etat);
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  const garde = reel?.garde;
+  vi.stubGlobal('localStorage', garde ? new Proxy({ getItem: (c: string) => garde.get(c) ?? null, setItem: (c: string, v: string) => void garde.set(c, v), removeItem: (c: string) => void garde.delete(c) }, { ownKeys: () => [...garde.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }) : { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   vi.stubGlobal('document', { cookie: 'astratra_csrf=x' });
+  const vraiFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (url: string, o: RequestInit = {}) => {
+    if (reel) return vraiFetch(url, { ...o, headers: { ...Object.fromEntries(new Headers(o.headers)), cookie: o.credentials === 'omit' ? '' : reel.cookie() } });
     const chemin = new URL(url, 'http://localhost').pathname, corps = typeof o.body === 'string' ? JSON.parse(o.body) : undefined;
     recus.push([o.method ?? 'GET', chemin, corps]);
     const r = repondre(o.method ?? 'GET', chemin, corps, new Headers(o.headers));
@@ -69,13 +76,23 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   etat.boites.length = 0;
   const options = importe[composant?.nom ?? 'default']!(new Proxy({}, { get: () => ({}) }), composant ? proprietes : {});
   return {
-    ...etat, recus, page, boites: etat.boites.filter((_, i) => /^champ/.test([...page.matchAll(/const (\w+) = signal\(/g)][i]?.[1] ?? '')), fichiers, proprietes,
+    ...etat, adresses: { partages: pathToFileURL(join(dossier, 'partages.js')).href }, recus, page, boites: etat.boites.filter((_, i) => /^champ/.test([...page.matchAll(/const (\w+) = signal\(/g)][i]?.[1] ?? '')), fichiers, proprietes,
     /** Ce que garde une variable de la page. */
     valeur: (nom: string) => etat.boites[[...page.matchAll(/const (\w+) = signal\(/g)].findIndex((m) => m[1] === nom)]?.v,
     /** La session lue une première fois, comme au chargement du site. */
     preparer: async () => { await ((await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { relireSession?: () => Promise<void> }).relireSession?.(); },
     /** « quand la page se charge », que le moteur joue une fois la page posée. */
     charger: async () => options?.auChargement?.(),
+    /** Joue l'événement d'une ligne de liste (« quandCliqueLire »), sur cet élément et ce rang. */
+    async jouerLigne(fonction: string, element: unknown, rang: number) {
+      const avant = etat.evenements.length;
+      for (const faire of etat.boucles) faire(new Proxy({}, { get: () => ({}) }), signal(element), signal(rang));
+      const trouvee = etat.evenements.splice(avant).find(([, f]) => String(f).includes(`${fonction}(`))?.[1];
+      if (!trouvee) throw new Error(`pas d'événement « ${fonction} » dans la liste`);
+      etat.messages.length = 0;
+      await trouvee();
+      return etat.messages.map(([genre, texte]) => `${genre} ${texte}`);
+    },
     /** Joue l'événement d'un bouton ou d'un formulaire, par le nom de sa fonction (« quandCliqueCreer »). */
     async jouer(fonction: string) {
       const trouvee = etat.evenements.find(([, f]) => f.name === fonction)?.[1];

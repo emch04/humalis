@@ -78,7 +78,12 @@ export function verifierComposantsSansWeb(application: Application, cible: strin
     }));
 }
 
-export function verifierAppareilPourLaCible(application: Application, cible: string): Diagnostic[] {
+/** « envoyer requete … de la source "…" hors ligne » : la file des sources vaut sur chaque cible, sauf une page statique. */
+const sansEnvoisDesSources = (application: Application): Application =>
+  application.envoisGardes ? JSON.parse(JSON.stringify(application, (_, v: { enAttente?: true; source?: string } | undefined) => (v && typeof v === 'object' && v.enAttente && v.source !== undefined ? { ...v, enAttente: undefined } : v))) as Application : application;
+
+export function verifierAppareilPourLaCible(entiere: Application, cible: string): Diagnostic[] {
+  const application = cible === 'statique' ? entiere : sansEnvoisDesSources(entiere);
   const sansWeb = verifierComposantsSansWeb(application, cible);
   if (cible === 'web') return [...sansWeb, ...verifierPourLeNavigateur(application)];
   const diagnostics: Diagnostic[] = [...sansWeb];

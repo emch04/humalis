@@ -12,18 +12,37 @@ export const avecSwift = process.platform === 'darwin' && spawnSync('swiftc', ['
 export const jvm = outilsJvm(true);
 
 /** Un programme lancé à côté : l'API de l'essai doit pouvoir lui répondre. Rend ses lignes qui commencent par « § ». */
-const lancer = (commande: string, args: string[], cwd: string, env = process.env) => new Promise<string[]>((ok, rate) => {
+/** « commandes » : une ligne « §§couper » fait l'action de ce nom, puis rend la main au programme (une ligne sur son entrée). */
+export type Commandes = Record<string, () => unknown>;
+const lancer = (commande: string, args: string[], cwd: string, env = process.env, commandes: Commandes = {}) => new Promise<string[]>((ok, rate) => {
   const p = spawn(commande, args, { cwd, env });
   let sortie = '', erreurs = '';
-  p.stdout.on('data', (d) => { sortie += d; });
+  let lues = 0;
+  p.stdout.on('data', (d) => {
+    sortie += d;
+    const lignes = sortie.split('\n');
+    for (; lues < lignes.length - 1; lues++) {
+      const nom = /^§§(\w+)/.exec(lignes[lues]!)?.[1];
+      if (nom) void Promise.resolve().then(() => commandes[nom]!()).then(() => p.stdin.write('\n'), (e) => { p.kill(); rate(e as Error); });
+    }
+  });
   p.stderr.on('data', (d) => { erreurs += d; });
   p.on('error', rate);
-  p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1))) : rate(new Error(erreurs + sortie))));
+  p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§') && !l.startsWith('§§')).map((l) => l.slice(1))) : rate(new Error(erreurs + sortie))));
 });
 const fautes = (texte: string) => texte.split('\n').filter((l) => l.includes('error')).slice(0, 12).join('\n');
 
+/** Ce qu'un essai regarde de la file « hors ligne » : combien attendent, une mémoire vide comme après un redémarrage, une ligne glissée dedans. */
+const POUR_ESSAI_SWIFT = `
+extension EnvoisDesSources {
+    var attendent: Int { registre(compte).file.count }
+    func oublierPourEssai() { oublierLecran() }
+    func ajouterPourEssai(_ methode: String, _ adresse: String) { var r = registre(compte); r.file.append(EnvoiDeSource(numero: UUID().uuidString, source: "atelier", methode: methode, adresse: adresse, cible: nil, corps: nil, retouches: [], cree: Date())); ranger(compte, r) }
+}
+`;
+
 /** `programme` : la suite de main.swift, après « import Foundation ». Il reçoit le chemin d'un fichier « a.png ». */
-export async function jouerSwift(application: Application, programme: string): Promise<string[]> {
+export async function jouerSwift(application: Application, programme: string, commandes: Commandes = {}, retoucher: (code: string) => string = (c) => c): Promise<string[]> {
   const { fichiers } = genererProjetApple(application, { nom: 'Essai', source: 'a.humalis' });
   const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-serveur-swift-'));
@@ -31,7 +50,8 @@ export async function jouerSwift(application: Application, programme: string): P
     const noms = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Sources.swift'];
     // « pages gardees sur l'appareil » : le vrai stockage chiffré, dans le dossier de l'essai.
     if ([...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.swift'))) noms.push('LecturesGardees.swift');
-    for (const nom of noms) writeFileSync(join(dossier, nom), fichier(nom));
+    if ([...fichiers.keys()].some((c) => c.endsWith('/EnvoisSources.swift'))) noms.push('EnvoisSources.swift');
+    for (const nom of noms) writeFileSync(join(dossier, nom), nom === 'EnvoisSources.swift' ? retoucher(fichier(nom)) + POUR_ESSAI_SWIFT : fichier(nom));
     writeFileSync(join(dossier, 'Bouchons.swift'), `import SwiftUI
 enum Coffre {
     nonisolated(unsafe) private static var garde: [String: Data] = [:]
@@ -49,9 +69,14 @@ enum Route: Sendable {}
     writeFileSync(join(dossier, 'a.png'), 'x');
     const c = spawnSync('swiftc', ['-swift-version', '5', '-module-cache-path', join(dossier, 'cache'), '-o', 'essai', ...noms, 'Bouchons.swift', 'main.swift'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, CFFIXED_USER_HOME: dossier } });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
-    return await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier, { ...process.env, HOME: dossier, CFFIXED_USER_HOME: dossier });
+    return await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier, { ...process.env, HOME: dossier, CFFIXED_USER_HOME: dossier }, commandes);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }
+
+const POUR_ESSAI_KOTLIN = `    val attendent: Int get() = file(compte).size
+    fun oublierPourEssai() { lectures.clear(); connus.clear() }
+    fun ajouterPourEssai(methode: String, adresse: String) { ranger(compte, file(compte) + fiche("numero" to java.util.UUID.randomUUID().toString(), "source" to "atelier", "methode" to methode, "adresse" to adresse, "retouches" to emptyList<Any?>(), "cree" to System.currentTimeMillis().toDouble()), parties(compte)) }
+`;
 
 const ANDROID_DES_LECTURES = `package android.app
 class ActivityManager {
@@ -61,7 +86,7 @@ class ActivityManager {
 `;
 
 /** `programme` : le corps de main, dans une coroutine ; `image` est le chemin d'un fichier « a.png ». */
-export async function jouerKotlin(application: Application, base: string, programme: string): Promise<string[]> {
+export async function jouerKotlin(application: Application, base: string, programme: string, commandes: Commandes = {}, retoucher: (code: string) => string = (c) => c): Promise<string[]> {
   if ('raison' in jvm) throw new Error(jvm.raison);
   const { fichiers } = genererProjetAndroid(application, { nom: 'Essai', source: 'a.humalis' } as never);
   const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
@@ -83,8 +108,10 @@ operator fun <T> State<T>.setValue(ici: Any?, prop: kotlin.reflect.KProperty<*>,
     ecrire('Formats.kt', fichier('Formats.kt'));
     ecrire('Sources.kt', fichier('Sources.kt').replaceAll('10.0.2.2', '127.0.0.1'));
     // Une JVM d'ordinateur cache le corps d'un 401 quand l'envoi part en flux ; Android le donne.
-    ecrire('Serveur.kt', importer(fichier('Serveur.kt')).replace('connexion.setFixedLengthStreamingMode(total)', '').replaceAll('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)').replaceAll('Dispatchers.Main.immediate', 'Dispatchers.Unconfined').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
+    ecrire('Serveur.kt', importer(fichier('Serveur.kt')).replace('connexion.setFixedLengthStreamingMode(total)', '').replaceAll('connexion.requestMethod = methode', 'verbe(connexion, methode)').replaceAll('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)').replaceAll('Dispatchers.Main.immediate', 'Dispatchers.Unconfined').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
     const lectures = [...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.kt'));
+    const envois = [...fichiers.keys()].some((c) => c.endsWith('/EnvoisSources.kt'));
+    if (envois) ecrire('EnvoisSources.kt', retoucher(fichier('EnvoisSources.kt')).replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined').replace(/\nobject EnvoisDesSources \{\n/, (m) => m + POUR_ESSAI_KOTLIN));
     if (lectures) {
       ecrire('LecturesGardees.kt', fichier('LecturesGardees.kt').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
       ecrire('Appareil.kt', ANDROID_DES_LECTURES);
@@ -117,6 +144,8 @@ class MessageHumalis(val texte: String)
 object Messages { val dits = mutableListOf<String>(); val enCours = mutableListOf<MessageHumalis>(); fun afficher(t: String, g: String, persistant: Boolean = false) { dits.add(t); if (persistant) enCours.add(MessageHumalis(t)) } }
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 object Limites { fun faute(a: String, v: String, id: String?, e: Map<String, Any?>): String? = null }
+/** La JVM d'un ordinateur refuse « PATCH », qu'Android envoie : le même verbe, posé directement. */
+fun verbe(c: java.net.HttpURLConnection, m: String) { if (m != "PATCH") { c.requestMethod = m; return }; c.requestMethod = "POST"; java.net.HttpURLConnection::class.java.getDeclaredField("method").apply { isAccessible = true }.set(c, m) }
 fun ouvrirExterne(u: String) {}
 fun montrerFichier(f: File, m: String) {}
 fun octetsBornes(flux: java.io.InputStream, octetsMax: Int = 67_108_864): ByteArray = flux.readBytes()
@@ -131,8 +160,8 @@ ${programme}
     Runtime.getRuntime().halt(0)
 }
 `);
-    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', ...(lectures ? ['LecturesGardees.kt', 'Appareil.kt', 'Android.kt', 'Reseau.kt', 'Base64.kt', 'Batterie.kt', 'Suivi.kt'] : []), 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
+    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', ...(envois ? ['EnvoisSources.kt'] : []), ...(lectures ? ['LecturesGardees.kt', 'Appareil.kt', 'Android.kt', 'Reseau.kt', 'Base64.kt', 'Batterie.kt', 'Suivi.kt'] : []), 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
-    return await lancer(jvm.java, ['-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier);
+    return await lancer(jvm.java, ['--add-opens', 'java.base/java.net=ALL-UNNAMED', '-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier, process.env, commandes);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }

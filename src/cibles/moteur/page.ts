@@ -211,6 +211,11 @@ const ACTIONS_LUES = new Set<Action['type']>(['affectation', 'ajout', 'retrait',
 export class GenerateurMoteur extends GenerateurPage {
   /** Vrai pendant l'écriture de « quand la page se charge ». */
   private auChargement = false;
+  /** Tout le chargement de la page se refait sans conséquence (src/ri/envois-gardes.ts). */
+  private get chargementRelisible(): boolean {
+    const g = this.ecran.gestionnaires.filter((x) => x.declencheur === 'chargement');
+    return g.length > 0 && g.every((x) => x.relisible);
+  }
   /** Les noms qui ne sont pas des boîtes ici : les paramètres et les variables locales d'une fonction. */
   declare private horsBoites?: Set<string>;
   private gabarits: { nom: string; html: string }[] = [];
@@ -614,6 +619,18 @@ export class GenerateurMoteur extends GenerateurPage {
     else e.ligne(`await appareil.envoyerHorsLigne(${appel});`);
   }
 
+  /** Les photos de l'écran de cette page (« photoEcran ») : ce que chaque envoi « hors ligne » compare. */
+  private readonly photos = new Map<number, { nom: string; repere: string; forme: unknown }[]>();
+
+  /** « … hors ligne » vers une source : gardé avec ce qu'il a changé à l'écran, puis envoyé. */
+  private plusTard(e: Ecrivain, action: { source?: string; photo?: number }, methode: string, champs: string[]): void {
+    const photo = action.photo === undefined ? [] : this.photos.get(action.photo) ?? [];
+    const ecran = photo.map((v) => `[${JSON.stringify(v.forme)}, ${chaine(v.repere)}, $ecran${action.photo}[${chaine(v.repere)}], ${this.lu(v.nom)}]`);
+    const appel = `await envoyerPlusTard({ source: ${chaine(action.source!)}, methode: ${chaine(methode)}, ${[...champs, ...(ecran.length ? [`ecran: [${ecran.join(', ')}]`] : []), ...(this.dansEssai ? ['lever: true'] : [])].join(', ')} })`;
+    if (!this.dansEssai && this.reste) e.ligne(`if (!(${appel})) ${this.arret}`);
+    else e.ligne(`${appel};`);
+  }
+
   /** Les actions propres au moteur : rend vrai si l'action est écrite ici. */
   protected actionEnPlus(e: Ecrivain, action: Action, locales: Set<string>, modif: Set<string>): boolean {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
@@ -632,9 +649,19 @@ export class GenerateurMoteur extends GenerateurPage {
         this.optimiste = { avant, echecs, variables: action.variables };
         return true;
       }
+      case 'photoEcran': {
+        this.photos.set(action.numero, [...new Map([...(this.photos.get(action.numero) ?? []), ...action.variables].map((v) => [v.repere, v])).values()]);
+        const neuves = `{ ${action.variables.map((v) => `${chaine(v.repere)}: ${this.lu(v.nom)}`).join(', ')} }`;
+        e.ligne(action.encore ? `$ecran${action.numero} = photoEcran($ecran${action.numero}, ${neuves});` : `let $ecran${action.numero} = photoEcran({}, ${neuves});`);
+        return true;
+      }
       case 'requete': {
         if (action.corps) {
           this.recevoirChaque(e, action, action.recu!.nom, action.corps, locales, modif);
+          return true;
+        }
+        if (action.enAttente && action.source !== undefined) {
+          this.plusTard(e, action, 'POST', [`adresse: ${adresseJs(action, x, chaine)}`, `corps: ${this.donnees(action.donnees, action.cles, false)}`]);
           return true;
         }
         if (action.enAttente) {
@@ -661,6 +688,7 @@ export class GenerateurMoteur extends GenerateurPage {
             ...(action.dans !== undefined ? [`dans: ${chaine(action.dans)}`] : []),
             ...(action.rend !== undefined ? [`rend: ${chaine(action.rend)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
+            ...(action.pose ? [`pose: { forme: ${JSON.stringify(action.pose.forme)}, variables: [${action.pose.variables.map((v) => `[${chaine(v.repere)}, ${JSON.stringify(v.chemin)}]`).join(', ')}] }`] : []),
             ...(suivie ? [`suivi: (etat) => { if ($derniere${this.dernieres + 1}()) ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
             // À l'ouverture : la dernière réponse connue s'affiche tout de suite, la nouvelle la remplace.
             ...(this.auChargement && lecture && action.resultat !== undefined && action.rend === undefined ? [`deja: (connue) => { if ($derniere${this.dernieres + 1}()) ${this.lu(action.resultat)} = connue; }`] : []),
@@ -685,6 +713,7 @@ export class GenerateurMoteur extends GenerateurPage {
               if (action.suite) this.ecrireActions(e, action.suite, locales, modif);
             }, '};');
             if (suivie) e.ligne(`${this.relances(action.resultat)}.${camel(action.resultat)} = $charger${n};`);
+            if (action.pose && this.auChargement && !this.chargementRelisible) e.ligne(`relireApresRefus(() => $charger${n}(true));`);
             e.ligne(`await $charger${n}();`);
             if (action.direct) e.ligne(`enDirect(${chaine(action.adresse)}, () => $charger${n}(true));`);
           } else this.reponse(e, action.resultat, appel);
@@ -695,6 +724,15 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'suppression':
       case 'modification':
       case 'telechargementBon': {
+        if (action.type !== 'telechargementBon' && action.enAttente && action.source !== undefined) {
+          const envoyes = action.type === 'modification' ? action.changements : action.confirmations;
+          this.plusTard(e, action, action.type === 'suppression' ? 'DELETE' : action.remplacement ? 'PUT' : 'PATCH', [
+            `adresse: ${adresseJs(action, x, chaine)}`,
+            ...(action.seul ? [] : [`id: ${x(action.objet)}.id`]),
+            ...(envoyes ? [`corps: { ${envoyes.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
+          ]);
+          return true;
+        }
         if (action.type !== 'telechargementBon' && action.enAttente) {
           const fiche = `${chaine(action.adresse + '/')} + encodeURIComponent(String(${x(action.objet)}.id))`;
           this.horsLigne(e, action.type === 'suppression' ? `'DELETE', ${fiche}` : `'PATCH', ${fiche}, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} }`);
@@ -1201,6 +1239,7 @@ export class GenerateurMoteur extends GenerateurPage {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));
         options.push('auChargement');
+        if (this.chargementRelisible) corps.ligne('relireApresRefus(auChargement);');
       }
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
       if (this.raccourcis.length > 0) {
@@ -2037,7 +2076,7 @@ const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule',
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde', 'adresseDansLaLangue'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
+const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

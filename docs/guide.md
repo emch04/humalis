@@ -6770,8 +6770,9 @@ connexion revient. Un refus du serveur est affiché. Chaque envoi appartient au 
 l'a fait : à la déconnexion il est mis de côté, et repart seulement si la même personne se
 reconnecte. Au bout de 30 jours il est effacé, et la personne en est prévenue à sa prochaine
 connexion.
-Cette fin de phrase ne marche pas avec `dans` (la réponse arrivera plus tard) ni vers une
-API externe. Pour que la page se mette à jour ensuite, lis la route `en direct`.
+Cette fin de phrase ne marche pas avec `dans` (la réponse arrivera plus tard). Pour que la page
+se mette à jour ensuite, lis la route `en direct`. Vers une API existante, elle fait davantage :
+voir « Les modifications faites hors ligne ».
 
 **Sur le web**, ces phrases marchent aussi, avec les API du navigateur.
 `photo` ouvre l'appareil photo sur un téléphone et le choix d'un fichier sur un ordinateur.
@@ -10808,6 +10809,84 @@ sont jamais gardées. Il reste au plus 400 lectures et 40 Mo, pendant 30 jours.
 
 La phrase vaut dans les applications iPhone, iPad, Mac, Android et Windows. Sur le site, une page
 montre déjà la dernière réponse connue d'une source, tant que l'onglet est ouvert.
+
+### Les modifications faites hors ligne
+
+Quelqu'un change son nom dans un tunnel, ou lit une notification pendant que le serveur est en
+panne : l'écran change tout de suite, et la modification part quand le serveur revient. Il suffit
+de changer l'écran d'abord, puis de finir l'envoi par `hors ligne` :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+    donnee personne :
+        nom : texte
+    donnee dossier :
+        profil : personne
+    donnee avis :
+        titre : texte
+        lue : booleen
+    route "profil" :
+        lire un dossier
+        modifier personne
+    route "avis" :
+        lire une liste de avis
+    route "avis/:id/lue" :
+        creer avis
+
+pages gardees sur l'appareil
+
+page "accueil" :
+    titre "Mon profil"
+    variable compte = rien
+    variable avis_recus = []
+    quand la page se charge :
+        envoyer requete vers "profil" de la source "atelier" dans compte
+        envoyer requete vers "avis" de la source "atelier" dans avis_recus
+    si compte n'est pas rien :
+        texte compte.profil.nom
+        champ "Nom"
+        bouton "Enregistrer"
+        quand l'utilisateur clique sur "Enregistrer" :
+            calcul moi = compte.profil
+            changer compte.profil.nom par champ "Nom"
+            modifier moi dans "profil" de la source "atelier" avec nom = champ "Nom" hors ligne
+    pour chaque recu dans avis_recus :
+        texte recu.titre
+        bouton "Lu"
+        quand l'utilisateur clique sur "Lu" :
+            changer recu.lue par vrai
+            envoyer requete vers "avis/{recu.id}/lue" de la source "atelier" hors ligne
+```
+
+- La modification reste sur l'appareil, même application fermée. À la réouverture sans réseau, les
+  pages gardées montrent la nouvelle valeur, partout où cette fiche apparaît : une liste, un
+  profil, un accueil.
+- Humalis retient ce que l'événement a changé à l'écran **avant** l'envoi : un champ d'une fiche
+  lue sur l'API, une fiche ajoutée ou retirée d'une liste, un compteur. Une fonction a sa propre
+  mémoire : elle change l'écran et envoie elle-même.
+- Au retour du serveur, ce qui attend part d'abord, dans l'ordre des gestes, et les pages se
+  relisent ensuite : l'ancienne valeur ne revient pas, même un instant.
+- Seule une coupure met un envoi en attente (pas de réponse, ou un relais qui répond 502, 503 ou
+  504 à la place du serveur). Un refus s'affiche, et la page relit ce que dit le serveur. Une
+  erreur du serveur au retour (500) est réessayée huit fois, de plus en plus espacées, puis dite.
+- Chaque envoi appartient au compte qui l'a fait. Une autre personne se connecte : rien ne part à
+  sa place, et rien ne se voit chez elle. La première revient : ses envois partent. Au bout de
+  30 jours, ils sont effacés, et elle le lit.
+- Seules les adresses écrites `hors ligne` dans le programme peuvent partir de la file. Dans les
+  applications, elle est chiffrée, avec la clé au coffre du système ; dans un navigateur, elle est
+  rangée par compte et n'est pas chiffrée.
+
+Un envoi peut arriver deux fois, quand sa réponse se perd en route. Il porte donc toujours la même
+clé, dans l'en-tête `Idempotency-Key` : une API qui la lit ne fait le travail qu'une fois. Si la
+tienne ne la lit pas, garde `hors ligne` pour ce qui peut se refaire sans effet (un nom, un
+réglage, « lu »), jamais pour un paiement, une commande ou un message. Sur un site qui appelle une
+API d'une autre adresse, l'API doit aussi autoriser cet en-tête.
+
+`hors ligne` vers une API existante vaut sur le site, l'application de bureau, l'iPhone, l'iPad, le
+Mac, Android et Windows, avec `envoyer requete`, `modifier` et `supprimer`. `supprimer tout` ne se
+garde pas : d'ici là, la liste peut contenir ce que la personne n'a jamais vu.
 
 ### Les données sur l'appareil
 

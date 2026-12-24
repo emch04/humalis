@@ -6758,8 +6758,8 @@ keeps the request on the device when there is no network and sends it, in order,
 connection returns. A server refusal is shown. Each request belongs to the account that
 made it: on logout it is set aside and only leaves if the same person logs back in; it is
 deleted after 30 days, and the person is told at their next login. It
-does not work with `dans` (the answer would come later) or with an external API. To refresh
-the page afterwards, read the route `en direct`.
+does not work with `dans` (the answer would come later). To refresh the page afterwards, read
+the route `en direct`. With an existing API it does more: see “Changes made offline”.
 
 **On the web**, these sentences work too, through browser APIs.
 `photo` opens the camera on a phone and a file picker on a computer. `scanner code` needs
@@ -10693,6 +10693,83 @@ reads and 40 MB remain, for 30 days.
 
 The sentence applies to iPhone, iPad, Mac, Android and Windows applications. On the website, a
 page already shows the last known answer of a source while the tab is open.
+
+### Changes made offline
+
+Someone changes their name in a tunnel, or reads a notification while the server is down: the
+screen changes at once, and the change leaves when the server is back. Change the screen first,
+then end the request with `hors ligne`:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+    donnee personne :
+        nom : texte
+    donnee dossier :
+        profil : personne
+    donnee avis :
+        titre : texte
+        lue : booleen
+    route "profil" :
+        lire un dossier
+        modifier personne
+    route "avis" :
+        lire une liste de avis
+    route "avis/:id/lue" :
+        creer avis
+
+pages gardees sur l'appareil
+
+page "accueil" :
+    titre "Mon profil"
+    variable compte = rien
+    variable avis_recus = []
+    quand la page se charge :
+        envoyer requete vers "profil" de la source "atelier" dans compte
+        envoyer requete vers "avis" de la source "atelier" dans avis_recus
+    si compte n'est pas rien :
+        texte compte.profil.nom
+        champ "Nom"
+        bouton "Enregistrer"
+        quand l'utilisateur clique sur "Enregistrer" :
+            calcul moi = compte.profil
+            changer compte.profil.nom par champ "Nom"
+            modifier moi dans "profil" de la source "atelier" avec nom = champ "Nom" hors ligne
+    pour chaque recu dans avis_recus :
+        texte recu.titre
+        bouton "Lu"
+        quand l'utilisateur clique sur "Lu" :
+            changer recu.lue par vrai
+            envoyer requete vers "avis/{recu.id}/lue" de la source "atelier" hors ligne
+```
+
+- The change stays on the device, even with the application closed. Reopened without a network,
+  the kept pages show the new value, everywhere this record appears: a list, a profile, a home page.
+- Humalis remembers what the event changed on the screen **before** sending: a field of a record
+  read from the API, a record added to or removed from a list, a counter. A function has its own
+  memory: it changes the screen and sends by itself.
+- When the server is back, what is waiting leaves first, in the order of the gestures, and pages
+  are read again afterwards: the old value does not come back, even for a moment.
+- Only a cut puts a request on hold (no answer, or a relay answering 502, 503 or 504 in place of
+  the server). A refusal is shown, and the page reads what the server says. A server error on
+  return (500) is tried eight times, further and further apart, then told.
+- Each request belongs to the account that made it. Someone else signs in: nothing leaves in their
+  name, and nothing shows on their side. The first person returns: their requests leave. After
+  30 days they are erased, and the person is told.
+- Only the addresses written `hors ligne` in the program can leave the queue. In applications it is
+  encrypted, with the key in the system's vault; in a browser it is stored per account and is not
+  encrypted.
+
+A request can arrive twice, when its answer is lost on the way. It therefore always carries the
+same key, in the `Idempotency-Key` header: an API that reads it does the work only once. If yours
+does not, keep `hors ligne` for what can be redone without effect (a name, a setting, “read”),
+never for a payment, an order or a message. On a website calling an API at another address, the
+API must also allow this header.
+
+`hors ligne` with an existing API works on the website, the desktop application, iPhone, iPad, Mac,
+Android and Windows, with `envoyer requete`, `modifier` and `supprimer`. `supprimer tout` is not
+kept: by then the list may hold what the person has never seen.
 
 ### Data on the device
 

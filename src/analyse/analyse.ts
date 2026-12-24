@@ -6129,9 +6129,8 @@ class AnalysePage {
       requete.donnees.forEach((d) => this.typeDe(d));
       return;
     }
-    if (requete.enAttente && (requete.source !== undefined || requete.donnees.length === 0 || requete.resultat !== undefined)) {
-      this.erreur('« hors ligne » se met sur un envoi vers une route du serveur de ce fichier, sans « dans » : la réponse n’arrivera que plus tard.', requete.ligne);
-    }
+    // Vers une source, un envoi peut n'avoir aucun champ : c'est la règle de sa route qui le dit, plus bas (requeteSource).
+    if (requete.enAttente && ((requete.source === undefined && requete.donnees.length === 0) || requete.resultat !== undefined)) this.horsLigneMalPlace(requete.ligne);
     if (requete.direct && !estRouteTempsReel(requete.adresse) && (requete.source !== undefined || requete.donnees.length > 0 || requete.resultat === undefined)) {
       this.erreur('« en direct » se met sur une lecture d’une route du serveur de ce fichier : envoyer requete vers "commandes" dans commandes en direct.', requete.ligne);
     }
@@ -6415,6 +6414,11 @@ class AnalysePage {
     this.resultat.etatsLus.set(this.page, lus);
   }
 
+  /** « hors ligne » sur une lecture, ou sur un envoi dont la page attend la réponse. */
+  private horsLigneMalPlace(ligne: number): void {
+    this.erreur('« hors ligne » se met sur un envoi, vers une route du serveur de ce fichier ou une route « creer … » d’une source, sans « dans » : la réponse n’arrivera que plus tard.', ligne);
+  }
+
   /** Une requête vers une source (« de la source \"boutique\" ») : voir `analyse/sources.ts`. */
   private requeteSource(requete: Requete, symbole: Symbole | undefined): void {
     for (const f of requete.filtrant ?? []) this.typeDe(f.valeur);
@@ -6423,6 +6427,7 @@ class AnalysePage {
     const signaler = (gravite: 'erreur' | 'avertissement') => (message: string, ligne: number) => void this.resultat.diagnostics.push({ gravite, message, ligne });
     const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, symbole?.type.genre === 'liste', signaler('erreur'), signaler('avertissement'));
     if (verifie?.regle) this.resultat.reglesSources.set(requete, verifie.regle);
+    if (requete.enAttente && requete.resultat === undefined && requete.donnees.length === 0 && verifie?.regle?.action !== 'creer') this.horsLigneMalPlace(requete.ligne);
     if (requete.corps && verifie?.type) this.resultat.typesRecus.set(requete, verifie.type);
     const type = verifie?.type;
     if (!type || !symbole) return;
@@ -6442,7 +6447,7 @@ class AnalysePage {
       // Une faute de frappe ne doit pas vider une liste : la personne répond d'abord à une question.
       if (this.cadre.questions === 0) this.erreur(`« supprimer tout » se place dans une question, sous « confirmer » : confirmer "Tout effacer ?" : puis supprimer tout dans "${operation.adresse}" de la source "${operation.source}".`, operation.ligne);
     }
-    if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
+    if (operation.enAttente && operation.type === 'Suppression' && operation.tout) this.erreur('« supprimer tout » ne se garde pas pour plus tard : d’ici là, la liste peut contenir ce que la personne n’a jamais vu. Retirez « hors ligne ».', operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
     const types = (operation.type === 'Modification' ? operation.changements : operation.confirmations ?? []).map((c) => this.typeDe(c.valeur));
     if (operation.type === 'Suppression' && operation.confirmations && operation.source === undefined) {

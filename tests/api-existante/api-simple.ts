@@ -69,15 +69,23 @@ export function jouerCs(application: Application, programme: string): string[] {
 }
 
 /** Le même programme, lancé sans retenir l'essai : une API de l'essai lui-même peut lui répondre. Rend les lignes qui commencent par « § ». */
-export async function lancerCs(application: Application, programme: string, ajouts: Record<string, string> = {}): Promise<string[]> {
+/** « commandes » : une ligne « §§couper » fait l'action de ce nom, puis rend la main au programme (une ligne sur son entrée). */
+export async function lancerCs(application: Application, programme: string, ajouts: Record<string, string> = {}, commandes: Record<string, () => unknown> = {}): Promise<string[]> {
   const dossier = preparerCs(application, programme, ajouts);
   try {
     return await new Promise((ok, rate) => {
       const p = spawn(DOTNET, ARGUMENTS_CS, { cwd: dossier, env: ENV_CS });
-      let sortie = '';
-      for (const flux of [p.stdout, p.stderr]) flux.on('data', (d) => { sortie += d; });
+      let sortie = '', lues = 0;
+      for (const flux of [p.stdout, p.stderr]) flux.on('data', (d) => {
+        sortie += d;
+        const lignes = sortie.split('\n');
+        for (; lues < lignes.length - 1; lues++) {
+          const nom = /^§§(\w+)/.exec(lignes[lues]!)?.[1];
+          if (nom) void Promise.resolve().then(() => commandes[nom]!()).then(() => p.stdin.write('\n'), (e) => { p.kill(); rate(e as Error); });
+        }
+      });
       p.on('error', rate);
-      p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())) : rate(new Error(sortie))));
+      p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§') && !l.startsWith('§§')).map((l) => l.slice(1).trimEnd())) : rate(new Error(sortie))));
     });
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }

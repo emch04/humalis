@@ -725,7 +725,7 @@ export const CODES: Record<string, string> = {
   "arriere-plan-mauvaise-place": "HUM-0547",
   "position-mauvaise-variable": "HUM-0548",
   "hors-ligne-sans-envoi": "HUM-0549",
-  "hors-ligne-avec-source": "HUM-0550",
+  "hors-ligne-tout-supprimer": "HUM-4248",
   "photo-mauvaise-variable": "HUM-0551",
   "code-mauvaise-variable": "HUM-0552",
   "confirmer-hors-evenement": "HUM-0553",
@@ -2751,6 +2751,7 @@ export const CODES_RETIRES: Record<string, string> = {
   "robot-commande-sujet": "HUM-3609",
   "ia-simulee-demande": "HUM-2508",
   "source-route-entiere": "HUM-0857",
+  "hors-ligne-avec-source": "HUM-0550",
 };
 
 /**

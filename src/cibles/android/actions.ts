@@ -7,7 +7,8 @@ import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js'
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
-import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
+import type { Action, ArgumentsPage, FormeGardee, MorceauAdresseRI, Valeur } from '../../ri/types.js';
+import { formeKotlin } from './envois-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { lieuNote } from '../commun/noter.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
@@ -748,6 +749,17 @@ export class EcrivainActions {
       case 'fichierColle':
         // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
         return;
+      case 'photoEcran': {
+        // « hors ligne » vers une source : l'écran d'avant, pour garder ce que l'événement change (EnvoisSources.kt).
+        const photo = `ecran${a.numero}`;
+        if (!a.encore) e.ligne(`val ${photo} = HashMap<String, Any?>()`);
+        this.photos.set(a.numero, [...new Map([...(this.photos.get(a.numero) ?? []), ...a.variables].map((v) => [v.repere, v])).values()]);
+        for (const v of a.variables) {
+          const lue = this.variable(v.nom);
+          if (lue) e.ligne(`${photo}[${chaineKotlin(v.repere)}] = ${lue}`);
+        }
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -884,6 +896,16 @@ export class EcrivainActions {
     if (!c.essai) e.ligne(`if (!recu${n}${arrete ? ` || ${refus}` : ''}) ${sortie(c)}`);
   }
 
+  private readonly photos = new Map<number, { nom: string; repere: string; forme: FormeGardee }[]>();
+
+  /** « … hors ligne » vers une source : gardé avec ce qu'il a changé à l'écran, puis envoyé. */
+  private plusTard(e: EcrivainKotlin, a: { source?: string; photo?: number }, methode: string, adresse: string, reste: string[], c: Cadre): void {
+    const photo = a.photo === undefined ? [] : this.photos.get(a.photo) ?? [];
+    const ecran = photo.flatMap((v) => { const lue = this.variable(v.nom); return lue ? [`ChangementHumalis(${formeKotlin(v.forme)}, ${chaineKotlin(v.repere)}, ecran${a.photo}[${chaineKotlin(v.repere)}], ${lue})`] : []; });
+    const appel = `(Sources.${nomKotlin(a.source!)}, ${[chaineKotlin(methode), adresse, ...reste, ...(ecran.length ? [`ecran = listOf(${ecran.join(', ')})`] : [])].join(', ')})`;
+    e.ligne(c.essai ? `EnvoisDesSources.envoyer${appel}` : `if (!EnvoisDesSources.envoyerReussi${appel}) ${sortie(c)}`);
+  }
+
   private requete(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
     if (a.corps) return this.recevoirChaque(e, a, c);
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
@@ -905,9 +927,12 @@ export class EcrivainActions {
     const derniere = `${registre}.estDernier(${chaineKotlin(a.resultat ?? '')}, ${jeton})`;
     const numeroter = () => e.ligne(`val ${jeton} = ${registre}.nouveau(${chaineKotlin(a.resultat ?? '')})`);
     if (suivie) options.push(`suivi = { if (${derniere}) ${nomEtatRequete(a.resultat!)} = it }`);
+    // La forme de la réponse, pour y poser ce qu'un envoi « hors ligne » a changé à l'écran.
+    if (a.pose && a.garde !== 'preparer') options.push(`pose = PoseHumalis(${[formeKotlin(a.pose.forme), ...a.pose.variables.map((v) => `${chaineKotlin(v.repere)} to listOf(${v.chemin.map(chaineKotlin).join(', ')})`)].join(', ')})`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const adresse = this.adresse(a);
 
+    if (!resultat && a.enAttente && a.source !== undefined) return this.plusTard(e, a, 'POST', adresse, [`envoi = ${this.donnees(a.donnees, a.cles, false)}`], c);
     // « … hors ligne » : sans réseau, l'envoi attend sur l'appareil et part quand la connexion revient.
     if (!resultat && a.enAttente) {
       const garde = `${adresse}, envoi = ${this.donnees(a.donnees, a.cles, a.source === undefined)}`;
@@ -937,7 +962,7 @@ export class EcrivainActions {
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
     const lireGardee = (): void => {
-      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${chaineKotlin(a.resultat!)}, ${jetonGarde})`;
+      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${chaineKotlin(a.resultat!)}, ${jetonGarde})${a.pose ? ' || EnvoisDesSources.relecture' : ''}`;
       const options = fin.replaceAll(derniere, () => dernier);
       e.ligne(`val ${jetonGarde} = ${registre}.nouveau(${chaineKotlin(a.resultat!)})`);
       e.ligne(`chargementHumalis.lire(${chaineKotlin(a.garde!)}, ${adresse}${options}${c.essai ? ', essai = true' : ''}) { if (${dernier}) ${resultat} = it }`);
@@ -1000,8 +1025,9 @@ export class EcrivainActions {
     else {
       options = `methode = ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi = fiche(${paires.join(', ')})${avecId}${source}`;
     }
+    if (a.enAttente && a.source !== undefined) return this.plusTard(e, a, a.type === 'suppression' ? 'DELETE' : a.remplacement ? 'PUT' : 'PATCH', adresse, [...(paires.length || a.type === 'modification' ? [`envoi = fiche(${paires.join(', ')})`] : []), ...(a.seul ? [] : [`id = ${id}`])], c);
     if (a.enAttente) {
-      // Gardé sur l'appareil sans réseau ; une API externe n'est pas concernée.
+      // Gardé sur l'appareil sans réseau, vers une route du serveur de l'application.
       const appel = a.type === 'suppression' ? `${adresse}, "DELETE", null, ${id}` : `${adresse}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, fiche(${a.changements.map((ch) => `${chaineKotlin(cleJson(ch.champ))} to ${this.v.x(ch.valeur)}`).join(', ')}), ${id}`;
       e.ligne(c.essai ? `Serveur.appelOuGarder(${appel})` : `if (!Serveur.appelReussiOuGarder(${appel})) ${sortie(c)}`);
       return;
