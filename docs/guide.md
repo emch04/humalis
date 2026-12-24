@@ -11281,7 +11281,8 @@ Tout le langage passe sur Android, comme sur Apple :
   s'ouvre au toucher prolongé (TalkBack propose aussi ces actions) et `etat vide` montre
   son icône au milieu.
 - **Formes de l'application** (voir « Les formes propres aux applications ») : le widget
-  (Glance, actualisé par WorkManager et quand on quitte l'application), le partage reçu,
+  (Glance, actualisé par WorkManager et quand on quitte l'application ; dans une application
+  dessinée, il suit le CSS du projet, en clair et en sombre), le partage reçu,
   les fichiers ouverts, les raccourcis de l'icône, la tuile des réglages rapides, le
   clavier, l'activité en direct (une notification « en cours » avec sa progression, mise
   en avant sur Android 16) et les boutons des notifications. Les pages `sur montre`

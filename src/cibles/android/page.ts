@@ -503,13 +503,16 @@ export class GenerateurPage implements HoteActions {
     return this.generer();
   }
 
+  /** Un widget d'une application dessinée : le même dessin que ses pages, à la taille que le système lui donne. */
+  private get estWidget(): boolean { return this.nomFonction?.startsWith('VueWidget') === true && this.ecran.dessin !== undefined; }
+
   generer(): string {
     this.declarerVariables();
     this.recenser(this.ecran.vue, []);
     for (const g of this.ecran.gestionnaires) this.enregistrer(g, []);
 
     const nom = this.nomFonction ?? `Page${majuscule(simplifier(this.ecran.nom).replace(/_(.)/g, (_, c: string) => c.toUpperCase()))}`;
-    const resolue = this.place?.exact ?? (this.ecran.dessin && this.app.dessin && !this.parametres ? this.app.dessin.css.resoudreVariantes(this.ecran.vue, this.ecran.dessin, 'android') : undefined);
+    const resolue = this.place?.exact ?? (this.ecran.dessin && this.app.dessin && !this.parametres ? this.app.dessin.css.resoudreVariantes(this.ecran.vue, this.ecran.dessin, 'android', this.estWidget ? 'widget' : 'page') : undefined);
     if (resolue) this.dessin = new EcrivainDessin(this.hoteDessin(resolue), this.place?.recues);
     const vue = new EcrivainKotlin();
     // Les onglets de la barre : leurs noms et leurs badges, donnés à qui la dessine.
@@ -689,6 +692,7 @@ export class GenerateurPage implements HoteActions {
       if (this.dessin) {
         const corps = () => { for (const l of vue.texte().trimEnd().split('\n')) e.ligne(l.slice(12)); };
         if (this.place) { corps(); return; }
+        if (this.estWidget) { e.bloc(`WidgetDessine({ ${this.dessin.code(resolue!.page)} }) {`, corps); return; }
         const [fond, page] = [this.dessin.code(resolue!.fond), this.dessin.code(resolue!.page)];
         const entiere = (suite: () => void) => e.bloc(`PageDessinee({ ${fond} }, { ${page} }, ${Array.isArray(resolue!.pleinEcran) ? `Dessin.parmi(${resolue!.pleinEcran.join(', ')})` : resolue!.pleinEcran}, ${this.app.dessin!.css.basLu}${touches ? `, Modifier${touches}` : ''}) {`, suite);
         if (this.ecran.parent === undefined) { entiere(corps); return; }

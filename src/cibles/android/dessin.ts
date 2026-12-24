@@ -512,6 +512,9 @@ object Dessin {
         val v = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
         if (variante.intValue != v) variante.intValue = v
     }
+    /** Un widget se dessine hors de la page : la façon de la voir lui est rendue ensuite. */
+    internal fun varianteLue(): Int = variante.intValue
+    internal fun remettre(v: Int) { if (variante.intValue != v) variante.intValue = v }
     /** Vrai dans ces façons de voir la page (une règle de téléphone ne vaut pas sur une tablette). */
     fun parmi(vararg variantes: Int): Boolean = variante.intValue in variantes
     fun varianteHumalis(vararg styles: StyleDessine): StyleDessine = styles[min(styles.size - 1, variante.intValue)]

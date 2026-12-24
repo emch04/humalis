@@ -11159,7 +11159,8 @@ The whole language works on Android, as on Apple:
   `action en glissant` slides the row to the left, `menu d'options` opens on a long press
   (TalkBack offers these actions too) and `etat vide` shows its icon in the middle.
 - **App forms** (see “App-only forms”): the widget (Glance, refreshed by
-  WorkManager and when leaving the app), received shares, opened files, the icon's
+  WorkManager and when leaving the app; in a drawn
+  app it follows the project's CSS, light and dark), received shares, opened files, the icon's
   shortcuts, the Quick Settings tile, the keyboard, the live activity (an ongoing
   notification with its progress, promoted on Android 16) and notification buttons.
   `sur montre` pages form a Wear OS module (`montre/`) and `sur tele` pages an Android TV

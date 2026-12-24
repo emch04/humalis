@@ -54,6 +54,30 @@ describe('un widget d’une application dessinée', () => {
   });
 });
 
+describe('un widget d’une application dessinée, sur Android', () => {
+  const { fichiers } = genererProjetAndroid(application!, options);
+  const de = (fin: string) => [...fichiers].find(([f]) => f.endsWith(fin))?.[1] ?? '';
+
+  it('est dessiné par les mêmes éléments que les pages, dans une image claire et une sombre', () => {
+    expect(de('/VueWidget1.kt')).toMatch(/WidgetDessine\(\{ .* \}\) \{/);
+    expect(de('/VueWidget1.kt')).toContain('BoiteDessinee(');
+    expect(de('/WidgetSuivi.kt')).toContain('override val sizeMode = SizeMode.Exact');
+    expect(de('/WidgetSuivi.kt')).toContain('WidgetEnImage(context, ouvrir) { nav -> VueWidget1(nav) }');
+    expect(de('/ImagesDeWidgets.kt')).toContain('Apparence.imposer(sombre)');
+    expect(de('/Theme.kt')).toContain('fun sombre(): Boolean = imposee ?: when (mode)');
+    expect(de('res/layout/widget_dessine.xml')).toContain('<ImageView');
+  });
+
+  it('se refait quand l’application passe à l’arrière-plan', () => expect(de('/Formes.kt')).toContain('ImagesDeWidgets.refaire(); WidgetSuivi().updateAll(contexte)'));
+
+  it('sans page dessinée, rien ne change : le widget garde les éléments du système', () => {
+    const simple = compiler('variable n = 3 avec partagee et memorisee\nwidget "Suivi" :\n    texte "{n}"\npage "accueil" :\n    titre "Accueil"\n').application!;
+    const lus = [...genererProjetAndroid(simple, { nom: 'essai', source: 'essai.humalis' }).fichiers];
+    expect(lus.some(([f]) => f.endsWith('ImagesDeWidgets.kt'))).toBe(false);
+    expect(lus.find(([f]) => f.endsWith('/WidgetSuivi.kt'))![1]).toContain('GlanceTheme {');
+  });
+});
+
 describe('une barre dont le style dépend de la valeur', () => {
   it('Apple : le style de la valeur, sinon celui de la barre ; une valeur transparente ne se peint pas', () => {
     const v = String.raw`varianteHumalis\(StylesDessines\.(\w+), StylesDessines\.\w+\)`;
