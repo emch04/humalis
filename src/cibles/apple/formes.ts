@@ -113,6 +113,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   const tele = application.ecrans.filter((e) => e.appareil === 'tele');
   const barres = application.ecrans.filter((e) => e.barreSysteme);
   const avecWidgets = widgets.length + activites.length + tuiles.length > 0;
+  const dessines = widgets.length > 0 && app.cssExact !== undefined;
   const groupe = avecWidgets || f?.partageRecu || vocales.length ? `group.${c.identifiant}` : undefined;
   if (groupe && !c.equipe) app.avertir(1, "les widgets, les activités, les tuiles et le partage reçu lisent les valeurs de l'application par un groupe d'applications : sans --equipe, le Mac ne peut pas l'ouvrir. Compilez avec --equipe.");
   const suivies = new Set([...recherches.map((r) => r.liste), ...voitures.map((v) => v.liste)]);
@@ -373,6 +374,13 @@ enum GroupeHumalis {
 
     static func lire(_ cle: String) -> Data? { defauts.data(forKey: cle) }
 
+    /** Ce qu'une version précédente avait rangé ici, et qu'aucune forme ne lit plus. */
+    static func oublierSauf(_ lues: Set<String>) {
+        #if !HUMALIS_AUTRE_CIBLE
+        for cle in defauts.dictionaryRepresentation().keys where cle.hasPrefix("partage:") && !lues.contains(cle) { defauts.removeObject(forKey: cle) }
+        #endif
+    }
+
     /** Une valeur changée dans l'application : les widgets et les activités se redessinent. */
     @MainActor static func ecrire<T: Encodable>(_ cle: String, _ valeur: T) {
         guard let donnees = try? JSONEncoder().encode(valeur), donnees != defauts.data(forKey: cle) else { return }
@@ -386,6 +394,45 @@ enum GroupeHumalis {
 }
 `);
   }
+  if (dessines) ligne(`#if canImport(WidgetKit) && !os(tvOS) && !os(watchOS)
+/**
+ * Un widget d'une application dessinée : « .humalis-widget » est son bloc, sa couleur est celle du widget entier. Le système
+ * garde ses marges ; « 100vh » est la hauteur qu'il reste.
+ */
+struct WidgetDessineHumalis<Contenu: View>: View {
+    let fond: () -> StyleHumalis
+    let contenu: () -> Contenu
+    @Environment(\\.colorScheme) private var theme
+
+    init(fond: @autoclosure @escaping () -> StyleHumalis, @ViewBuilder contenu: @escaping () -> Contenu) {
+        self.fond = fond
+        self.contenu = contenu
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            // Le système dessine le widget en clair puis en sombre : chaque passage choisit sa variante, et refait tout son contenu.
+            let _ = VarianteDessinHumalis.commune.regler(g.size, theme == .dark)
+            let lu = fond()
+            BoiteHumalis(StyleHumalis.racine) { BoiteHumalis(sansFond(lu)) { contenu() }.itemHumalis(sansFond(lu)) }
+                .environment(\\.echelleHumalis, 1)
+                .environment(\\.vueHumalis, g.size)
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                .id(theme)
+                .containerBackground(for: .widget) { lu.fo?.first?.c?.couleurHumalis ?? Color.clear }
+        }
+    }
+
+    private func sansFond(_ s: StyleHumalis) -> StyleHumalis { var t = s; t.fo = nil; return t }
+}
+#else
+struct WidgetDessineHumalis<Contenu: View>: View {
+    let contenu: () -> Contenu
+    init(fond: @autoclosure @escaping () -> StyleHumalis, @ViewBuilder contenu: @escaping () -> Contenu) { self.contenu = contenu }
+    var body: some View { contenu() }
+}
+#endif
+`);
   ligne(`/** « dire » : la réponse d'une commande vocale, sinon la voix de l'appareil. */
 @MainActor enum Voix {
     /** Pendant une commande vocale : ce que Siri répondra. */
@@ -856,7 +903,8 @@ struct PhaseFormesHumalis: ViewModifier {
 
   // ─── L'extension des widgets : widgets, activités en direct, tuiles ──────
   if (avecWidgets) {
-    widgets.forEach((w, i) => vue(`VueWidget${i + 1}`, w.ecran));
+    // Une application dessinée dessine aussi ses widgets : le même CSS, à la taille que le système leur donne.
+    widgets.forEach((w, i) => vue(`VueWidget${i + 1}`, dessines ? { ...w.ecran, dessin: TAILLES_WIDGET[w.taille ?? 'petite']! } : w.ecran));
     activites.forEach((a, i) => vue(`VueActivite${i + 1}`, a.ecran));
     for (const v of vues) fichiers.set(`${c.nom}/Formes/${v.nom}.swift`, `#if HUMALIS_WIDGETS || !HUMALIS_AUTRE_CIBLE\n${v.code}#endif\n`);
     const nomCible = `${c.nom}Widgets`;
@@ -1088,6 +1136,9 @@ struct Racine${nomCible}: View {
 `;
 }
 
+/** Le dedans d'un widget d'iPhone, marges du système retirées : le CSS y est résolu une première fois ; il se place ensuite à la vraie taille. */
+const TAILLES_WIDGET: Record<string, { largeur: number; hauteur: number }> = { petite: { largeur: 126, hauteur: 126 }, moyenne: { largeur: 306, hauteur: 126 }, grande: { largeur: 306, hauteur: 322 } };
+
 /** L'extension des widgets : les widgets, les activités en direct, les tuiles du Centre de contrôle. */
 function widgetsSwift(c: ContexteFormes, schema: string): string {
   const f = c.application.formes!;
@@ -1099,7 +1150,7 @@ function widgetsSwift(c: ContexteFormes, schema: string): string {
 struct Widget${i + 1}: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ${chaineSwift(`widget.${w.nom}`)}, provider: FournisseurHumalis(minutes: ${minutes})) { _ in
-            CadreWidgetHumalis { VueWidget${i + 1}() }${w.vers ? `
+            ${c.app.cssExact ? `CadreWidgetDessineHumalis { VueWidget${i + 1}() }` : `CadreWidgetHumalis { VueWidget${i + 1}() }`}${w.vers ? `
                 .widgetURL(URL(string: ${chaineSwift(`${schema}://page/${w.vers}`)}))` : ''}
         }
         .configurationDisplayName(${chaineSwift(w.nom)})
@@ -1211,6 +1262,16 @@ struct CadreWidgetHumalis<Contenu: View>: View {
             .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .containerBackground(.background, for: .widget)
+    }
+}
+
+/** Un widget dessiné : les valeurs relues ; sa place, son fond et ses espaces viennent du CSS. */
+struct CadreWidgetDessineHumalis<Contenu: View>: View {
+    @ViewBuilder let contenu: () -> Contenu
+
+    var body: some View {
+        let _ = Partage.commun.relireDuGroupe()
+        contenu()
     }
 }
 ${widgets}${activites}${tuiles}

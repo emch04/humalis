@@ -2670,13 +2670,22 @@ ${BORDS_DE_PAGE_SWIFT}
 func echelleDessinHumalis(_ t: CGSize, _ l: CGFloat, _ h: CGFloat) -> CGFloat { max(0.5, min(t.width / l, t.height / h)) }
 
 #if os(iOS)
+/** La fenêtre de l'application ; un widget n'en a pas, et le système lui interdit de la demander. */
+@MainActor func fenetreDeLApplicationHumalis() -> UIWindow? {
+    #if HUMALIS_WIDGETS
+    return nil
+    #else
+    return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    #endif
+}
+
 /**
  * « env(safe-area-inset-top) » : la barre d'état seule (l'heure, la batterie), comme dans Safari.
  * Dans une page ouverte par-dessus une autre, la zone sûre de la vue compte aussi la barre de
  * navigation ; celle de la fenêtre, non.
  */
-func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
-    let fenetre = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+@MainActor func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
+    let fenetre = fenetreDeLApplicationHumalis()
     return fenetre.map { min($0.safeAreaInsets.top, vue) } ?? vue
 }
 
@@ -2698,7 +2707,7 @@ private struct QuitterLaSaisieHumalis: ViewModifier {
             // Le vide de la page n'est à personne : cette couche le reçoit.
             .background { Color.clear.contentShape(Rectangle()).accessibilityHidden(true) }
             .gesture(SpatialTapGesture(coordinateSpace: .global).onEnded { toucher in
-                guard let fenetre = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+                guard let fenetre = fenetreDeLApplicationHumalis(),
                       let champ = fenetre.saisieEnCoursHumalis, !champ.convert(champ.bounds, to: nil).contains(toucher.location) else { return }
                 champ.resignFirstResponder()
             })
@@ -3346,6 +3355,9 @@ struct CaseDessineeHumalis: View {
 }
 
 /** Une barre de progression dessinée par son CSS : la piste est le fond de l'élément, la valeur a sa couleur. */
+/** « progress[value="3"] » : le style de cette valeur, sinon celui de la barre. */
+func styleParValeurHumalis(_ s: StyleHumalis, _ valeur: Double, _ cas: [Double: StyleHumalis]) -> StyleHumalis { cas[valeur] ?? s }
+
 struct BarreDessineeHumalis: View {
     let s: StyleHumalis
     let valeur: Double

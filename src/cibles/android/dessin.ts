@@ -1076,6 +1076,9 @@ fun ImageDessinee(style: StyleDessine, source: String, description: String?, mod
 /** « quand l'utilisateur clique sur » un texte ou une image. */
 fun Modifier.auClicDessin(action: () -> Unit): Modifier = clickable(role = Role.Button) { action() }
 
+/** « progress[value="3"] » : le style de cette valeur, sinon celui de la jauge. */
+fun styleParValeur(style: StyleDessine, valeur: Double, vararg cas: Pair<Double, StyleDessine>): StyleDessine = cas.firstOrNull { it.first == valeur }?.second ?: style
+
 /** Une jauge : la part faite, dans la couleur que le CSS lui donne, sur le fond que le CSS lui donne. */
 @Composable
 fun JaugeDessinee(style: StyleDessine, part: Double, nom: String?, modifier: Modifier = Modifier) {

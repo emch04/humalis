@@ -10248,11 +10248,12 @@ but not produced yet, compilation stops and says where it is available.
 The Xcode project stays single: the forms add their targets to it (widgets, share, keyboard,
 Apple Watch, Apple TV, App Clip), which reuse the app's pages and shared variables. Compile
 with `--equipe`: values go from the app to its widgets and extensions through an app group,
-which only a team can open.
+which only a team can open. Only the
+values a form reads are copied there; the others stay in the app.
 
 | Form | On Apple | Limit |
 |---|---|---|
-| widget | WidgetKit, small, medium and large; redrawn as soon as a shared variable changes | at least 15 minutes between refreshes |
+| widget | WidgetKit, small, medium and large; in a drawn app it follows the project's CSS, light and dark (`.humalis-widget` is its block, `100vh` its height); redrawn as soon as a shared variable changes | at least 15 minutes between refreshes |
 | system bar | `MenuBarExtra` on Mac | Mac only |
 | share received | share extension, iPhone and Mac | on iPhone, read when returning to the app |
 | watch, TV | watchOS app bundled in the iPhone app; tvOS app (`-scheme …Tele`) | no clipboard, share sheet or external link |

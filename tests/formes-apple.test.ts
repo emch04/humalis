@@ -65,6 +65,34 @@ describe('les formes d’application sur Apple', () => {
     expect(p.lire('Essai/EssaiApp.swift')).toContain('#if !HUMALIS_AUTRE_CIBLE');
   });
 
+  it('seules les valeurs qu’une forme lit sortent de l’application, directement ou par un composant', () => {
+    const p = apple(`variable solde = 120 avec partagee
+variable compte_ouvert = "" avec partagee
+variable message_prive = "" avec partagee et memorisee
+variable taux = 2 avec partagee
+variable couleur_choisie = "vert" avec partagee
+
+composant "Etat" :
+    texte couleur_choisie
+
+widget "solde" avec taille petite :
+    texte "{solde} €"
+    Etat
+
+tuile "Doubler" avec icone "clock" :
+    changer taux par 3
+
+${P}`);
+    const partage = p.lire('Essai/Humalis/Partage.swift');
+    for (const lue of ['solde', 'taux', 'couleur_choisie']) expect(partage).toContain(`GroupeHumalis.ecrire("partage:${lue}"`);
+    for (const gardee of ['compte_ouvert', 'message_prive']) {
+      expect(partage).not.toContain(`GroupeHumalis.ecrire("partage:${gardee}"`);
+      expect(partage).not.toContain(`GroupeHumalis.lire("partage:${gardee}"`);
+    }
+    // Ce qu'une version précédente avait rangé dans le groupe en part au premier démarrage.
+    expect(partage).toContain('GroupeHumalis.oublierSauf(["partage:solde", "partage:taux", "partage:couleur_choisie"])');
+  });
+
   it('page dans la barre du système : un MenuBarExtra sur Mac, et l’application ne s’y ouvre pas', () => {
     const p = apple(`page "rapide" dans la barre du systeme avec icone "clock" :\n    titre "Rapide"\n${P}`);
     const app = p.lire('Essai/EssaiApp.swift');

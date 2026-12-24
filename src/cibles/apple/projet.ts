@@ -81,6 +81,7 @@ import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-de
 import { CssExact } from '../commun/css-exact.js';
 import { styleOuverture } from '../commun/style-ouverture.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
+import { valeursLuesDehors } from '../commun/valeurs-dehors.js';
 import { BARRE_ONGLETS_SWIFT, ICONES_ONGLETS_SWIFT, ongletsCompactsSwift, type OngletApple } from './barre-onglets.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
@@ -281,7 +282,7 @@ function donneesSwift(types: Types): string {
   return e.texte();
 }
 
-function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set()): string {
+function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set(), lusDehors: ReadonlySet<string> = new Set()): string {
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les variables partagées entre les pages.');
   e.ligne('import SwiftUI');
@@ -297,7 +298,7 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
       const suites = [
         ...(p.memorisee || p.horsLigne ? [`Memoire.ecrire(${chaineSwift(`${cle}:partage:${simplifier(p.nom)}`)}, ${nom}${p.secret ? ', secret: true' : ''}${p.horsLigne ? ', fichier: true' : ''})`] : []),
         // Une donnée chiffrée ne va jamais en clair dans le groupe d'applications.
-        ...(groupe && !p.secret && !p.locale?.chiffree ? [`if !relecture { GroupeHumalis.ecrire(${chaineSwift(`partage:${simplifier(p.nom)}`)}, ${nom}) }`] : []),
+        ...(groupe && !p.secret && !p.locale?.chiffree && lusDehors.has(p.nom) ? [`if !relecture { GroupeHumalis.ecrire(${chaineSwift(`partage:${simplifier(p.nom)}`)}, ${nom}) }`] : []),
         ...(p.locale ? [`LocalesHumalis.${nom}.marquer()`] : []),
         ...(suivies.has(p.nom) ? [`FormesHumalis.partageChange(${chaineSwift(p.nom)})`] : []),
       ];
@@ -314,6 +315,7 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
       if (privees.size) e.ligne('Session.commun.quandSessionFermee.append { Partage.commun.oublierDonneesDuServeur() }');
       for (const p of partages.filter((x) => x.memorisee || x.horsLigne)) e.ligne(`if let lue: ${types.swift(p.type, p.facultatif)} = Memoire.lire(${chaineSwift(`${cle}:partage:${simplifier(p.nom)}`)}${p.secret ? ', secret: true' : ''}${p.horsLigne ? ', fichier: true' : ''}) { ${nomSwift(p.nom)} = lue }`);
       if (groupe) e.ligne('relireDuGroupe()');
+      if (groupe) e.ligne(`GroupeHumalis.oublierSauf([${partages.filter((x) => !x.secret && !x.locale?.chiffree && lusDehors.has(x.nom)).map((x) => chaineSwift(`partage:${simplifier(x.nom)}`)).join(', ')}])`);
     });
     if (privees.size) {
       e.ligne();
@@ -331,7 +333,7 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
       e.bloc('func relireDuGroupe() {', () => {
         e.ligne('relecture = true');
         e.ligne('defer { relecture = false }');
-        for (const p of partages.filter((x) => !x.secret && !x.locale?.chiffree)) {
+        for (const p of partages.filter((x) => !x.secret && !x.locale?.chiffree && lusDehors.has(x.nom))) {
           const t = types.swift(p.type, p.facultatif);
           const cleGroupe = chaineSwift(`partage:${simplifier(p.nom)}`);
           e.ligne(`if let donnees = GroupeHumalis.lire(${cleGroupe}), donnees != (try? JSONEncoder().encode(${nomSwift(p.nom)})), let lue = try? JSONDecoder().decode(${t}.self, from: donnees) { ${nomSwift(p.nom)} = lue }`);
@@ -974,6 +976,24 @@ export function avecPoliceDuTheme(code: string, police: string): string {
       `.font(.custom(${nom}, size: ${STYLES_POLICE[style]}, relativeTo: .${style})${style === 'headline' ? '.weight(.semibold)' : ''})`);
 }
 
+/** Les polices du projet, inscrites au démarrage : dans l'application, et dans ses widgets, qui sont un autre programme. */
+function inscrirePolices(polices: { fichier: string; nom: string; graisse?: number }[]): string {
+  return polices.length
+    ? `
+    init() {
+        for (fichier, nom, graisse) in [${polices.map((p) => `(${chaineSwift(p.fichier)}, ${chaineSwift(p.nom)}, ${p.graisse ?? 400}.0)`).join(', ')}] {
+            guard let url = Bundle.main.url(forResource: fichier, withExtension: nil) else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            // Le nom écrit dans le thème n'est pas toujours celui que porte le fichier.
+            let descripteurs = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
+            let noms = descripteurs.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
+            if let vrai = noms.first(where: { $0.lowercased().contains("regular") }) ?? noms.first { PolicesHumalis.fichiers[nom, default: []].append((graisse, vrai)) }
+        }
+    }
+`
+    : '';
+}
+
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: OngletApple[]; ongletsLus?: boolean; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
@@ -1125,20 +1145,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             pile
             #endif
         }` : '        pile';
-  const inscrire = polices.length
-    ? `
-    init() {
-        for (fichier, nom, graisse) in [${polices.map((p) => `(${chaineSwift(p.fichier)}, ${chaineSwift(p.nom)}, ${p.graisse ?? 400}.0)`).join(', ')}] {
-            guard let url = Bundle.main.url(forResource: fichier, withExtension: nil) else { continue }
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-            // Le nom écrit dans le thème n'est pas toujours celui que porte le fichier.
-            let descripteurs = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
-            let noms = descripteurs.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
-            if let vrai = noms.first(where: { $0.lowercased().contains("regular") }) ?? noms.first { PolicesHumalis.fichiers[nom, default: []].append((graisse, vrai)) }
-        }
-    }
-`
-    : '';
+  const inscrire = inscrirePolices(polices);
   const phase = fonds.envois || fonds.arrierePlan;
   const auLancement = [...(fonds.domaine ? ['if let lien = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_LIEN"], let url = URL(string: lien) { Routeur.commun.ouvrirLien(url) }'] : []), ...(fonds.envois ? ['EnvoisGardes.commun.demarrer()'] : []), ...(fonds.arrierePlan ? ['ArrierePlanHumalis.lancerSiEssai()'] : []), ...(fonds.compteSecurise ? ['CompteSecuriseHumalis.brancher()'] : []), ...(fonds.locales ? ['LocalesHumalis.demarrerHumalis()'] : []), ...(fonds.preparations ? ['LecturesGardees.commun.demarrer(Preparations.pages, reperes: Preparations.reperes)'] : [])];
   // Les formes reçoivent les adresses (widget, fichier, partage) et rendent les autres aux liens profonds.
@@ -1601,11 +1608,6 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     barreVisible = cssExact!.variantes('ios', dessinPrincipal).map((v) => !cssExact!.resoudre([racine], { largeur: v.largeur, hauteur: dessinPrincipal.hauteur }, 'barre', 'ios', v.sombre, v.portrait).de(racine)?.masque);
   }
   for (const ecran of application.ecrans) ecrire(`Pages/${nomPage(ecran.nom)}.swift`, new GenerateurPage(ecran, app).generer());
-  // Les styles ne sont connus qu'une fois toutes les pages écrites.
-  if (cssExact || application.iconesDessinees?.length) {
-    const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
-    ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
-  }
   if (application.fonctions.length > 0) ecrire('Humalis/Fonctions.swift', fonctionsSwift(application, app, portee));
   const identifiantApp = options.identifiant ?? `local.humalis.${simplifier(options.nom).replace(/_/g, '-') || 'application'}`;
   for (const c of application.composants) {
@@ -1650,6 +1652,11 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     if (chemin.startsWith(`${dossier}/`)) ecrire(chemin.slice(dossier.length + 1), contenu);
     else fichiers.set(chemin, contenu);
   }
+  // Les styles ne sont connus qu'une fois toutes les pages et tous les widgets écrits.
+  if (cssExact || application.iconesDessinees?.length) {
+    const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
+    ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
+  }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
   let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift, ...(textesDesOnglets ? { ongletsLus: true } : {}) } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
@@ -1672,13 +1679,17 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   }
   ecrire(`${nom}App.swift`, codeApplication);
   if (disposition.menu?.length) ecrire('Humalis/Menu.swift', menuSwift(disposition.menu));
+  const widgets = `${nom}Widgets/Widgets.swift`, codeWidgets = fichiers.get(widgets);
+  if (typeof codeWidgets === 'string' && cssExact && policesCopiees.length) {
+    fichiers.set(widgets, codeWidgets.replace('import WidgetKit\n', 'import WidgetKit\nimport CoreText\n').replace('struct WidgetsHumalis: WidgetBundle {\n', () => `struct WidgetsHumalis: WidgetBundle {${inscrirePolices(policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })))}`));
+  }
   for (const p of policesCopiees) ecrire(`Ressources/${nomFichierPlat(p.fichier)}`, contenuBinaire(options.polices!.get(p.fichier)!));
   ecrire('Humalis/Configuration.swift', configurationSwift(application, options));
   if (application.sources.length > 0) ecrire('Humalis/Sources.swift', sourcesSwift(application));
 
   // Les variables partagées peuvent citer des types de fiches : avant Donnees.swift.
   portee.variables.clear();
-  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom))))));
+  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom)))), valeursLuesDehors(application)));
 
   if (avecDonneesLocales(application)) {
     ecrire('Humalis/DonneesLocales.swift', DONNEES_LOCALES_SWIFT);

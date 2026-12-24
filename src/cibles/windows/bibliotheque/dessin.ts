@@ -667,6 +667,14 @@ public static class Dessin
         return Boite(style, Poser(champ, () => StyleDessine.Plein));
     }
 
+    /// <summary>« progress[value="3"] » : le style de cette valeur, sinon celui de la jauge.</summary>
+    public static Func<StyleDessine> StyleParValeur(Func<StyleDessine> style, Func<double> valeur, params (double valeur, Func<StyleDessine> style)[] cas) => () =>
+    {
+        var v = valeur();
+        foreach (var c in cas) if (c.valeur == v) return c.style();
+        return style();
+    };
+
     /// <summary>Une jauge : la part faite, dans la couleur que le CSS lui donne, sur le fond que le CSS lui donne.</summary>
     public static FrameworkElement Jauge(Func<StyleDessine> style, Func<double> valeur, Func<double> maximum, Func<string> nom)
     {
