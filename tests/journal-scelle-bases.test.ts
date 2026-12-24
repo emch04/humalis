@@ -79,7 +79,7 @@ r.refus = (await q('PATCH', '/api/articles/faire/vendre/' + articles[0].corps.id
 const j = await lire(); r.sain = [j.intact, j.verifiees, j.entrees.map((e) => e.seq).join() === Array.from({ length: 20 }, (_, i) => 20 - i).join(), j.entrees.every((e) => e.acteur === id)];
 r.anglais = /added$/.test((await lire('en')).entrees.at(-1).message);
 r.sansCompte = (await q('GET', '/api/journaux/suivi')).statut;
-if (retoucher) { await retirer(5); const x = await lire(); r.retiree = x.rupture; await retoucher(2); r.retouchee = (await lire()).rupture; }
+if (retoucher) { await retirer(20); r.finRetiree = (await lire()).rupture; await retirer(5); const x = await lire(); r.retiree = x.rupture; await retoucher(2); r.retouchee = (await lire()).rupture; }
 srv.close(); await fin();
 console.log(JSON.stringify(r)); process.exit(0);
 `;
@@ -89,7 +89,7 @@ describe('le journal scellé, base par base', () => {
     const r = jouer(SOURCE, `journal-scelle-${genre}`, () => SCENARIO(genre), 'memoire') as Record<string, any>;
     expect(r).toEqual({
       crees: 10, vendus: 10, refus: 400, sain: [true, 20, true, true], anglais: true, sansCompte: 401,
-      ...(genre === 'memoire' ? {} : { retiree: { raison: 'broken', position: 4 }, retouchee: { raison: 'altered', position: 1 } }),
+      ...(genre === 'memoire' ? {} : { finRetiree: { raison: 'broken', position: 19 }, retiree: { raison: 'broken', position: 4 }, retouchee: { raison: 'altered', position: 1 } }),
     });
   }, 240_000);
 });

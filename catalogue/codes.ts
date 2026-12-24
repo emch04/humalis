@@ -2644,6 +2644,7 @@ export const CODES: Record<string, string> = {
   "roles-groupe-sans-selon": "HUM-3947",
   "roles-groupe-aucun": "HUM-3948",
   "roles-groupe-membres-sans-roles": "HUM-3949",
+  "roles-groupe-membres-autre-fichier": "HUM-3949",
   "roles-groupe-donnee-inconnue": "HUM-3950",
   "roles-groupe-donnee-pas-rangee": "HUM-3951",
   "roles-groupe-champ-manquant": "HUM-3952",

@@ -3266,6 +3266,7 @@ serveur "boutique" :
 - HUM-3947 On ne sait pas où chaque rôle est gardé : dites quelle donnée garde le rôle de chacun
 - HUM-3948 Aucun rôle nommé : nommez au moins un rôle
 - HUM-3949 « ses membres » sans rôles par groupe : « ses membres » demande des rôles par groupe
+- HUM-3949 « ses membres » quand les rôles sont dans un autre fichier : « ses membres » demande des rôles par groupe
 - HUM-3950 La donnée des membres n’existe pas : n'existe pas dans ce serveur : elle garde le compte
 - HUM-3951 La donnée des membres n’est pas rangée par groupe : dit qui est dans chaque boutique
 - HUM-3952 Il manque le compte ou le rôle : a besoin d'un champ « compte : texte »

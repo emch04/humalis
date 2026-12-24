@@ -6227,7 +6227,8 @@ page "accueil" :
 
 To limit how many records each person creates, count theirs; the current record is already in the
 count. `maintenant moins 1 heure` gives a precise moment (`heures` and `minutes` are computed on the
-server; `jours`, `semaines` and `mois` give a day, without a time).
+server; `jours`, `semaines` and `mois` give a day, without a time). Careful: counting records is only
+enough if nobody can delete or leave them; otherwise, count the creations, as in the second example.
 
 ```humalis
 serveur "ateliers" :

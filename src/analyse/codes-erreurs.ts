@@ -3348,6 +3348,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["précisez le damier après « et un damier de »", "HUM-3844"],
   ["précisez la taille d’une case avec son unité", "HUM-3849"],
   ["« ses membres » demande des rôles par groupe", "HUM-3949"],
+  ["« ses membres » demande des rôles par groupe", "HUM-3949"],
   ["« resoudre fichier modele » attend le chemin", "HUM-4000"],
   ["dans « optimiser : », on écrit « choisir … »", "HUM-4001"],
   ["une contrainte compare deux expressions avec", "HUM-4005"],

@@ -6224,7 +6224,9 @@ page "accueil" :
 
 Pour limiter les créations de chacun, on compte ses fiches ; la fiche en cours est déjà dans le
 compte. `maintenant moins 1 heure` donne un moment précis (`heures` et `minutes` se calculent sur le
-serveur ; `jours`, `semaines` et `mois` donnent un jour, sans heure).
+serveur ; `jours`, `semaines` et `mois` donnent un jour, sans heure). Attention : compter les fiches ne
+suffit que si personne ne peut les supprimer ni les quitter ; sinon, compte les passages, comme dans
+le second exemple.
 
 ```humalis
 serveur "ateliers" :

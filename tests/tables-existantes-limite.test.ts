@@ -47,6 +47,23 @@ page "accueil" :
     titre "A"
 `;
 
+/** Le même serveur, qui note chaque création dans « passage » et compte les passages : partir ou supprimer n'efface rien. */
+const PASSAGES = SOURCE
+  .replace('    route "boutiques" a', '    donnee passage dans la table "passages" :\n        compte : texte dans la colonne "account_id"\n        cree_le : date dans la colonne "created_at" au depart maintenant\n    route "boutiques" a')
+  .replace('            calcul recentes = nombre de membre ou compte est utilisateur.id et role est "gerant" et', '            creer passage avec compte = utilisateur.id\n            calcul recentes = nombre de passage ou compte est utilisateur.id et');
+const PIEGE = () => SCENARIO().replace(/r\.ensemble = [\s\S]*?r\.ben = ma\.statut;/, () => String.raw`
+await pool.query('CREATE TABLE IF NOT EXISTS passages (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), account_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+// Créer, supprimer, recommencer, douze fois.
+r.suite = [];
+for (let i = 0; i < 12; i++) {
+  const x = await q('POST', '/boutiques', { nom: 'T' + i }, awa); r.suite.push(x.statut);
+  const mienne = (await q('GET', '/boutiques', undefined, awa)).corps[0]; if (mienne) await q('DELETE', '/boutiques/' + mienne.id, undefined, awa);
+}
+// Les mêmes gestes, tous ensemble, par quelqu'un d'autre ; puis les refus n'ont laissé aucun passage de trop.
+r.ensemble = statuts(await Promise.all(Array.from({ length: 12 }, (_, i) => q('POST', '/boutiques', { nom: 'E' + i }, ben))));
+r.passages = await n('SELECT count(*) n FROM passages');
+r.restent = await n('SELECT count(*) n FROM memberships WHERE account_id = $1', [ids.awa]);`).replace("CREATE TABLE plans", "CREATE TABLE passages (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), account_id TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()); CREATE TABLE plans");
+
 const SCENARIO = () => String.raw`
 import pg from 'pg';
 import stores from '@astratra/store-postgres';
@@ -119,6 +136,14 @@ describe.skipIf(!avecPostgres)('une limite et un essai, dans une base qui existe
     expect(r.quatorze).toBe(2);
     expect(r.plusTard).toBe('201,429,429,429,429');
   });
+  it('compter les places gardées se contourne en supprimant ; compter les passages, non', () => {
+    const passages = jouer(PASSAGES, 'existantes-passages', PIEGE, 'memoire') as Record<string, any>, places = jouer(SOURCE, 'existantes-limite', PIEGE, 'memoire') as Record<string, any>;
+    // Le piège : douze sur douze. La règle ne voit que ce qui reste.
+    expect(places.suite).toEqual(Array(12).fill(201));
+    expect(passages.suite).toEqual([201, 201, ...Array(10).fill(429)]);
+    expect([places.ensemble, passages.ensemble]).toEqual(Array(2).fill([201, 201, ...Array(10).fill(429)].join(',')));
+    expect([passages.passages, places.passages, passages.restent]).toEqual([4, 0, 0]);
+  }, 240_000);
   it('un refus après l’écriture ne laisse rien', () => {
     expect(r.interdit).toEqual({ statut: 422, corps: { erreur: 'Ce nom est réservé' } });
     expect(r.reste).toEqual([0, 0]);
