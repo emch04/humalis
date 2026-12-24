@@ -17,6 +17,10 @@ page "accueil" :
 page "detail" :
     titre "Détail"
 `;
+const POLICE = `theme :
+    police texte "Geist" depuis "./Geist.ttf"
+
+${SOURCE}`;
 const mac = process.platform === 'darwin' && spawnSync('xcrun', ['--find', 'swiftc']).status === 0;
 
 describe('la capture des erreurs et la pile des pages, sur Apple', () => {
@@ -28,6 +32,13 @@ describe('la capture des erreurs et la pile des pages, sur Apple', () => {
     expect(pile.split('didSet').length - 1).toBe(1);
     expect(pile).toContain('CaptureErreurs.page = ');
     expect(pile).toContain('avant = avant.filter');
+  });
+  it('une police du thème et la capture partagent un seul « init() »', () => {
+    const projet = genererProjetApple(compiler(POLICE).application!, { nom: 'Essai', source: 'a.humalis', adresse: 'http://localhost', polices: new Map([['./Geist.ttf', Buffer.from('')]]) } as never).fichiers as Map<string, unknown>;
+    const code = String([...projet].find(([n]) => n.endsWith('App.swift'))![1]).split('var body')[0]!;
+    expect(code).toContain('CTFontManagerRegisterFontsForURL');
+    expect(code).toContain('CaptureErreurs.installer()');
+    expect(code.split('init() {').length - 1).toBe(1);
   });
   it.skipIf(!mac)('le projet passe dans le compilateur de Swift', () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-capture-'));

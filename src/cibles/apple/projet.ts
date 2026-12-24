@@ -1698,7 +1698,10 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     for (const [chemin, code] of fichiers) {
       if (typeof code === 'string' && code.includes(suiviDeLaPile)) fichiers.set(chemin, code.replace(suiviDeLaPile, 'didSet { CaptureErreurs.page = chemin.last.map { String(describing: $0) } ?? ""; if chemin.count < oldValue.count {'));
     }
-    codeApplication = codeApplication.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { CaptureErreurs.installer() }`);
+    // Une police du thème a déjà son « init() » : la capture s'y installe en premier.
+    codeApplication = codeApplication.includes('    init() {')
+      ? codeApplication.replace('    init() {', '    init() {\n        CaptureErreurs.installer()')
+      : codeApplication.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { CaptureErreurs.installer() }`);
   }
   // « mises a jour depuis » : sur Mac, Sparkle cherche la nouvelle version au lancement.
   const misesAJour = misesAJourNatives(application, options.cleMisesAJour);
