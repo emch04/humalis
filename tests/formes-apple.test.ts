@@ -99,6 +99,36 @@ ${P}`);
     expect(noms.filter((n, i) => noms.indexOf(n) !== i)).toEqual([]);
   });
 
+  it('un mot écrit ailleurs ne fait sortir aucune valeur : un champ de fiche, un texte, une fonction ou un composant que la forme n’appelle pas', () => {
+    const p = apple(`variable compte = "" avec partagee
+variable accueil = "" avec partagee
+variable total = 2 avec partagee
+variable lignes = [] avec partagee
+
+fonction double avec n (nombre) rend nombre :
+    rendre n * 2
+
+fonction rangee avec x (texte) rend texte :
+    rendre "{x} compte"
+
+composant "Carte" :
+    texte accueil
+
+widget "w" avec taille petite :
+    texte "compte et accueil"
+    texte "{double(total)}"
+    pour chaque l dans lignes :
+        texte l.compte
+
+page "accueil" :
+    titre "Accueil"
+    Carte
+    texte rangee(compte)
+`);
+    const sorties = [...p.lire('Essai/Humalis/Partage.swift').matchAll(/GroupeHumalis\.ecrire\("partage:(\w+)"/g)].map((m) => m[1]).sort();
+    expect(sorties).toEqual(['lignes', 'total']);
+  });
+
   it('page dans la barre du système : un MenuBarExtra sur Mac, et l’application ne s’y ouvre pas', () => {
     const p = apple(`page "rapide" dans la barre du systeme avec icone "clock" :\n    titre "Rapide"\n${P}`);
     const app = p.lire('Essai/EssaiApp.swift');
