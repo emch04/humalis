@@ -17,7 +17,7 @@ import SwiftUI
         guard await confirmer(explication, oui: "Ouvrir les réglages", non: "Plus tard") else { return false }
         #if os(macOS)
         if let reglages = URL(string: "x-apple.systempreferences:com.apple.Touch-ID-Settings.extension") { NSWorkspace.shared.open(reglages) }
-        #elseif os(iOS)
+        #elseif os(iOS) && !HUMALIS_SANS_FENETRE
         if let reglages = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(reglages) }
         #endif
         return false

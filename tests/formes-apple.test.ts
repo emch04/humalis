@@ -42,7 +42,7 @@ describe('les formes d’application sur Apple', () => {
 
   it('widget : une extension WidgetKit, sa taille, son lien et son actualisation ; les valeurs passent par le groupe d’applications', () => {
     const p = apple(`variable solde = 120 avec partagee\nwidget "solde" avec taille petite vers "compte" :\n    titre "Solde"\n    texte "{solde} €"\n    actualiser toutes les 30 minutes\n${P}page "compte" :\n    titre "Compte"\n`);
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('struct WidgetsHumalis: WidgetBundle');
     expect(w).toContain('.supportedFamilies([.systemSmall])');
     expect(w).toContain('FournisseurHumalis(minutes: 30)');
@@ -63,6 +63,40 @@ describe('les formes d’application sur Apple', () => {
     expect(p.lire('Info.plist')).toContain('<string>local.humalis.essai</string>');
     expect(p.lire('Essai/EssaiApp.swift')).toContain('.onOpenURL { FormesHumalis.ouvrir($0) }');
     expect(p.lire('Essai/EssaiApp.swift')).toContain('#if !HUMALIS_AUTRE_CIBLE');
+  });
+
+  it('seules les valeurs qu’une forme lit sortent de l’application, directement ou par un composant', () => {
+    const p = apple(`variable solde = 120 avec partagee
+variable compte_ouvert = "" avec partagee
+variable message_prive = "" avec partagee et memorisee
+variable taux = 2 avec partagee
+variable couleur_choisie = "vert" avec partagee
+
+composant "Etat" :
+    texte couleur_choisie
+
+widget "solde" avec taille petite :
+    texte "{solde} €"
+    Etat
+
+tuile "Doubler" avec icone "clock" :
+    changer taux par 3
+
+${P}`);
+    const partage = p.lire('Essai/Humalis/Partage.swift');
+    for (const lue of ['solde', 'taux', 'couleur_choisie']) expect(partage).toContain(`GroupeHumalis.ecrire("partage:${lue}"`);
+    for (const gardee of ['compte_ouvert', 'message_prive']) {
+      expect(partage).not.toContain(`GroupeHumalis.ecrire("partage:${gardee}"`);
+      expect(partage).not.toContain(`GroupeHumalis.lire("partage:${gardee}"`);
+    }
+    // Ce qu'une version précédente avait rangé dans le groupe en part au premier démarrage.
+    expect(partage).toContain('GroupeHumalis.oublierSauf(["partage:solde", "partage:taux", "partage:couleur_choisie"])');
+  });
+
+  it('deux fichiers d’une même cible n’ont jamais le même nom, même avec un badge et une progression', () => {
+    const p = apple(`variable n = 3 avec partagee\nwidget "w" :\n    progression n\n    badge "x"\npage "accueil" :\n    badge "x"\n    progression n\n    avatar "Ada"\n`);
+    const noms = [...p.fichiers.keys()].filter((f) => f.endsWith('.swift')).map((f) => f.split('/').at(-1)!.toLowerCase());
+    expect(noms.filter((n, i) => noms.indexOf(n) !== i)).toEqual([]);
   });
 
   it('page dans la barre du système : un MenuBarExtra sur Mac, et l’application ne s’y ouvre pas', () => {
@@ -130,7 +164,7 @@ describe('les formes d’application sur Apple', () => {
     expect(f.match(/#if os\(iOS\) && canImport\(ActivityKit\) && !HUMALIS_AUTRE_CIBLE\n/g)).toHaveLength(3);
     expect(f).toContain('case "livraison": return "En route"');
     expect(f).not.toContain('pushType: .token');
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('ActivityConfiguration(for: ActiviteHumalis.self)');
     expect(w).toContain('DynamicIsland {');
     expect(p.lire('Info.plist')).toContain('NSSupportsLiveActivities');
@@ -207,7 +241,7 @@ describe('les formes d’application sur Apple', () => {
 
   it('tuile : un ControlWidget (iOS 18) dont l’intention fait les actions dans l’application', () => {
     const p = apple(`tuile "Pointer" avec icone "clock" :\n    afficher "Pointé"\n${P}`);
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('struct Tuile1: ControlWidget');
     expect(w).toContain('ControlWidgetButton(action: IntentionTuile1())');
     const f = formes(p);

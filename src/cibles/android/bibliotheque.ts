@@ -3654,9 +3654,18 @@ fun AccordsAgentHumalis(lancer: (suspend () -> Unit) -> Unit) {
 }
 `;
 
+/** Un modèle de code que l'on adapte morceau par morceau : un morceau qui n'y est plus arrête la compilation, au lieu de produire un code faux. */
+class Modele {
+  constructor(readonly texte: string, private readonly fichier: string) {}
+  replace(de: string, par: string | (() => string)): Modele {
+    if (!this.texte.includes(de)) throw new Error(`${this.fichier} : ce morceau du modèle a changé, sa variante ne peut plus s'écrire : ${de.trim().slice(0, 80)}`);
+    return new Modele(this.texte.replace(de, typeof par === 'string' ? () => par : par), this.fichier);
+  }
+}
+
 export function serveurKotlin(avecRend: boolean): string {
   if (!avecRend) return SERVEUR_KT;
-  const blocMedias = String.raw`private class Reponse(val code: Int, val corps: String, val cookies: List<String>, val octets: ByteArray? = null, val typeContenu: String = "")
+  const blocMedias = String.raw`private class Reponse(val code: Int, val corps: String, val cookies: List<String>, val reservee: Boolean = false, val octets: ByteArray? = null, val typeContenu: String = "")
 
 /** Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées et gardées avec leur type, hors de l'interface. */
 object MediasSources {
@@ -3719,11 +3728,11 @@ object MediasSources {
     }
 }`;
 
-  return SERVEUR_KT
-    .replace('private class Reponse(val code: Int, val corps: String, val cookies: List<String>)', () => blocMedias)
+  return new Modele(SERVEUR_KT, 'Serveur.kt')
+    .replace('private class Reponse(val code: Int, val corps: String, val cookies: List<String>, val reservee: Boolean = false)', () => blocMedias)
     .replace(
-      '            val code = connexion.responseCode\n            val flux = if (code >= 400) connexion.errorStream else connexion.inputStream\n            val texte = flux?.use { String(octetsBornes(it), Charsets.UTF_8) } ?: ""\n            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList())',
-      '            val code = connexion.responseCode\n            val flux = if (code >= 400) connexion.errorStream else connexion.inputStream\n            val raw = flux?.use { octetsBornes(it) } ?: ByteArray(0)\n            val texte = String(raw, Charsets.UTF_8)\n            val typeContenu = (connexion.contentType ?: "").substringBefore(\';\').trim().lowercase()\n            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList(), raw, typeContenu)',
+      '            val code = connexion.responseCode\n            val flux = if (code >= 400) connexion.errorStream else connexion.inputStream\n            val texte = flux?.use { String(octetsBornes(it), Charsets.UTF_8) } ?: ""\n            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList(), (connexion.getHeaderField("Cache-Control") ?: "").contains("no-store", ignoreCase = true))',
+      '            val code = connexion.responseCode\n            val flux = if (code >= 400) connexion.errorStream else connexion.inputStream\n            val raw = flux?.use { octetsBornes(it) } ?: ByteArray(0)\n            val texte = String(raw, Charsets.UTF_8)\n            val typeContenu = (connexion.contentType ?: "").substringBefore(\';\').trim().lowercase()\n            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList(), (connexion.getHeaderField("Cache-Control") ?: "").contains("no-store", ignoreCase = true), raw, typeContenu)',
     )
     .replace(
       '        source: SourceHumalis? = null,\n        filtres: List<Pair<String, String>> = emptyList(),\n        dans: String? = null,\n        suivi: ((EtatRequete) -> Unit)? = null,\n        cleEnvoi: String? = null,\n        sansReponse: Boolean = false,\n    ): Any? {',
@@ -3749,7 +3758,8 @@ object MediasSources {
     .replace(
       '    suspend fun appelReussi(\n        adresse: String,\n        methode: String? = null,\n        envoi: Map<String, Any?>? = null,\n        id: String? = null,\n        source: SourceHumalis? = null,\n        filtres: List<Pair<String, String>> = emptyList(),\n        dans: String? = null,\n        suivi: ((EtatRequete) -> Unit)? = null,\n    ): Boolean = try {\n        appel(adresse, methode, envoi, id, source, filtres, dans, suivi, sansReponse = true)',
       '    suspend fun appelReussi(\n        adresse: String,\n        methode: String? = null,\n        envoi: Map<String, Any?>? = null,\n        id: String? = null,\n        source: SourceHumalis? = null,\n        filtres: List<Pair<String, String>> = emptyList(),\n        dans: String? = null,\n        rend: String? = null,\n        suivi: ((EtatRequete) -> Unit)? = null,\n    ): Boolean = try {\n        appel(adresse, methode, envoi, id, source, filtres, dans, rend, suivi, sansReponse = true)',
-    );
+    )
+    .texte;
 }
 
 export function lecteurMediaSourceKotlin(avecRend: boolean): string {

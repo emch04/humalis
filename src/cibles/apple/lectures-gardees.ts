@@ -228,7 +228,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     }
 
     private var devant: Bool {
-        #if os(iOS)
+        #if os(iOS) && !HUMALIS_SANS_FENETRE
         return UIApplication.shared.applicationState == .active
         #else
         return true

@@ -512,6 +512,9 @@ object Dessin {
         val v = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
         if (variante.intValue != v) variante.intValue = v
     }
+    /** Un widget se dessine hors de la page : la façon de la voir lui est rendue ensuite. */
+    internal fun varianteLue(): Int = variante.intValue
+    internal fun remettre(v: Int) { if (variante.intValue != v) variante.intValue = v }
     /** Vrai dans ces façons de voir la page (une règle de téléphone ne vaut pas sur une tablette). */
     fun parmi(vararg variantes: Int): Boolean = variante.intValue in variantes
     fun varianteHumalis(vararg styles: StyleDessine): StyleDessine = styles[min(styles.size - 1, variante.intValue)]
@@ -1075,6 +1078,9 @@ fun ImageDessinee(style: StyleDessine, source: String, description: String?, mod
 
 /** « quand l'utilisateur clique sur » un texte ou une image. */
 fun Modifier.auClicDessin(action: () -> Unit): Modifier = clickable(role = Role.Button) { action() }
+
+/** « progress[value="3"] » : le style de cette valeur, sinon celui de la jauge. */
+fun styleParValeur(style: StyleDessine, valeur: Double, vararg cas: Pair<Double, StyleDessine>): StyleDessine = cas.firstOrNull { it.first == valeur }?.second ?: style
 
 /** Une jauge : la part faite, dans la couleur que le CSS lui donne, sur le fond que le CSS lui donne. */
 @Composable

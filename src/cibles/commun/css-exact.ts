@@ -326,6 +326,8 @@ export interface EntreeStyle {
   /** « font-size: 0 » : le texte ne se voit pas, et reste le nom que lit VoiceOver. */
   texteCache?: true;
   masque: boolean;
+  /** Une barre dont une règle dépend de la valeur (« progress[value="3"] ») : le style de chacune de ces valeurs. */
+  parValeur?: [number, string][];
   /** « largeur reglable » : le côté du voisin, d'où le bord se glisse ; absent sans voisin à côté. */
   bord?: 'droite' | 'gauche';
   /** Le même, façon par façon de voir la page (varianteHumalis) : 1 à droite, -1 à gauche, 0 sans bord. Absent s'il ne change pas. */
@@ -517,6 +519,8 @@ function lireCompose(m: string): Compose | undefined {
       else if (type !== undefined && Object.values(TYPES_DE_SAISIE).includes(type)) c.classes.push(typeDeSaisie(type));
       else if (/^aria-pressed(\s*=\s*["']?true["']?)?$/.test(attribut)) c.classes.push(attribut === 'aria-pressed' ? BASCULE : ENFONCE);
       else if (/^aria-pressed\s*=\s*["']?false["']?$/.test(attribut)) { c.classes.push(BASCULE); c.non.push({ classes: [ENFONCE], non: [], a: [] }); }
+      // « progress[value="3"] » : la hauteur ou la couleur d'une barre selon sa valeur.
+      else if (/^value\s*=\s*["']?\d+(\.\d+)?["']?$/.test(attribut)) c.classes.push(valeurDeBarre(/\d+(\.\d+)?/.exec(attribut)![0]));
       else if (attribut !== 'data-humalis') c.jamais = true;
     }
     else if (s === ':') {
@@ -936,6 +940,9 @@ interface ConditionsDUneBoite { conds: ClassesSi[]; changeantes: ReadonlySet<str
 /** Un élément que le CSS n'affiche pas. */
 const CACHE: StyleJ = { d: 'none' };
 /** Les balises dont le style reçoit quelque chose de plus que ses déclarations (voir « calculer »). */
+/** « [value="3"] » d'une barre, écrit comme une marque : les règles la cherchent comme une classe. */
+const PREFIXE_VALEUR = '§valeur:';
+function valeurDeBarre(v: number | string): string { return PREFIXE_VALEUR + Number(v); }
 const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
 /** Une condition que la largeur ou le sens de la fenêtre, ou celle d'un conteneur, peut changer. */
 const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.portrait !== undefined || c.conteneurMax !== undefined;
@@ -1186,7 +1193,7 @@ export class CssExact {
   private aDesLettresEnLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): boolean {
     const arbre = this.arbreDe(vue, cadre, os);
     return (arbre.lettresEnLargeur ??= (() => {
-      const presentes = new Set<string>(['humalis-actif']), parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
+      const presentes = new Set<string>(['humalis-actif', ...this.valeursDesBarres.map(valeurDeBarre)]), parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
       parcourir(arbre.html);
       for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
       return this.regles.some((r) => r.declarations.some(([p, v]) => (p === 'font-size' || p === 'font') && this.suitLaLargeur(v)) && r.selecteur.parties.every((x) => x.classes.every((c) => presentes.has(c))));
@@ -1227,7 +1234,7 @@ export class CssExact {
   private reglesDeLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): Regle[] {
     const arbre = this.arbreDe(vue, cadre, os);
     if (arbre.deLargeur) return arbre.deLargeur;
-    const presentes = new Set<string>(['humalis-actif']);
+    const presentes = new Set<string>(['humalis-actif', ...this.valeursDesBarres.map(valeurDeBarre)]);
     const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
     parcourir(arbre.html);
     for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
@@ -1289,6 +1296,8 @@ export class CssExact {
       const code = choisir(entrees.map((x) => x.code));
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
       const bord = entrees.find((x) => x.bord)?.bord;
+      const valeurs = [...new Set(entrees.flatMap((x) => x.parValeur?.map(([v]) => v) ?? []))].sort((a, b) => a - b);
+      if (valeurs.length) entree.parValeur = valeurs.map((v) => [v, choisir(entrees.map((x) => x.parValeur?.find(([w]) => w === v)?.[1] ?? x.code))]);
       if (bord) {
         entree.bord = bord;
         const bords = entrees.map((x) => (x.bord === 'droite' ? 1 : x.bord === 'gauche' ? -1 : 0));
@@ -1325,6 +1334,23 @@ export class CssExact {
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
+  }
+
+  /** Les valeurs nommées par une règle de barre (« progress[value="3"] »), lues une fois. */
+  private get valeursDesBarres(): number[] { return (this.valeursLues ??= [...new Set(this.regles.flatMap((r) => r.selecteur.parties.flatMap((x) => x.classes)).filter((c) => c.startsWith(PREFIXE_VALEUR)).map((c) => Number(c.slice(PREFIXE_VALEUR.length))))]); }
+  private valeursLues?: number[];
+  /** Le style d'une barre pour chaque valeur qu'une règle nomme : la barre, avec cette valeur, à sa place parmi ses voisines. */
+  private stylesParValeur(b: Boite, h: Herite, dessin: { largeur: number; hauteur: number }, sans: string): [number, string][] {
+    const freres = b.parent?.enfants, i = freres?.indexOf(b) ?? -1;
+    if (!freres || i < 0) return [];
+    try {
+      return this.valeursDesBarres.flatMap((v): [number, string][] => {
+        const avec: Boite = { ...b, classes: new Set([...b.classes, valeurDeBarre(v)]) };
+        freres[i] = avec;
+        const code = this.ref(this.calculer(avec, DEDANS, h, dessin).style);
+        return code === sans ? [] : [[v, code]];
+      });
+    } finally { freres[i] = b; }
   }
 
   /** Les conditions qui touchent un élément, gardées d'une taille d'écran à l'autre. */
@@ -1451,8 +1477,8 @@ export class CssExact {
     html.enfants.push(body);
     const racine: Boite = { tag: 'div', classes: new Set(), parent: body, enfants: [], branches: [] };
     body.enfants.push(racine);
-    const page: Boite = cadre === 'page' ? { tag: 'main', classes: new Set(['humalis-page']), parent: racine, enfants: [], branches: [] } : racine;
-    if (cadre === 'page') racine.enfants.push(page);
+    const page: Boite = cadre === 'barre' ? racine : { tag: cadre === 'page' ? 'main' : 'div', classes: new Set([cadre === 'page' ? 'humalis-page' : 'humalis-widget']), parent: racine, enfants: [], branches: [] };
+    if (page !== racine) racine.enfants.push(page);
     this.construire(vue, page, undefined, []);
     this.noterLesChemins(html, 0);
     const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
@@ -1473,13 +1499,13 @@ export class CssExact {
     const hHtml = this.calculer(html, DEDANS, heriteDeBase, dessin).herite;
     const hBody = this.calculer(body, DEDANS, hHtml, dessin).herite;
     const hRacine = this.calculer(racine, DEDANS, hBody, dessin).herite;
-    const milieuPage = cadre === 'page' ? this.calculer(page, DEDANS, hRacine, dessin) : { style: {} as StyleJ, herite: hRacine };
+    const milieuPage = cadre !== 'barre' ? this.calculer(page, DEDANS, hRacine, dessin) : { style: {} as StyleJ, herite: hRacine };
     const hPage = milieuPage.herite;
     // Le fond du site, de html à body : sur iPhone, il passe sous l'encoche et la barre du bas.
     const fond = [this.calculer(body, DEDANS, hHtml, dessin).style, this.calculer(html, DEDANS, heriteDeBase, dessin).style].find((s) => s.fo?.length)?.fo;
     resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, ...(fond ? { fo: fond } : {}) });
     // La boîte main.humalis-page elle-même : marges, largeur maximale, fond.
-    if (cadre === 'page') resolution.page = this.ref(milieuPage.style);
+    if (cadre !== 'barre') resolution.page = this.ref(milieuPage.style);
     // « avec style "lecture" si lecture » : la classe change aussi le style de ce qu'il y a dedans (« .lecture .liste »), et celui
     // des éléments que vise un « :has(.lecture) ». Chaque cas est calculé avec l'héritage du même cas.
     const styleDe = new Map<Boite, StyleJ>([[page, milieuPage.style]]);
@@ -1497,7 +1523,8 @@ export class CssExact {
         styleDe.set(enfant, milieu.style);
         if (enfant.noeud) {
           const bord = this.bordDe(enfant, styleDe.get(b));
-          const entree = bord ? { ...calcul.entree!, bord } : calcul.entree!;
+          const parValeur = enfant.tag === 'progress' ? this.stylesParValeur(enfant, h, dessin, calcul.entree!.code) : [];
+          const entree = bord || parValeur.length ? { ...calcul.entree!, ...(bord ? { bord } : {}), ...(parValeur.length ? { parValeur } : {}) } : calcul.entree!;
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
           const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
@@ -2917,6 +2944,8 @@ export class CssExact {
       const piste = partie('piste'), valeur = partie('valeur')?.find((f) => f.c)?.c;
       if (piste?.length) r.style.fo = piste;
       if (valeur) r.style.pv = valeur;
+      // « background: transparent » sur la valeur : la barre n'est que sa piste, sa couleur ne vient pas du texte.
+      else if (this.declarationsDe(b, rang, 'valeur').some(([p, v]) => /^background(-color)?$/.test(p) && /^(transparent|none)$/.test(v))) r.style.pv = [0, 0, 0, 0];
     }
     // Une liste sans son allure du système (« appearance: none ») : le site dessine sa flèche lui-même.
     if (b.tag === 'select' && this.declarationsDe(b, rang).some(([p, v]) => /appearance$/.test(p) && v === 'none')) r.style.an = true;
@@ -3561,7 +3590,8 @@ function raisonDuSelecteur(s: string): string {
 }
 
 /** Où se place ce qu'on résout : dans main.humalis-page, ou à côté (la barre latérale). */
-export type Cadre = 'page' | 'barre';
+/** « widget » : un widget d'une application dessinée, dans son propre bloc « .humalis-widget ». */
+export type Cadre = 'page' | 'barre' | 'widget';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
 export interface EnveloppeChamp { code: string; texte: string; masque: boolean; avant?: string; apres?: string }

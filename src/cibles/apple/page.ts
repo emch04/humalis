@@ -476,6 +476,9 @@ export class GenerateurPage implements HotePage {
 
   // ─── La page ─────────────────────────────────────────────────────────────
 
+  /** Un widget d'une application dessinée : le même dessin que ses pages, à la taille que le système lui donne. */
+  private get estWidget(): boolean { return this.nomForce?.startsWith('VueWidget') === true && this.ecran.dessin !== undefined; }
+
   generer(): string {
     return sousLaMemeCible(this.toutGenerer());
   }
@@ -506,7 +509,7 @@ export class GenerateurPage implements HotePage {
     else if (this.ecran.dessin && this.app.cssExact) {
       const ecrire = (os: 'ios' | 'macos') => {
         this.osExact = os;
-        this.exact = this.app.cssExact!.resoudreVariantes(this.ecran.vue, this.ecran.dessin!, os, this.nomForce === 'BarreSite' ? 'barre' : 'page');
+        this.exact = this.app.cssExact!.resoudreVariantes(this.ecran.vue, this.ecran.dessin!, os, this.nomForce === 'BarreSite' ? 'barre' : this.estWidget ? 'widget' : 'page');
         const dessinee = new Ecrivain();
         this.restaurer(variablesDeLaPage);
         dessinee.indenter(() => dessinee.indenter(() => dessinee.indenter(() => this.ecrireVue(dessinee, this.ecran.vue))));
@@ -1065,6 +1068,22 @@ export class GenerateurPage implements HotePage {
           lignes(corpsExact.mac);
           e.ligne('#else');
           lignes(corpsExact.ios);
+          e.ligne('#endif');
+        }
+        e.ligne('}');
+      } else if (corpsExact !== undefined && this.estWidget) {
+        const widget = (lu: { corps: string; page: string }) => {
+          e.ligne(`WidgetDessineHumalis(fond: ${lu.page}) {`);
+          for (const l of lu.corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2));
+          e.ligne('}');
+        };
+        e.ligne('Group {');
+        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page) widget(corpsExact.ios);
+        else {
+          e.ligne('#if os(macOS)');
+          widget(corpsExact.mac);
+          e.ligne('#else');
+          widget(corpsExact.ios);
           e.ligne('#endif');
         }
         e.ligne('}');
@@ -2567,7 +2586,7 @@ export class GenerateurPage implements HotePage {
         const entree = r.pourcentage ? undefined : this.exact?.de(noeud);
         if (entree) {
           if (entree.masque) return;
-          e.ligne(`BarreDessineeHumalis(s: ${this.codeExact(entree)}, valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : noeud.maximum ?? 100}, description: ${description})`);
+          e.ligne(`BarreDessineeHumalis(s: ${entree.parValeur ? `styleParValeurHumalis(${this.codeExact(entree)}, ${this.valeurs.nombre(noeud.contenu)}, [${entree.parValeur.map(([v, code]) => `${v}: ${code}`).join(', ')}])` : this.codeExact(entree)}, valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : noeud.maximum ?? 100}, description: ${description})`);
           e.ligne(`  ${id}`);
           return;
         }

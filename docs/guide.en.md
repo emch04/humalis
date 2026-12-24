@@ -10249,11 +10249,12 @@ but not produced yet, compilation stops and says where it is available.
 The Xcode project stays single: the forms add their targets to it (widgets, share, keyboard,
 Apple Watch, Apple TV, App Clip), which reuse the app's pages and shared variables. Compile
 with `--equipe`: values go from the app to its widgets and extensions through an app group,
-which only a team can open.
+which only a team can open. Only the
+values a form reads are copied there; the others stay in the app.
 
 | Form | On Apple | Limit |
 |---|---|---|
-| widget | WidgetKit, small, medium and large; redrawn as soon as a shared variable changes | at least 15 minutes between refreshes |
+| widget | WidgetKit, small, medium and large; in a drawn app it follows the project's CSS, light and dark (`.humalis-widget` is its block, `100vh` its height); redrawn as soon as a shared variable changes | at least 15 minutes between refreshes |
 | system bar | `MenuBarExtra` on Mac | Mac only |
 | share received | share extension, iPhone and Mac | on iPhone, read when returning to the app |
 | watch, TV | watchOS app bundled in the iPhone app; tvOS app (`-scheme …Tele`) | no clipboard, share sheet or external link |
@@ -11159,7 +11160,8 @@ The whole language works on Android, as on Apple:
   `action en glissant` slides the row to the left, `menu d'options` opens on a long press
   (TalkBack offers these actions too) and `etat vide` shows its icon in the middle.
 - **App forms** (see “App-only forms”): the widget (Glance, refreshed by
-  WorkManager and when leaving the app), received shares, opened files, the icon's
+  WorkManager and when leaving the app; in a drawn
+  app it follows the project's CSS, light and dark), received shares, opened files, the icon's
   shortcuts, the Quick Settings tile, the keyboard, the live activity (an ongoing
   notification with its progress, promoted on Android 16) and notification buttons.
   `sur montre` pages form a Wear OS module (`montre/`) and `sur tele` pages an Android TV

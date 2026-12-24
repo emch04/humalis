@@ -103,6 +103,7 @@ import { couleurOuverture, ICONE_VIDE, OUVERTURE_KT, themeOuverture } from './ou
 import { styleOuverture } from '../commun/style-ouverture.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { BARRE_ONGLETS_KT } from './barre-onglets.js';
+import { IMAGES_DE_WIDGETS_KT, TAILLES_WIDGET_ANDROID, WIDGET_DESSINE_KT, WIDGET_DESSINE_XML } from './widget-dessine.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
@@ -282,7 +283,7 @@ function policesNommees(theme: ThemeRI | undefined, fichiers: ReadonlySet<string
   return new Map(noms.map((nom) => [nom, `Polices.${nomRessource(nom)}`]));
 }
 
-function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<string> = new Set()): string {
+function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<string> = new Set(), widgetsDessines = false): string {
   const couleurs = new Map(Object.entries(COULEURS_CSS));
   for (const c of theme?.couleurs ?? []) couleurs.set(c.nom, { clair: c.clair, sombre: c.sombre, encreClair: c.encreClair, encreSombre: c.encreSombre });
   const marque = theme?.couleurs.find((c) => c.nom === 'marque') ?? { clair: '#1f5fbf', sombre: '#7fb0ff', encreClair: '#ffffff', encreSombre: '#141416' };
@@ -319,7 +320,12 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
       e.ligne('if (systeme != lu) systeme = lu');
     });
     e.ligne('/** « theme est sombre » : aussi dans un événement ou un calcul, pas seulement dans ce qui s\'affiche. */');
-    e.ligne('fun sombre(): Boolean = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }');
+    if (widgetsDessines) {
+      e.ligne('private var imposee by mutableStateOf<Boolean?>(null)');
+      e.ligne('/** Un widget se dessine en clair puis en sombre, quel que soit le mode de l\'application. */');
+      e.ligne('internal fun imposer(sombre: Boolean?) { imposee = sombre }');
+    }
+    e.ligne(`fun sombre(): Boolean = ${widgetsDessines ? 'imposee ?: ' : ''}when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }`);
     e.ligne();
     e.bloc('fun changer(valeur: String) {', () => {
       e.ligne('mode = if (valeur == "bascule") (if (sombre()) "clair" else "sombre") else valeur');
@@ -1144,6 +1150,13 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   for (const ecran of application.ecrans) ecrireCode(`Page${nomApplication(simplifier(ecran.nom) || 'page')}.kt`, new GenerateurPage(ecran, app, undefined, `Page${nomApplication(simplifier(ecran.nom) || 'page')}`).generer());
   for (const c of application.composants) ecrireCode(`${nomComposant(c.nom)}.kt`, new GenerateurPage(c, app, c.parametres, nomComposant(c.nom)).generer());
   if (app.dessin) {
+    // Une application dessinée dessine aussi ses widgets : le même CSS, à la taille que l'écran d'accueil leur donne.
+    const widgets = application.formes?.widgets ?? [];
+    widgets.forEach((w, i) => ecrireCode(`VueWidget${i + 1}.kt`, new GenerateurPage({ ...w.ecran, dessin: TAILLES_WIDGET_ANDROID[w.taille ?? 'petite']! }, app, undefined, `VueWidget${i + 1}`).generer()));
+    if (widgets.length) {
+      ecrireCode('ImagesDeWidgets.kt', kotlin(paquet, IMAGES_DE_WIDGETS_KT));
+      fichiers.set('app/src/main/res/layout/widget_dessine.xml', WIDGET_DESSINE_XML);
+    }
     // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
     const { demandes } = app.dessin;
     for (let i = 0; i < demandes.length; i++) {
@@ -1152,7 +1165,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     }
     ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
-    ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT));
+    ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT + (widgets.length ? WIDGET_DESSINE_KT : '')));
     ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));
     ecrireCode('StylesDessines.kt', stylesDessinesKotlin(paquet, application, app.dessin.css, policesNommees(application.theme, policesLues)));
     if (app.dessin.css.nonRepris.size > 0) {
@@ -1422,7 +1435,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     fichiers.set(`app/src/main/res/font/${nomRessource(p.fichier)}.${p.fichier.split('.').pop()!.toLowerCase()}`, contenuBinaire(options.polices.get(p.fichier)!));
     policesCopiees.add(p.fichier);
   }
-  ecrireCode('Theme.kt', themeKotlin(paquet, application.theme, policesCopiees));
+  ecrireCode('Theme.kt', themeKotlin(paquet, application.theme, policesCopiees, app.dessin !== undefined && (application.formes?.widgets.length ?? 0) > 0));
   ecrireCode('Valeurs.kt', kotlin(paquet, VALEURS_KT));
   if (utilisePersistance(application)) ecrireCode('Parties.kt', kotlin(paquet, PERSISTANCE_KT));
   if (utiliseXml(application)) ecrireCode('XmlHumalis.kt', kotlin(paquet, XML_KT));
@@ -1737,6 +1750,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     parametresDe: (page) => routes.get(page)?.parametres ?? [],
     refuser,
     avertir,
+    dessine: app.dessin !== undefined,
     ecrireCode,
     ecrireFichier: (chemin, contenu) => fichiers.set(chemin, contenu),
     code: [...fichiers.values()].join('\n'),

@@ -42,6 +42,8 @@ export interface ContexteFormes {
   parametresDe(page: string): string[];
   refuser(ligne: number, message: string): void;
   avertir(ligne: number, message: string): void;
+  /** Une application dessinée : ses widgets suivent son CSS (VueWidget1.kt, ImagesDeWidgets.kt). */
+  dessine?: boolean;
   ecrireCode(fichier: string, contenu: string): void;
   ecrireFichier(chemin: string, contenu: string): void;
   /** Tout le code des pages déjà écrit : pour savoir si « dire » ou « commencer activite » y sont employés. */
@@ -465,12 +467,20 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     const e = new EcrivainKotlin();
     e.ligne(`/** ${quoi.replace(/^l/, 'L')}, sur l'écran d'accueil. */`);
     e.bloc(`class ${classe} : GlanceAppWidget() {`, () => {
+      // L'image suit la vraie taille du widget, que l'on peut agrandir.
+      if (ctx.dessine) e.ligne('override val sizeMode = SizeMode.Exact');
       e.bloc('override suspend fun provideGlance(context: Context, id: GlanceId) {', () => {
         e.ligne('Appli.contexte = context.applicationContext');
+        const route = w.vers ? ctx.route(w.vers, ctx.parametresDe(w.vers).map(() => '""')) : undefined;
+        const ouvrir = `val ouvrir = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)${route ? `.putExtra("humalis.page", ${route})` : ''}`;
+        if (ctx.dessine) {
+          e.ligne(ouvrir);
+          e.ligne(`provideContent { WidgetEnImage(context, ouvrir) { nav -> VueWidget${i + 1}(nav) } }`);
+          return;
+        }
         const valeurs = prelude(ctx, w.ecran, quoi, e);
         const vue = new VueGlance(valeurs, ctx.refuser, icones, quoi);
-        const route = w.vers ? ctx.route(w.vers, ctx.parametresDe(w.vers).map(() => '""')) : undefined;
-        e.ligne(`val ouvrir = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)${route ? `.putExtra("humalis.page", ${route})` : ''}`);
+        e.ligne(ouvrir);
         e.bloc('provideContent {', () => {
           e.bloc('GlanceTheme {', () => {
             e.bloc('Column(modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp).padding(12.dp).clickable(actionStartActivity(ouvrir)), verticalAlignment = Alignment.Top) {', () => vue.ecrire(e, w.ecran.vue));
@@ -503,6 +513,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
       e.ligne(`/** « actualiser toutes les ${w.actualiser.nombre} ${w.actualiser.unite} » : le système réveille l'application, jamais avant 15 minutes. */`);
       e.bloc(`class Actualiser${classe}(contexte: Context, reglages: WorkerParameters) : CoroutineWorker(contexte, reglages) {`, () => {
         e.bloc('override suspend fun doWork(): Result {', () => {
+          if (ctx.dessine) e.ligne('ImagesDeWidgets.refaire()');
           e.ligne(`${classe}().updateAll(applicationContext)`);
           e.ligne('return Result.success()');
         });
@@ -522,6 +533,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
       'androidx.glance.action.clickable',
       'androidx.glance.appwidget.GlanceAppWidget',
       'androidx.glance.appwidget.GlanceAppWidgetReceiver',
+      ...(ctx.dessine ? ['androidx.glance.appwidget.SizeMode'] : []),
       'androidx.glance.appwidget.LinearProgressIndicator',
       'androidx.glance.appwidget.action.actionStartActivity',
       'androidx.glance.appwidget.cornerRadius',
@@ -1169,7 +1181,7 @@ ${tableaux.map((t) => `    <string-array name="${t.nom}">\n${t.valeurs.map((v) =
       e.ligne();
       e.ligne('/** L\'application passe à l\'arrière-plan : les widgets et la recherche du téléphone reprennent les dernières valeurs. */');
       e.bloc('fun quitter(contexte: Context) {', () => {
-        if (quitter.length) e.ligne(`portee.launch { try { ${quitter.join('; ')} } catch (e: Exception) { } }`);
+        if (quitter.length) e.ligne(`portee.launch { try { ${ctx.dessine && f?.widgets.length ? 'ImagesDeWidgets.refaire(); ' : ''}${quitter.join('; ')} } catch (e: Exception) { } }`);
       });
     });
     const corps = [e.texte(), [...lectures].join(''), avecHorsPage ? HORS_PAGE_KT : '', fonctions.texte()].join('');

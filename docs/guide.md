@@ -10363,11 +10363,12 @@ prévue sans être encore produite, la compilation s'arrête et dit où elle est
 Le projet Xcode reste unique : les formes y ajoutent leurs cibles (widgets, partage, clavier,
 Apple Watch, Apple TV, App Clip), qui reprennent les pages et les variables partagées de
 l'application. Compilez avec `--equipe` : les valeurs passent de l'application à ses widgets
-et à ses extensions par un groupe d'applications, que seule une équipe peut ouvrir.
+et à ses extensions par un groupe d'applications, que seule une équipe peut ouvrir. Seules les
+valeurs qu'une forme lit y sont copiées ; les autres restent dans l'application.
 
 | Forme | Sur Apple | Limite |
 |---|---|---|
-| widget | WidgetKit, petite, moyenne et grande taille ; se redessine dès qu'une variable partagée change | 15 minutes au moins entre deux actualisations |
+| widget | WidgetKit, petite, moyenne et grande taille ; dans une application dessinée, il suit le CSS du projet, en clair et en sombre (`.humalis-widget` est son bloc, `100vh` sa hauteur) ; se redessine dès qu'une variable partagée change | 15 minutes au moins entre deux actualisations |
 | barre du système | `MenuBarExtra` sur Mac | Mac seulement |
 | partage reçu | extension de partage, iPhone et Mac | sur iPhone, lu au retour dans l'application |
 | montre, télé | application watchOS rangée dans celle de l'iPhone ; application tvOS (`-scheme …Tele`) | pas de presse-papier, de feuille de partage ni de lien externe |
@@ -11282,7 +11283,8 @@ Tout le langage passe sur Android, comme sur Apple :
   s'ouvre au toucher prolongé (TalkBack propose aussi ces actions) et `etat vide` montre
   son icône au milieu.
 - **Formes de l'application** (voir « Les formes propres aux applications ») : le widget
-  (Glance, actualisé par WorkManager et quand on quitte l'application), le partage reçu,
+  (Glance, actualisé par WorkManager et quand on quitte l'application ; dans une application
+  dessinée, il suit le CSS du projet, en clair et en sombre), le partage reçu,
   les fichiers ouverts, les raccourcis de l'icône, la tuile des réglages rapides, le
   clavier, l'activité en direct (une notification « en cours » avec sa progression, mise
   en avant sur Android 16) et les boutons des notifications. Les pages `sur montre`

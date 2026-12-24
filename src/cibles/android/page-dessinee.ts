@@ -427,7 +427,7 @@ export class EcrivainDessin {
     }
     if (entree && n.genre === 'progression') {
       const maximum = n.maximumValeur ? x.n(n.maximumValeur) : `${Number(n.maximum ?? 100).toFixed(1)}`;
-      return dessiner((m) => e.ligne(`JaugeDessinee(${this.lire(entree)}, ${x.n(n.contenu)} / ${maximum}, ${this.h.description(n) ?? 'null'}${suite(m)})`));
+      return dessiner((m) => e.ligne(`JaugeDessinee(${entree.parValeur ? `styleParValeur(${this.lire(entree)}, ${x.n(n.contenu)}, ${entree.parValeur.map(([v, code]) => `${v.toFixed(Number.isInteger(v) ? 1 : 3)} to ${this.code(code)}`).join(', ')})` : this.lire(entree)}, ${x.n(n.contenu)} / ${maximum}, ${this.h.description(n) ?? 'null'}${suite(m)})`));
     }
     const parties = this.h.exact.partiesDe(n);
     const variable = n.contenu.type === 'variable' ? this.h.variable(n.contenu.nom) : undefined;

@@ -397,7 +397,7 @@ export class EcrivainDessin {
     if (entree && n.genre === 'progression') {
       const maximum = n.maximumValeur ? this.x.enNombre(n.maximumValeur) : String(n.maximum ?? 100);
       const nom = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur) : chaineCs(n.reglages.description ?? 'Progression');
-      return this.avecEtat(n, `Dessin.Jauge(${this.style(entree, n.id)}, () => ${this.x.enNombre(n.contenu)}, () => ${maximum}, () => ${nom})`);
+      return this.avecEtat(n, `Dessin.Jauge(${entree.parValeur ? `Dessin.StyleParValeur(${this.style(entree, n.id)}, () => ${this.x.enNombre(n.contenu)}, ${entree.parValeur.map(([v, code]) => `(${v}, () => ${this.code(code)})`).join(', ')})` : this.style(entree, n.id)}, () => ${this.x.enNombre(n.contenu)}, () => ${maximum}, () => ${nom})`);
     }
     const parties = this.h.exact.partiesDe(n);
     if (entree && parties && n.genre === 'compteur') {
