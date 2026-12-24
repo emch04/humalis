@@ -397,6 +397,25 @@ private enum FichiersDesEnvois {
 /** Une source se désigne par son nom Swift. */
 export const avecNomsDesSources = (code: string, nomSwift: (nom: string) => string): string => code.replace(/Sources\.NOM_([^,]+), /g, (_, nom: string) => `Sources.${nomSwift(nom)}, `);
 
+/** Dans un chargement : ses lectures, prêtes à se refaire. */
+export const LECTURES_FAITES_SWIFT = `        /** Chaque lecture de ce chargement, à refaire quand un envoi « hors ligne » est refusé, ou au retour du serveur : ce qui était montré n'est pas la vérité. */
+        private var faites: [@MainActor () async -> Void] = []
+        private func relireApresRefus() async {
+            let aRefaire = faites
+            for une in aRefaire { await une() }
+            await refaireLeChargement()
+        }
+        private func retenir<T: Decodable>(_ genre: String, _ cle: String, _ plusTard: (@MainActor (T) -> Void)?, _ refaire: @escaping @MainActor () async -> Retour) {
+            faites.append { [weak self] in
+                guard let self else { return }
+                let partie = numero, retour = await refaire()
+                guard partie == numero, let neuve = retour.valeur else { return }
+                neuves.insert(cle)
+                if genre == "rejouer" { change = true } else if let lue = Serveur.decoder(neuve, T.self) { plusTard?(lue) }
+            }
+        }
+`;
+
 const changer = (texte: string, avant: string, apres: string, ou: string): string => {
   if (!texte.includes(avant)) throw new Error(`${ou} a changé : « ${avant.trim().slice(0, 70)} » n'y est plus (envois gardés).`);
   return texte.replaceAll(avant, () => apres);
@@ -473,22 +492,6 @@ export function lecturesSwiftAvecEnvois(code: string): string {
             EnvoisDesSources.commun.suivre(self) { [weak self] in await self?.relireApresRefus() }
         }
 
-        /** Chaque lecture de ce chargement, à refaire quand un envoi « hors ligne » est refusé : ce qui était montré n'est pas la vérité. */
-        private var faites: [@MainActor () async -> Void] = []
-        private func relireApresRefus() async {
-            let aRefaire = faites
-            for une in aRefaire { await une() }
-            await refaireLeChargement()
-        }
-        private func retenir<T: Decodable>(_ genre: String, _ cle: String, _ plusTard: (@MainActor (T) -> Void)?, _ refaire: @escaping @MainActor () async -> Retour) {
-            faites.append { [weak self] in
-                guard let self else { return }
-                let partie = numero, retour = await refaire()
-                guard partie == numero, let neuve = retour.valeur else { return }
-                neuves.insert(cle)
-                if genre == "rejouer" { change = true } else if let lue = Serveur.decoder(neuve, T.self) { plusTard?(lue) }
-            }
-        }
-`);
+${LECTURES_FAITES_SWIFT}`);
   return c(t, '            let cle = tout.cle(adresse, id, source, filtres, dans)\n            guard let cle, let gardee', '            let cle = tout.cle(adresse, id, source, filtres, dans)\n            if let cle, !rejeu { retenir(genre, cle, plusTard) { [weak self] in await self?.redemander(pose, cle, adresse, id, source, filtres, dans) ?? Retour() } }\n            guard let cle, let gardee');
 }

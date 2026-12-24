@@ -49,7 +49,7 @@ export async function jouerSwift(application: Application, programme: string, co
   try {
     const noms = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Sources.swift'];
     // « pages gardees sur l'appareil » : le vrai stockage chiffré, dans le dossier de l'essai.
-    if ([...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.swift'))) noms.push('LecturesGardees.swift');
+    if ([...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.swift'))) noms.push('LecturesGardees.swift', 'EtatServeur.swift');
     if ([...fichiers.keys()].some((c) => c.endsWith('/EnvoisSources.swift'))) noms.push('EnvoisSources.swift');
     for (const nom of noms) writeFileSync(join(dossier, nom), nom === 'EnvoisSources.swift' ? retoucher(fichier(nom)) + POUR_ESSAI_SWIFT : fichier(nom));
     writeFileSync(join(dossier, 'Bouchons.swift'), `import SwiftUI
