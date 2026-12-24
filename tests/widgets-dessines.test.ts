@@ -47,6 +47,12 @@ describe('un widget d’une application dessinée', () => {
     expect(formes).toContain('BoiteHumalis(sansFond(lu)) { contenu() }.itemHumalis(sansFond(lu))');
   });
 
+  it('inscrit les polices du projet dans l’extension, qui est un autre programme', () => {
+    const police = 'theme :\n    police "Plex" depuis "./plex.ttf"\n';
+    const p = genererProjetApple(compiler(police + SOURCE).application!, { ...options, polices: new Map([['./plex.ttf', new Uint8Array([0, 1, 0, 0])]]) }).fichiers;
+    expect(p.get('EssaiWidgets/WidgetsDuSysteme.swift')).toContain('CTFontManagerRegisterFontsForURL');
+  });
+
   it('a son clair et son sombre', () => {
     const fond = /fond: varianteHumalis\((.*?)\)/.exec(vue)?.[1] ?? /fond: (StylesDessines\.v\d+)/.exec(vue)?.[1];
     expect(fond).toBeDefined();

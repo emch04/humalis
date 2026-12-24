@@ -42,7 +42,7 @@ describe('les formes d’application sur Apple', () => {
 
   it('widget : une extension WidgetKit, sa taille, son lien et son actualisation ; les valeurs passent par le groupe d’applications', () => {
     const p = apple(`variable solde = 120 avec partagee\nwidget "solde" avec taille petite vers "compte" :\n    titre "Solde"\n    texte "{solde} €"\n    actualiser toutes les 30 minutes\n${P}page "compte" :\n    titre "Compte"\n`);
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('struct WidgetsHumalis: WidgetBundle');
     expect(w).toContain('.supportedFamilies([.systemSmall])');
     expect(w).toContain('FournisseurHumalis(minutes: 30)');
@@ -91,6 +91,12 @@ ${P}`);
     }
     // Ce qu'une version précédente avait rangé dans le groupe en part au premier démarrage.
     expect(partage).toContain('GroupeHumalis.oublierSauf(["partage:solde", "partage:taux", "partage:couleur_choisie"])');
+  });
+
+  it('deux fichiers d’une même cible n’ont jamais le même nom, même avec un badge et une progression', () => {
+    const p = apple(`variable n = 3 avec partagee\nwidget "w" :\n    progression n\n    badge "x"\npage "accueil" :\n    badge "x"\n    progression n\n    avatar "Ada"\n`);
+    const noms = [...p.fichiers.keys()].filter((f) => f.endsWith('.swift')).map((f) => f.split('/').at(-1)!.toLowerCase());
+    expect(noms.filter((n, i) => noms.indexOf(n) !== i)).toEqual([]);
   });
 
   it('page dans la barre du système : un MenuBarExtra sur Mac, et l’application ne s’y ouvre pas', () => {
@@ -158,7 +164,7 @@ ${P}`);
     expect(f.match(/#if os\(iOS\) && canImport\(ActivityKit\) && !HUMALIS_AUTRE_CIBLE\n/g)).toHaveLength(3);
     expect(f).toContain('case "livraison": return "En route"');
     expect(f).not.toContain('pushType: .token');
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('ActivityConfiguration(for: ActiviteHumalis.self)');
     expect(w).toContain('DynamicIsland {');
     expect(p.lire('Info.plist')).toContain('NSSupportsLiveActivities');
@@ -235,7 +241,7 @@ ${P}`);
 
   it('tuile : un ControlWidget (iOS 18) dont l’intention fait les actions dans l’application', () => {
     const p = apple(`tuile "Pointer" avec icone "clock" :\n    afficher "Pointé"\n${P}`);
-    const w = p.lire('EssaiWidgets/Widgets.swift');
+    const w = p.lire('EssaiWidgets/WidgetsDuSysteme.swift');
     expect(w).toContain('struct Tuile1: ControlWidget');
     expect(w).toContain('ControlWidgetButton(action: IntentionTuile1())');
     const f = formes(p);

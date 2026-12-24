@@ -911,7 +911,8 @@ struct PhaseFormesHumalis: ViewModifier {
     cibles.push({ nom: nomCible, genre: 'extension', plateformes: activites.length || tuiles.length ? 'apple' : 'apple', identifiant: `${c.identifiant}.widgets`, nomAffiche: c.nomAffiche, partageDossier: true, info: `Info-${nomCible}.plist`, droits: `${nomCible}.entitlements`, conditions: ['HUMALIS_AUTRE_CIBLE', 'HUMALIS_SANS_FENETRE', 'HUMALIS_WIDGETS'] });
     fichiers.set(`Info-${nomCible}.plist`, plistExtension('com.apple.widgetkit-extension'));
     fichiers.set(`${nomCible}/${nomCible}.entitlements`, droitsExtension(groupe!));
-    fichiers.set(`${nomCible}/Widgets.swift`, widgetsSwift(c, schema));
+    // Un autre nom que « Humalis/Widgets.swift » (badge, progression…) : Xcode refuse deux fichiers du même nom dans une cible.
+    fichiers.set(`${nomCible}/WidgetsDuSysteme.swift`, widgetsSwift(c, schema));
   }
 
   // ─── Les claviers : une extension par clavier, sur iPhone et iPad ───────

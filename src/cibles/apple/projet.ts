@@ -1694,7 +1694,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   }
   ecrire(`${nom}App.swift`, codeApplication);
   if (disposition.menu?.length) ecrire('Humalis/Menu.swift', menuSwift(disposition.menu));
-  const widgets = `${nom}Widgets/Widgets.swift`, codeWidgets = fichiers.get(widgets);
+  const widgets = `${nom}Widgets/WidgetsDuSysteme.swift`, codeWidgets = fichiers.get(widgets);
   if (typeof codeWidgets === 'string' && cssExact && policesCopiees.length) {
     fichiers.set(widgets, codeWidgets.replace('import WidgetKit\n', 'import WidgetKit\nimport CoreText\n').replace('struct WidgetsHumalis: WidgetBundle {\n', () => `struct WidgetsHumalis: WidgetBundle {${inscrirePolices(policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })))}`));
   }
