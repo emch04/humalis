@@ -5807,7 +5807,8 @@ serveur "commerce" :
 - One row per shop (a subscription, settings): the same column is both the identifier and a field,
   `identifiant dans la colonne "shop_id"` then `boutique : boutique dans la colonne "shop_id"`.
   That field is written on creation and never changes. A shop cannot have two rows.
-- `au depart maintenant` writes the moment of creation.
+- `au depart maintenant` writes the moment of creation. No request changes it afterwards, not even an
+  admin's; an action or a task of the server can.
 - When accounts and sessions already exist in the same database, the environment variables
   documented in `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
   `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
@@ -6257,7 +6258,33 @@ the person's own records (`auteur est utilisateur.id`), each person only waits f
 creations. This holds for this route; an action that creates the same record has its own checks.
 
 `quand … est modifie :` does the same for a change received by the route: the record already has its
-new values, `utilisateur` is the person making the change, and `refuser` puts everything back.
+A limit that counts the records still there forgets the ones people delete or leave: create, delete,
+start again goes around it. To limit the creations themselves, note each one in a data type without a
+route, and count those:
+
+```humalis
+serveur "workshops" :
+    donnee passage :
+        compte : texte
+        cree_le : date au depart maintenant
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        connecte peut supprimer atelier
+        quand atelier est cree :
+            creer passage avec compte = utilisateur.id
+            calcul passages = nombre de passage ou compte est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si passages est superieur a 5 :
+                refuser 429 "Too many workshops created, try again later"
+
+page "accueil" :
+    titre "Workshops"
+```
+
+new values, `utilisateur` is the person making the change, and `refuser` puts everything back. A
+request without any field is refused (400): it is not a change.
 
 ```humalis
 serveur "ateliers" :

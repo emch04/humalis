@@ -10,7 +10,7 @@ import type { ConditionRegleRI, FiltreServeurRI, InstructionServeurRI, OperandeR
 import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { CSP_DOCUMENTATION, cheminDocumentationApi, genererOpenApi, pageDocumentation } from '../../cibles/serveur/openapi.js';
-import { champsFiges } from '../../cibles/serveur/regles.js';
+import { champsFiges, refusModificationVide } from '../../cibles/serveur/regles.js';
 import { horsBornes, porteDesLimites } from '../../cibles/serveur/bornes.js';
 import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
@@ -1180,6 +1180,7 @@ export class ServeurMemoire {
         }
         const envoi = verifierEnvoi(schema, c.requete.corps, false, this.reglesEnvoi(donnee, route, c.moi?.role === 'admin'));
         if ('erreur' in envoi) return rep(400, { erreur: envoi.erreur });
+        if (route.apresModification && Object.keys(envoi.valeur).length === 0) return rep(400, { erreur: refusModificationVide(donnee) });
         const borne = this.plafondsModifies(donnee, v.fiche, envoi.valeur, c.moi);
         if (borne) return rep(400, { erreur: borne });
         const calcul = this.calculsModifies(donnee, v.fiche, envoi.valeur, c.moi);

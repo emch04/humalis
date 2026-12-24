@@ -5801,7 +5801,8 @@ serveur "commerce" :
 - Une ligne par boutique (un abonnement, des réglages) : la même colonne sert d'identifiant et de
   champ, `identifiant dans la colonne "shop_id"` puis `boutique : boutique dans la colonne "shop_id"`.
   Ce champ s'écrit à la création et ne change plus. Une boutique n'a pas deux lignes.
-- `au depart maintenant` écrit l'instant de la création.
+- `au depart maintenant` écrit l'instant de la création. Aucune requête ne le change ensuite, même
+  celle d'un admin ; une action ou une tâche du serveur le peut.
 - Si les comptes et sessions existent déjà dans la même base, les variables d'environnement écrites
   dans `LISEZMOI.md` (`HUMALIS_CHAMP_MOT_DE_PASSE`, `HUMALIS_TABLE_RENOUVELLEMENTS`,
   `HUMALIS_TABLE_JETONS_REVOQUES`, `HUMALIS_TABLE_COMPTES_REVOQUES`, `HUMALIS_JWT_EMETTEUR`,
@@ -6255,8 +6256,34 @@ propres vérifications.
 
 `quand … est modifie :` fait de même pour une modification reçue par la route : la fiche a déjà ses
 nouvelles valeurs, `utilisateur` est la personne qui modifie, et `refuser` remet tout comme avant.
+Une limite qui compte les fiches gardées oublie celles qu'on supprime ou qu'on quitte : créer,
+supprimer, recommencer la contourne. Pour limiter les créations elles-mêmes, note chaque passage
+dans une donnée sans route, et compte les passages :
 
 ```humalis
+serveur "ateliers" :
+    donnee passage :
+        compte : texte
+        cree_le : date au depart maintenant
+    donnee atelier :
+        nom : texte
+    route "ateliers" :
+        connecte peut lire atelier
+        connecte peut creer atelier
+        connecte peut supprimer atelier
+        quand atelier est cree :
+            creer passage avec compte = utilisateur.id
+            calcul passages = nombre de passage ou compte est utilisateur.id et cree_le est superieur a maintenant moins 1 heure
+            si passages est superieur a 5 :
+                refuser 429 "Trop d'ateliers créés, réessaie plus tard"
+
+page "accueil" :
+    titre "Ateliers"
+```
+
+
+```humalis
+Un envoi sans aucun champ est refusé (400) : ce n'est pas une modification.
 serveur "ateliers" :
     donnee trace :
         auteur : texte

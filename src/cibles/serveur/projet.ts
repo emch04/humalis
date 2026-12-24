@@ -51,7 +51,7 @@ import { licencesTiercesSymbolique, lireSymboliqueWasm } from '../commun/symboli
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { avecFileAttente, FILE_ATTENTE_TS } from './file-attente.js';
 import { avecScelles, codeRoutesScellees, constanteScelles, constanteScellesExistants, importScelles, JOURNAL_SCELLE, preparationScellee, rangementsScelles } from './journal-scelle.js';
-import { aCompleter, champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
+import { aCompleter, champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, refusModificationVide, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
 import { PROTECTION } from './protection.js';
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
@@ -2662,7 +2662,11 @@ ${verifParamsChamps('cible')}` : ''}          const envoi = verifierEnvoi(${sche
             res.status(400).json({ erreur: envoi.erreur });
             return;
           }
-${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur, route.apresModification ? { corps: codeApresEcriture(serveur, route, route.apresModification, 'modifiee', donneeRoute.par), annonce: avecAnnonces(serveur), cle: cleDEcriture(route, route.apresModification) } : undefined)}
+${route.apresModification ? `          if (Object.keys(envoi.valeur).length === 0) {
+            res.status(400).json({ erreur: ${JSON.stringify(refusModificationVide(donneeRoute))} });
+            return;
+          }
+` : ''}${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donneeRoute, route, avecLogique(serveur), serveur, route.apresModification ? { corps: codeApresEcriture(serveur, route, route.apresModification, 'modifiee', donneeRoute.par), annonce: avecAnnonces(serveur), cle: cleDEcriture(route, route.apresModification) } : undefined)}
           if (modifie) res.json(${envelopperModif('modifie')});
           else res.status(404).json({ erreur: introuvable('${route.donnee}') });
         } catch (erreur) {

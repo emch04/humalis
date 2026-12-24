@@ -23,18 +23,25 @@ export function champsDuServeur(donnee: Donnee, route?: Route): string[] {
 
 /**
  * Les champs que seul le serveur écrit, et que la requête ne peut changer ni à la création ni à la modification :
- * « auteur », le champ de séparation (« par compte », « par boutique »), les calculs (« calcule … », qu'un admin
- * peut corriger) et « paye »,
+ * « auteur », le champ de séparation (« par compte », « par boutique »), l'instant de la création (« au depart maintenant » : reculé par
+ * la requête, il ferait passer une limite « au plus cinq par heure »), les calculs (« calcule … », qu'un admin peut corriger) et « paye »,
  * écrit seulement quand le webhook signé confirme le paiement. Sinon un compte pourrait déplacer sa fiche chez un autre, se
  * dire auteur à la place d'un autre, changer un total calculé ou marquer une fiche payée sans payer.
  */
 export function champsFiges(donnee: Donnee, admin = false): string[] {
   return donnee.champs
-    .filter((c) => c.regle?.genre === 'auteur' || c.regle?.genre === 'groupe' || (!admin && (c.regle?.genre === 'nombreDe' || c.regle?.genre === 'somme')) || (c.regle?.genre === 'depart' && c.regle.paiement === true))
+    .filter((c) => c.regle?.genre === 'auteur' || c.regle?.genre === 'groupe' || (!admin && (c.regle?.genre === 'nombreDe' || c.regle?.genre === 'somme')) || (c.regle?.genre === 'depart' && (c.regle.paiement === true || c.regle.valeur.genre === 'maintenant')))
     .map((c) => camel(c.nom));
 }
 
 const champsDuSite = (donnee: Donnee) => donnee.champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom));
+
+/** « quand … est modifie » : un envoi sans aucun champ n'est pas une modification, et n'écrit pas « renommée » au journal. */
+export function refusModificationVide(donnee: Donnee): string {
+  const figes = champsFiges(donnee);
+  const libres = donnee.champs.filter((c) => c.type.genre !== 'fichier' && !figes.includes(camel(c.nom))).map((c) => camel(c.nom));
+  return libres.length === 1 ? `le champ « ${libres[0]} » manque` : `cette modification ne change rien : envoie au moins un champ (${libres.join(', ')})`;
+}
 
 /** Le dernier argument de verifierEnvoi ; rien si la donnée n'a pas de règle, pour que le code produit ne change pas. */
 export function reglesEnvoi(donnee: Donnee, route: Route, modification = false): string {
