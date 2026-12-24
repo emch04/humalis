@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ENTREES_ERREURS, type EntreeErreur } from '../catalogue/erreurs';
 import { diagnostiquer as diagnostiquerActuel, formater } from '../catalogue/verification';
@@ -64,7 +64,12 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/noms.ts'), /gravite: '(avertissement|erreur)'/g) +
       // Un même « gravite » pour deux messages (« \n » et « \t »).
       2 * compter(lire('src/analyse/barres-ecrites.ts'), /gravite: 'avertissement'/g) +
-      compter(lire('src/analyse/serveur.ts'), /\b(erreur|avertissement)\(\s*`/g) +
+      // Deux messages au choix dans un même appel : le refus des données, et celui des autres sortes.
+      compter(lire('src/analyse/serveur.ts'), /\b(erreur|avertissement)\(\s*`|erreur\('« refus dans »|seul « \{champs\} » est remplacé|ne remplace aucun marqueur/g) +
+      // Un message rendu à l'appelant (« return { erreur: … } », « return `…` »), qui le signale à la ligne.
+      compter(lire('src/analyse/adresses-serveur.ts'), /\{ erreur: `|\breturn `/g) +
+      compter(lire('src/analyse/roles-par-groupe.ts'), /\berreur\(\s*[`'"]/g) +
+      compter(lire('src/analyse/tables-existantes.ts'), /\berreur\(\s*[`'"]|\breturn `|[?:] `« \$\{(?:champ\.nom|colonne)\} » ne peut pas nommer/g) +
       compter(lire('src/parser/source.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/sources.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/analyse/variables-des-blocs.ts'), /\berreur\(\s*[`'"]/g) +
@@ -158,5 +163,15 @@ describe('catalogue des erreurs', () => {
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);
     // Si le compilateur gagne ou perd un message, ce test échoue : ajoute ou retire une entrée.
     expect(expliques).toBe(sites + sitesQualite);
+  });
+
+  it('compte chaque fichier du parseur et de l’analyse qui écrit un message', () => {
+    // Écrits avant ce contrôle, et pas encore expliqués un par un. Cette liste ne s'allonge pas : un fichier neuf entre dans le compte ci-dessus.
+    const ANCIENS = ['analyse/ia-outils.ts', 'analyse/roles.ts', 'analyse/styles.ts', 'analyse/voix.ts', 'parser/adresse.ts', 'parser/miseEnPage.ts', 'parser/test.ts', 'parser/theme.ts', 'parser/voix.ts'];
+    const compte = lire('tests/catalogue-erreurs.test.ts');
+    const oublies = ['parser', 'analyse'].flatMap((dossier) => readdirSync(fileURLToPath(new URL(`../src/${dossier}`, import.meta.url))).map((f) => `${dossier}/${f}`))
+      .filter((f) => f.endsWith('.ts') && /new Erreur(?:Syntaxique|Lexicale)\(|\b(?:erreur|avertissement)\(\s*[`'"]|\{ erreur: `/.test(lire(`src/${f}`)))
+      .filter((f) => !compte.includes(`lire('src/${f}')`));
+    expect(oublies.sort()).toEqual(ANCIENS);
   });
 });

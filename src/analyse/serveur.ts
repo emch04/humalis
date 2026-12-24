@@ -348,7 +348,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   }
 
   const adresses = new Map<string, number>();
-  const motifsVus: { clef: string; motif: MotifRoute }[] = [];
+  const motifsVus: { clef: string; route?: string; motif: MotifRoute }[] = [];
   const servies = new Set<string>();
   const nomsActions = new Map<string, number>();
   for (const route of serveur.routes) {
@@ -647,7 +647,8 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
     let dejaSignale = false;
     for (const motif of motifs) {
       for (const autre of motifsVus) {
-        if (autre.clef === clef) continue;
+        // La même route écrite deux fois est déjà dite plus haut (« est déjà déclarée ») : une faute, un message.
+        if (autre.clef === clef || autre.route === route.adresse) continue;
         if (motifsSeRecouvrent(motif, autre.motif)) {
           if (!dejaSignale) {
             erreur(
@@ -661,7 +662,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
       }
       if (dejaSignale) break;
     }
-    for (const motif of motifs) motifsVus.push({ clef, motif });
+    for (const motif of motifs) motifsVus.push({ clef, route: route.adresse, motif });
   }
 
   // « quand on recoit GET|POST|PUT|PATCH|DELETE "/…" [avec …] : » : validation, droits et conflits.

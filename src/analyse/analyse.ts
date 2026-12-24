@@ -6565,6 +6565,8 @@ class AnalysePage {
     if (qui === 'connecte' && this.garde !== undefined) return;
     if (qui === 'admin' && this.garde === 'admin') return;
     if (qui?.startsWith('role:') && (this.garde === 'admin' || this.garde === qui)) return;
+    // « roles … dans chaque boutique … » : une page ne peut pas tester ce rôle ; être connecté est tout ce qu'elle sait dire.
+    if (qui?.startsWith('role:') && this.garde !== undefined && this.liens.serveursSens?.some((s) => s.rolesDans && s.donnees.some((d) => d.nom === route.donnee.nom && (d.nom === s.rolesDans!.groupe || d.par === s.rolesDans!.groupe)))) return;
     if (qui === 'connecte') {
       this.avertissement(`il faut être connecté pour ${verbe} « ${route.donnee.nom} » : cette requête sera refusée à un visiteur.`, ligne);
     } else if (qui === 'admin') {

@@ -48,6 +48,22 @@ describe('un rôle dans chaque groupe : la phrase', () => {
     expect(avec('    route "commandes" :', '    quand on recoit GET "/etat" :\n        seul gerant peut l\'appeler\n        repondre 204\n    route "commandes" :')[0]).toContain('l\'adresse doit dire laquelle');
   });
 
+  it('ce qui ne sait pas de quelle boutique on parle est refusé : un agent externe, une discussion, une salle', () => {
+    const plus = (lignes: string) => erreurs(`${BASE}${lignes}`);
+    for (const qui of ['connecte', 'gerant']) expect(plus(`    route "outils" :\n        agent externe ${qui} peut lire commande\n`)).toEqual([expect.stringContaining('un agent externe ne sait pas encore dans quelle boutique')]);
+    expect(plus('    route "outils" :\n        agent externe connecte peut lire boutique\n')).toHaveLength(1);
+    // Une donnée qui n'appartient à aucune boutique reste ouverte à l'agent.
+    expect(plus('    route "avis" :\n        connecte peut lire avis\n    route "outils" :\n        agent externe connecte peut lire avis\n')).toEqual([]);
+    expect(plus('    discussion "equipe" entre gerant et vendeur\n')).toEqual([expect.stringContaining('dans quelle boutique parle chacun')]);
+    expect(plus('    salle "conseil" pour gerant et vendeur animee par gerant\n')).toEqual([expect.stringContaining('dans quelle boutique parle chacun')]);
+  });
+
+  it('une page réservée aux personnes connectées lit les données de ses boutiques sans avertissement', () => {
+    const page = (qui: string) => compiler(`${BASE}\npage "a"${qui} :\n    titre "A"\n    variable commandes = []\n    quand la page se charge :\n        envoyer requete vers "commandes" dans commandes\n\npage "b" :\n    titre "B"\n`).diagnostics.map((d) => d.message).filter((m) => m.includes('sera refusée'));
+    expect(page(' reservee a connecte sinon vers "b"')).toEqual([]);
+    expect(page('')).toHaveLength(1);
+  });
+
   it('une page ne lit pas un rôle par groupe', () => {
     expect(erreurs(`${BASE}\npage "a" reservee a gerant sinon vers "b" :\n    titre "A"\n\npage "b" :\n    titre "B"\n`)[0]).toContain('la page ne sait pas laquelle');
   });

@@ -82,6 +82,24 @@ describe('serveur — adresses exactes (morceau 1)', () => {
     expect(d5.some((d) => d.ligne === 4)).toBe(true);
   });
 
+  it('la même route écrite deux fois : un seul message ; deux noms à la même adresse : elles se recouvrent', () => {
+    const deux = (premiere: string, seconde: string) => compiler(`serveur "commerce" :
+    donnee produit :
+        nom : texte
+    donnee article :
+        titre : texte
+    route ${premiere} :
+        tout le monde peut lire produit
+    route ${seconde} :
+        tout le monde peut lire article
+`).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => [d.ligne, d.message]);
+    expect(deux('"produits"', '"produits"')).toEqual([[8, expect.stringContaining('est déjà déclarée (ligne 6)')]]);
+    expect(deux('"produits" a l\'adresse "/v1/p"', '"produits" a l\'adresse "/v1/p"')).toEqual([[8, expect.stringContaining('est déjà déclarée')]]);
+    expect(deux('"produits" a l\'adresse "/v1/p"', '"articles" a l\'adresse "/v1/p"')).toEqual([[8, expect.stringContaining('recouvre celle de route "produits"')]]);
+    expect(deux('"produits" a l\'adresse "/v1/:nom"', '"articles" a l\'adresse "/v1/a"')).toEqual([[8, expect.stringContaining('recouvre')]]);
+    expect(deux('"produits"', '"articles"')).toEqual([]);
+  });
+
   it('refuse deux adresses qui se recouvrent avec la ligne', () => {
     const paramEtFixe = `serveur "commerce" :
     donnee commande par boutique :
