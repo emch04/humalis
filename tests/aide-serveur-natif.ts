@@ -12,8 +12,8 @@ export const avecSwift = process.platform === 'darwin' && spawnSync('swiftc', ['
 export const jvm = outilsJvm(true);
 
 /** Un programme lancé à côté : l'API de l'essai doit pouvoir lui répondre. Rend ses lignes qui commencent par « § ». */
-const lancer = (commande: string, args: string[], cwd: string) => new Promise<string[]>((ok, rate) => {
-  const p = spawn(commande, args, { cwd });
+const lancer = (commande: string, args: string[], cwd: string, env = process.env) => new Promise<string[]>((ok, rate) => {
+  const p = spawn(commande, args, { cwd, env });
   let sortie = '', erreurs = '';
   p.stdout.on('data', (d) => { sortie += d; });
   p.stderr.on('data', (d) => { erreurs += d; });
@@ -29,10 +29,12 @@ export async function jouerSwift(application: Application, programme: string): P
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-serveur-swift-'));
   try {
     const noms = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Sources.swift'];
+    // « pages gardees sur l'appareil » : le vrai stockage chiffré, dans le dossier de l'essai.
+    if ([...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.swift'))) noms.push('LecturesGardees.swift');
     for (const nom of noms) writeFileSync(join(dossier, nom), fichier(nom));
     writeFileSync(join(dossier, 'Bouchons.swift'), `import SwiftUI
-@MainActor enum Coffre {
-    private static var garde: [String: Data] = [:]
+enum Coffre {
+    nonisolated(unsafe) private static var garde: [String: Data] = [:]
     static func lire(_ cle: String) -> Data? { garde[cle] }
     static func ecrire(_ cle: String, _ donnees: Data) { garde[cle] = donnees }
     static func effacer(_ cle: String) { garde.removeValue(forKey: cle) }
@@ -41,15 +43,22 @@ extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.Vi
 func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
 struct FichierChoisi: Codable, Hashable, Sendable { var nom = "a.png"; var taille = 1.0; var type = "image"; var apercu: String? = nil; var mime = "image/png"; var url: URL }
 enum Route: Sendable {}
-@MainActor final class Routeur { static let commun = Routeur(); func remplacerPourConnexion(_ s: Route, puis: Route) {} }
+@MainActor final class Routeur { static let commun = Routeur(); var chemin: [Route] = []; func remplacerPourConnexion(_ s: Route, puis: Route) {} }
 `);
     writeFileSync(join(dossier, 'main.swift'), `import Foundation\n${programme}\nexit(0)\n`);
     writeFileSync(join(dossier, 'a.png'), 'x');
     const c = spawnSync('swiftc', ['-swift-version', '5', '-module-cache-path', join(dossier, 'cache'), '-o', 'essai', ...noms, 'Bouchons.swift', 'main.swift'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, CFFIXED_USER_HOME: dossier } });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
-    return await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier);
+    return await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier, { ...process.env, HOME: dossier, CFFIXED_USER_HOME: dossier });
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }
+
+const ANDROID_DES_LECTURES = `package android.app
+class ActivityManager {
+    class RunningAppProcessInfo { var importance = 100; companion object { const val IMPORTANCE_VISIBLE = 200 } }
+    companion object { fun getMyMemoryState(i: RunningAppProcessInfo) {} }
+}
+`;
 
 /** `programme` : le corps de main, dans une coroutine ; `image` est le chemin d'un fichier « a.png ». */
 export async function jouerKotlin(application: Application, base: string, programme: string): Promise<string[]> {
@@ -75,13 +84,27 @@ operator fun <T> State<T>.setValue(ici: Any?, prop: kotlin.reflect.KProperty<*>,
     ecrire('Sources.kt', fichier('Sources.kt').replaceAll('10.0.2.2', '127.0.0.1'));
     // Une JVM d'ordinateur cache le corps d'un 401 quand l'envoi part en flux ; Android le donne.
     ecrire('Serveur.kt', importer(fichier('Serveur.kt')).replace('connexion.setFixedLengthStreamingMode(total)', '').replaceAll('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)').replaceAll('Dispatchers.Main.immediate', 'Dispatchers.Unconfined').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
+    const lectures = [...fichiers.keys()].some((c) => c.endsWith('/LecturesGardees.kt'));
+    if (lectures) {
+      ecrire('LecturesGardees.kt', fichier('LecturesGardees.kt').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
+      ecrire('Appareil.kt', ANDROID_DES_LECTURES);
+      ecrire('Android.kt', 'package android.content\nobject Context { const val CONNECTIVITY_SERVICE = "reseau"; const val BATTERY_SERVICE = "batterie" }\n');
+      ecrire('Reseau.kt', 'package android.net\nclass Network\nclass ConnectivityManager { val isActiveNetworkMetered = false; val restrictBackgroundStatus = 1; val activeNetwork: Network? = Network(); open class NetworkCallback { open fun onAvailable(network: Network) {} }; fun registerDefaultNetworkCallback(c: NetworkCallback) {}; companion object { const val RESTRICT_BACKGROUND_STATUS_ENABLED = 3 } }\n');
+      ecrire('Base64.kt', 'package android.util\nobject Base64 { const val NO_WRAP = 2; fun decode(t: String, m: Int): ByteArray = java.util.Base64.getDecoder().decode(t); fun encodeToString(o: ByteArray, m: Int): String = java.util.Base64.getEncoder().encodeToString(o) }\n');
+      ecrire('Batterie.kt', 'package android.os\nclass BatteryManager { val isCharging = true; fun getIntProperty(n: Int) = 90; companion object { const val BATTERY_PROPERTY_CAPACITY = 4 } }\n');
+      ecrire('Suivi.kt', 'package androidx.compose.runtime\nfun <T> snapshotFlow(lire: () -> T): kotlinx.coroutines.flow.Flow<T> = kotlinx.coroutines.flow.flow { while (true) { emit(lire()); kotlinx.coroutines.delay(50) } }\n');
+    }
+    const jetons = /\/\*\* « La dernière requête gagne »[\s\S]*?\nclass JetonsRequetes \{[\s\S]*?\n\}\n/.exec(fichier('Interface.kt'))![0];
     ecrire('Essai.kt', `package ${paquet}
 import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 object Appli { val contexte = Contexte() }
-class Contexte { val cacheDir = File(${JSON.stringify(join(dossier, 'fichiers'))}) }
+class Contexte {
+    val cacheDir = File(${JSON.stringify(join(dossier, 'fichiers'))})
+    val noBackupFilesDir = cacheDir${lectures ? '\n    fun getSystemService(nom: String): Any = if (nom == "reseau") android.net.ConnectivityManager() else android.os.BatteryManager()' : ''}
+}
 object FichiersGardes { fun ouvrir(chemin: String): File? = File(chemin) }
 object Coffre {
     private val garde = HashMap<String, String>()
@@ -90,22 +113,25 @@ object Coffre {
     fun effacer(nom: String) { garde.remove(nom) }
 }
 object Configuration { const val SERVEUR = "${base}"; const val LANGUE_ENVOYEE = "fr"; val ERREUR_DE_L_API: String? = "message" }
-object Messages { val dits = mutableListOf<String>(); fun afficher(t: String, g: String) { dits.add(t) } }
+class MessageHumalis(val texte: String)
+object Messages { val dits = mutableListOf<String>(); val enCours = mutableListOf<MessageHumalis>(); fun afficher(t: String, g: String, persistant: Boolean = false) { dits.add(t); if (persistant) enCours.add(MessageHumalis(t)) } }
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 object Limites { fun faute(a: String, v: String, id: String?, e: Map<String, Any?>): String? = null }
 fun ouvrirExterne(u: String) {}
 fun montrerFichier(f: File, m: String) {}
 fun octetsBornes(flux: java.io.InputStream, octetsMax: Int = 67_108_864): ByteArray = flux.readBytes()
-suspend fun dire(action: suspend () -> Unit) { try { action(); println("§accepté") } catch (e: ErreurHumalis) { println("§" + e.raison) } }
+${jetons}suspend fun dire(action: suspend () -> Unit) { try { action(); println("§accepté") } catch (e: ErreurHumalis) { println("§" + e.raison) } }
 fun main(): Unit = runBlocking {
     System.setOut(java.io.PrintStream(System.out, true, "UTF-8"))
+    // Un programme coincé dit où il en est, au lieu d'attendre la fin de l'essai.
+    Thread { Thread.sleep(90_000); System.err.println("coincé :"); Thread.getAllStackTraces().filter { (t, p) -> t.name == "main" || p.any { "humalis" in it.className } }.forEach { (t, p) -> System.err.println(t.name + "\\n  " + p.take(12).joinToString("\\n  ")) }; Runtime.getRuntime().halt(3) }.apply { isDaemon = true; start() }
     val image = ${JSON.stringify(join(dossier, 'a.png'))}
 ${programme}
     System.out.flush()
     Runtime.getRuntime().halt(0)
 }
 `);
-    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
+    const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', ...(lectures ? ['LecturesGardees.kt', 'Appareil.kt', 'Android.kt', 'Reseau.kt', 'Base64.kt', 'Batterie.kt', 'Suivi.kt'] : []), 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
     if (c.status !== 0) throw new Error(fautes(c.stderr));
     return await lancer(jvm.java, ['-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier);
   } finally { rmSync(dossier, { recursive: true, force: true }); }

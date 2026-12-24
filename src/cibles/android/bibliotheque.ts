@@ -2971,7 +2971,13 @@ object Session {
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
         val fini = jeton
         oublier()
-        brut("/auth/logout", "POST", fiche(), if (fini == null) emptyMap() else mapOf("Authorization" to "Bearer " + fini))
+        fun avec(j: String?) = if (j == null) emptyMap() else mapOf("Authorization" to "Bearer " + j)
+        val adieu = brut("/auth/logout", "POST", fiche(), avec(fini))
+        // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
+        if (adieu?.first == 401 && suite != null) {
+            val dernier = brut("/auth/refresh", "POST", fiche("refreshToken" to suite))?.takeIf { it.first in 200..299 }?.let { champ(champ(it.second, "data"), "token") as? String }
+            if (dernier != null) brut("/auth/logout", "POST", fiche(), avec(dernier))
+        }
         relire(voulue = true)
     }
 
@@ -2994,6 +3000,7 @@ export const LANGUES_KT = String.raw`// Produit par Humalis : la langue choisie 
 package PAQUET
 
 import androidx.compose.material3.ExperimentalMaterial3Api
+        val suite = Coffre.lire(CLE_RENOUVELLEMENT)
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow

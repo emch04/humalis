@@ -2161,7 +2161,17 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
             let adieu = requete("/auth/logout", methode: "POST", corps: [:])
             oublier()
-            if let adieu { _ = try? await ReponseBorneeHumalis.lire(adieu, Serveur.commun.sessionReseau, octetsMax: 8_388_608) }
+            func partir(_ r: URLRequest?) async -> (Data, HTTPURLResponse)? {
+                guard let r, let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return nil }
+                return (donnees, http)
+            }
+            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
+            if await partir(adieu)?.1.statusCode == 401, let suite, let (donnees, http) = await partir(requete("/auth/refresh", methode: "POST", corps: ["refreshToken": suite])), (200..<300).contains(http.statusCode),
+               case .texte(let dernier)? = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["data"]["token"] {
+                var encore = requete("/auth/logout", methode: "POST", corps: [:])
+                encore?.setValue("Bearer \(dernier)", forHTTPHeaderField: "Authorization")
+                _ = await partir(encore)
+            }
             await relire(voulue: true)
         }.value
     }
@@ -2193,6 +2203,7 @@ struct GardeHumalis<Contenu: View>: View {
     }
 }
 `;
+            let suite = jetonRenouvellement
 
 /** Les notifications : ajoutées au projet seulement si une page écrit « activer notifications ». */
 export const ENVOIS_SWIFT = String.raw`// Produit par Humalis : les envois « hors ligne », gardés sur l'appareil puis envoyés dans l'ordre.

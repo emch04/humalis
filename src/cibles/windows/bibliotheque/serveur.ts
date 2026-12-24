@@ -973,7 +973,24 @@ public static class Session
         // L'appareil d'abord : sans réseau, ou coupée en route, rien de ce compte ne s'y lit plus.
         using var adieu = Requete("/auth/logout", HttpMethod.Post, new Fiche());
         Oublier();
-        try { using var _ = await http.SendAsync(adieu); } catch (Exception) { }
+        try
+        {
+            using var reponse = await http.SendAsync(adieu);
+            // Le jeton court avait expiré : un dernier renouvellement, jamais gardé, pour fermer aussi la session du serveur.
+            if ((int)reponse.StatusCode == 401 && suite is not null)
+            {
+                using var renouveler = Requete("/auth/refresh", HttpMethod.Post, V.FicheDe(("refreshToken", suite)));
+                using var neuf = await http.SendAsync(renouveler);
+                if (neuf.IsSuccessStatusCode && V.Champ(V.Champ(V.LireJson(await neuf.Content.ReadAsStringAsync()), "data"), "token") is string dernier)
+                {
+                    using var encore = Requete("/auth/logout", HttpMethod.Post, new Fiche());
+                    encore.Headers.Remove("Authorization");
+                    encore.Headers.TryAddWithoutValidation("Authorization", "Bearer " + dernier);
+                    using var _ = await http.SendAsync(encore);
+                }
+            }
+        }
+        catch (Exception) { }
         demande = Relire(voulue: true);
         await demande;
     }
@@ -986,6 +1003,7 @@ public static class Session
         {
             Messages.Afficher(e.Message, "erreur");
             return false;
+        var suite = Coffre.Lire(CleRenouvellement);
         }
     }
 
