@@ -461,6 +461,17 @@ fun revenirHumalis(navDuGeste: NavHostController): Boolean {
     return true
 }
 
+/**
+ * Un onglet de la barre : il retrouve ce qu'il montrait. Si le menu d'un grand écran avait ouvert par-dessus la page d'un autre onglet,
+ * c'est elle qui reviendrait, et l'onglet touché ne s'ouvrirait jamais : il repart alors de sa propre page.
+ */
+fun ouvrirOngletHumalis(nav: NavHostController, onglets: List<String>, rang: Int) {
+    val route = onglets[rang].substringBefore('?')
+    nav.navigate(route) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true }
+    val revenue = onglets.indexOf(nav.currentDestination?.route)
+    if (revenue >= 0 && revenue != rang) nav.navigate(route) { popUpTo(nav.graph.id) }
+}
+
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
 fun allerAuMenu(navDuGeste: NavHostController, route: String) {
     val nav = aLEcran(navDuGeste)
@@ -669,7 +680,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
       const dessinsDuProjet = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
       // La route d'un onglet, sans ses filtres : « problemes?id={id} » s'ouvre par « problemes ».
-      const ouvrirOnglet = (route: string) => `nav.navigate(${route}) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true }`;
+      const ouvrirOnglet = (rang: string) => `ouvrirOngletHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), ${rang})`;
       if (onglets.length && ecransDessines) {
         // Une application dessinée : la barre flotte sur ses pages, au téléphone. Plus large, la page a sa propre navigation.
         e.ligne(`val routesDesOnglets = listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})`);
@@ -684,7 +695,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
         e.bloc('Scaffold(bottomBar = {', () => {
           const barre = () => e.bloc(ongletsLus ? 'OngletsLus(nav) { lus -> NavigationBar {' : 'NavigationBar {', () => {
             for (const o of onglets) {
-              e.ligne(`NavigationBarItem(selected = actuelle == ${chaineKotlin(o.route)}, onClick = { ${ouvrirOnglet(chaineKotlin(o.route.split('?')[0]!))} }, icon = { ${o.icone ? iconeOnglet(o.icone, onglets.indexOf(o)) : ''} }, label = { Text(${ongletsLus ? `lus[${onglets.indexOf(o)}].first` : chaineKotlin(o.titre)}) })`);
+              e.ligne(`NavigationBarItem(selected = actuelle == ${chaineKotlin(o.route)}, onClick = { ${ouvrirOnglet(String(onglets.indexOf(o)))} }, icon = { ${o.icone ? iconeOnglet(o.icone, onglets.indexOf(o)) : ''} }, label = { Text(${ongletsLus ? `lus[${onglets.indexOf(o)}].first` : chaineKotlin(o.titre)}) })`);
             }
           }, ongletsLus ? '} }' : '}');
           // « avec barre seulement sur les onglets » : une page ouverte par-dessus n'a pas la barre.
@@ -743,7 +754,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
               const pleine = sienne && dessinsDuProjet.has(`${sienne}-plein`) ? `${sienne}-plein` : undefined;
               return `OngletHumalis(${ongletsLus ? `lus[${i}].first, lus[${i}].second` : `${chaineKotlin(o.titre)}, ""`}, ${sienne ? chaineKotlin(sienne) : 'null'}, ${pleine ? chaineKotlin(pleine) : 'null'}, ${!sienne && o.icone ? `Icones.${nomKotlin(o.icone)}` : 'null'})`;
             });
-            const barre = `BarreOngletsHumalis(listOf(${donnees.join(', ')}), ${application.barreSurOngletsSeulement ? 'rangOnglet' : 'dernierOnglet'}, pageSousLaBarre) { rang -> if (rang != rangOnglet) { ${ouvrirOnglet(`listOf(${onglets.map((o) => chaineKotlin(o.route.split('?')[0]!)).join(', ')})[rang]`)} } }`;
+            const barre = `BarreOngletsHumalis(listOf(${donnees.join(', ')}), ${application.barreSurOngletsSeulement ? 'rangOnglet' : 'dernierOnglet'}, pageSousLaBarre) { rang -> if (rang != rangOnglet) { ${ouvrirOnglet('rang')} } }`;
             e.ligne(`if (barreVisible) ${ongletsLus ? `OngletsLus(nav) { lus -> ${barre} }` : barre}`);
           }
           e.ligne(`${ecransDessines ? 'MessagesDessines' : 'MessagesHumalis'} { actions -> portee.launch { actions() } }`);

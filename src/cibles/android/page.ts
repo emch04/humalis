@@ -697,6 +697,8 @@ export class GenerateurPage implements HoteActions {
         : this.ecran.parent !== undefined
           ? `ColonneHumalis(if (imbriquee) Modifier.fillMaxWidth() else Modifier.fillMaxSize()${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`
           : `ColonneHumalis(Modifier.fillMaxSize()${touches}${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`;
+      // Les onglets lus : aucune boîte autour de la barre, sa place (« en bas ») est celle que lui donne la page.
+      if (this.ongletsLus) { for (const l of vue.texte().trimEnd().split('\n')) e.ligne(l.trimStart()); return; }
       if (this.dessin) {
         const corps = () => { for (const l of vue.texte().trimEnd().split('\n')) e.ligne(l.slice(12)); };
         if (this.place) { corps(); return; }
