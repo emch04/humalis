@@ -73,9 +73,9 @@ describe('comptes et sessions existants par variables d’environnement', () => 
       CREATE TABLE comptes_revoques (compte_id TEXT PRIMARY KEY, avant_le TIMESTAMPTZ NOT NULL);
     `);
 
-    const pgMod = (await import('/tmp/humalis-tables-existantes/node_modules/pg/esm/index.mjs')) as { default: { Pool: new (cfg: { connectionString: string }) => { end: () => Promise<void> } } };
-    const storeMod = (await import('/tmp/humalis-tables-existantes/node_modules/@astratra/store-postgres/src/index.js')) as { default: { createPostgresUsersStore: (o: { pool: unknown }) => { create: (u: Record<string, unknown>) => Promise<{ id: string }> } } };
-    const secMod = (await import('/tmp/humalis-tables-existantes/node_modules/@astratra/security/src/index.js')) as { default: { hashPassword: (p: string) => Promise<string> } };
+    const pgMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/pg/esm/index.mjs'))) as { default: { Pool: new (cfg: { connectionString: string }) => { end: () => Promise<void> } } };
+    const storeMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/@astratra/store-postgres/src/index.js'))) as { default: { createPostgresUsersStore: (o: { pool: unknown }) => { create: (u: Record<string, unknown>) => Promise<{ id: string }> } } };
+    const secMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/@astratra/security/src/index.js'))) as { default: { hashPassword: (p: string) => Promise<string> } };
 
     const pool = new pgMod.default.Pool({ connectionString: BASE });
     try {
