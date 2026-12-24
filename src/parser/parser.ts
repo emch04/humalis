@@ -1829,6 +1829,13 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     flux.avancer();
     par = flux.attendreNom('ce qui sépare les fiches : donnee commande par boutique').nom;
   }
+  // « donnee commande dans la table "orders" : » (« la » est une liaison) : une table qui existe déjà.
+  let table: Donnee['table'];
+  if (!ouverte && estLeMot(flux.actuel(), 'dans') && estLeMot(flux.regarder(1), 'table')) {
+    const { ligne } = flux.avancer();
+    flux.avancer();
+    table = { nom: flux.attendre('CHAINE', undefined, `le nom de la table entre guillemets : donnee ${nom} dans la table "orders"`).valeur, ligne };
+  }
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la donnée');
   const champs: Donnee['champs'] = [];
   const index: NonNullable<Donnee['index']> = [];
@@ -1857,9 +1864,22 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       suppressionCompte = { choix, ligne };
       return;
     }
+    // « identifiant dans la colonne "order_id" » : la clé de la table existante, quand ce n'est pas « id ».
+    if (!ouverte && estLeMot(flux.actuel(), 'identifiant') && estLeMot(flux.regarder(1), 'dans')) {
+      const { ligne } = flux.avancer();
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'colonne')) throw new ErreurSyntaxique('on écrit : identifiant dans la colonne "order_id"', ligne);
+      flux.avancer();
+      const colonne = flux.attendre('CHAINE', undefined, 'le nom de la colonne entre guillemets : identifiant dans la colonne "order_id"').valeur;
+      if (!table) throw new ErreurSyntaxique(`« identifiant dans la colonne » vaut pour une table qui existe déjà : écrivez d'abord donnee ${nom} dans la table "…" :`, ligne);
+      if (table.identifiant !== undefined) throw new ErreurSyntaxique(`l'identifiant de « ${nom} » est déjà dans la colonne « ${table.identifiant} » (ligne ${table.ligneIdentifiant}).`, ligne);
+      table.identifiant = colonne;
+      table.ligneIdentifiant = ligne;
+      return;
+    }
     const champ = lireNomChampDonnee(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points entre le nom du champ et son type');
-    const type = analyserTypeChamp(flux, ouverte);
+    const type = analyserTypeChamp(flux, ouverte, table !== undefined);
     // « horodatage : texte depuis "le" » : les pages lisent « horodatage », l'API garde « le ».
     let depuis: string | undefined;
     if (estLeMot(flux.actuel(), 'depuis')) {
@@ -1876,7 +1896,17 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     let sens = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
+    let colonne: string | undefined;
     while (!ouverte) {
+      if (estLeMot(flux.actuel(), 'dans') && estLeMot(flux.regarder(1), 'colonne')) {
+        const { ligne } = flux.avancer();
+        flux.avancer();
+        const lue = flux.attendre('CHAINE', undefined, `le nom de la colonne entre guillemets : ${champ.nom} : … dans la colonne "${champ.nom}"`).valeur;
+        if (!table) throw new ErreurSyntaxique(`« dans la colonne » range un champ dans une table qui existe déjà : écrivez d'abord donnee ${nom} dans la table "…" :`, ligne);
+        if (colonne !== undefined) throw new ErreurSyntaxique(`« ${champ.nom} » est déjà dans la colonne « ${colonne} ».`, ligne);
+        colonne = lue;
+        continue;
+      }
       if (lireNonVide(flux)) {
         nonVide = true;
         continue;
@@ -1918,10 +1948,13 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ...(depuis !== undefined ? { depuis } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ...(depuis !== undefined ? { depuis } : {}), ...(colonne !== undefined ? { colonne } : {}), ligne: champ.ligne });
   });
-  if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
-  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
+  // Dans une table existante, « boutique : boutique dans la colonne "shop_id" » dit où est rangé le groupe de « par boutique ».
+  const groupeEcrit = par !== undefined && table ? champs.find((c) => c.nom === par && !c.regle) : undefined;
+  if (groupeEcrit) groupeEcrit.regle = { genre: 'groupe' };
+  else if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
+  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ...(table ? { table } : {}), ligne: debut.ligne };
 }
 
 /** « non vide » après le type d'un champ. */
@@ -1959,6 +1992,10 @@ function valeurFixe(flux: FluxTokens): ValeurFixe | undefined {
     flux.avancer();
     return { genre: 'aujourdhui' };
   }
+  if (estLeMot(jeton, 'maintenant')) {
+    flux.avancer();
+    return { genre: 'maintenant' };
+  }
   if (estLeMot(jeton, 'aujourd') && flux.regarder(1).valeur === "'" && estLeMot(flux.regarder(2), 'hui')) {
     flux.avancer();
     flux.avancer();
@@ -1978,7 +2015,7 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
   if (estLeMot(jeton, 'depart')) {
     flux.avancer();
     const valeur = valeurFixe(flux);
-    if (!valeur) throw new ErreurSyntaxique('« au depart » est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux ou aujourd\'hui.', jeton.ligne);
+    if (!valeur) throw new ErreurSyntaxique('« au depart » est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux, aujourd\'hui ou maintenant.', jeton.ligne);
     return { genre: 'depart', valeur };
   }
   // « par defaut "aucune" » : la valeur prise quand le client n'en envoie pas ; il peut en envoyer une autre.
@@ -2017,8 +2054,8 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
   return { genre: 'somme', prix, donnee, liste, plus: nomDansRegle(flux, exemple) };
 }
 
-/** « texte », « nombre », « booleen », « date », « liste de … ». */
-export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp {
+/** « texte », « nombre », « booleen », « date », « liste de … » ; avec `references`, un autre nom est l'identifiant d'une fiche. */
+export function analyserTypeChamp(flux: FluxTokens, ouverte = false, references = false): TypeChamp {
   if (flux.accepter('PONCTUATION', '(')) {
     const elements = lireVirgules(flux, () => analyserTypeChamp(flux, ouverte));
     return { genre: 'fiche', tuple: true, champs: elements.map((type, i) => ({ nom: `element_${i + 1}`, type })) };
@@ -2036,6 +2073,8 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
   if (ouverte && (mot === 'dictionnaire' || mot === 'dictionnaires')) return { genre: 'dictionnaire' };
   // Dans une source, un autre nom est une autre donnée de la même source (un objet imbriqué).
   if (ouverte && estUnNom(token)) return { genre: 'donnee', nom: token.original ?? token.valeur };
+  // Dans une table existante, « boutique : boutique » : l'analyse vérifie que la donnée (ou le groupe) existe.
+  if (references && estUnNom(token)) return { genre: 'texte', reference: token.original ?? token.valeur };
   throw new ErreurSyntaxique(
     `« ${token.original ?? token.valeur} » n'est pas un type de champ. Types possibles : texte, nombre, booleen, date, image, fichier, liste de …`,
     token.ligne,

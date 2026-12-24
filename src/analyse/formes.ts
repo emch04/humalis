@@ -27,6 +27,11 @@ function verifierChampsSynchronises(programme: Programme, d: NonNullable<Program
     const route = serveur.routes.find((r) => r.adresse.replace(/^\//, '') === adresse);
     const donnee = route && serveur.donnees.find((x) => x.nom === route.regles[0]?.donnee);
     if (!donnee) continue;
+    // La synchronisation tient son journal par des déclencheurs posés sur la table : jamais sur une table existante.
+    if (donnee.table) {
+      erreur(`la donnée « ${donnee.nom} » est rangée dans la table existante « ${donnee.table.nom} » : Humalis n'y pose pas les déclencheurs de la synchronisation. Une donnée locale se synchronise avec une donnée que le serveur range lui-même.`, d.ligne);
+      continue;
+    }
     const distants = new Map(donnee.champs.map((c) => [simplifier(c.nom), c]));
     for (const champ of d.champs) {
       const distant = distants.get(simplifier(champ.nom));

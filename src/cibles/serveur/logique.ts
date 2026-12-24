@@ -163,12 +163,23 @@ function ecritSur(liste: InstructionServeurRI[], variable: string): boolean {
   );
 }
 
+/** Les données rangées dans une table existante, pendant l'écriture d'un serveur : leurs filtres et leurs calculs se font dans la base. */
+let enTable: ReadonlySet<string> = new Set();
+export function pourLesTables<T>(serveur: ServeurRI, ecrire: () => T): T {
+  const avant = enTable;
+  enTable = new Set(serveur.donnees.filter((d) => d.table).map((d) => d.nom));
+  try { return ecrire(); } finally { enTable = avant; }
+}
+/** Les filtres que la base fait aussi : le serveur les refait sur ce qu'elle rend, la réponse est donc la même partout. */
+const conditionsDeLaBase = (filtres: FiltreServeurRI[]): string =>
+  `[${filtres.map((f) => `{ champ: ${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}, operateur: ${chaine(f.operateur)}, valeur: ${valeur(f.valeur)} }`).join(', ')}]`;
+
 /** La lecture filtrée : les égalités sont faites par la base, le reste ensuite. L'identifiant n'est pas dans le JSON de la base. */
 function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], egalEnPlus: string[], retenir = false): string {
   const parBase = filtres.filter((f) => f.operateur === 'egal' && f.champ !== 'id');
   const apres = filtres.filter((f) => !parBase.includes(f));
   const egal = [...parBase.map((f) => `${chaine(camel(f.champ))}: ${valeur(f.valeur)}`), ...egalEnPlus];
-  const base = `(await ${source}.${camel(donnee)}.lister({ egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>${retenir ? ', retenir: true' : ''} }))`;
+  const base = `(await ${source}.${camel(donnee)}.lister({ egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>${retenir ? ', retenir: true' : ''}${enTable.has(donnee) && apres.length ? `, conditions: ${conditionsDeLaBase(apres)}` : ''} }${enTable.has(donnee) && apres.length ? ' as Filtres' : ''}))`;
   if (apres.length === 0) return base;
   const conditions = apres.map((f) => {
     const a = `ligne[${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}]`;
@@ -688,6 +699,10 @@ class Ecriture {
         }
         return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), ecritSur(i.corps, i.variable))}) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
       case 'calcul':
+        if (enTable.has(i.donnee)) {
+          const egal = this.egalDuGroupe(i.donnee);
+          return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = await calculerDansLaBase(s.${camel(i.donnee)}, ${chaine(i.operation)}, ${i.champ !== undefined ? chaine(camel(i.champ)) : 'undefined'}, { egal: { ${egal.join(', ')} } as Record<string, string | number | boolean>, conditions: ${conditionsDeLaBase(i.filtres)} }, async () => agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, egal)}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''}));`;
+        }
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee))}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''});`;
       case 'premiere': {
         const choisies = i.test && i.element ? `.filter((${fiche(i.element)}) => ${test(i.test)})` : '';

@@ -59,7 +59,7 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
 
 /** « par defaut … » : l'objet des valeurs prises quand la création ne les envoie pas (aujourd'hui : calculé à l'appel). */
 export function codeParDefaut(donnee: Donnee): string {
-  const lignes = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [`${JSON.stringify(camel(c.nom))}: ${c.regle.valeur.genre === 'aujourdhui' ? 'new Date().toISOString().slice(0, 10)' : JSON.stringify(c.regle.valeur.valeur)}`] : []));
+  const lignes = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [`${JSON.stringify(camel(c.nom))}: ${valeurFixeJs(c.regle.valeur)}`] : []));
   return lignes.length ? `{ ${lignes.join(', ')} }` : '';
 }
 
@@ -100,7 +100,7 @@ export const aCompleter = (donnee: Donnee) => donnee.champs.some((c) => (decide(
 function fonctionCompleter(donnee: Donnee): string {
   const lignes: string[] = [];
   for (const { nom, regle } of donnee.champs) {
-    if (regle?.genre === 'depart') lignes.push(`        ${cle(nom)} = ${regle.valeur.genre === 'aujourdhui' ? "new Date().toISOString().slice(0, 10)" : JSON.stringify(regle.valeur.valeur)};`);
+    if (regle?.genre === 'depart') lignes.push(`        ${cle(nom)} = ${valeurFixeJs(regle.valeur)};`);
   }
   for (const { nom, regle } of donnee.champs) {
     if (regle?.genre !== 'auPlus') continue;
@@ -139,7 +139,13 @@ export const noms = importsVerifier;
 
 function valeurLiee(valeur: ValeurLieeRI, parent: string): string {
   if (valeur.genre === 'champ') return `${parent}[${chaine(camel(valeur.champ))}]`;
+  return valeurFixeJs(valeur);
+}
+
+/** « aujourd'hui » : le jour ; « maintenant » : l'instant, au moment où la fiche est écrite. */
+function valeurFixeJs(valeur: Exclude<ValeurLieeRI, { genre: 'champ' }>): string {
   if (valeur.genre === 'aujourdhui') return 'new Date().toISOString().slice(0, 10)';
+  if (valeur.genre === 'maintenant') return 'new Date().toISOString()';
   return JSON.stringify(valeur.valeur);
 }
 

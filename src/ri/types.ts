@@ -295,8 +295,8 @@ export interface EnvoiEmailRI {
   sujet: MorceauEmail[];
   texte: MorceauEmail[];
 }
-/** Une valeur écrite dans le serveur, ou la date du jour au moment de la création. */
-export type ValeurFixeRI = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' };
+/** Une valeur écrite dans le serveur, ou la date du jour (l'instant, avec « maintenant ») au moment de la création. */
+export type ValeurFixeRI = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' } | { genre: 'maintenant' };
 export type ValeurLieeRI = ValeurFixeRI | { genre: 'champ'; champ: string };
 
 /** Ce que le serveur décide d'un champ ; les noms sont ceux du programme. */
@@ -600,8 +600,10 @@ export interface ServeurRI {
    * `suppressionCompte` : ce que deviennent les fiches d'une personne qui supprime son compte (la ligne écrite, sinon la
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
+   * `table` : « dans la table "orders" », une table qui existe déjà (tables-existantes.ts) ; ses champs ont alors leur
+   * `colonne` (« dans la colonne "name" », sinon leur nom) et leur `ligne`, que nomment les refus du démarrage.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true }[]; index?: string[][] }[];
+  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; table?: { nom: string; identifiant?: string; ligne: number }; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true; colonne?: string; ligne?: number }[]; index?: string[][] }[];
   /** « comme demande » : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
   iaSchemas?: { nom: string; schema: SchemaIa }[];
   /** « classer … parmi […] » : les listes d'étiquettes ; une page envoie le numéro de la sienne. */

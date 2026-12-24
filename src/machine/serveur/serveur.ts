@@ -85,7 +85,7 @@ const introuvable = (donnee: string) => `aucun « ${donnee} » avec cet identifi
 const REFUS_FICHES = "vous n'avez pas accès à ces fiches";
 /** « par defaut … » : la valeur de chaque champ que la création peut ne pas envoyer (aujourd'hui : la date du jour). */
 const parDefautDe = (donnee: Donnee): Record<string, unknown> | undefined => {
-  const defauts = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [[camel(c.nom), c.regle.valeur.genre === 'aujourdhui' ? aujourdhui() : c.regle.valeur.valeur]] : []));
+  const defauts = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [[camel(c.nom), c.regle.valeur.genre === 'aujourdhui' ? aujourdhui() : c.regle.valeur.genre === 'maintenant' ? new Date().toISOString() : c.regle.valeur.valeur]] : []));
   return defauts.length ? Object.fromEntries(defauts) : undefined;
 };
 const decide = (regle: RegleChampRI | undefined) => regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme' || regle?.genre === 'groupe' || regle?.genre === 'auteur';
@@ -895,7 +895,7 @@ export class ServeurMemoire {
   }
   private async completer(donnee: Donnee, recu: Record<string, unknown>, cercles: Record<string, ((fiche: Record<string, unknown>) => boolean) | undefined> = {}): Promise<{ valeur: Record<string, unknown> } | { erreur: string }> {
     const fiche: Record<string, unknown> = { ...recu };
-    for (const { nom, regle } of donnee.champs) if (regle?.genre === 'depart') fiche[camel(nom)] = regle.valeur.genre === 'aujourdhui' ? aujourdhui() : regle.valeur.valeur;
+    for (const { nom, regle } of donnee.champs) if (regle?.genre === 'depart') fiche[camel(nom)] = regle.valeur.genre === 'aujourdhui' ? aujourdhui() : regle.valeur.genre === 'maintenant' ? new Date().toISOString() : regle.valeur.valeur;
     for (const { nom, regle } of donnee.champs) {
       if (regle?.genre !== 'auPlus') continue;
       const valeur = fiche[camel(nom)];
@@ -1689,7 +1689,7 @@ interface ContexteRequete {
 
 function valeurLiee(v: ValeurLieeRI, parent: Record<string, unknown>): unknown {
   if (v.genre === 'champ') return parent[camel(v.champ)];
-  return v.genre === 'aujourdhui' ? aujourdhui() : v.valeur;
+  return v.genre === 'aujourdhui' ? aujourdhui() : v.genre === 'maintenant' ? new Date().toISOString() : v.valeur;
 }
 
 function lireCookies(entete: string | undefined): Record<string, string> {

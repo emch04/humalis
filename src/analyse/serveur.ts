@@ -10,6 +10,7 @@ import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { lireCapture } from './capture-erreurs.js';
 import { avecPages, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
+import { verifierTableExistante } from './tables-existantes.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -44,6 +45,7 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
       if (champs.has(champ.nom)) erreur(`le champ « ${champ.nom} » est déjà déclaré (ligne ${champs.get(champ.nom)}).`, champ.ligne);
       champs.set(champ.nom, champ.ligne);
     }
+    if (donnee.table) verifierTableExistante(donnee, serveur, erreur);
   }
 
   for (const donnee of serveur.donnees) {
@@ -124,6 +126,10 @@ function analyserUnServeur(serveur: Serveur, diagnostics: Diagnostic[], pages: P
   // « donnees de depart pour produit : » : la donnée existe, chaque champ aussi, avec une valeur de son type.
   for (const depart of serveur.departs ?? []) {
     const donnee = serveur.donnees.find((d) => d.nom === depart.donnee);
+    if (donnee?.table) {
+      erreur(`la donnée « ${depart.donnee} » est rangée dans la table « ${donnee.table.nom} », qui existe déjà : Humalis n'y écrit jamais de fiches de départ.`, depart.ligne);
+      continue;
+    }
     if (!donnee) {
       erreur(`la donnée « ${depart.donnee} » n'existe pas dans ce serveur. Données : ${serveur.donnees.map((d) => d.nom).join(', ') || 'aucune'}.`, depart.ligne);
       continue;
@@ -614,7 +620,7 @@ function adresseDeLienRefusee(nom: string, adresse: string): string | null {
 
 /** Une valeur écrite va-t-elle dans ce type de champ ? */
 function valeurVaDans(valeur: ValeurFixe, type: TypeChamp): boolean {
-  if (valeur.genre === 'aujourdhui') return type.genre === 'date';
+  if (valeur.genre === 'aujourdhui' || valeur.genre === 'maintenant') return type.genre === 'date';
   if (type.genre === 'date') return typeof valeur.valeur === 'string' && !Number.isNaN(Date.parse(valeur.valeur));
   const attendu = type.genre === 'nombre' ? 'number' : type.genre === 'booleen' ? 'boolean' : type.genre === 'texte' ? 'string' : null;
   return typeof valeur.valeur === attendu;

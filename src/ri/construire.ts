@@ -534,7 +534,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
-    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}) })) })),
+    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.table ? { table: { nom: d.table.nom, ...(d.table.identifiant !== undefined ? { identifiant: d.table.identifiant } : {}), ligne: d.table.ligne } } : {}), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}), ...(d.table ? { ...(c.colonne !== undefined ? { colonne: c.colonne } : {}), ligne: c.ligne } : {}) })) })),
     ...(serveur.departs?.length
       ? { departs: serveur.departs.map((d) => ({ donnee: d.donnee, fiches: d.fiches.map((f) => Object.fromEntries(f.champs.map((c) => [champDe(d.donnee, c.champ), c.valeur]))) })) }
       : {}),
@@ -2446,6 +2446,8 @@ function depuisLaRacine(adresse: string): string {
 
 /** « a la suppression du compte : … », ou la règle par défaut : rien quand la donnée ne retient pas qui l'a écrite. */
 function suppressionCompteRI(donnee: Serveur['donnees'][number], serveur: Serveur): Pick<ServeurRI['donnees'][number], 'suppressionCompte' | 'champsDeLaPersonne'> {
+  // Une table qui existe déjà n'est touchée à la suppression d'un compte que si le programme le dit.
+  if (donnee.table && !donnee.suppressionCompte) return {};
   const choix = choixSuppressionCompte(donnee, serveur);
   return choix ? { suppressionCompte: choix, champsDeLaPersonne: champsDeLaPersonne(donnee, serveur) } : {};
 }

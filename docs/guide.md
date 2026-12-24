@@ -5731,6 +5731,40 @@ serveur "commerce" :
   `seul gerant peut creer comptes` dit qui peut inviter.
 - Une page `en direct` n'est prévenue que des changements de son groupe.
 
+#### Une base qui existe déjà
+
+Une application déjà en service a ses tables. `dans la table` et `dans la colonne` disent où
+Humalis lit et écrit ; il ne crée, ne change et ne supprime jamais ces tables ni leurs colonnes.
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee boutique dans la table "shops" :
+        nom : texte dans la colonne "name"
+        creeLe : date dans la colonne "created_at" au depart maintenant
+    donnee commande par boutique dans la table "public.orders" :
+        identifiant dans la colonne "order_id"
+        boutique : boutique dans la colonne "shop_id"
+        total : nombre
+    route "commandes" :
+        seul gerant peut lire commande
+        seul gerant peut modifier commande
+```
+
+- Sans `dans la colonne`, le champ a la colonne de son nom. L'identifiant est `id`, sinon
+  `identifiant dans la colonne "…"` : un uuid, un entier que la base numérote, ou un texte.
+- `boutique : boutique` range l'identifiant d'une fiche ; avec `par boutique`, c'est le groupe.
+- `au depart maintenant` écrit l'instant de la création.
+- Au démarrage, le serveur compare le programme à la base. Table ou colonne absente, type qui ne
+  convient pas, colonne obligatoire que le programme ne remplit pas : il refuse de démarrer et dit
+  tout ce qui ne va pas, avec les lignes du programme.
+- Une colonne que le programme ne nomme pas n'est jamais lue, renvoyée ni écrite.
+- Les filtres, les calculs et les résumés se servent de la base et de ses index. Une action fait
+  tout ou rien, même sur plusieurs tables.
+- `DATABASE_URL` doit donner une base PostgreSQL. `unique`, `index sur`, `en secret`, les champs
+  renommés, les fiches de départ et les données synchronisées demandent une donnée que Humalis
+  range lui-même.
+
 #### Un droit sur certaines fiches seulement
 
 `si` limite une règle aux fiches concernées :

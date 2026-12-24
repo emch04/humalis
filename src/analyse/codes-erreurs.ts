@@ -405,7 +405,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le rôle «…» n'est pas déclaré. Ajoutez-le au serveur : roles gerant.", "HUM-0405"],
   ["on écrit : demander un lien de mot de passe pour champ \"…\"", "HUM-0406"],
   ["on écrit par exemple : total : nombre calcule somme prix de produit par refs plus livraison, ou quantite : nombre calcule nombre de refs", "HUM-0407"],
-  ["«…» est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux ou aujourd'hui.", "HUM-0408"],
+  ["«…» est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux, aujourd'hui ou maintenant.", "HUM-0408"],
   ["«…» ne vaut que pour la lecture : tout monde peut lire suivi par identifiant", "HUM-0409"],
   ["«…» se lit ou se supprime : connecte peut lire son compte, connecte peut supprimer son compte", "HUM-0410"],
   ["un visiteur n’a pas de compte : écrivez «…».", "HUM-0411"],

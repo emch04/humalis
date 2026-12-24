@@ -5736,6 +5736,40 @@ serveur "commerce" :
   `seul gerant peut creer comptes` says who may invite.
 - An `en direct` page is only told about changes in its own group.
 
+#### A database that already exists
+
+An application already in service has its tables. `dans la table` (in the table) and
+`dans la colonne` (in the column) say where Humalis reads and writes; it never creates, changes or
+deletes those tables or their columns.
+
+```humalis
+serveur "commerce" :
+    roles gerant
+    donnee boutique dans la table "shops" :
+        nom : texte dans la colonne "name"
+        creeLe : date dans la colonne "created_at" au depart maintenant
+    donnee commande par boutique dans la table "public.orders" :
+        identifiant dans la colonne "order_id"
+        boutique : boutique dans la colonne "shop_id"
+        total : nombre
+    route "commandes" :
+        seul gerant peut lire commande
+        seul gerant peut modifier commande
+```
+
+- Without `dans la colonne`, a field uses the column of its own name. The identifier is `id`, or
+  `identifiant dans la colonne "…"`: a uuid, an integer numbered by the database, or a text.
+- `boutique : boutique` stores the identifier of a record; with `par boutique`, it is the group.
+- `au depart maintenant` writes the moment of creation.
+- At startup the server compares the program with the database. A missing table or column, a type
+  that does not fit, a required column the program does not fill: it refuses to start and lists
+  everything that is wrong, with the lines of the program.
+- A column the program does not name is never read, returned or written.
+- Filters, calculations and summaries use the database and its indexes. An action does all or
+  nothing, even across several tables.
+- `DATABASE_URL` must point to a PostgreSQL database. `unique`, `index sur`, `en secret`, renamed
+  fields, starting records and synchronised data need data that Humalis stores itself.
+
 #### A right on some records only
 
 `si` limits a rule to the records concerned:

@@ -679,7 +679,7 @@ export interface Source {
 
 export type TypeChamp =
   /** « photo : image » : un texte pour la page (l'image reçue, réduite), vérifié comme une image par le serveur. */
-  | { genre: 'texte'; image?: true }
+  | { genre: 'texte'; image?: true; /** « boutique : boutique », dans une donnée rangée dans une table existante : l'identifiant d'une fiche de cette donnée (ou de ce groupe). */ reference?: string }
   | { genre: 'decimal' }
   | { genre: 'octets' }
   | { genre: 'nombre' }
@@ -701,7 +701,7 @@ export type TypeChamp =
 
 /** « donnee produit : », avec un champ typé par ligne. */
 /** Une valeur écrite dans le serveur : un texte, un nombre, vrai ou faux, ou la date du jour. */
-export type ValeurFixe = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' };
+export type ValeurFixe = { genre: 'valeur'; valeur: string | number | boolean } | { genre: 'aujourdhui' } | { genre: 'maintenant' };
 
 /** Ce que le serveur décide d'un champ : « au depart "…" », « du site », « calcule … », « au plus … ». */
 export type RegleChamp =
@@ -742,7 +742,12 @@ export interface Donnee {
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
   /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; /** « nom : texte dans la colonne "name" ». */ colonne?: string; ligne: number }[];
+  /**
+   * « donnee commande dans la table "orders" : » : la table existe déjà, Humalis ne la crée ni ne la change jamais.
+   * `identifiant` : « identifiant dans la colonne "order_id" » (sinon « id »).
+   */
+  table?: { nom: string; identifiant?: string; ligneIdentifiant?: number; ligne: number };
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
