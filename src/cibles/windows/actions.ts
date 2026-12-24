@@ -9,7 +9,8 @@ import { ecrireNoyau } from '../commun/gpu.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
-import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
+import type { Action, ArgumentsPage, FormeGardee, MorceauAdresseRI, Valeur } from '../../ri/types.js';
+import { formeCs } from './envois-sources.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { chaineCs, cleEtatCs, cleJson, nomCs, commentaireCs } from './noms.js';
 import type { ExpressionsCs, Lieu } from './valeurs.js';
@@ -589,6 +590,16 @@ export class EcrivainActions {
         if (ecrire) e.ligne(`if (hMedia${n} is not null) ${ecrire}`);
         return;
       }
+      case 'photoEcran': {
+        // « hors ligne » vers une source : l'écran d'avant, pour garder ce que l'événement change (EnvoisSources.cs).
+        if (!a.encore) e.ligne(`var hEcran${a.numero} = new PhotoHumalis();`);
+        this.photos.set(a.numero, [...new Map([...(this.photos.get(a.numero) ?? []), ...a.variables].map((v) => [v.repere, v])).values()]);
+        for (const v of a.variables) {
+          const lue = this.lieu(v.nom);
+          if (lue) e.ligne(`hEcran${a.numero}.Prendre(${chaineCs(v.repere)}, ${lue.lire});`);
+        }
+        return;
+      }
       case 'requete':
         return this.requete(e, a, c);
       case 'recharger':
@@ -831,6 +842,16 @@ export class EcrivainActions {
     if (!c.essai) e.ligne(`if (!hRecu${n}${arrete ? ` || ${refus}` : ''}) ${sortie(c)}`);
   }
 
+  private readonly photos = new Map<number, { nom: string; repere: string; forme: FormeGardee }[]>();
+
+  /** « … hors ligne » vers une source : gardé avec ce qu'il a changé à l'écran, puis envoyé. */
+  private plusTard(e: Ecrivain, a: { source?: string; photo?: number }, methode: string, adresse: string, envoi: string, id: string, c: Cadre): void {
+    const photo = a.photo === undefined ? [] : this.photos.get(a.photo) ?? [];
+    const ecran = photo.flatMap((v) => { const lue = this.lieu(v.nom); return lue ? [`(${formeCs(v.forme)}, ${chaineCs(v.repere)}, hEcran${a.photo}[${chaineCs(v.repere)}], ${lue.lire})`] : []; });
+    const appel = `(${[sourceCs(a.source!), chaineCs(methode), adresse, envoi, id, ...ecran].join(', ')})`;
+    e.ligne(c.essai ? `await EnvoisDesSources.Envoyer${appel};` : `if (!await EnvoisDesSources.EnvoyerReussi${appel}) ${sortie(c)}`);
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
     if (a.corps) return this.recevoirChaque(e, a, c);
     if (!this.hote.dansUnePage) return this.hote.refuser('une requête dans une fonction');
@@ -845,6 +866,7 @@ export class EcrivainActions {
     const resultat = a.resultat !== undefined ? this.lieu(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return;
 
+    if (a.enAttente && a.source !== undefined) return this.plusTard(e, a, 'POST', adresse, this.donnees(a.donnees, a.cles, false), 'null', c);
     if (!resultat) {
       const fin = options.length ? `, ${options.join(', ')}` : '';
       if (c.essai) e.ligne(`await Serveur.Appel(${adresse}${fin}, sansReponse: true);`);
@@ -861,6 +883,8 @@ export class EcrivainActions {
     const derniere = `EstDernier(${cle}, hJeton${n})`;
     const numeroter = () => e.ligne(`var hJeton${n} = Jeton(${cle});`);
     if (suivie) options.push(`suivi: Etat(${cleEtatCs(a.resultat!)}).Si(() => ${derniere})`);
+    // La forme de la réponse, pour y poser ce qu'un envoi « hors ligne » a changé à l'écran.
+    if (a.pose && a.garde !== 'preparer') options.push(`pose: new PoseHumalis(${[formeCs(a.pose.forme), ...a.pose.variables.map((v) => `(${chaineCs(v.repere)}, new string[] { ${v.chemin.map(chaineCs).join(', ')} })`)].join(', ')})`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const ecrire = (valeur: string) => this.affecter(resultat, a.resultat!, valeur) ?? '';
 
@@ -873,7 +897,7 @@ export class EcrivainActions {
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
     const lireGardee = (): void => {
-      const g = ++this.numero, dernier = `EstDernier(${cle}, hJeton${g})`;
+      const g = ++this.numero, dernier = `EstDernier(${cle}, hJeton${g})${a.pose ? ' || EnvoisDesSources.Relecture' : ''}`;
       e.ligne(`var hJeton${g} = Jeton(${cle});`);
       e.ligne(`await chargementHumalis.Lire(${chaineCs(a.garde!)}, ${adresse}, hRecue${g} => { if (${dernier}) ${ecrire(`hRecue${g}`)} }${fin.replaceAll(derniere, () => dernier)}${c.essai ? ', essai: true' : ''});`);
     };
@@ -949,6 +973,7 @@ export class EcrivainActions {
     else {
       appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')})${id}${source}`;
     }
+    if (a.enAttente && a.source !== undefined) return this.plusTard(e, a, a.type === 'suppression' ? 'DELETE' : a.remplacement ? 'PUT' : 'PATCH', this.adresse(a), paires.length || a.type === 'modification' ? `V.FicheDe(${paires.join(', ')})` : 'null', a.seul ? 'null' : `Serveur.Identifiant(${this.x.expr(a.objet)})`, c);
     if (c.essai) e.ligne(`await Serveur.Appel(${appel}, sansReponse: true);`);
     else e.ligne(`if (!await Serveur.Reussi(${appel})) ${sortie(c)}`);
   }

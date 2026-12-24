@@ -78,6 +78,9 @@ export interface OutilAgentAppareilRI {
   rend: boolean;
 }
 
+/** La forme d'une réponse : le nom d'une donnée d'une source, ou la liste de cette donnée (`["avis"]`). */
+export type FormeGardee = string | [string];
+
 export interface Application {
   /** Le multijoueur : le serveur qui sert les salons, et leurs noms (les pages s'y connectent). */
   salons?: { serveur: string; noms: string[] };
@@ -127,6 +130,8 @@ export interface Application {
   pagesGardees?: { preparer: string[]; jamais: string[]; ligne: number };
   /** Les pages de « preparer », sans écran : leurs seules lectures, sur des copies des variables (src/ri/lectures-gardees.ts). */
   preparations?: { page: string; actions: Action[] }[];
+  /** « … hors ligne » vers une source : la forme des fiches, et les seules adresses qui partent de la file (src/ri/envois-gardes.ts). */
+  envoisGardes?: { formes: Record<string, Record<string, FormeGardee>>; permis: { source: string; methode: string; adresse: string }[] };
   /** Les composants écrits en Humalis : des écrans qui reçoivent des paramètres. */
   composants: ComposantHumalis[];
   /** Les serveurs : données, routes et droits. */
@@ -1320,6 +1325,8 @@ export interface Gestionnaire {
   /** « glisse vers la gauche » : le sens du geste. */
   sens?: 'gauche' | 'droite' | 'haut' | 'bas';
   millisecondes?: number;
+  /** Un chargement qui se rejoue sans conséquence : il se refait quand un envoi « hors ligne » est refusé, et au retour du serveur. */
+  relisible?: true;
   /** L'événement n'est actif que tant que ce test est vrai. */
   tantQue?: Test;
   /** Le texte du bouton « Voir plus » ; null : pas de bouton. */
@@ -1459,6 +1466,8 @@ type ActionSeule =
       corps?: Action[];
     }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
+  /** Les variables telles qu'elles sont avant l'événement : ce qu'un envoi « hors ligne » change à l'écran se garde avec lui. */
+  | { type: 'photoEcran'; numero: number; variables: { nom: string; repere: string; forme: FormeGardee }[]; /** Reprise en route : après une réponse neuve, après un envoi. */ encore?: true }
   /** Une page préparée d'avance, trop longue pour une seule fonction : un de ses morceaux (src/cibles/android/lectures-gardees.ts). */
   | { type: 'appelDePreparation'; nom: string }
   /** L'embarqué : « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » (`valeur` en pourcents). */
@@ -1478,6 +1487,10 @@ type ActionSeule =
       morceaux?: MorceauAdresseRI[];
       /** « … hors ligne » : sans réseau, l'envoi attend le retour de la connexion. */
       enAttente?: boolean;
+      /** « hors ligne » vers une source : la photo de l'écran d'avant (`photoEcran`), si l'événement a changé quelque chose. */
+      photo?: number;
+      /** Une lecture : la forme de sa réponse, et les variables qu'elle remplit (src/ri/envois-gardes.ts). */
+      pose?: { forme: FormeGardee; variables: { nom: string; /** Son nom dans toute l'application (« accueil.lot »). */ repere: string; chemin: string[] }[] };
       /** Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête x-human-token. */
       verificationHumaine?: boolean;
       /** Avec des données, la requête envoie ; sans données, elle lit. */
@@ -1510,9 +1523,9 @@ type ActionSeule =
       corps?: Action[];
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
-  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }
+  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean; photo?: number }
   /** « modifier p dans "produits" avec prix = … » : seuls les champs nommés changent. */
-  | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }
+  | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean; photo?: number }
   /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression. */
   | {
       type: 'envoiFichier';

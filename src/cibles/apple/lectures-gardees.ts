@@ -196,7 +196,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
      */
     private func direHorsLigne(_ lueA: Date?) {
         let ouvert = avis.flatMap { texte in Messages.commun.liste.first { $0.texte == texte } }
-        let texte = "Le serveur ne répond pas." + (lueA.map { " Données du \($0.formatted(date: .numeric, time: .shortened))." } ?? "")
+        let texte = "Le serveur ne répond pas." + (lueA.map { " Données du " + $0.formatted(date: .numeric, time: .shortened) + "." } ?? "")
         if let ouvert, ouvert.texte == texte || (lueA == nil && avisDate) { return }
         if ouvert == nil, Date().timeIntervalSince(ditA) < 60 { return }
         ditA = Date()

@@ -3551,13 +3551,13 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'FaireAction', nom, objet, ...(estLeMot(flux.actuel(), 'avec') ? { avec: lireAvec(flux) } : {}), ligne: debut.ligne } satisfies FaireAction;
   }
 
-  // « changer compte de c avec … » ; « changer compte par 2 » reste une variable de ce nom.
-  if (flux.verifier('MOT_CLE', 'changer') && estLeMot(flux.regarder(1), 'compte') && !estLeMot(flux.regarder(2), 'par') && flux.regarder(2).type !== 'FIN_LIGNE') {
+  // « changer compte de c avec … » ; « changer compte par 2 » et « changer compte.nom par … » restent une variable de ce nom.
+  if (flux.verifier('MOT_CLE', 'changer') && estLeMot(flux.regarder(1), 'compte') && !estLeMot(flux.regarder(2), 'par') && flux.regarder(2).valeur !== '.' && flux.regarder(2).type !== 'FIN_LIGNE') {
     return analyserChangementCompte(flux);
   }
 
   // « changer role de c en "vendeur" » ; « changer role par 2 » reste une variable de ce nom.
-  if (flux.verifier('MOT_CLE', 'changer') && estLeMot(flux.regarder(1), 'role') && !estLeMot(flux.regarder(2), 'par') && flux.regarder(2).type !== 'FIN_LIGNE') {
+  if (flux.verifier('MOT_CLE', 'changer') && estLeMot(flux.regarder(1), 'role') && !estLeMot(flux.regarder(2), 'par') && flux.regarder(2).valeur !== '.' && flux.regarder(2).type !== 'FIN_LIGNE') {
     return analyserChangementRole(flux);
   }
 
@@ -4889,7 +4889,7 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
     const visee = lireAdresse(flux, 'la route entre guillemets');
     const source = analyserSourceSeule(flux);
     const confirmations = flux.accepter('MOT_CLE', 'avec') ? lireChampsEnvoyes(flux, (champ) => `« = » suivi de la valeur de « ${champ} »`) : undefined;
-    return { type: 'Suppression', tout: true, objet: { type: 'Rien', ligne: debut.ligne }, adresse: visee.adresse, ...(visee.morceaux ? { morceaux: visee.morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(confirmations ? { confirmations } : {}), ligne: debut.ligne };
+    return { type: 'Suppression', tout: true, objet: { type: 'Rien', ligne: debut.ligne }, adresse: visee.adresse, ...(visee.morceaux ? { morceaux: visee.morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(confirmations ? { confirmations } : {}), ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
   }
   const { nom } = flux.attendreNom('le nom de la donnée');
   const objet: Expression = { type: 'Reference', nom, ligne: debut.ligne };

@@ -669,7 +669,7 @@ export function enregistrer(adresse, couches, options) {
   ${options.partages ? 'relirePartages();' : ''}
   ${options.langues ? 'relireLangue();' : ''}
   ${options.session ? `const ouverture = departs;
-  relireSession().then(() => {
+  relireSession({ attendre: options?.reservee !== undefined }).then(() => {
     // La personne est déjà partie vers une autre page : celle-ci ne s'ouvre plus.
     if (options?.reservee && departs !== ouverture) return chargerLesDonnees(actives);
     optionsOuvertes = options;

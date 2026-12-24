@@ -32,6 +32,8 @@ const clic = (lignes: string[], avant: string[] = []) => page(...avant, 'bouton 
 
 const sourceMembres = (fin: string) => `source "boutique" :\n    adresse "https://api.exemple.fr"\n    donnee membre :\n        id : texte\n        nom : texte\n    route "membres" :\n        lire une liste de membre\n        supprimer membre\n\npage "equipe" :\n    variable membres = []\n    quand la page se charge :\n        envoyer requete vers "membres" de la source "boutique" dans membres\n    pour chaque m dans membres :\n        bouton "Retirer"\n        quand l'utilisateur clique sur "Retirer" :\n            supprimer m de "membres" de la source "boutique"${fin}\n`;
 
+const toutVider = (fin: string) => sourceMembres('').replace('        supprimer membre', '        supprimer tout').replace(/    pour chaque m dans membres :[\s\S]*$/, `    bouton "Vider"\n    quand l'utilisateur clique sur "Vider" :\n        confirmer "Vider la liste ?" :\n            supprimer tout dans "membres" de la source "boutique"${fin}\n`);
+
 export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
   // --- Les durées ---
   e('duree-absente', 'grammaire', 'Une durée oubliée',
@@ -435,17 +437,17 @@ export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
     clic(['position dans lieu'], ['variable lieu = rien']),
     'elle reçoit une position'),
   e('hors-ligne-sans-envoi', 'sens', '« hors ligne » sur une lecture',
-    'Seul un envoi peut attendre le réseau : une lecture n’a rien à garder.',
+    'Seul un envoi peut attendre le réseau, vers une route du serveur ou d’une source : une lecture n’a rien à garder.',
     'Pour lire sans réseau, écris « avec hors ligne » sur la variable.',
     clic(['envoyer requete vers "m" hors ligne']),
     clic(['envoyer requete vers "m" avec n = 1 hors ligne']),
     '« hors ligne » se met sur un envoi'),
-  e('hors-ligne-avec-source', 'sens', '« hors ligne » vers une API externe',
-    'Un envoi gardé repart plus tard avec la session de l’application : seules les routes du serveur de ce fichier le permettent.',
-    'Retire « hors ligne », ou passe par une route de ton serveur.',
-    sourceMembres(' hors ligne'),
-    sourceMembres(''),
-    'ne marche qu’avec une route du serveur'),
+  e('hors-ligne-tout-supprimer', 'sens', '« supprimer tout … hors ligne »',
+    'Un envoi gardé part plus tard, tout seul : d’ici là, quelqu’un a pu ajouter à la liste ce que la personne n’a jamais vu.',
+    'Retire « hors ligne » : la liste se vide seulement quand le serveur répond.',
+    toutVider(' hors ligne'),
+    toutVider(''),
+    '« supprimer tout » ne se garde pas pour plus tard'),
   e('photo-mauvaise-variable', 'sens', 'Une photo rangée dans un nombre',
     'Une photo est un fichier : la variable qui la reçoit doit être vide au départ.',
     'Déclare la variable avec « = rien ».',

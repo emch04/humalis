@@ -6,7 +6,8 @@
 import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
-import type { Action, ActionVoixRI, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
+import type { Action, ActionVoixRI, ArgumentsPage, FormeGardee, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
+import { formeSwift } from './envois-sources.js';
 import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -800,6 +801,17 @@ export class EcrivainActions {
       case 'fichierColle':
         // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
         return;
+      case 'photoEcran': {
+        // « hors ligne » vers une source : l'écran d'avant, pour garder ce que l'événement change (EnvoisSources.swift).
+        const photo = `ecran${a.numero}`;
+        if (!a.encore) e.ligne(`var ${photo} = PhotoHumalis()`);
+        this.photos.set(a.numero, [...new Map([...(this.photos.get(a.numero) ?? []), ...a.variables].map((v) => [v.repere, v])).values()]);
+        for (const v of a.variables) {
+          const lue = this.variable(v.nom);
+          if (lue) e.ligne(`${photo}.prendre(${chaineSwift(v.repere)}, ${lue.code})`);
+        }
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -895,9 +907,12 @@ export class EcrivainActions {
         e.ligne(this.outilEnAction('changerElementHumalis', `&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })}`));
         return;
       }
-      if (cible.type.genre !== 'liste' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer element … de ${a.nom} » : cette variable n'est pas une liste connue`);
+      if (cible.type.genre !== 'liste') return this.hote.refuser(this.hote.ligne, `« changer element … de ${a.nom} » : cette variable n'est pas une liste connue`);
       const de = cible.type.de;
-      e.ligne(this.outilEnAction('changerElementHumalis', `&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur, de), de)}`));
+      const changer = (code: string): string => this.outilEnAction('changerElementHumalis', `&${code}, ${this.v.nombre(a.position!)}, ${this.v.vers(this.x(a.valeur, de), de)}`);
+      // Une liste dans une fiche qui commence à rien (« compte.profil.equipes ») : sans la fiche, il n'y a rien à changer.
+      if (cible.opt) e.bloc(`if ${cible.code} != nil {`, () => e.ligne(changer(`${cible.code}!`)));
+      else e.ligne(changer(cible.code));
       return;
     }
     if (!a.champs?.length) {
@@ -1131,6 +1146,10 @@ export class EcrivainActions {
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const adresse = this.adresse(a);
 
+    if (!resultat && a.enAttente && a.source !== undefined) {
+      this.plusTard(e, a, 'POST', adresse, options.filter((o) => o.startsWith('envoi:')), c);
+      return;
+    }
     if (!resultat && a.enAttente) {
       this.envoiGarde(e, `${adresse}${fin}`, c);
       return;
@@ -1152,19 +1171,21 @@ export class EcrivainActions {
       e.bloc(`if let ${lue} = await LecturesGardees.commun.preparer(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = ${lue}`));
       return;
     }
+    // La forme de la réponse, pour y poser ce qu'un envoi « hors ligne » a changé à l'écran.
+    const pose = a.pose ? `, pose: PoseHumalis(${formeSwift(a.pose.forme)}, [${a.pose.variables.map((v) => `(${chaineSwift(v.repere)}, [${v.chemin.map(chaineSwift).join(', ')}])`).join(', ')}])` : '';
     const lecteur = a.garde ? 'LecturesGardees.commun' : 'Serveur.commun';
-    const appel = c.essai ? `try await ${lecteur}.appel(${adresse}, comme: ${type}.self${fin})` : `await ${lecteur}.lire(${adresse}, comme: ${type}.self${fin}${this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''})`;
+    const appel = c.essai ? `try await ${lecteur}.appel(${adresse}, comme: ${type}.self${pose}${fin})` : `await ${lecteur}.lire(${adresse}, comme: ${type}.self${pose}${fin}${this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''})`;
     const nom = `reponse${++this.numero}`;
     const lecture = a.mode !== 'envoyer';
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
     const lireGardee = (): void => {
-      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${cle}, ${jetonGarde})`, lue = `gardee${++this.numero}`;
+      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = a.pose ? `(${registre}.estDernier(${cle}, ${jetonGarde}) || EnvoisDesSources.commun.relecture)` : `${registre}.estDernier(${cle}, ${jetonGarde})`, lue = `gardee${++this.numero}`;
       // Une variable écrite dans le chargement lui-même ne change plus après lui.
       const reste = this.hote.estEtat(a.resultat!) || resultat.code.startsWith('Partage.commun.');
       const plusTard = reste ? `${resultat.opt ? `, vider: { if ${dernier} { ${resultat.code} = nil } }` : ''}, plusTard: { if ${dernier} { ${resultat.code} = $0 } }` : '';
       e.ligne(`let ${jetonGarde} = ${registre}.nouveau(${cle})`);
-      const demande = `(${chaineSwift(a.garde!)}, ${adresse}, comme: ${type}.self${fin.replaceAll(derniere, () => dernier)}${!c.essai && this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''}${plusTard})`;
+      const demande = `(${chaineSwift(a.garde!)}, ${adresse}, comme: ${type}.self${pose}${fin.replaceAll(derniere, () => dernier)}${!c.essai && this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''}${plusTard})`;
       e.bloc(`if let ${lue} = ${c.essai ? 'try await chargementHumalis.lireOuEchouer' : 'await chargementHumalis.lire'}${demande}, ${dernier} {`, () => e.ligne(`${resultat.code} = ${lue}`));
     };
     // Une lecture sait se rejouer : « recharger » et le bouton « Réessayer » s'en servent.
@@ -1191,7 +1212,7 @@ export class EcrivainActions {
     else e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
     if (!lecture && !c.essai) {
       // Une réponse vide n'est pas un refus : la variable garde sa valeur, et la suite s'exécute.
-      const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${fin})`;
+      const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${pose}${fin})`;
       e.ligne(`guard let ${nom} = await Serveur.commun.tenter(${suivie ? 'muet: true, ' : ''}{ ${envoi} }) else { ${sortie(c)} }`);
       e.ligne(`if let ${nom}, ${derniere} { ${resultat.code} = ${nom} }`);
       return;
@@ -1202,7 +1223,7 @@ export class EcrivainActions {
     if (a.direct && c.essai) {
       const relire = `relire${this.numero}`;
       e.bloc(`let ${relire}: @MainActor () async -> Void = {`, () => {
-        e.bloc(`if let direct = await ${lecteur}.lire(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = direct`));
+        e.bloc(`if let direct = await ${lecteur}.lire(${adresse}, comme: ${type}.self${pose}${fin}) {`, () => e.ligne(`${resultat.code} = direct`));
       });
       e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${relire})`);
     }
@@ -1221,7 +1242,8 @@ export class EcrivainActions {
       else {
         appel = `methode: ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: [${paires.length ? paires.join(', ') : ':'}]${avecId}${source}`;
       }
-      if (a.enAttente) this.envoiGarde(e, `${adresse}, ${appel}`, c);
+      if (a.enAttente && a.source !== undefined) this.plusTard(e, a, a.type === 'suppression' ? 'DELETE' : a.remplacement ? 'PUT' : 'PATCH', adresse, [...(paires.length || a.type === 'modification' ? [`envoi: [${paires.join(', ') || ':'}]`] : []), ...(a.seul ? [] : [`id: ${id}`])], c);
+      else if (a.enAttente) this.envoiGarde(e, `${adresse}, ${appel}`, c);
       else if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}, ${appel})`);
       else e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { ${sortie(c)} }`);
     };
@@ -1232,6 +1254,17 @@ export class EcrivainActions {
         ecrire();
       });
     } else ecrire();
+  }
+
+  private readonly photos = new Map<number, { nom: string; repere: string; forme: FormeGardee }[]>();
+
+  /** « … hors ligne » vers une source : gardé avec ce qu'il a changé à l'écran, puis envoyé. */
+  private plusTard(e: Ecrivain, a: { source?: string; photo?: number }, methode: string, adresse: string, reste: string[], c: Cadre): void {
+    const photo = a.photo === undefined ? [] : this.photos.get(a.photo) ?? [];
+    const ecran = photo.flatMap((v) => { const lue = this.variable(v.nom); return lue ? [`(${formeSwift(v.forme)}, ${chaineSwift(v.repere)}, ecran${a.photo}[${chaineSwift(v.repere)}], ValeurHumalis(${lue.code}))`] : []; });
+    const arguments_ = [`Sources.${nomSwift(a.source!)}`, chaineSwift(methode), adresse, ...reste, ...(ecran.length ? [`ecran: [${ecran.join(', ')}]`] : [])].join(', ');
+    if (c.essai) e.ligne(`try await EnvoisDesSources.commun.envoyer(${arguments_})`);
+    else e.ligne(`guard await EnvoisDesSources.commun.envoyerReussi(${arguments_}) else { ${sortie(c)} }`);
   }
 
   /** « … hors ligne » : sans réseau l'envoi attend et le geste continue ; un refus du serveur reste un refus. */

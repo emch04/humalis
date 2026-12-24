@@ -87,6 +87,8 @@ import { FIL_KT } from './fil.js';
 import { LARGEUR_KT } from './largeur.js';
 import { PAGES_GARDEES_KT } from './pages-gardees.js';
 import { CODE_DESSINE_ANDROID, MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
+import { envoisSourcesKotlin, lecturesKotlinAvecEnvois, serveurKotlinAvecEnvois } from './envois-sources.js';
+import { envoisKotlinAvecEtat, etatServeurKotlin, lecturesKotlinAvecEtat, serveurKotlinAvecEtat } from './etat-serveur.js';
 import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './lectures-gardees.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -1464,8 +1466,18 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
   const avecRendSource = emploieRendSource(application);
   const avecLectures = !!application.pagesGardees;
-  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurAvecLectures(serveurKotlin(avecRendSource)) : serveurKotlin(avecRendSource)));
-  if (avecLectures) ecrireCode('LecturesGardees.kt', kotlin(paquet, LECTURES_GARDEES_KT));
+  const codeServeur = avecLectures ? serveurAvecLectures(serveurKotlin(avecRendSource)) : serveurKotlin(avecRendSource);
+  const envois = application.envoisGardes !== undefined, avecFile = envois ? serveurKotlinAvecEnvois(codeServeur) : codeServeur;
+  // « pages gardees » : l'état du serveur, un seul pour toute l'application.
+  ecrireCode('Serveur.kt', kotlin(paquet, avecLectures ? serveurKotlinAvecEtat(avecFile) : avecFile));
+  if (avecLectures) {
+    ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois)));
+    ecrireCode('EtatServeur.kt', kotlin(paquet, etatServeurKotlin(envois)));
+  }
+  if (envois) {
+    const file = envoisSourcesKotlin(application, nomKotlin);
+    ecrireCode('EnvoisSources.kt', kotlin(paquet, avecLectures ? envoisKotlinAvecEtat(file) : file));
+  }
   if (emploieSonValeur(application)) ecrireCode('LecteurMedia.kt', kotlin(paquet, avecSonsSuivisKotlin(lecteurMediaSourceKotlin(avecRendSource), sonsSuivis)));
   // Les expériences : le seau recopié, la clé dans les préférences, les mesures par le client réseau (experiences-natif.ts).
   if (application.experiences?.length) ecrireCode('Experiences.kt', experiencesKotlin(application, paquet));
@@ -1740,6 +1752,12 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     if (!activite.includes(lancement)) throw new Error("MainActivity.kt a changé : les pages préparées ne savent plus où démarrer.");
     fichiers.set(activitePrincipale, activite.replace(lancement, () => `\n        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)${lancement}`));
   }
+  if (application.envoisGardes) {
+    // Quoi que l'application pose autour de sa première page : la file démarre avant elle.
+    const principale = `${dossierCode}/MainActivity.kt`, lancement = '\n        setContent { ';
+    if (!fichiers.get(principale)!.includes(lancement)) throw new Error('MainActivity.kt a changé : les envois gardés ne savent plus où démarrer.');
+    fichiers.set(principale, fichiers.get(principale)!.replace(lancement, () => `\n        EnvoisDesSources.demarrer()${lancement}`));
+  }
   const avecGardes = avecEnvois || [...fichiers.values()].some((f) => /\bappel(Reussi)?OuGarder\(/.test(f));
   if (avecGardes) ecrireCode('Envois.kt', kotlin(paquet, ENVOIS_KT));
   if (/\becouterDirect\(/.test(codePages)) ecrireCode('Direct.kt', kotlin(paquet, DIRECT_KT));
@@ -1808,7 +1826,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
-    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', ...donneesComptes.aTraduire]) {
+    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', 'Envois.kt', 'EnvoisSources.kt', 'LecturesGardees.kt', ...donneesComptes.aTraduire]) {
       const chemin = `${dossierCode}/${fichier}`;
       if (!fichiers.has(chemin)) continue;
       fichiers.set(chemin, traduireMessagesKotlin(fichiers.get(chemin)!, codes, messages));

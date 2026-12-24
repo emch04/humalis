@@ -186,7 +186,7 @@ public static class LecturesGardees
     private static void DireHorsLigne(DateTime? lueA)
     {
         var ouvert = avis is not null && Messages.EstMontre(avis, "info") ? avis : null;
-        var texte = "Le serveur ne répond pas." + (lueA is { } quand ? $" Données du {quand.ToLocalTime():g}." : "");
+        var texte = "Le serveur ne répond pas." + (lueA is { } quand ? " Données du " + quand.ToLocalTime().ToString("g") + "." : "");
         if (ouvert is not null && (ouvert == texte || (lueA is null && avisDate))) return;
         if (ouvert is null && DateTime.UtcNow - ditA < TimeSpan.FromMinutes(1)) return;
         ditA = DateTime.UtcNow;
