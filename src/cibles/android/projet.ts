@@ -644,6 +644,11 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('val portee = gestesHumalis');
       e.ligne('androidx.compose.runtime.SideEffect { Routes.ouverte = java.lang.ref.WeakReference(nav) }');
       e.ligne('val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route');
+      e.bloc('androidx.compose.runtime.DisposableEffect(nav) {', () => {
+        e.ligne(`val fermee = { oublierLesPages(nav, ${onglets.length ? `listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})` : 'emptyList()'}) }`);
+        e.ligne('Session.quandSessionFermee.add(fermee)');
+        e.ligne('onDispose { Session.quandSessionFermee.remove(fermee) }');
+      });
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
       const dessinsDuProjet = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
       // La route d'un onglet, sans ses filtres : « problemes?id={id} » s'ouvre par « problemes ».
