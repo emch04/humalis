@@ -49,6 +49,7 @@ if (genreBase !== 'postgres') {
   arreter(${JSON.stringify(`Ce serveur range des données dans des tables qui existent déjà (${noms}) : DATABASE_URL doit donner leur base PostgreSQL (postgres://…). SQLite, MySQL, une base de documents ou la mémoire ne conviennent pas.`)});
 }
 try {
+  await verifierLesSessions(pool!);
   await lireTablesExistantes(pool!, Object.values(TABLES_EXISTANTES));
 } catch (erreur) {
   arreter('Le serveur ne démarre pas : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
@@ -58,6 +59,7 @@ try {
 
 /** src/humalis/tables.ts */
 export const TABLES_TS = String.raw`import { randomUUID } from 'node:crypto';
+import type { SaasUser, UsersStore } from '@astratra/saas-kit';
 import type { Enregistrement, Filtres, Stockage } from './stockage.js';
 
 /**
@@ -106,6 +108,68 @@ const enClair = (type: string) => EN_CLAIR[type] ?? type;
 const GENRES_EN_CLAIR: Record<GenreChamp, string> = { texte: 'texte', nombre: 'nombre', decimal: 'decimal', booleen: 'booleen', date: 'date', reference: "identifiant d'une fiche" };
 
 const lues = new Map<string, TableLue>();
+
+/** HUMALIS_CHAMP_MOT_DE_PASSE : le champ où la base garde l'empreinte du mot de passe. Un nom impossible arrête le serveur. */
+export function champDuMotDePasse(env: Record<string, string | undefined> = process.env): string {
+  const champ = env.HUMALIS_CHAMP_MOT_DE_PASSE?.trim() || 'passwordHash';
+  if (!NOM.test(champ)) throw new Error('HUMALIS_CHAMP_MOT_DE_PASSE : « ' + champ + ' » n\'est pas un nom de champ.');
+  return champ;
+}
+
+/**
+ * Les comptes d'une base qui existe déjà : l'empreinte du mot de passe se lit ET s'écrit dans le champ de la base. Partout ailleurs elle
+ * s'appelle « passwordHash » : sans cette traduction à l'écriture, un mot de passe réinitialisé laisserait l'ancien ouvrir le compte.
+ */
+export function comptesExistants(magasin: UsersStore, champ = champDuMotDePasse()): UsersStore {
+  if (champ === 'passwordHash') return magasin;
+  const lire = <T extends SaasUser | null>(compte: T): T => {
+    if (!compte) return compte;
+    const { passwordHash: _autre, [champ]: empreinte, ...reste } = compte as Record<string, unknown>;
+    return { ...reste, ...(typeof empreinte === 'string' && empreinte !== '' ? { passwordHash: empreinte } : {}) } as unknown as T;
+  };
+  const ecrire = <T extends object>(valeurs: T): T => {
+    const { passwordHash, password, ...reste } = valeurs as Record<string, unknown>;
+    const empreinte = passwordHash !== undefined ? passwordHash : password;
+    return { ...reste, ...(empreinte !== undefined ? { [champ]: empreinte } : {}) } as unknown as T;
+  };
+  return {
+    ...magasin,
+    findByEmail: async (email) => lire(await magasin.findByEmail(email)),
+    findById: async (id) => lire(await magasin.findById(id)),
+    list: async (options) => (await magasin.list(options)).map(lire),
+    create: async (valeurs) => lire(await magasin.create(ecrire(valeurs))),
+    update: async (id, valeurs) => lire(await magasin.update(id, ecrire(valeurs))),
+  };
+}
+
+/** Le nom d'une table de sessions, tel que le réglage le donne. Un nom impossible arrête le serveur : l'ignorer ferait accepter des jetons déjà fermés. */
+export function tableDesSessions(reglage: string, defaut: string, env: Record<string, string | undefined> = process.env): string {
+  const nom = env[reglage]?.trim() || defaut;
+  if (!NOM.test(nom)) throw new Error(reglage + ' : « ' + nom + ' » n\'est pas un nom de table (sans schéma, sans tiret, sans accent).');
+  return nom;
+}
+
+/** Au démarrage : une table de sessions que le réglage nomme existe, avec les colonnes que ce serveur sait lire. Rien n'est créé à sa place. */
+export async function verifierLesSessions(base: Requetes, env: Record<string, string | undefined> = process.env): Promise<void> {
+  champDuMotDePasse(env);
+  const fautes: string[] = [];
+  for (const [reglage, defaut, colonnes] of [
+    ['HUMALIS_TABLE_RENOUVELLEMENTS', 'sessions_renouvellement', ['id', 'famille', 'compte_id ou utilisateur', 'empreinte', 'cree_le', 'expire_le', 'consomme_le', 'revoque_le']],
+    ['HUMALIS_TABLE_JETONS_REVOQUES', 'jetons_fermes', ['jti', 'expire_le']],
+    ['HUMALIS_TABLE_COMPTES_REVOQUES', 'comptes_fermes', ['compte_id ou utilisateur', 'avant_le ou avant']],
+  ] as const) {
+    const table = tableDesSessions(reglage, defaut, env);
+    const { rows } = await base.query('SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1', [table]);
+    if (rows.length === 0) {
+      if (env[reglage]?.trim()) fautes.push(reglage + ' : la table « ' + table + ' » n\'existe pas dans la base.');
+      continue;
+    }
+    const la = new Set(rows.map((l) => String(l.column_name)));
+    const manque = colonnes.filter((c) => !c.split(' ou ').some((nom) => la.has(nom)));
+    if (manque.length > 0) fautes.push('la table des sessions « ' + table + ' » n\'a pas la colonne ' + manque.map((c) => '« ' + c + ' »').join(', ') + ' : ce serveur ne sait pas la lire (' + reglage + ').');
+  }
+  if (fautes.length > 0) throw new Error((fautes.length > 1 ? '\n  - ' : '') + fautes.join('\n  - '));
+}
 
 /**
  * Compare chaque table au programme : table absente, colonne absente, type incompatible, identifiant qui ne désigne

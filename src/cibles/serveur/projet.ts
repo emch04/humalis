@@ -882,9 +882,8 @@ function renouvellementsSurBaseExistante(code: string): string {
   const fin = code.indexOf('\n/**\n * La borne que seul le serveur vérifie', debutRev);
   if (debutRev < 0 || fin < 0) throw new Error('projet.ts : creerRevocationsPostgres introuvable');
   const remplace = String.raw`export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds: number): Promise<boolean> } {
-  const nomValide = (brut: string | undefined, defaut: string) => (/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(brut?.trim() ?? '') ? brut!.trim() : defaut);
-  const tableJetons = nomValide(process.env.HUMALIS_TABLE_JETONS_REVOQUES, 'jetons_fermes');
-  const tableComptes = nomValide(process.env.HUMALIS_TABLE_COMPTES_REVOQUES, 'comptes_fermes');
+  const tableJetons = tableDesSessions('HUMALIS_TABLE_JETONS_REVOQUES', 'jetons_fermes');
+  const tableComptes = tableDesSessions('HUMALIS_TABLE_COMPTES_REVOQUES', 'comptes_fermes');
   const jetonsSql = '"' + tableJetons + '"';
   const comptesSql = '"' + tableComptes + '"';
   let schema: { jetonsDate: boolean; colCompte: string; colAvant: string; comptesDate: boolean } | undefined;
@@ -897,6 +896,8 @@ function renouvellementsSurBaseExistante(code: string): string {
       ]);
       const colsJ = new Map(rJ.rows.map((r) => [String(r.column_name), String(r.udt_name)]));
       const colsC = new Map(rC.rows.map((r) => [String(r.column_name), String(r.udt_name)]));
+      // Une table nommée par le réglage existe déjà : absente, ses jetons fermés seraient oubliés. Rien ne passe.
+      if ((rJ.rows.length === 0 && process.env.HUMALIS_TABLE_JETONS_REVOQUES?.trim()) || (rC.rows.length === 0 && process.env.HUMALIS_TABLE_COMPTES_REVOQUES?.trim())) throw new Error('la table des jetons fermés ou des comptes fermés nommée par le réglage n\'existe pas');
       if (rJ.rows.length === 0) await pool.query('CREATE TABLE IF NOT EXISTS ' + jetonsSql + ' (jti TEXT PRIMARY KEY, expire_le BIGINT NOT NULL)');
       if (rC.rows.length === 0) await pool.query('CREATE TABLE IF NOT EXISTS ' + comptesSql + ' (utilisateur TEXT PRIMARY KEY, avant BIGINT NOT NULL)');
       const colAvant = colsC.has('avant_le') ? 'avant_le' : 'avant';
@@ -943,8 +944,7 @@ function renouvellementsSurBaseExistante(code: string): string {
 }
 
 export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements {
-  const nomBrut = process.env.HUMALIS_TABLE_RENOUVELLEMENTS?.trim() || 'sessions_renouvellement';
-  const table = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(nomBrut) ? nomBrut : 'sessions_renouvellement';
+  const table = tableDesSessions('HUMALIS_TABLE_RENOUVELLEMENTS', 'sessions_renouvellement');
   const tableSql = '"' + table + '"';
   let schema: { compte: string; avecDebut: boolean; enDate: boolean } | undefined;
   let prete: Promise<unknown> | undefined;
@@ -1021,7 +1021,10 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
     },
     async deleteExpired(before) {
       await preparer();
-      const resultat = await pool.query('DELETE FROM ' + tableSql + ' WHERE expire_le <= $1', [versSql(before)]);
+      // Sans colonne « debut », la première ligne d'une session vivante dit seule quand la personne est entrée : elle reste jusqu'à la fin
+      // de cette session. Effacée, la limite de trente jours repartait de zéro à chaque ménage.
+      const vivante = schema!.avecDebut ? '' : ' AND NOT EXISTS (SELECT 1 FROM ' + tableSql + ' AS v WHERE v.famille = ' + tableSql + '.famille AND v.expire_le > $1)';
+      const resultat = await pool.query('DELETE FROM ' + tableSql + ' WHERE expire_le <= $1' + vivante, [versSql(before)]);
       return resultat.rowCount ?? 0;
     },
     async debutDeFamille(familyId) {
@@ -1033,7 +1036,7 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
   };
 }
 `;
-  return code.slice(0, debutRev) + remplace + code.slice(fin);
+  return "import { tableDesSessions } from './tables.js';\n" + code.slice(0, debutRev) + remplace + code.slice(fin);
 }
 
 /**
@@ -3124,8 +3127,7 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     // est calculée dans tous les cas (celle d'un mot de passe que personne ne connaît, pour un compte qui n'en a pas ou
     // qui attend) : le temps d'un refus ne dit pas si le compte est ouvert, invité ou en attente de confirmation.
     verifyPassword: async (utilisateur, motDePasse) => {
-${avecTablesExistantes(serveur) ? `      const champMdp = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(process.env.HUMALIS_CHAMP_MOT_DE_PASSE?.trim() ?? '') ? process.env.HUMALIS_CHAMP_MOT_DE_PASSE!.trim() : 'passwordHash';
-      const empreinte = Object.hasOwn(utilisateur, champMdp) ? (utilisateur as Record<string, unknown>)[champMdp] : undefined;
+${avecTablesExistantes(serveur) ? `      const empreinte = utilisateur.passwordHash;
       const ouvert = typeof empreinte === 'string' && empreinte !== '' && (utilisateur as { invitation?: unknown }).invitation !== true && (utilisateur as { emailVerifie?: unknown }).emailVerifie !== false;
       const juste = await verifyPasswordHash(motDePasse, ouvert ? empreinte : await empreinteSansCompte());` : `      const ouvert = typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true;
       const juste = await verifyPasswordHash(motDePasse, ouvert ? (utilisateur.passwordHash as string) : await empreinteSansCompte());`}
@@ -3324,7 +3326,7 @@ import pg from 'pg';
 import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
 ${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${serveur.experiences?.length ? "import { creerExperiencesDocuments, creerExperiencesSql } from './humalis/experiences.js';\n" : ''}${avecTranscription(serveur) ? "import { reglageTranscription } from './humalis/transcription.js';\n" : ''}${avecAgents(serveur) ? "import { magasinAccordsPostgres, magasinAccordsSqlite, magasinConversationsPostgres, magasinConversationsSqlite, verifierReglagesAgents, verrouToursPartage } from './humalis/agents.js';\n" : ''}${(!avecAgents(serveur) && avecAccordsMcp(serveur)) || avecMcpServeur(serveur) ? `import { ${[...(!avecAgents(serveur) && avecAccordsMcp(serveur) ? ['magasinAccordsMcpPostgres', 'magasinAccordsMcpSqlite'] : []), ...(avecMcpServeur(serveur) ? ['magasinOAuthBase'] : [])].join(', ')} } from './humalis/mcp.js';\n` : ''}${avecSens(serveur) ? "import { magasinSensBase } from './humalis/sens.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
-import { ouvrirCoffre } from './humalis/coffre.js';${avecTablesExistantes(serveur) ? "\nimport { creerStockageTable, lireTablesExistantes, type DescriptionTable } from './humalis/tables.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
+import { ouvrirCoffre } from './humalis/coffre.js';${avecTablesExistantes(serveur) ? "\nimport { comptesExistants, creerStockageTable, lireTablesExistantes, verifierLesSessions, type DescriptionTable } from './humalis/tables.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
 import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } from './humalis/renouvellements.js';
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
 import { creerStockageMemoire, creerStockagePostgres } from './humalis/stockage.js';
@@ -3441,7 +3443,7 @@ try {
 } catch (erreur) {
   arreter('HUMALIS_CACHE_ADRESSE : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
 }
-` : ''}${demarrageTranscription(serveur)}${avecDirect(serveur) ? "if (pool) await direct.brancher(pool);\nelse if (mysql) direct.sonder(canalMysql(mysql));\nelse if (documents) direct.sonder(canalDocuments(documents));\ndirect.relayer(cacheHumalis);\n" : ''}const usersStore = (${serveur.projet && serveur.projet.comptes !== serveur.nom ? "createMemoryUsersStore()" : "documents ? creerComptesDocuments(documents) : sql ? createPostgresUsersStore({ pool: sql }) : createMemoryUsersStore()"}) as UsersStore;
+` : ''}${demarrageTranscription(serveur)}${avecDirect(serveur) ? "if (pool) await direct.brancher(pool);\nelse if (mysql) direct.sonder(canalMysql(mysql));\nelse if (documents) direct.sonder(canalDocuments(documents));\ndirect.relayer(cacheHumalis);\n" : ''}const usersStore = ${avecTablesExistantes(serveur) ? 'comptesExistants(' : ''}(${serveur.projet && serveur.projet.comptes !== serveur.nom ? "createMemoryUsersStore()" : "documents ? creerComptesDocuments(documents) : sql ? createPostgresUsersStore({ pool: sql }) : createMemoryUsersStore()"}) as UsersStore${avecTablesExistantes(serveur) ? ')' : ''};
 ${avecTablesExistantes(serveur) ? codeDemarrageTables(serveur) : ''}const stockages = {
 ${stockages}
 };
