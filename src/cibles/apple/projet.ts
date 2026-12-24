@@ -782,7 +782,8 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne('self.ancre = ancre');
     });
     e.ligne();
-    e.bloc('/** Un lien du menu : la pile repart de cette page. */\n  func allerAuMenu(_ route: Route) {', () => {
+    e.bloc('/** Un lien du menu, ou venu d\'une autre application : la pile repart de cette page. Un onglet s\'ouvre à sa place. */\n  func allerAuMenu(_ route: Route) {', () => {
+      if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); return }');
       e.ligne('avant = [:]');
       e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
       e.ligne('entreeOuverte = route');
@@ -902,7 +903,8 @@ function lienProfondSwift(e: Ecrivain, application: Application, app: ContexteAp
       e.ligne(`let morceaux = ${parLeSchema}`);
     }
     e.ligne('if let fragment = url.fragment(percentEncoded: false), fragment.hasPrefix("jeton=") { Session.commun.jetonDeLien = String(fragment.dropFirst(6)) }');
-    e.ligne('if morceaux.isEmpty { chemin = []; return }');
+    // La page d'entrée a l'adresse « / » : « magasin://accueil » l'ouvre aussi, comme sur Android.
+    e.ligne(`if morceaux.isEmpty || morceaux == [${chaineSwift(simplifier(entree.nom))}] { allerAuMenu(.accueilHumalis); return }`);
     for (const ecran of application.ecrans.filter((x) => x !== entree)) {
       const info = app.pages.get(ecran.nom)!;
       // « /collections/:slug » : un morceau fixe se compare, un « : » reçoit un paramètre, dans l'ordre.
