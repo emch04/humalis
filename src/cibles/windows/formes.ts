@@ -74,7 +74,7 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
     for (const d of ctx.diagnostics.slice(avant)) if (d.gravite === 'erreur') d.message = `${d.message.replace(/\.$/, '')} : « en arriere plan » ne voit que les variables partagées (avec partagee).`;
   }
 
-  if (partage) avertir(partage.ligne, "sur Windows, le panneau « Partager » n'ouvre pas encore l'application : elle reçoit les fichiers par « Envoyer vers » (clic droit dans l'Explorateur), et partage.texte et partage.lien restent vides sauf pour un fichier .txt ou un raccourci Internet (.url) ; installée depuis le Microsoft Store, elle ne reçoit pas encore de partage.");
+  if (partage) avertir(partage.ligne, "sur Windows, le panneau « Partager » n'accepte que les applications empaquetées (MSIX) : sans paquet, l'application reçoit les fichiers par « Envoyer vers » (clic droit dans l'Explorateur), et partage.texte et partage.lien restent vides sauf pour un fichier .txt ou un raccourci Internet (.url) ; installée depuis le Microsoft Store, elle ne reçoit pas encore de partage.");
   if (menus.length > 0) avertir(menus[0].ligne, "sur Windows 11, le menu du clic droit de l'Explorateur montre les commandes des applications non empaquetées (MSIX) sous « Afficher d'autres options » (ou Maj+F10) ; sur Windows 10, elles sont dans le menu directement.");
   if (toasts) avertir(boutons[0].ligne, "sur Windows, les notifications envoyées par le serveur n'arrivent pas encore (« activer notifications » n'y existe pas) : les boutons répondent aux notifications que l'application montre elle-même (essai : Application.exe --notification \"Titre\" \"Texte\" \"Accepter\").");
 
