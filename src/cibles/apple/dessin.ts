@@ -940,7 +940,8 @@ struct LayoutBoiteHumalis: Layout {
                 let cx: CGFloat? = fixeC ?? (colonne && etire ? croise.map { max(0, $0 - mc) } : nil)
                 var mesure = sub[i].sizeThatFits(prop(nil, cx))
                 if colonne, cx == nil, let croise, axeC(mesure) > croise - mc { mesure = sub[i].sizeThatFits(prop(nil, croise - mc)) }
-                base = axeP(mesure)
+                // Un cheveu de plus que la largeur mesurée : proposée au centième près, iOS passe parfois le dernier mot à la ligne.
+                base = axeP(mesure) + (colonne ? 0 : 0.05)
             }
             let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
             var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
