@@ -84,4 +84,13 @@ describe('onglets par plateforme', () => {
     expect(tout).not.toContain('Text("Explorer")');
     expect(tout).toMatch(/if \(actuelle in listOf<String\?>\("accueil", "rayons"\)\)/);
   });
+
+  it('Android : le retour, à la racine d’un onglet, ramène à l’onglet d’avant', () => {
+    const activite = genererProjetAndroid(compile(source()), options).fichiers.get('app/src/main/java/local/humalis/essai/MainActivity.kt') ?? [...genererProjetAndroid(compile(source()), options).fichiers].find(([c]) => c.endsWith('MainActivity.kt'))![1] as string;
+    const appel = activite.indexOf('RetourEntreOngletsHumalis(nav, listOf("accueil", "rayons"), actuelle)');
+    expect(appel).toBeGreaterThan(0);
+    // Avant la pile des pages : une page ouverte par-dessus un onglet garde son propre retour.
+    expect(appel).toBeLessThan(activite.indexOf('NavHost(nav'));
+    expect(activite).toContain('nav.previousBackStackEntry == null');
+  });
 });

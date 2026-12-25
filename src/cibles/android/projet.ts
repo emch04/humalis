@@ -95,7 +95,8 @@ import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
-import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
+import { iconeAdaptativeDuLogo, iconeDuLogo } from './icone.js';
+import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, reglesR8, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
@@ -476,6 +477,23 @@ fun ouvrirOngletHumalis(nav: NavHostController, onglets: List<String>, rang: Int
     if (revenue >= 0 && revenue != rang) nav.navigate(route) { popUpTo(nav.graph.id) }
 }
 
+/**
+ * À la racine d'un onglet, le retour d'Android (le geste ou le bouton) ramène à l'onglet d'avant ; sans historique, au premier.
+ * Du premier, il quitte l'application. Une page ouverte par-dessus un onglet garde son propre retour, qui passe avant celui-ci.
+ */
+@Composable
+fun RetourEntreOngletsHumalis(nav: NavHostController, onglets: List<String>, actuelle: String?) {
+    val vus = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<MutableList<Int>, Int>({ it.toList() }, { it.toMutableList() })) { mutableListOf<Int>() }
+    val rang = onglets.indexOf(actuelle)
+    if (rang < 0) return
+    if (vus.lastOrNull() != rang) { vus.remove(rang); vus.add(rang) }
+    val vers = vus.lastOrNull { it != rang } ?: if (rang > 0) 0 else null
+    androidx.activity.compose.BackHandler(enabled = vers != null && nav.previousBackStackEntry == null) {
+        vus.remove(rang)
+        vers?.let { ouvrirOngletHumalis(nav, onglets, it) }
+    }
+}
+
 /** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
 fun allerAuMenu(navDuGeste: NavHostController, route: String) {
     val nav = aLEcran(navDuGeste)
@@ -685,6 +703,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       const dessinsDuProjet = new Set((application.iconesDessinees ?? []).map((x) => x.nom));
       // La route d'un onglet, sans ses filtres : « problemes?id={id} » s'ouvre par « problemes ».
       const ouvrirOnglet = (rang: string) => `ouvrirOngletHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), ${rang})`;
+      if (onglets.length) e.ligne(`RetourEntreOngletsHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), actuelle)`);
       if (onglets.length && ecransDessines) {
         // Une application dessinée : la barre flotte sur ses pages, au téléphone. Plus large, la page a sa propre navigation.
         e.ligne(`val routesDesOnglets = listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})`);
@@ -1874,8 +1893,11 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Le compilateur de Kotlin garde toute l'application en mémoire : plus elle a de fichiers, plus il lui en faut.
   const fichiersKotlin = [...fichiers.keys()].filter((f) => f.endsWith('.kt')).length;
   const memoireKotlin = fichiersKotlin > 2500 ? 8192 : fichiersKotlin > 1000 ? 6144 : app.dessin ? 4096 : undefined;
-  fichiers.set('gradle.properties', memoireKotlin ? `${PROPRIETES_GRADLE}kotlin.daemon.jvmargs=-Xmx${memoireKotlin}m -Xss32m\n` : PROPRIETES_GRADLE);
+  // R8 relit toute l'application dans Gradle lui-même : une grande lui demande aussi davantage.
+  const gradleProprietes = fichiersKotlin > 1000 ? PROPRIETES_GRADLE.replace('-Xmx2048m', '-Xmx4096m') : PROPRIETES_GRADLE;
+  fichiers.set('gradle.properties', memoireKotlin ? `${gradleProprietes}kotlin.daemon.jvmargs=-Xmx${memoireKotlin}m -Xss32m\n` : gradleProprietes);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
+  fichiers.set('app/regles-r8.pro', reglesR8({ matrices: utiliseMatrices(application), google: Boolean(connexions.google), iaOnnx: avecIaOnnx, iaGguf: avecIaGguf }));
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(application.preparations?.length ? { etatReseau: true } : {}), ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
@@ -1902,9 +1924,20 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('app/src/main/res/xml/extraction_donnees.xml', auNuage(regles(EXTRACTION_DONNEES)));
   const logo = application.site?.logo;
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
-  if (octetsLogo !== undefined) fichiers.set('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', contenuBinaire(octetsLogo));
-  else {
-    const marque = application.theme?.couleurs.find((c) => c.nom === 'marque')?.clair ?? '#1f5fbf';
+  const marque = application.theme?.couleurs.find((c) => c.nom === 'marque')?.clair ?? '#1f5fbf';
+  if (octetsLogo !== undefined) {
+    fichiers.set('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', contenuBinaire(octetsLogo));
+    // Le lanceur découpe l'icône à sa forme : le logo lui arrive en deux couches. Un PNG illisible reste tel quel.
+    const icone = iconeDuLogo(Buffer.from(octetsLogo, 'base64'), marque);
+    if (icone) {
+      const image = (nom: string, octets: Buffer | undefined) => { if (octets) fichiers.set(`app/src/main/res/mipmap-xxxhdpi/${nom}.png`, contenuBinaire(octets.toString('base64'))); };
+      fichiers.set('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', iconeAdaptativeDuLogo(icone));
+      if ('couleur' in icone.fond) fichiers.set('app/src/main/res/values/ic_launcher_background.xml', couleurIcone(icone.fond.couleur));
+      else image('ic_launcher_fond', icone.fond.image);
+      image('ic_launcher_dessin', icone.dessin);
+      image('ic_launcher_une_couleur', icone.uneCouleur);
+    }
+  } else {
     fichiers.set('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', iconeAdaptative());
     fichiers.set('app/src/main/res/values/ic_launcher_background.xml', couleurIcone(marque));
     fichiers.set('app/src/main/res/drawable/ic_launcher_foreground.xml', AVANT_PLAN_ICONE);

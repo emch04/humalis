@@ -131,7 +131,12 @@ ${natifCpp ? `
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Le code et les images que rien n'emploie ne partent pas dans l'application (regles-r8.pro dit ce qui reste).
+            // Pour comparer avec tout le code : gradle assembleRelease -Phumalis.alleger=non
+            val alleger = project.findProperty("humalis.alleger") != "non"
+            isMinifyEnabled = alleger
+            isShrinkResources = alleger
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regles-r8.pro")
             if (cleDePublication != null) signingConfig = signingConfigs.getByName("publication")
         }
     }
@@ -177,6 +182,36 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ` : ''}${formes.length ? `    // Les formes de l'application (widget, recherche, voiture…).\n${formes.map((d) => `    ${d}\n`).join('')}` : ''}${(avec.paquets ?? []).map((p) => `    // « paquet android » : pour les vues et les styles écrits à la main.\n    implementation(${JSON.stringify(`${p.nom}:${p.version}`).replace(/\$/g, '\\$')})\n`).join('')}    debugImplementation("androidx.compose.ui:ui-tooling")
 }
 ${STRATE_HUMALIS}`;
+}
+
+/**
+ * Ce que R8 peut retirer de l'application publiée : le code que rien n'appelle. Il ne renomme rien et ne déplace rien,
+ * car une erreur se situe dans le fichier .humalis par le nom du fichier Kotlin et son numéro de ligne.
+ */
+export function reglesR8(avec: { matrices?: boolean; google?: boolean; iaOnnx?: boolean; iaGguf?: boolean } = {}): string {
+  return `# Produit par Humalis : ce que R8 garde dans l'application publiée.
+# Les noms et les lignes restent ceux du code : les erreurs disent la ligne du fichier .humalis.
+-dontobfuscate
+-dontoptimize
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*
+
+# Les fonctions écrites en C++ se retrouvent par le nom de leur classe.
+-keepclasseswithmembers,includedescriptorclasses class * { native <methods>; }
+${avec.iaGguf ? `
+# Le moteur du modèle rend ses morceaux de texte par cette fonction.
+-keepclassmembers class * { *** surMorceau(...); }
+` : ''}${avec.matrices ? `
+# Le calcul matriciel cherche EJML par son nom.
+-keep class org.ejml.data.** { *; }
+-keep class org.ejml.dense.row.CommonOps_DDRM { *; }
+` : ''}${avec.google ? `
+# La connexion avec Google : le système charge ce fournisseur par son nom.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
+` : ''}${avec.iaOnnx ? `
+# ONNX Runtime crée ses objets depuis le C++.
+-keep class ai.onnxruntime.** { *; }
+` : ''}`;
 }
 
 export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { etatReseau?: boolean; photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
