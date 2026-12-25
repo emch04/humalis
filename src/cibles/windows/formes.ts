@@ -1,9 +1,10 @@
 /**
- * Les formes d'application spéciales sur Windows, sans paquet MSIX :
+ * Les formes d'application spéciales sur Windows :
  * la zone de notification (« dans la barre du systeme »), la Jump List (« raccourcis de l'icone »), « Ouvrir avec »
  * (« quand on ouvre un fichier »), le lancement à l'ouverture de la session, les notifications avec boutons,
  * le clic droit de l'Explorateur, « Envoyer vers » (« quand on partage vers l'application ») et la tâche
- * planifiée de « en arriere plan ». Tout s'inscrit dans le registre de la personne (HKCU), au lancement.
+ * planifiée de « en arriere plan ». Tout s'inscrit dans le registre de la personne (HKCU), au lancement ; dans le
+ * paquet du Microsoft Store, c'est son manifeste qui le déclare (magasin.ts).
  */
 import type { Application, Ecran, Gestionnaire } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -73,7 +74,7 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
     for (const d of ctx.diagnostics.slice(avant)) if (d.gravite === 'erreur') d.message = `${d.message.replace(/\.$/, '')} : « en arriere plan » ne voit que les variables partagées (avec partagee).`;
   }
 
-  if (partage) avertir(partage.ligne, "sur Windows, le panneau « Partager » n'accepte que les applications empaquetées (MSIX), que Humalis ne produit pas encore : sans paquet, l'application reçoit les fichiers par « Envoyer vers » (clic droit dans l'Explorateur), et partage.texte et partage.lien restent vides sauf pour un fichier .txt ou un raccourci Internet (.url).");
+  if (partage) avertir(partage.ligne, "sur Windows, le panneau « Partager » n'ouvre pas encore l'application : elle reçoit les fichiers par « Envoyer vers » (clic droit dans l'Explorateur), et partage.texte et partage.lien restent vides sauf pour un fichier .txt ou un raccourci Internet (.url) ; installée depuis le Microsoft Store, elle ne reçoit pas encore de partage.");
   if (menus.length > 0) avertir(menus[0].ligne, "sur Windows 11, le menu du clic droit de l'Explorateur montre les commandes des applications non empaquetées (MSIX) sous « Afficher d'autres options » (ou Maj+F10) ; sur Windows 10, elles sont dans le menu directement.");
   if (toasts) avertir(boutons[0].ligne, "sur Windows, les notifications envoyées par le serveur n'arrivent pas encore (« activer notifications » n'y existe pas) : les boutons répondent aux notifications que l'application montre elle-même (essai : Application.exe --notification \"Titre\" \"Texte\" \"Accepter\").");
 
@@ -120,6 +121,8 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
     e.ligne('public static void Installer(bool retirer = false)');
     e.ligne('{');
     e.indenter(() => {
+      e.ligne('// Installée depuis le Microsoft Store : le manifeste de son paquet dit déjà tout cela à Windows.');
+      e.ligne('if (Paquet.Present) return;');
       if (extensionsOuvertes.length) e.ligne(`Integration.AssocierExtensions(new[] { ${extensionsOuvertes.map(chaineCs).join(', ')} }, retirer);`);
       menus.forEach((m, i) => e.ligne(`Integration.MenuClicDroit(${i + 1}, ${chaineCs(m.titre)}, new[] { ${m.extensions.map(chaineCs).join(', ')} }, retirer);`));
       e.ligne(`Integration.LancerAuDemarrage(${demarrage ? '!retirer' : 'false'});`);
@@ -164,6 +167,7 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
           });
           e.ligne('}');
         }
+        if (fonds.length) e.ligne('if (Paquet.Present && !ponctuel) Integration.EnBoucle(() => Traiter(new[] { "--arriere-plan" }, dejaLance: true));');
         const seulementBarre = pagesBarre.length > 0 && pagesBarre.length === application.ecrans.length;
         e.ligne(`if (!ponctuel && !discret${seulementBarre ? ' && false' : ''}) MontrerFenetre();`);
         e.ligne('InstanceUnique.Recu += async a => await Traiter(a, dejaLance: true);');

@@ -42,7 +42,7 @@ const CLASSES_PRISES = new Set([
   'Couleurs', 'V', 'UI', 'Session', 'Serveur', 'Routeur', 'Messages', 'Memoire', 'Coffre', 'Apparence', 'Configuration', 'Icones',
   'Minuterie', 'Pause', 'Direct', 'Signal', 'Effet', 'Liste', 'Fiche', 'Arguments', 'Fermeture', 'Entete', 'Pied', 'Source',
   'Langues', 'Svg', 'Palette', 'GraphiqueHumalis', 'GraphiqueFabrique', 'SerieGraphique', 'GraphiquesDessines', 'GeometrieGraphique', 'Graphe', 'FormeGraphe', 'RepereGraphe', 'SerieGraphe', 'SerieLue', 'MotsDuGraphique', 'DessinsGardes', 'DessinDuGraphique', 'IDessinEtirable', 'Fichiers', 'Qr', 'Medias', 'Marqueur', 'CarteHumalis',
-  'DonneeLocale', 'DonneesComptes', 'CoeurLocal', 'BaseSqlite', 'BaseEnMemoire', 'CompteSecurise', 'CleAcces', 'MathsExactes',
+  'DonneeLocale', 'DonneesComptes', 'CoeurLocal', 'BaseSqlite', 'BaseEnMemoire', 'CompteSecurise', 'CleAcces', 'MathsExactes', 'Paquet',
 ]);
 
 /** Le nom de l'application en identifiant C# (« ma-boutique » → MaBoutique ; « sources » → SourcesApp). */

@@ -49,6 +49,8 @@ public static class MisesAJour
 
     public static void Demarrer()
     {
+        // Installée depuis le Microsoft Store, c'est lui qui la met à jour.
+        if (Paquet.Present) return;
 #if !DEBUG
         try
         {

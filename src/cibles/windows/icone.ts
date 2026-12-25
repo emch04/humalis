@@ -81,6 +81,17 @@ function pngReduit256(octets: Buffer): Buffer | undefined {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), morceau('IHDR', entete), morceau('IDAT', deflateSync(lignes, { level: 9 })), morceau('IEND', Buffer.alloc(0))]);
 }
 
+/** L'image PNG de 256×256 d'un ICO ; undefined s'il n'a qu'un dessin sans compression. */
+export function pngDeLIcone(ico: Buffer): Buffer | undefined {
+  if (!contientIconeWindows(ico)) return undefined;
+  for (let entree = 6; entree < 6 + ico.readUInt16LE(4) * 16; entree += 16) {
+    const debut = ico.readUInt32LE(entree + 12);
+    const contenu = ico.subarray(debut, debut + ico.readUInt32LE(entree + 8));
+    if (pngRgba256(contenu)) return contenu;
+  }
+  return undefined;
+}
+
 /** Un PNG RGBA de 256×256 peut être repris tel quel dans un conteneur ICO. */
 export function iconeWindows(fichier: string, octets: Buffer): Buffer | undefined {
   const format = formatIconeWindows(fichier, octets);

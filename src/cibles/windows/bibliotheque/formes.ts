@@ -1,9 +1,10 @@
 /**
- * Les formes d'application spéciales sur Windows, sans paquet MSIX : une seule instance (les
+ * Les formes d'application spéciales sur Windows : une seule instance (les
  * lancements suivants lui passent leurs arguments par un tube nommé), l'inscription dans le
  * registre de la personne (HKCU : « Ouvrir avec », clic droit, lancement à l'ouverture de la
  * session, protocole des notifications), la liste de raccourcis de la barre des tâches, la
- * zone de notification, et la tâche planifiée de « en arriere plan ».
+ * zone de notification, et la tâche planifiée de « en arriere plan ». Installée depuis le Microsoft
+ * Store (Paquet.Present), l'application n'inscrit rien : le manifeste du paquet le déclare (magasin.ts).
  */
 export const FORMES_CS = String.raw`// Produit par Humalis : l'application hors de sa fenêtre (zone de notification, Jump List, Explorateur, démarrage).
 using System;
@@ -86,7 +87,15 @@ public static class Integration
     private static string Q(string s) => "\"" + s + "\"";
 
     /// <summary>Le protocole des notifications : « humalis.boutique: ».</summary>
-    public static string Schema => new string(Configuration.Identifiant.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+' ? c : '-').ToArray());
+    public static string Schema
+    {
+        get
+        {
+            var entier = new string(Configuration.Identifiant.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+' ? c : '-').ToArray());
+            // Le manifeste d'un paquet n'admet pas un protocole plus long.
+            return Paquet.Present && entier.Length > 39 ? entier[..39] : entier;
+        }
+    }
 
     /// <summary>L'identifiant d'application de Windows (AppUserModelID) : la barre des tâches, la Jump List et les notifications le partagent.</summary>
     public static string Aumid => Configuration.Identifiant;
@@ -112,6 +121,8 @@ public static class Integration
 
     public static void Identifier()
     {
+        // Empaquetée, elle porte celui de son paquet.
+        if (Paquet.Present) return;
         try { SetCurrentProcessExplicitAppUserModelID(Aumid); } catch (Exception) { }
     }
 
@@ -235,16 +246,33 @@ public static class Integration
         catch (Exception) { }
     }
 
+    private static System.Windows.Threading.DispatcherTimer? boucle;
+
+    /// <summary>« en arriere plan : » dans une application empaquetée, qui n'a pas de tâche planifiée : toutes les 15 minutes, tant qu'elle est ouverte.</summary>
+    public static void EnBoucle(Func<Task> faire)
+    {
+        var enCours = false;
+        boucle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
+        boucle.Tick += async (_, _) =>
+        {
+            if (enCours) return;
+            enCours = true;
+            try { await faire(); }
+            finally { enCours = false; }
+        };
+        boucle.Start();
+    }
+
     /// <summary>« raccourcis de l'icone » : la liste de raccourcis (Jump List) de l'icône dans la barre des tâches.</summary>
     public static void RaccourcisIcone((string titre, string page, string? icone)[] raccourcis)
     {
         var liste = new System.Windows.Shell.JumpList { ShowRecentCategory = false, ShowFrequentCategory = false };
         foreach (var (titre, page, icone) in raccourcis)
         {
-            var tache = new System.Windows.Shell.JumpTask { Title = titre, Arguments = "--page " + Q(page), ApplicationPath = Exe, IconResourcePath = Exe, IconResourceIndex = 0 };
+            var tache = new System.Windows.Shell.JumpTask { Title = titre, Arguments = "--page " + Q(page), ApplicationPath = Paquet.Present ? Paquet.Alias(Schema + ".exe") : Exe, IconResourcePath = Exe, IconResourceIndex = 0 };
             if (icone is not null)
             {
-                try { tache.IconResourcePath = IconesFichier.Ico(icone); } catch (Exception) { }
+                try { tache.IconResourcePath = Paquet.CheminReel(IconesFichier.Ico(icone)); } catch (Exception) { }
             }
             liste.JumpItems.Add(tache);
         }
@@ -507,7 +535,9 @@ public static class Toasts
         x.Append("</toast>");
         var document = new global::Windows.Data.Xml.Dom.XmlDocument();
         document.LoadXml(x.ToString());
-        global::Windows.UI.Notifications.ToastNotificationManager.CreateToastNotifier(Integration.Aumid).Show(new global::Windows.UI.Notifications.ToastNotification(document));
+        // Empaquetée, l'application notifie sous le nom de son paquet.
+        var notifie = Paquet.Present ? global::Windows.UI.Notifications.ToastNotificationManager.CreateToastNotifier() : global::Windows.UI.Notifications.ToastNotificationManager.CreateToastNotifier(Integration.Aumid);
+        notifie.Show(new global::Windows.UI.Notifications.ToastNotification(document));
     }
 }
 `;

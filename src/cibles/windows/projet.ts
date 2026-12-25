@@ -117,6 +117,8 @@ import { FLUX_BORNES_CS, NOM_FLUX_BORNES_CS } from './flux-bornes.js';
 import { QR_CS } from './bibliotheque/qr.js';
 import { LECTEUR_MEDIA_SOURCE_CS, MEDIAS_CS } from './bibliotheque/medias.js';
 import { FORMES_CS, TOASTS_CS, ZONE_CS } from './bibliotheque/formes.js';
+import { PAQUET_CS } from './bibliotheque/paquet.js';
+import { imagesMagasin, manifesteMagasin } from './magasin.js';
 import { captureErreursCs } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
 import { formesWindows, type FormesWindows } from './formes.js';
@@ -704,6 +706,17 @@ projet par \`dotnet tool restore\`), et signe ${dll.length > 0 ? 'le tout' : 'le
 \`signtool\`, du SDK Windows. L'installateur met l'application dans Program Files avec un raccourci du menu Démarrer ;
 une version plus récente remplace l'ancienne, et la désinstallation passe par les Paramètres de Windows.
 
+## Publier dans le Microsoft Store
+
+Le magasin signe l'application : aucun certificat à acheter. Sur Windows, Mac ou Linux, depuis le dossier au-dessus :
+
+\`\`\`sh
+humalis paquet-magasin <ce dossier> --nom <nom> --editeur "CN=…" --editeur-affiche <nom> --architecture x64,arm64
+\`\`\`
+
+Les trois valeurs se recopient depuis votre compte du magasin (Partner Center, « Product identity »). Les paquets
+\`publication/${app}-${version ?? '1.2.0'}-x64.msix\` et \`-arm64.msix\` se déposent ensuite dans Partner Center.${version === undefined ? "\nAjoutez d'abord « version \"1.0.0\" » dans « site : » : le magasin la demande." : ''}
+
 ## Le serveur
 
 L'application appelle \`${options.serveur ?? 'http://localhost:3000'}\`. Pour essayer avec un autre
@@ -1284,6 +1297,7 @@ internal static class InitTexturesKtx2Humalis
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
   if (formes.zone) fichiers.set('Humalis/Zone.cs', ZONE_CS);
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
+  if (formes.actives || misesAJour) fichiers.set('Humalis/Paquet.cs', PAQUET_CS);
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
     if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : ''}`, contenuBinaire(info.contenu));
@@ -1297,6 +1311,10 @@ internal static class InitTexturesKtx2Humalis
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
+  // Le paquet du Microsoft Store : son manifeste et ses images, que « humalis paquet-magasin » complète.
+  const filme = avecReunion || /\bEnregistrement\.Media\("video"/.test(codePages);
+  fichiers.set('magasin/AppxManifest.xml', manifesteMagasin(application, { executable: app, nomAffiche, identifiant, micro: filme || avecEnregistrement || avecDictee || enDirect, camera: filme }));
+  if (options.icone !== undefined) for (const [image, png] of imagesMagasin(Buffer.from(options.icone, 'base64'))) fichiers.set(`magasin/images/${image}`, contenuBinaire(png.toString('base64')));
   fichiers.set('.config/dotnet-tools.json', outilsDotnet(misesAJour !== undefined));
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain), misesAJour));
   fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect || donnees.hello, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')

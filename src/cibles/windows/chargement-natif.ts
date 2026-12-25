@@ -66,6 +66,11 @@ internal static class ChargementNatifHumalis
         // .exe d'un seul fichier extrait les siennes), jamais dans le dossier du programme ni le dossier courant.
         try
         {
+            uint longueur = 0;
+            Empaquetee = GetCurrentPackageFullName(ref longueur, null) == MemoireTropPetite;
+            // Dans un paquet du Microsoft Store, le dossier du programme est fermé en écriture et contrôlé par Windows :
+            // les bibliothèques de .NET et de WPF y sont, à côté du .exe, au lieu d'être extraites ailleurs.
+            if (Empaquetee) AddDllDirectory(AppContext.BaseDirectory);
             if (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") is string natifs)
                 foreach (var dossier in natifs.Split(';', StringSplitOptions.RemoveEmptyEntries))
                     if (Directory.Exists(dossier) && !MemeDossier(dossier, AppContext.BaseDirectory)) AddDllDirectory(Path.GetFullPath(dossier));
@@ -73,6 +78,14 @@ internal static class ChargementNatifHumalis
         }
         catch (Exception) { }
     }
+
+    /// <summary>Vrai quand Windows a installé l'application par un paquet (MSIX) : la longueur du nom de ce paquet n'est pas nulle.</summary>
+    internal static bool Empaquetee { get; private set; }
+
+    private const int MemoireTropPetite = 122;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetCurrentPackageFullName(ref uint longueur, char[]? nom);
 
     private const uint ChercherDansDossiersAjoutes = 0x400;
     private const uint ChercherDansSystem32 = 0x800;
