@@ -335,6 +335,12 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         return Math.Clamp(voulue * x.Z, min, max);
     }
 
+    /// <summary>
+    /// « position: sticky » : de combien l'élément descend pour rester à « haut » du bord de la zone qui défile. Sa boîte y commence à
+    /// « boite » ; il y est à « y », et ne la quitte jamais par le bas.
+    /// </summary>
+    public static double Collage(double haut, double boite, double y, double h, double hauteurBoite) => Math.Clamp(haut - boite - y, 0, Math.Max(0, hauteurBoite - y - h));
+
     private List<int> Flot() => Enumerable.Range(0, sub.Count).Where(i => sub[i].Style is not { Ab: true } && sub[i].Style?.D != "none").ToList();
 
     /// <summary>La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible).</summary>

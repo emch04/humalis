@@ -804,8 +804,8 @@ public static class Dessin
 
         Border Construire()
         {
-            var dedans = new List<object?> { Texte(() => partie("titre"), titre, null, 2) };
-            if (description is not null) dedans.Add(Texte(() => partie("description"), description));
+            var dedans = new List<object?> { Boite(() => partie("titre"), Texte(() => partie("titre"), titre, null, 2)) };
+            if (description is not null) dedans.Add(Boite(() => partie("description"), Texte(() => partie("description"), description)));
             dedans.AddRange(contenu());
             if (!obligatoire) dedans.Add(Bouton(() => partie("fermer"), () => "Fermer", () => { Fermer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => partie("fermer"), () => "×") }));
             // Ses bords et ses marges la placent dans l'écran (Coin) ; la boîte elle-même garde sa taille et son dessin.
@@ -1067,6 +1067,30 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         e.RenderTransform = new TranslateTransform(-ici.X, -ici.Y);
     };
 
+    private bool colle;
+    /// <summary>Les éléments collés (« position: sticky ») suivent la page, puis s'arrêtent à leur distance du haut de la zone qui défile.</summary>
+    private void Coller()
+    {
+        ScrollViewer? cadre = null;
+        for (var d = VisualTreeHelper.GetParent(this); d is not null && cadre is null; d = VisualTreeHelper.GetParent(d)) cadre = d as ScrollViewer;
+        if (cadre is null || places is null) return;
+        var ici = TransformToAncestor(cadre).Transform(default).Y;
+        foreach (var (rang, c) in places.Places)
+        {
+            if (rang >= InternalChildren.Count || InternalChildren[rang] is not { } e || Dessin.StyleDe(e)?.Sk?.En(null, Dessin.Contexte) is not { } haut) continue;
+            var y = PlacerDessin.Collage(haut, ici, c.Y, c.H, RenderSize.Height);
+            // Le même déplacement est réglé sur place : en poser un autre redemanderait une mise en page à chaque défilement.
+            var pose = e.RenderTransform as TranslateTransform ?? (e.RenderTransform as TransformGroup)?.Children.OfType<TranslateTransform>().FirstOrDefault();
+            if (pose is null)
+            {
+                if (y < 0.1) continue;
+                pose = new TranslateTransform();
+                if (e.RenderTransform is TransformGroup tourne) tourne.Children.Add(pose); else e.RenderTransform = pose;
+            }
+            if (Math.Abs(pose.Y - y) >= 0.1) pose.Y = y;
+        }
+    }
+
     // ─── La mise en page ───
 
     /// <summary>L'élément a changé : lui, et les boîtes qui le contiennent, se mesurent de nouveau.</summary>
@@ -1191,6 +1215,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         Clip = style.Contour is { } points ? PeintreDessin.Polygone(points, taille, Dessin.Contexte)
             : style.Coupe || style.Defile || style.DefileCote || CoupeSonContenu && style.Coins.Any(r => r > 0) ? PeintreDessin.Forme(new Rect(taille), style.Coins, z) : null;
         if (InternalChildren.Cast<UIElement>().Any(e => PeinteParLeParent(Dessin.StyleDe(e)))) InvalidateVisual();
+        if (!colle && InternalChildren.Cast<UIElement>().Any(e => Dessin.StyleDe(e)?.Sk is not null)) { colle = true; LayoutUpdated += (_, _) => Coller(); }
         return taille;
     }
 
