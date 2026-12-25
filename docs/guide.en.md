@@ -6753,7 +6753,8 @@ also makes a site), says what the app does when the system wakes it.
 The system picks the moment: never before 15 minutes, often much later. This block only
 sees `avec partagee` variables, since no page is open. On Mac, the app must be open. On
 Windows, it is a scheduled task of the signed-in person, every 15 minutes, that starts the app
-without a window (or hands the work to the app already open).
+without a window (or hands the work to the app already open); installed by the Microsoft Store,
+the app must be open.
 
 `hors ligne`, at the end of an `envoyer requete … avec …`, a `modifier` or a `supprimer`,
 keeps the request on the device when there is no network and sends it, in order, when the
@@ -10349,6 +10350,40 @@ Good to know: outside the Mac App Store, an application for Macs other than your
 "Developer ID" certificate and notarization. On Windows, the installer asks for the person's
 approval.
 
+#### Through the Microsoft Store
+
+The Microsoft Store signs the application itself: no certificate to buy, and no warning on first
+launch. It also handles updates.
+
+1. In `site :`, write `nom`, `version "1.0.0"` and `logo "./logo.png"` (a square PNG of at least
+   256×256). The store refuses a version that starts with 0.
+2. In your Microsoft Store account (Partner Center), reserve the same name, then look for the
+   application's identity ("Product identity"): three values to copy exactly as written.
+3. Make the package. The command works on Windows, Mac and Linux, with the .NET 10 SDK:
+
+```sh
+humalis compile boutique.humalis --cible windows --sortie boutique-windows
+humalis paquet-magasin boutique-windows --nom 12345Example.Shop --editeur "CN=0A1B2C3D-0000-1111-2222-333344445555" --editeur-affiche "My company" --architecture x64,arm64
+```
+
+4. Upload the `.msix` files from `boutique-windows/publication` to Partner Center. They are not
+   signed: this is expected, the store signs them after its review.
+
+The store asks why the application has the `runFullTrust` permission: it is a desktop program (WPF)
+and needs it to open.
+
+The same project gives both the store package and the `.msi` installer. Installed by the store, the
+application behaves slightly differently:
+
+- `mises a jour depuis` looks for nothing: the store takes care of it;
+- `en arriere plan` runs every fifteen minutes, as long as the application is open;
+- `lancer au demarrage de l'ordinateur` starts after the person has opened it once; before Windows 10
+  2004, `avec discret` still opens the window;
+- a file that only has a `menu clic droit` also offers the application in "Open with", and opening it
+  that way runs the menu command;
+- `quand on partage vers l'application` does not receive anything yet;
+- there is nothing to remove with `--desinstaller`: Windows removes everything with the application.
+
 #### On Android and iPhone
 
 A phone only installs through its store. On Android, Google Play can do the work while the person
@@ -11754,8 +11789,9 @@ At compile time, Humalis downloads the prebuilt library (DLL), and only the one 
 - Not on Windows yet: signing in with Apple, invitations,
   notifications sent by the server. Compilation stops and says which line needs them.
 
-The app-specific forms work without an MSIX package: the app registers itself with Windows
-at each launch, for the signed-in person, without administrator rights. It only runs once:
+The app-specific forms work with nothing to install: the app registers itself with Windows
+at each launch, for the signed-in person, without administrator rights (installed by the Microsoft
+Store, its package does it: see "Through the Microsoft Store"). It only runs once:
 an opened file, a right-click or a notification button is passed to the window already open.
 
 - `page "…" dans la barre du systeme`: an icon in the notification area. A click opens the
@@ -11771,8 +11807,8 @@ an opened file, a right-click or a notification button is passed to the window a
   buttons; a button answers without opening the window.
 - `menu clic droit`: the File Explorer right-click. On Windows 11 the command is under
   "Show more options" (or Shift+F10), as for any unpackaged app.
-- `quand on partage vers l'application`: the Windows "Share" panel only accepts packaged
-  (MSIX) apps. Without a package, the app is in the right-click "Send to" menu:
+- `quand on partage vers l'application`: the Windows "Share" panel does not open the app
+  yet. The app is in the right-click "Send to" menu:
   `partage.fichier` is the file path, `partage.texte` the text of a `.txt`, `partage.lien`
   the address of an Internet shortcut. The compiler reminds you.
 

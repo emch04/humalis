@@ -6763,7 +6763,8 @@ un programme qui fait aussi un site), dit ce que l'application fait quand le sys
 plus tard. Ce bloc ne voit que les variables `avec partagee`, puisqu'aucune page n'est
 ouverte. Sur Mac, l'application doit être ouverte. Sur Windows, c'est une tâche planifiée
 de la personne, toutes les 15 minutes, qui lance l'application sans fenêtre (ou passe le
-travail à l'application déjà ouverte).
+travail à l'application déjà ouverte) ; installée par le Microsoft Store, l'application doit
+être ouverte.
 
 `hors ligne`, à la fin d'un `envoyer requete … avec …`, d'un `modifier` ou d'un `supprimer`,
 garde l'envoi sur l'appareil s'il n'y a pas de réseau, et l'envoie dans l'ordre quand la
@@ -10462,6 +10463,40 @@ ligne la liste d'avant, gardée dans `liste-precedente` : les autres ne la reço
 certificat « Developer ID » et la notarisation. Sur Windows, l'installateur demande l'accord de
 la personne.
 
+#### Par le Microsoft Store
+
+Le Microsoft Store signe l'application lui-même : aucun certificat à acheter, et aucun
+avertissement au premier lancement. Il fait aussi les mises à jour.
+
+1. Dans « site : », écris `nom`, `version "1.0.0"` et `logo "./logo.png"` (un PNG carré d'au moins
+   256×256). Le magasin refuse une version qui commence par 0.
+2. Dans ton compte du Microsoft Store (Partner Center), réserve le même nom, puis cherche l'identité
+   de l'application (« Product identity ») : trois valeurs à recopier à la lettre près.
+3. Fais le paquet. La commande marche sur Windows, Mac et Linux, avec le SDK .NET 10 :
+
+```sh
+humalis compile boutique.humalis --cible windows --sortie boutique-windows
+humalis paquet-magasin boutique-windows --nom 12345Exemple.Boutique --editeur "CN=0A1B2C3D-0000-1111-2222-333344445555" --editeur-affiche "Mon entreprise" --architecture x64,arm64
+```
+
+4. Dépose les fichiers `.msix` de `boutique-windows/publication` dans Partner Center. Ils ne sont pas
+   signés : c'est normal, le magasin le fait après son contrôle.
+
+Le magasin demande pourquoi l'application a l'autorisation `runFullTrust` : c'est un programme de
+bureau (WPF), qui en a besoin pour s'ouvrir.
+
+Le même projet donne le paquet du magasin et l'installateur `.msi`. Installée par le magasin,
+l'application se comporte un peu autrement :
+
+- `mises a jour depuis` ne cherche rien : le magasin s'en charge ;
+- `en arriere plan` tourne tous les quarts d'heure, tant que l'application est ouverte ;
+- `lancer au demarrage de l'ordinateur` commence après une première ouverture par la personne ; avant
+  Windows 10 2004, `avec discret` ouvre quand même la fenêtre ;
+- un fichier qui n'a qu'un `menu clic droit` propose aussi l'application dans « Ouvrir avec », et
+  l'ouvrir ainsi lance la commande du menu ;
+- `quand on partage vers l'application` ne reçoit encore rien ;
+- il n'y a rien à retirer avec `--desinstaller` : Windows enlève tout avec l'application.
+
 #### Sur Android et iPhone
 
 Le téléphone ne s'installe que par son magasin. Sur Android, Google Play peut faire le travail
@@ -11884,8 +11919,9 @@ ton programme a besoin :
 - Pas encore sur Windows : connexion avec Apple, invitations,
   notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin.
 
-Les formes propres aux applications marchent sans paquet MSIX : l'application s'inscrit
-dans Windows à chaque lancement, pour la personne connectée, sans droits d'administrateur.
+Les formes propres aux applications marchent sans rien installer : l'application s'inscrit
+dans Windows à chaque lancement, pour la personne connectée, sans droits d'administrateur
+(installée par le Microsoft Store, c'est son paquet qui le fait : voir « Par le Microsoft Store »).
 Elle ne se lance qu'une fois : un fichier ouvert, un clic droit ou un bouton de notification
 est passé à la fenêtre déjà ouverte.
 
@@ -11902,8 +11938,8 @@ est passé à la fenêtre déjà ouverte.
   avec leurs boutons ; un bouton répond sans ouvrir la fenêtre.
 - `menu clic droit` : le clic droit de l'Explorateur. Sous Windows 11, la commande est sous
   « Afficher d'autres options » (ou Maj+F10), comme pour toute application non empaquetée.
-- `quand on partage vers l'application` : le panneau « Partager » de Windows n'accepte que
-  les applications empaquetées (MSIX). Sans paquet, l'application est dans « Envoyer vers »
+- `quand on partage vers l'application` : le panneau « Partager » de Windows n'ouvre pas
+  encore l'application. Elle est dans « Envoyer vers »
   du clic droit : `partage.fichier` est le chemin du fichier, `partage.texte` le texte d'un
   `.txt`, `partage.lien` l'adresse d'un raccourci Internet. La compilation le rappelle.
 
