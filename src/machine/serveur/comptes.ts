@@ -52,7 +52,7 @@ export async function verifierMotDePasse(motDePasse: string, empreinte: string |
   return obtenu.length === voulu.length && obtenu.every((o, i) => o === voulu[i]);
 }
 /** 8 caractères au moins, avec une majuscule, une minuscule, un chiffre et un signe. */
-export const motDePasseSolide = (m: unknown): m is string => typeof m === 'string' && m.length >= 8 && /[a-z]/.test(m) && /[A-Z]/.test(m) && /\d/.test(m) && /[^A-Za-z0-9]/.test(m);
+export const motDePasseSolide = (m: unknown): m is string => typeof m === 'string' && m.length >= 8 && /\p{Ll}/u.test(m) && /\p{Lu}/u.test(m) && /\d/.test(m) && /[^A-Za-z0-9]/.test(m);
 export const MOT_DE_PASSE_FAIBLE = 'ce mot de passe est trop faible : au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un signe';
 
 /** Un mot de passe d'essai solide, tiré au hasard : il est dit au démarrage, jamais écrit ailleurs. */
