@@ -134,6 +134,7 @@ import { lancer, listerFichiers } from './machine/lancer.js';
 import { extraitDeCode } from './outils/extrait.js';
 import { ecrireSiChange, refuserLesLiens, refuserLesLiensDesMoteurs, RefusDEcrire, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
+import { paquetMagasin } from './outils/paquet-magasin.js';
 import { CIBLES_MAGASIN, pointsMagasin, type CompilationMagasin } from './outils/magasins.js';
 import { reponseSimple } from './outils/version.js';
 import { lireLaCible, nomMontre } from './outils/cibles.js';
@@ -159,6 +160,7 @@ const AIDE = `Utilisation :
   humalis profiler <jeu.humalis> --cible web [--duree <secondes>]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier-magasin <fichier.humalis> --cible apple|android|windows|web
+  humalis paquet-magasin <projet Windows> --nom <nom> --editeur "CN=…" --editeur-affiche <nom> [--architecture x64,arm64]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures] [--mesurer]
   humalis compile <fichier.humalis> --cible web --statique --sortie <dossier> [--adresse https://…]
@@ -220,6 +222,10 @@ verifier  affiche les erreurs et les avertissements avec leur ligne. Avec
           compilateur).
 verifier-magasin vérifie la version, le numéro, l’icône, le poids des médias,
           les permissions et le débogage avant publication, sans écrire de projet.
+paquet-magasin fait le paquet .msix du Microsoft Store depuis un projet produit par
+          --cible windows, sur Windows, Mac ou Linux (il faut le SDK .NET 10).
+          Le nom et l'éditeur se recopient depuis votre compte du magasin,
+          qui signe le paquet : aucun certificat à acheter.
 compile   produit un projet complet pour la cible choisie : web (un site
           prérendu, une page HTML par adresse ; avec --statique, HTML, CSS
           et JavaScript, sans construction), apple (SwiftUI natif, iPhone,
@@ -3447,6 +3453,7 @@ function principal(tous: string[]): number | Promise<number> {
   if (commande === 'compile') return compile(arguments_.slice(1));
   if (commande === 'filmer') return filmerCommande(arguments_.slice(1));
   if (commande === 'importer-blender') return importerBlenderCommande(arguments_.slice(1));
+  if (commande === 'paquet-magasin') return paquetMagasin(arguments_.slice(1));
   if (commande === 'verifier-magasin') return verifierMagasin(arguments_.slice(1));
   if (commande === 'peser') return peserCommande(arguments_.slice(1));
   if (commande === 'packs') return packs(arguments_.slice(1));
