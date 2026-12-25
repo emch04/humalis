@@ -479,6 +479,17 @@ describe('cible Apple — position, liens profonds, arrière-plan et envois hors
     expect(f.get('Essai/EssaiApp.swift')).toContain('.onOpenURL');
   });
 
+  it('« magasin://b/42?code=… » donne aussi ses filtres à la page, vides s\'ils manquent', () => {
+    const routes = projet(`liens profonds "magasin"\npage "a" :\n    titre "t"\npage "b" avec parametre id et filtre code et filtre rang nombre :\n    titre "b"\npage "c" avec filtre code :\n    titre "c"\n`).get('Essai/Humalis/Routes.swift')!;
+    expect(routes).toContain('allerAuMenu(.b(id: morceaux[1], code: filtre("code"), rang: filtre("rang").flatMap(Double.init)))');
+    expect(routes).toContain('allerAuMenu(.c(code: filtre("code")))');
+    expect(routes).toContain('$0.count <= 500 ? $0 : nil');
+  });
+
+  it('sans aucun filtre, rien n\'est lu dans le lien', () => {
+    expect(projet(`liens profonds "magasin"\npage "a" :\n    titre "t"\npage "b" avec parametre id :\n    titre "b"\n`).get('Essai/Humalis/Routes.swift')).not.toContain('let filtre =');
+  });
+
   describe('avec un domaine', () => {
     const SOURCE = `liens profonds "magasin" et domaine "humalis.dev/essai"\npage "a" :\n    titre "t"\npage "b" avec parametre id :\n    titre "b"\n`;
 

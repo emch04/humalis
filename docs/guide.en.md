@@ -6742,7 +6742,8 @@ it when there is no network: `variable produits = [] avec hors ligne`.
 
 `liens profonds "magasin"`, at the top of the file, lets addresses such as
 `magasin://produit/42` open the app: the first word is the page, the next ones its
-parameters. A restricted page stays restricted. With
+parameters. A restricted page stays restricted. A page's filters are written as on the web:
+`magasin://recherche?mot=pain`. With
 `liens profonds "magasin" et domaine "example.com/test"`, addresses such as
 `https://example.com/test/produit/42` open the app too. Compile with `--equipe` and publish on
 the site the file written to `a-publier-sur-le-site/`.

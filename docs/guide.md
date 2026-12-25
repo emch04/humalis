@@ -6753,7 +6753,8 @@ réponse du serveur et la montre quand il n'y a pas de réseau :
 
 `liens profonds "magasin"`, en haut du fichier, fait ouvrir l'application par les adresses
 `magasin://produit/42` : le premier mot est la page, les suivants sont ses paramètres. Une
-page réservée reste réservée. Avec `liens profonds "magasin" et domaine "exemple.fr/essai"`,
+page réservée reste réservée. Les filtres d'une page s'écrivent comme sur le web :
+`magasin://recherche?mot=pain`. Avec `liens profonds "magasin" et domaine "exemple.fr/essai"`,
 les adresses `https://exemple.fr/essai/produit/42` ouvrent aussi l'application. Il faut compiler
 avec `--equipe` et publier sur le site le fichier écrit dans `a-publier-sur-le-site/`.
 

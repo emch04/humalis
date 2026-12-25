@@ -29,7 +29,8 @@ export function pagesDeConnexion(application: Application): string[] {
 }
 
 /** Une adresse de l'application commence par un seul « / » ; rien d'autre n'est suivi. */
-const PLUS_LONG = 2000, MORCEAU_MAX = 200, FILTRE_MAX = 500;
+const PLUS_LONG = 2000, MORCEAU_MAX = 200;
+export const FILTRE_MAX = 500;
 
 /** Swift : « routeDeLAdresse », dans le routeur. */
 export function routeDeLAdresseSwift(application: Application, route: (ecran: Ecran, valeurs: { parametres: string[]; filtre: (nom: string, nombre: boolean) => string }) => string): string[] {

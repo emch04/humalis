@@ -91,7 +91,7 @@ import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
-import { LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
+import { FILTRE_MAX, LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
 import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
 import { VIBRATION_SWIFT } from './vibration.js';
 import { avecNomsDesSources, envoisSourcesSwift, lecturesSwiftAvecEnvois, serveurSwiftAvecEnvois } from './envois-sources.js';
@@ -956,14 +956,21 @@ function lienProfondSwift(e: Ecrivain, application: Application, app: ContexteAp
     e.ligne('if let fragment = url.fragment(percentEncoded: false), fragment.hasPrefix("jeton=") { Session.commun.jetonDeLien = String(fragment.dropFirst(6)) }');
     // La page d'entrée a l'adresse « / » : « magasin://accueil » l'ouvre aussi, comme sur Android.
     e.ligne(`if morceaux.isEmpty || morceaux == [${chaineSwift(simplifier(entree.nom))}] { allerAuMenu(.accueilHumalis); return }`);
-    for (const ecran of application.ecrans.filter((x) => x !== entree)) {
+    const autres = application.ecrans.filter((x) => x !== entree);
+    // « magasin://recherche?mot=pain » : les filtres de la page, comme dans l'adresse du site et sur Android.
+    if (autres.some((x) => app.pages.get(x.nom)!.filtres.length)) {
+      e.ligne('let demandes = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems');
+      e.ligne(`let filtre = { (nom: String) -> String? in demandes?.last { $0.name == nom }?.value.flatMap { $0.count <= ${FILTRE_MAX} ? $0 : nil } }`);
+    }
+    for (const ecran of autres) {
       const info = app.pages.get(ecran.nom)!;
       // « /collections/:slug » : un morceau fixe se compare, un « : » reçoit un paramètre, dans l'ordre.
       const morceaux = (chemins.get(ecran.nom) ?? `/${ecran.nom}`).split('/').filter(Boolean);
       let rang = 0;
       const valeurs = morceaux.flatMap((m, i) => (m.startsWith(':') && rang < info.parametres.length ? [`${nomSwift(info.parametres[rang++])}: morceaux[${i}]`] : []));
+      valeurs.push(...info.filtres.map((f) => `${nomSwift(f.nom)}: filtre(${chaineSwift(f.nom)})${f.nombre ? '.flatMap(Double.init)' : ''}`));
       const fixes = morceaux.flatMap((m, i) => (m.startsWith(':') ? [] : [`morceaux[${i}] == ${chaineSwift(m)}`]));
-      const route = `.${nomRoute(ecran.nom)}${valeurs.length ? `(${valeurs.join(', ')})` : info.filtres.length ? '()' : ''}`;
+      const route = `.${nomRoute(ecran.nom)}${valeurs.length ? `(${valeurs.join(', ')})` : ''}`;
       e.ligne(`if ${[`morceaux.count == ${morceaux.length}`, ...fixes].join(' && ')} { allerAuMenu(${route}); return }`);
     }
     e.ligne('Messages.commun.afficher("Cette page n\'existe pas.", .erreur)');
