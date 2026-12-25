@@ -1860,9 +1860,10 @@ ${this.avecPlanificateur(corps.texte())}}
       const js = this.adresseAvec(noeud.cible, noeud.arguments);
       return [['href', { js: dansLaLangue(ancre ? `${js} + ${chaine(ancre)}` : js), initial: initial === false ? false : initial + ancre }], ...onglet];
     }
-    // Dans un « si » ou une boucle, le lien naît dans le navigateur.
+    // Le repère se pose toujours : le même morceau s'écrit d'avance (avec env) et naît dans le navigateur (sans env) ;
+    // un repère de plus d'un seul côté décalerait tous les suivants.
     const href = this.fichier(noeud.cible ?? '') + ancre;
-    return [['href', this.moteur.adresseParLangue && !env ? { js: dansLaLangue(chaine(href)), initial: false } : href], ...onglet];
+    return [['href', this.moteur.adresseParLangue ? { js: dansLaLangue(chaine(href)), initial: env ? href : false } : href], ...onglet];
   }
 
   private attrsImage(noeud: Element, env: Environnement | null): [string, Attr | undefined][] {
