@@ -1242,7 +1242,7 @@ struct ${nom}App: App {${notifications || fonds.formes?.delegue ? `
     #endif
 ${inscrire}
     var body: some Scene {
-        WindowGroup${fonds.formes?.residente ? '(id: ResidenceHumalis.fenetre)' : ''} {
+        WindowGroup${fonds.formes?.residente ? '(id: "principale")' : ''} {
             ${racineScene}
         }${fonds.liens ? `
         .handlesExternalEvents(matching: ["*"])` : ''}${aLaPhase}${tacheFond}

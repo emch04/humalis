@@ -901,6 +901,7 @@ struct PiedDeLaBarreHumalis: View {
 
 /** L'application vit dans la barre des menus. Avec une fenêtre, elle est aussi dans le Dock ; sans fenêtre, seulement dans la barre. */
 @MainActor enum ResidenceHumalis {
+    /** Le nom de la grande fenêtre, écrit aussi dans l'application (projet.ts) : ce type-ci n'existe que sur Mac. */
     static let fenetre = "principale"
     /** Donnée par l'icône, toujours à l'écran : elle seule peut ouvrir une fenêtre quand il n'y en a plus. */
     static var ouvrirUneFenetre: (() -> Void)?

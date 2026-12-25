@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { verifierFormesPourLaCible } from '../src/cibles/formes.js';
@@ -185,10 +188,29 @@ page "accueil" :
     expect(p.lire('Essai/EssaiApp.swift')).toContain('WindowGroup {');
   });
 
+  it.skipIf(process.platform !== 'darwin' || spawnSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path']).status !== 0)('l’icône de la barre du Mac n’empêche pas la même application de se construire pour l’iPhone', () => {
+    const p = apple(`variable reste = 12 avec partagee\nlancer au demarrage de l'ordinateur avec discret\npage "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n    lien "Accueil" vers "accueil"\n${P}`);
+    const d = mkdtempSync(join(tmpdir(), 'humalis-barre-iphone-'));
+    try {
+      const sources = [...p.fichiers].filter(([nom, c]) => nom.startsWith('Essai/') && nom.endsWith('.swift') && typeof c === 'string').map(([nom, c]) => {
+        const chemin = join(d, nom);
+        mkdirSync(dirname(chemin), { recursive: true });
+        writeFileSync(chemin, c as string);
+        return chemin;
+      });
+      for (const [sdk, cible] of [['iphonesimulator', 'arm64-apple-ios18.0-simulator'], ['macosx', 'arm64-apple-macos15.0']] as const) {
+        const r = spawnSync('xcrun', ['--sdk', sdk, 'swiftc', '-typecheck', '-swift-version', '6', '-parse-as-library', '-target', cible, '-module-cache-path', join(d, 'cache-' + sdk), ...sources], { encoding: 'utf8', timeout: 300_000 });
+        expect(r.status, sdk + ' : ' + r.stderr.split('\n').filter((l) => /error/.test(l)).slice(0, 6).join('\n')).toBe(0);
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }, 700_000);
+
   it('avec le démarrage discret, l’application reste dans la barre : sans fenêtre, hors du Dock, et « Quitter » l’arrête', () => {
     const p = apple(`lancer au demarrage de l'ordinateur avec discret\npage "rapide" dans la barre du systeme avec icone "clock" :\n    titre "Rapide"\n    lien "Accueil" vers "accueil"\n${P}`);
     const app = p.lire('Essai/EssaiApp.swift');
-    expect(app).toContain('WindowGroup(id: ResidenceHumalis.fenetre)');
+    expect(app).toContain('WindowGroup(id: "principale")');
     expect(app).toContain('PiedDeLaBarreHumalis()');
     const f = formes(p);
     expect(f).toContain('NSApp.setActivationPolicy(');
