@@ -37,6 +37,7 @@ import { tmpdir } from 'node:os';
 import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { humalisAuDessus } from './fichier-au-dessus.js';
+import { peserCommande } from './outils/poids/commande.js';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
 import { lireReglageVerification, verifierVerificationHumaine, type ReglageVerification } from './cibles/commun/verification-humaine.js';
@@ -177,6 +178,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire] [--version <numéro>]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
   humalis compile <robot.humalis> [nœuds.humalis…] [--monde <monde.humalis>] --cible gazebo --sortie <dossier>
+  humalis peser <application> [--reference <rapport.json>] [--budget <poids.json>] [--limite "80 Mo"] [--json <fichier>] [--accepter "<raison>"] [--exiger]
   humalis packs [--verifier <dossier>]
   humalis editeur --stdio
 
@@ -205,6 +207,12 @@ editer    ouvre l'éditeur de scène dans le navigateur, sur la machine
           Ctrl+S enregistre le .hscene, qui reste un texte lisible ; le jeu,
           servi à côté comme par lancer, se recharge. Un décor posé par le jeu
           qui n'existe pas encore est créé. Aucun compte, rien en ligne.
+peser     dit ce que pèse une application déjà construite (.app, .ipa, .apk,
+          .aab, .exe, .zip, dossier d'un site), morceau par morceau, et ce
+          qui est à regarder : débogage oublié, fichiers en double, code
+          copié dans une extension. Compare avec la version de référence
+          (poids/<plateforme>.json) et tient le budget du projet
+          (poids.json) : avertit, et ne bloque que si le budget le dit.
 verifier  affiche les erreurs et les avertissements avec leur ligne. Avec
           --cible, dit aussi ce que cette cible refuserait ou ignorerait
           (ce que « compile » dirait), sans rien écrire. Avec --ri, affiche
@@ -3440,6 +3448,7 @@ function principal(tous: string[]): number | Promise<number> {
   if (commande === 'filmer') return filmerCommande(arguments_.slice(1));
   if (commande === 'importer-blender') return importerBlenderCommande(arguments_.slice(1));
   if (commande === 'verifier-magasin') return verifierMagasin(arguments_.slice(1));
+  if (commande === 'peser') return peserCommande(arguments_.slice(1));
   if (commande === 'packs') return packs(arguments_.slice(1));
 
   if (commande !== 'verifier' || !chemin) {
