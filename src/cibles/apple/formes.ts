@@ -42,6 +42,8 @@ export interface FormesProduites {
   cibles: CibleXcode[];
   /** Le groupe d'applications, s'il en faut un. */
   groupe?: string;
+  /** Le même groupe sur Mac : « numéro d'équipe.nom », le seul que le système ouvre sans profil d'Apple. Xcode remplace le numéro. */
+  groupeMac?: string;
   /** Les variables partagées dont un changement intéresse Spotlight ou CarPlay. */
   suivies: Set<string>;
   /** Des clés de plus dans Info.plist. */
@@ -115,6 +117,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   const avecWidgets = widgets.length + activites.length + tuiles.length > 0;
   const dessines = widgets.length > 0 && app.cssExact !== undefined;
   const groupe = avecWidgets || f?.partageRecu || vocales.length ? `group.${c.identifiant}` : undefined;
+  const groupeMac = groupe && c.equipe ? `$(DEVELOPMENT_TEAM).${c.identifiant}` : undefined;
   if (groupe && !c.equipe) app.avertir(1, "les widgets, les activités, les tuiles et le partage reçu lisent les valeurs de l'application par un groupe d'applications : sans --equipe, le Mac ne peut pas l'ouvrir. Compilez avec --equipe.");
   const suivies = new Set([...recherches.map((r) => r.liste), ...voitures.map((v) => v.liste)]);
 
@@ -198,12 +201,19 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   const swift = new Ecrivain();
   const ligne = (t = '') => swift.ligne(t);
   const infos: string[] = [];
+  if (groupeMac) infos.push(infoGroupe(groupeMac));
+
+  // Les droits d'une extension : le nom du groupe n'est pas le même sur Mac.
+  const droitsDuGroupe = (cible: string) => {
+    fichiers.set(`${cible}/${cible}.entitlements`, droitsExtension(groupe!));
+    if (groupeMac) fichiers.set(`${cible}/${cible}-mac.entitlements`, droitsExtension(groupeMac));
+  };
 
   // Le partage reçu.
   if (f?.partageRecu) {
     fonctionActions('partageRecuHumalis', f.partageRecu.ecran, 'le partage reçu', 'texte: String, lien: String, fichier: String', ficheRecue('partage', ['texte', 'lien', 'fichier']));
     const nomCible = `${c.nom}Partage`;
-    cibles.push({ nom: nomCible, genre: 'extension', plateformes: 'apple', identifiant: `${c.identifiant}.partage`, nomAffiche: c.nomAffiche, partageDossier: false, info: `Info-${nomCible}.plist`, droits: `${nomCible}.entitlements`, conditions: ['HUMALIS_AUTRE_CIBLE'] });
+    cibles.push({ nom: nomCible, genre: 'extension', plateformes: 'apple', identifiant: `${c.identifiant}.partage`, nomAffiche: c.nomAffiche, partageDossier: false, info: `Info-${nomCible}.plist`, droits: `${nomCible}.entitlements`, ...(groupeMac ? { droitsMac: `${nomCible}-mac.entitlements` } : {}), conditions: ['HUMALIS_AUTRE_CIBLE'] });
     fichiers.set(`Info-${nomCible}.plist`, plistExtension('com.apple.share-services', 'ControleurPartage', `
 			<key>NSExtensionActivationRule</key>
 			<dict>
@@ -215,9 +225,9 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
 				<integer>1</integer>
 				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
 				<integer>1</integer>
-			</dict>`));
-    fichiers.set(`${nomCible}/${nomCible}.entitlements`, droitsExtension(groupe!));
-    fichiers.set(`${nomCible}/ControleurPartage.swift`, partageSwift(groupe!, schema));
+			</dict>`, groupeMac));
+    droitsDuGroupe(nomCible);
+    fichiers.set(`${nomCible}/ControleurPartage.swift`, partageSwift(groupe!, schema, groupeMac));
   }
 
   // Le fichier ouvert et le menu clic droit : une fiche « fichier » remplie depuis l'adresse du fichier, lu là où il est
@@ -369,7 +379,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   if (groupe) {
     ligne(`/** Le groupe d'applications : l'application, ses widgets et ses extensions y lisent les mêmes valeurs. */
 enum GroupeHumalis {
-    static let identifiant = ${chaineSwift(groupe)}
+${identifiantDuGroupe('    static let identifiant', groupe, groupeMac)}
     nonisolated(unsafe) static let defauts = UserDefaults(suiteName: identifiant) ?? .standard
 
     static func lire(_ cle: String) -> Data? { defauts.data(forKey: cle) }
@@ -906,11 +916,11 @@ struct PhaseFormesHumalis: ViewModifier {
     // Une application dessinée dessine aussi ses widgets : le même CSS, à la taille que le système leur donne.
     widgets.forEach((w, i) => vue(`VueWidget${i + 1}`, dessines ? { ...w.ecran, dessin: TAILLES_WIDGET[w.taille ?? 'petite']! } : w.ecran));
     activites.forEach((a, i) => vue(`VueActivite${i + 1}`, a.ecran));
-    for (const v of vues) fichiers.set(`${c.nom}/Formes/${v.nom}.swift`, `#if HUMALIS_WIDGETS || !HUMALIS_AUTRE_CIBLE\n${v.code}#endif\n`);
     const nomCible = `${c.nom}Widgets`;
-    cibles.push({ nom: nomCible, genre: 'extension', plateformes: activites.length || tuiles.length ? 'apple' : 'apple', identifiant: `${c.identifiant}.widgets`, nomAffiche: c.nomAffiche, partageDossier: true, info: `Info-${nomCible}.plist`, droits: `${nomCible}.entitlements`, conditions: ['HUMALIS_AUTRE_CIBLE', 'HUMALIS_SANS_FENETRE', 'HUMALIS_WIDGETS'] });
-    fichiers.set(`Info-${nomCible}.plist`, plistExtension('com.apple.widgetkit-extension'));
-    fichiers.set(`${nomCible}/${nomCible}.entitlements`, droitsExtension(groupe!));
+    for (const v of vues) fichiers.set(`${nomCible}/Formes/${v.nom}.swift`, v.code);
+    cibles.push({ nom: nomCible, genre: 'extension', plateformes: activites.length || tuiles.length ? 'apple' : 'apple', identifiant: `${c.identifiant}.widgets`, nomAffiche: c.nomAffiche, partageDossier: false, info: `Info-${nomCible}.plist`, droits: `${nomCible}.entitlements`, ...(groupeMac ? { droitsMac: `${nomCible}-mac.entitlements` } : {}), conditions: ['HUMALIS_AUTRE_CIBLE', 'HUMALIS_SANS_FENETRE', 'HUMALIS_WIDGETS'] });
+    fichiers.set(`Info-${nomCible}.plist`, plistExtension('com.apple.widgetkit-extension', undefined, '', groupeMac));
+    droitsDuGroupe(nomCible);
     // Un autre nom que « Humalis/Widgets.swift » (badge, progression…) : Xcode refuse deux fichiers du même nom dans une cible.
     fichiers.set(`${nomCible}/WidgetsDuSysteme.swift`, widgetsSwift(c, schema));
   }
@@ -979,6 +989,7 @@ struct PhaseFormesHumalis: ViewModifier {
     cibles,
     ...(groupe ? { groupe } : {}),
     suivies,
+    ...(groupeMac ? { groupeMac } : {}),
     infos: infos.join(''),
     ...(voitures.length ? { droitsSimulateur: `
 	<key>com.apple.developer.carplay-driving-task</key>
@@ -1044,7 +1055,23 @@ function deplacerTuiles(texte: string, nombre: number): string {
   return `${reste}\n${fonctions.join('\n')}`;
 }
 
-function plistExtension(point: string, principale?: string, attributs = ''): string {
+/** Le nom du groupe sur Mac, dans le fichier Info : Xcode y met le numéro de l'équipe qui signe. */
+const infoGroupe = (groupeMac: string): string => `
+	<key>HumalisGroupe</key>
+	<string>${groupeMac}</string>`;
+
+/** Le nom du groupe, en Swift. Sur Mac, il commence par le numéro de l'équipe : le fichier Info le donne. */
+function identifiantDuGroupe(debut: string, groupe: string, groupeMac?: string): string {
+  if (!groupeMac) return `${debut} = ${chaineSwift(groupe)}`;
+  return `    #if os(macOS)
+    // Sur Mac, le nom du groupe commence par le numéro de l'équipe qui signe : sans lui, le système ferme le groupe.
+${debut} = Bundle.main.object(forInfoDictionaryKey: "HumalisGroupe") as? String ?? ${chaineSwift(groupe)}
+    #else
+${debut} = ${chaineSwift(groupe)}
+    #endif`;
+}
+
+function plistExtension(point: string, principale?: string, attributs = '', groupeMac?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -1058,7 +1085,7 @@ function plistExtension(point: string, principale?: string, attributs = ''): str
 		<string>${point}</string>${principale ? `
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).${principale}</string>` : ''}
-	</dict>
+	</dict>${groupeMac ? infoGroupe(groupeMac) : ''}
 </dict>
 </plist>
 `;
@@ -1343,7 +1370,7 @@ struct TouchesHumalis: View {
 }
 
 /** L'extension de partage : ce qui est reçu va dans le groupe d'applications, que l'application lit en revenant. */
-function partageSwift(groupe: string, schema: string): string {
+function partageSwift(groupe: string, schema: string, groupeMac?: string): string {
   return `// Produit par Humalis : le bouton « Partager » des autres applications.
 import UniformTypeIdentifiers
 #if os(iOS)
@@ -1355,7 +1382,7 @@ typealias ControleurSystemeHumalis = NSViewController
 #endif
 
 final class ControleurPartage: ControleurSystemeHumalis {
-    private let groupe = ${chaineSwift(groupe)}
+${identifiantDuGroupe('    private let groupe', groupe, groupeMac)}
 
     #if os(macOS)
     override func loadView() {

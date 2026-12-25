@@ -55,14 +55,15 @@ describe('jeux et cibles secondaires sur Apple', () => {
     const pbx = projet.fichiers.get('Essai.xcodeproj/project.pbxproj')!;
     const dossier = pbx.match(/1A0000000000000000000006 \/\* Essai \*\/ = \{[^}]+\};/)?.[0];
     expect(dossier).toContain('exceptions = (');
-    const cibles = ['Montre', 'Tele', 'Widgets', 'Clip', 'Partage', 'Clavier1'];
+    // Les widgets ont leur propre dossier : seules les cibles qui montrent des pages reprennent celui de l'application.
+    const cibles = ['Montre', 'Tele', 'Clip', 'Widgets', 'Partage', 'Clavier1'];
     const indices = cibles.map((nomCible) => {
       const objet = pbx.match(new RegExp(`(1C[0-9A-F]{22}) /\\* Essai${nomCible} \\*/ = \\{\\s+isa = PBXNativeTarget;`));
       expect(objet).toBeDefined();
       return Number.parseInt(objet![1]!.slice(2, 4), 16);
     });
-    expect(pbx.match(/isa = PBXFileSystemSynchronizedBuildFileExceptionSet;/g)).toHaveLength(4);
-    for (const indice of indices.slice(0, 4)) {
+    expect(pbx.match(/isa = PBXFileSystemSynchronizedBuildFileExceptionSet;/g)).toHaveLength(3);
+    for (const indice of indices.slice(0, 3)) {
       const exception = idCible(indice, 13);
       expect(dossier).toContain(exception);
       const bloc = pbx.match(new RegExp(`${exception} = \\{[^}]+\\};`))?.[0];
@@ -74,7 +75,9 @@ describe('jeux et cibles secondaires sur Apple', () => {
       for (const fichier of absents) expect(bloc).not.toContain(`Humalis/${fichier}`);
       if (nom !== '2D') expect(bloc).toContain('Ressources/sol.ktx2');
     }
-    for (const indice of indices.slice(4)) expect(dossier).not.toContain(idCible(indice, 13));
+    for (const indice of indices.slice(3)) expect(dossier).not.toContain(idCible(indice, 13));
+    // Le jeu n'arrive pas dans les widgets par un autre chemin.
+    for (const fichier of exclus) expect(projet.fichiers.has(`EssaiWidgets/Humalis/${fichier}`), fichier).toBe(false);
     const pageJeu = projet.fichiers.get('Essai/Pages/PageAccueil.swift')!;
     expect(pageJeu).toMatch(/#if !HUMALIS_AUTRE_CIBLE[\s\S]+Scene(?:3d)?Humalis\([\s\S]+#else[\s\S]+EmptyView\(\)/);
     expect(projet.fichiers.get('Essai/Pages/PageMinuteur.swift')).not.toMatch(/HUMALIS_AUTRE_CIBLE|JeuHumalis|Scene(?:3d)?Humalis|PhysiqueHumalis/);

@@ -349,6 +349,93 @@ extension GeometryProxy {
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (pile?.viewControllers.count ?? 0) > 1 }
 }
 
+/**
+ * À la racine d'un onglet, le balayage depuis le bord gauche ramène à l'onglet d'avant : la page suit le doigt, et la
+ * précédente vient de dessous, comme dans une pile. Le système n'a pas ce geste ; l'historique vient du routeur.
+ */
+@MainActor final class RetourEntreOngletsHumalis: NSObject, UIGestureRecognizerDelegate {
+    static let commun = RetourEntreOngletsHumalis()
+    /** L'onglet où le geste ramène, et ce qui l'ouvre : le routeur les donne quand l'application a des onglets. */
+    var precedent: (() -> Int?)?
+    var ouvrir: ((Int) -> Void)?
+    /** La dernière image de chaque onglet, prise quand on le quitte : elle glisse sous la page pendant le geste. */
+    private var images: [Int: UIView] = [:]
+    private weak var pile: UINavigationController?
+    private var gestes = NSHashTable<UIScreenEdgePanGestureRecognizer>.weakObjects()
+    private weak var dessous: UIView?
+    private weak var ombre: UIView?
+    private var rang: Int?
+
+    func poser(_ pile: UINavigationController) {
+        guard precedent != nil, pile.tabBarController != nil else { return }
+        self.pile = pile
+        if gestes.allObjects.contains(where: { $0.view === pile.view }) { return }
+        let geste = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(suivre))
+        geste.edges = .left
+        geste.delegate = self
+        pile.view.addGestureRecognizer(geste)
+        gestes.add(geste)
+    }
+    /** Avant de quitter un onglet : son image, pour le retour. */
+    func garder(_ onglet: Int) {
+        guard let vue = pile?.view, vue.window != nil, let image = vue.snapshotView(afterScreenUpdates: false) else { return }
+        images[onglet] = image
+    }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard rang == nil, let pile, g.view === pile.view, pile.viewControllers.count == 1, pile.presentedViewController == nil else { return false }
+        return precedent?() != nil
+    }
+    /** Une rangée qui défile de côté, sous le doigt, attend que ce geste ait renoncé. */
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy autre: UIGestureRecognizer) -> Bool { autre is UIPanGestureRecognizer }
+
+    @objc private func suivre(_ g: UIScreenEdgePanGestureRecognizer) {
+        guard let pile, let vue = pile.view, let hote = vue.superview else { return }
+        let largeur = max(1, vue.bounds.width), x = max(0, g.translation(in: hote).x)
+        switch g.state {
+        case .began:
+            guard let vers = precedent?() else { return }
+            rang = vers
+            let fond = UIView(frame: vue.frame)
+            fond.backgroundColor = .systemBackground
+            fond.clipsToBounds = true
+            if let image = images[vers] { image.frame = fond.bounds; fond.addSubview(image) }
+            let voile = UIView(frame: fond.bounds)
+            voile.backgroundColor = UIColor.black.withAlphaComponent(0.12)
+            fond.addSubview(voile)
+            hote.insertSubview(fond, belowSubview: vue)
+            (dessous, ombre) = (fond, voile)
+            vue.layer.shadowColor = UIColor.black.cgColor
+            vue.layer.shadowOpacity = 0.18
+            vue.layer.shadowRadius = 12
+            placer(x, largeur)
+        case .changed: placer(x, largeur)
+        case .ended, .cancelled, .failed:
+            guard let vers = rang else { return }
+            let vitesse = g.velocity(in: hote).x
+            let part = g.state == .ended && (x + vitesse * 0.2 > largeur / 2)
+            let reste = part ? largeur - x : x
+            let duree = UIAccessibility.isReduceMotionEnabled ? 0 : min(0.35, max(0.15, Double(reste / max(600, abs(vitesse)))))
+            UIView.animate(withDuration: duree, delay: 0, options: [.curveEaseOut]) { self.placer(part ? largeur : 0, largeur) } completion: { _ in
+                if part { self.ouvrir?(vers) }
+                // La page de l'onglet d'avant se montre, puis son image s'en va : aucun éclair entre les deux.
+                DispatchQueue.main.async {
+                    vue.transform = .identity
+                    vue.layer.shadowOpacity = 0
+                    self.dessous?.removeFromSuperview()
+                    self.rang = nil
+                }
+            }
+        default: break
+        }
+    }
+    private func placer(_ x: CGFloat, _ largeur: CGFloat) {
+        pile?.view.transform = CGAffineTransform(translationX: x, y: 0)
+        dessous?.subviews.first?.transform = CGAffineTransform(translationX: (x - largeur) * 0.3, y: 0)
+        ombre?.alpha = 1 - x / largeur
+    }
+}
+
 /** Posé derrière la page dessinée : rend le balayage à la pile de navigation qui la montre. */
 private struct BalayageRetourHumalis: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { Controleur() }
@@ -359,6 +446,7 @@ private struct BalayageRetourHumalis: UIViewControllerRepresentable {
             guard let pile = navigationController else { return }
             RetourParBalayageHumalis.commun.pile = pile
             pile.interactivePopGestureRecognizer?.delegate = RetourParBalayageHumalis.commun
+            RetourEntreOngletsHumalis.commun.poser(pile)
         }
     }
 }
@@ -555,12 +643,22 @@ ${SENS_DU_DEFILEMENT_SWIFT}
     }
 }
 private struct CleAuDefilement: TransactionKey { static let defaultValue = false }
+/** Le trajet que l'élément avait déjà, rendu à son contenu : seule la place du bloc fixe en prend un autre. */
+private struct CleTrajetDuContenu: TransactionKey { static let defaultValue: Animation? = nil }
+/** Dans un bloc « position: fixed », la plus longue « transition » : le bloc change de place en même temps que ce qu'il contient change de taille. */
+@MainActor final class TrajetDuBlocFixe { var tn: TransitionHumalis? }
+private struct CleTrajetDuBlocFixe: EnvironmentKey { static let defaultValue: TrajetDuBlocFixe? = nil }
+extension EnvironmentValues {
+    var trajetDuBlocFixe: TrajetDuBlocFixe? { get { self[CleTrajetDuBlocFixe.self] } set { self[CleTrajetDuBlocFixe.self] = newValue } }
+}
 
 /** Un changement dû au sens du défilement suit la « transition » de l'élément ; sans elle, il est immédiat, comme dans un navigateur. */
 struct TransitionAuDefilementHumalis: ViewModifier {
     let tn: TransitionHumalis?
+    @Environment(\.trajetDuBlocFixe) private var bloc
     init(_ s: StyleHumalis) { tn = s.tn }
     func body(content: Content) -> some View {
+        let _ = { if let tn, let bloc, tn.d >= bloc.tn?.d ?? 0 { bloc.tn = tn } }()
         content.transaction { t in if t[CleAuDefilement.self] { t.animation = tn?.animation } }
     }
 }
@@ -2377,12 +2475,21 @@ struct ColleHumalis: ViewModifier {
     @Environment(\.vueHumalis) private var vue
     @Environment(\.zoneHautHumalis) private var zoneHaut
     @Environment(\.zoneBasHumalis) private var zoneBas
+    @State private var trajet = TrajetDuBlocFixe()
     init(_ s: StyleHumalis) { self.s = s }
 
     func body(content: Content) -> some View {
         let x = ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut, zoneBas: zoneBas)
         let s = s
-        content.visualEffect { vue, place in vue.offset(Self.decalage(s, x, place)) }
+        content
+            .environment(\.trajetDuBlocFixe, trajet)
+            .transaction { t in if t[CleAuDefilement.self] { t.animation = t[CleTrajetDuContenu.self] } }
+            .visualEffect { vue, place in vue.offset(Self.decalage(s, x, place)) }
+            .transaction { t in
+                guard t[CleAuDefilement.self] else { return }
+                t[CleTrajetDuContenu.self] = t.animation
+                t.animation = trajet.tn?.animation ?? t.animation
+            }
     }
 
     nonisolated private static func decalage(_ s: StyleHumalis, _ x: ContexteDessin, _ place: GeometryProxy) -> CGSize {

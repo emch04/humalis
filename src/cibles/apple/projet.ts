@@ -18,6 +18,7 @@ import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { avecRefusDits } from '../../ri/refus.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
+import { partDesWidgets } from './part-des-widgets.js';
 import { PAQUET_VISION_APPLE, paquetVisionApple, visionSwift } from './vision.js';
 import { OPTIM_SWIFT, PAQUET_OPTIM_APPLE, paquetOptimApple } from './optim.js';
 import { PAQUET_SYMBOLIQUE_APPLE, SYMBOLIQUE_SWIFT, paquetSymboliqueApple } from './symbolique.js';
@@ -709,6 +710,8 @@ const activeLesNotifications = (application: Application): boolean => JSON.strin
 
 /** Le routeur : une route par page, et la vue de chaque route. */
 function routesSwift(application: Application, app: ContexteApple, entree: Ecran, chemins: Map<string, string>): string {
+  // Le retour par balayage entre les onglets vit avec les pages dessinées : les autres gardent la barre du système.
+  const balaye = app.cssExact !== undefined;
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les pages et la navigation.');
   e.ligne('import SwiftUI');
@@ -821,7 +824,21 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne('var onglet = 0');
       e.ligne('var enOnglets = false');
       e.ligne(`private let racinesDesOnglets: [Route] = [${ongletsApple(application).map((o) => routeSimple(o.page, app)).join(', ')}]`);
+      e.ligne('/** Les onglets d\'avant, le plus récent à la fin : le balayage depuis le bord gauche y ramène. */');
+      e.ligne('private(set) var ongletsAvant: [Int] = []');
       e.bloc('func choisirOnglet(_ rang: Int) {', () => {
+        e.bloc('if rang != onglet {', () => {
+          if (balaye) e.ligne('#if os(iOS)\n      RetourEntreOngletsHumalis.commun.garder(onglet)\n      #endif');
+          e.ligne('ongletsAvant.removeAll { $0 == rang || $0 == onglet }');
+          e.ligne('ongletsAvant.append(onglet)');
+        });
+        e.ligne('onglet = rang');
+        e.ligne('chemin = []');
+      });
+      e.ligne('/** Sans historique (l\'application ouverte par un lien), le retour mène au premier onglet. */');
+      e.ligne('var ongletDuRetour: Int? { ongletsAvant.last ?? (onglet == 0 ? nil : 0) }');
+      e.bloc('func revenirDOnglet(_ rang: Int) {', () => {
+        e.ligne('ongletsAvant.removeAll { $0 == rang }');
         e.ligne('onglet = rang');
         e.ligne('chemin = []');
       });
@@ -831,6 +848,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne(`private(set) var vies = [Int](repeating: 0, count: ${ongletsApple(application).length})`);
       e.bloc('func entrerDansLesOnglets() {', () => {
         e.ligne('enOnglets = true');
+        if (balaye) e.ligne('#if os(iOS)\n    RetourEntreOngletsHumalis.commun.precedent = { self.enOnglets && self.chemin.isEmpty && self.apresConnexion == nil ? self.ongletDuRetour : nil }\n    RetourEntreOngletsHumalis.commun.ouvrir = { self.revenirDOnglet($0) }\n    #endif');
         e.ligne('if let premiere = chemin.first, let rang = rangDeLOnglet(premiere) { onglet = rang; chemin.removeFirst() }');
       });
       e.ligne('/** La fenêtre s\'élargit (iPad) : la page de l\'onglet reste ouverte, sur la pile. */');
@@ -1385,7 +1403,7 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
     const quoi = c.genre === 'montre' ? "l'application de l'Apple Watch, rangée dans celle de l'iPhone" : c.genre === 'tele' ? "l'application de l'Apple TV (son propre schéma : `-scheme " + c.nom + "`)" : c.genre === 'clip' ? "l'App Clip (une page, sans installation)" : c.nom.endsWith('Widgets') ? 'les widgets, les activités en direct et les tuiles' : c.nom.endsWith('Partage') ? "l'extension de partage" : 'un clavier (Réglages > Général > Clavier > Claviers)';
     lignes.push(`- \`${c.nom}\` : ${quoi}.`);
   }
-  if (formes.groupe) lignes.push(`- Le groupe d'applications \`${formes.groupe}\` relie l'application à ses extensions : Xcode le crée avec votre équipe (\`--equipe\`).`);
+  if (formes.groupe) lignes.push(`- Le groupe d'applications \`${formes.groupe}\` relie l'application à ses extensions : Xcode le crée avec votre équipe (\`--equipe\`).${formes.groupeMac ? ` Sur Mac, il s'appelle \`<équipe>.${formes.groupe.slice(6)}\` : Apple n'y demande aucune déclaration.` : ''}`);
   if (f?.voitures.length) lignes.push(`- **CarPlay** : Apple doit d'abord accorder à votre compte le droit \`com.apple.developer.carplay-driving-task\` (demande sur developer.apple.com/carplay). Une fois le droit accordé, ajoutez la clé à \`${nom}/${nom}.entitlements\`. Pour essayer avant : le Simulator des Xcode qui l'ont encore (Xcode 16) montre l'écran de voiture (I/O > External Displays > CarPlay), avec \`${nom}/${nom}-simulateur.entitlements\` ; à partir d'Xcode 27, Device Hub remplace le Simulator et son « CarPlay Simulator » demande un vrai iPhone branché par câble, donc le droit accordé.`);
   if (f?.partageRecu) lignes.push("- Le partage reçu : sur Mac, l'application s'ouvre et le lit tout de suite ; sur iPhone, une extension ne peut pas ouvrir l'application : le partage est lu dès qu'on revient dans l'application.");
   if (f?.menusClicDroit.length) lignes.push("- Le clic droit du Finder (Services, Actions rapides) apparaît une fois l'application lancée depuis le dossier Applications.");
@@ -1437,6 +1455,32 @@ function composantsAvecListe(application: Application): Set<string> {
 function blocsQuiGlissent(application: Application, dessinee: boolean): boolean {
   const texte = JSON.stringify([application.ecrans, application.composants, application.disposition]) ?? '';
   return /"declencheur":"glisse"/.test(texte) || (dessinee && /"genre":"glisser"/.test(texte));
+}
+
+/** Range dans le dossier d'une extension le Swift dont elle se sert, et les polices, images et sons qu'il nomme. */
+function partDeLExtension(fichiers: Map<string, string>, application: string, extension: string): void {
+  const sources = new Map<string, string>();
+  const depart: string[] = [];
+  for (const [chemin, contenu] of fichiers) {
+    if (typeof contenu !== 'string' || !chemin.endsWith('.swift')) continue;
+    if (chemin.startsWith(`${extension}/`)) depart.push(contenu);
+    else if (chemin.startsWith(`${application}/`) && chemin !== `${application}/${application}App.swift`) sources.set(chemin.slice(application.length + 1), contenu);
+  }
+  const part = partDesWidgets(sources, depart);
+  for (const [chemin, contenu] of part.fichiers) fichiers.set(`${extension}/${chemin}`, contenu);
+  // Une image dont l'adresse se calcule peut être n'importe laquelle de celles de l'application.
+  const imageCalculee = depart.some((c) => /\bsource: \.adresse\((?!"https?:)/.test(c));
+  const nommee = (nom: string) => part.texte.includes(nom);
+  for (const [chemin, contenu] of [...fichiers]) {
+    const ressource = chemin.startsWith(`${application}/`) ? chemin.slice(application.length + 1) : '';
+    const image = /^Assets\.xcassets\/([^/]+)\.imageset\//.exec(ressource)?.[1];
+    const fichier = /^Ressources\/([^/]+)$/.exec(ressource)?.[1];
+    const garde = ressource === 'PrivacyInfo.xcprivacy'
+      || (image !== undefined && (imageCalculee || nommee(image)))
+      || (fichier !== undefined && (nommee(fichier) || (imageCalculee && /\.(?:png|jpe?g|webp|gif|heic|avif)$/i.test(fichier))));
+    if (garde) fichiers.set(`${extension}/${ressource}`, contenu);
+  }
+  if ([...fichiers.keys()].some((c) => c.startsWith(`${extension}/Assets.xcassets/`))) fichiers.set(`${extension}/Assets.xcassets/Contents.json`, `${JSON.stringify({ info: { author: 'xcode', version: 1 } })}\n`);
 }
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
@@ -2072,7 +2116,8 @@ import TexturesHumalis
   if (avecClesAcces(application) && !droitCles) avertir(1, "les clés d'accès demandent un serveur en https (--serveur https://…) et une équipe (--equipe) : sans eux, le système les refuse, et l'application le dit à la personne.");
   ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
   const notificationsMac = (notifications || jetonActivite) && options.equipe !== undefined;
-  if (notificationsMac || misesAJour) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, notificationsMac ? 'mac' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, misesAJour ? DROITS_MISES_A_JOUR : '', captures, droitCles));
+  const droitsMac = notificationsMac || misesAJour !== undefined || formes?.groupeMac !== undefined;
+  if (droitsMac) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, notificationsMac ? 'mac' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupeMac ?? formes?.groupe, misesAJour ? DROITS_MISES_A_JOUR : '', captures, droitCles));
   // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
   if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, captures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
@@ -2123,7 +2168,7 @@ import TexturesHumalis
       icone: octetsLogo !== undefined,
       serveurLocal,
       paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(misesAJour ? [PAQUET_SPARKLE] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : []), ...(avecOptimApple ? [{ adresse: '', version: '', produit: PAQUET_OPTIM_APPLE, local: PAQUET_OPTIM_APPLE }] : []), ...(avecSymboliqueApple ? [{ adresse: '', version: '', produit: PAQUET_SYMBOLIQUE_APPLE, local: PAQUET_SYMBOLIQUE_APPLE }] : [])],
-      droitsMac: notificationsMac || misesAJour !== undefined,
+      droitsMac,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,
       ...(formes?.cibles.length ? { cibles: formes.cibles } : {}),
@@ -2141,6 +2186,8 @@ import TexturesHumalis
       if (typeof contenu === 'string' && /\/Humalis\/\w+\.swift$/.test(chemin) && !/\/(?:Fonctions|Partage|Configuration|CaptureErreurs)\.swift$/.test(chemin)) fichiers.set(chemin, bibliothequeEnLangues(contenu, codes));
     }
   }
+  // L'extension des widgets est un programme à part : elle reçoit sa part du code et des ressources, pas une copie de l'application.
+  if (formes?.cibles.some((c) => c.nom === `${nom}Widgets`)) partDeLExtension(fichiers, dossier, `${nom}Widgets`);
   // La télévision a sa propre application, donc son propre schéma.
   formes?.cibles.forEach((c, rang) => {
     if (c.genre === 'tele') fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${c.nom}.xcscheme`, schemaXcode(nom, false, { nom: c.nom, rang, projet: nom }));

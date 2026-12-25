@@ -30,7 +30,7 @@ progress[value="3"] { height:17px; }`;
 const { application, diagnostics } = compiler(SOURCE);
 const options = { nom: 'essai', source: 'essai.humalis', equipe: 'EQUIPE1234', fichiersStyle: new Map([['./site.css', CSS]]) };
 const apple = genererProjetApple(application!, options).fichiers;
-const vue = apple.get('Essai/Formes/VueWidget1.swift')!;
+const vue = apple.get('EssaiWidgets/Formes/VueWidget1.swift')!;
 const dessin = apple.get('Essai/Humalis/Dessin.swift')!;
 const style = (nom: string): Record<string, unknown> => JSON.parse(new RegExp(`static let ${nom} = StyleHumalis\\.lire\\(#"(.*?)"#\\)`).exec(dessin)![1]!) as Record<string, unknown>;
 

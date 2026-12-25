@@ -47,10 +47,18 @@ describe('les formes d’application sur Apple', () => {
     expect(w).toContain('.supportedFamilies([.systemSmall])');
     expect(w).toContain('FournisseurHumalis(minutes: 30)');
     expect(w).toContain('.widgetURL(URL(string: "local.humalis.essai://page/compte"))');
-    expect(p.lire('Essai/Formes/VueWidget1.swift')).toContain('Partage.commun.solde');
+    expect(p.lire('EssaiWidgets/Formes/VueWidget1.swift')).toContain('Partage.commun.solde');
     expect(p.lire('Info-EssaiWidgets.plist')).toContain('com.apple.widgetkit-extension');
     expect(p.lire('EssaiWidgets/EssaiWidgets.entitlements')).toContain('group.local.humalis.essai');
     expect(p.lire('Essai/Essai.entitlements')).toContain('group.local.humalis.essai');
+    // Sur Mac, le système n'ouvre un groupe que si son nom commence par le numéro de l'équipe.
+    for (const f of ['EssaiWidgets/EssaiWidgets-mac.entitlements', 'Essai/Essai-mac.entitlements']) {
+      expect(p.lire(f)).toContain('<string>$(DEVELOPMENT_TEAM).local.humalis.essai</string>');
+      expect(p.lire(f)).not.toContain('group.local.humalis.essai');
+    }
+    for (const f of ['Info.plist', 'Info-EssaiWidgets.plist']) expect(p.lire(f)).toContain('<key>HumalisGroupe</key>\n\t<string>$(DEVELOPMENT_TEAM).local.humalis.essai</string>');
+    for (const f of ['Essai', 'EssaiWidgets']) expect(p.lire(`${f}/Humalis/Formes.swift`)).toContain('static let identifiant = Bundle.main.object(forInfoDictionaryKey: "HumalisGroupe") as? String');
+    expect(p.lire('Essai.xcodeproj/project.pbxproj').match(/"CODE_SIGN_ENTITLEMENTS\[sdk=macosx\*\]" = "?EssaiWidgets\/EssaiWidgets-mac\.entitlements/g)).toHaveLength(2);
     const partage = p.lire('Essai/Humalis/Partage.swift');
     expect(partage).toContain('GroupeHumalis.ecrire("partage:solde", solde)');
     expect(partage).toContain('func relireDuGroupe()');
@@ -62,7 +70,8 @@ describe('les formes d’application sur Apple', () => {
     // L'application lit l'adresse du widget.
     expect(p.lire('Info.plist')).toContain('<string>local.humalis.essai</string>');
     expect(p.lire('Essai/EssaiApp.swift')).toContain('.onOpenURL { FormesHumalis.ouvrir($0) }');
-    expect(p.lire('Essai/EssaiApp.swift')).toContain('#if !HUMALIS_AUTRE_CIBLE');
+    // Les widgets ont leur propre part : le dossier de l'application ne sert plus qu'à elle (la montre et la télé, elles, le lisent encore).
+    expect(p.lire('Essai/EssaiApp.swift')).not.toContain('HUMALIS_AUTRE_CIBLE');
   });
 
   it('seules les valeurs qu’une forme lit sortent de l’application, directement ou par un composant', () => {
@@ -95,8 +104,11 @@ ${P}`);
 
   it('deux fichiers d’une même cible n’ont jamais le même nom, même avec un badge et une progression', () => {
     const p = apple(`variable n = 3 avec partagee\nwidget "w" :\n    progression n\n    badge "x"\npage "accueil" :\n    badge "x"\n    progression n\n    avatar "Ada"\n`);
-    const noms = [...p.fichiers.keys()].filter((f) => f.endsWith('.swift')).map((f) => f.split('/').at(-1)!.toLowerCase());
-    expect(noms.filter((n, i) => noms.indexOf(n) !== i)).toEqual([]);
+    for (const cible of ['Essai/', 'EssaiWidgets/']) {
+      const noms = [...p.fichiers.keys()].filter((f) => f.startsWith(cible) && f.endsWith('.swift')).map((f) => f.split('/').at(-1)!.toLowerCase());
+      expect(noms.length).toBeGreaterThan(1);
+      expect(noms.filter((n, i) => noms.indexOf(n) !== i)).toEqual([]);
+    }
   });
 
   it('un mot écrit ailleurs ne fait sortir aucune valeur : un champ de fiche, un texte, une fonction ou un composant que la forme n’appelle pas', () => {

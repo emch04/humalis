@@ -24,6 +24,10 @@ const PROGRAMME = `import Foundation
     r.ouvrirLien(URL(string: "carnet://aide")!); dire("vers une page")
     r.choisirOnglet(1); r.ouvrirLien(URL(string: "carnet://accueil")!); dire("vers le premier onglet")
     r.aller(.messages); dire("lien de l'application")
+    func retour(_ quoi: String) { print("§\\(quoi) : onglet \\(r.onglet), retour vers \\(r.ongletDuRetour.map(String.init) ?? "rien")") }
+    retour("revenu au premier onglet")
+    r.choisirOnglet(1); r.choisirOnglet(1); retour("un onglet touché deux fois")
+    r.revenirDOnglet(0); retour("après le balayage")
     for piege in ["autre://messages", "https://exemple.fr/messages", "carnet://messages/../aide", "carnet://messages/x/y", "carnet://%2e%2e/aide", "carnet://aide%00"] { r.ouvrirLien(URL(string: piege)!); dire(piege) }
 }
 MainActor.assumeIsolated { jouer() }
@@ -51,6 +55,8 @@ describe('les liens profonds et la barre d’onglets, sur iPhone', () => {
       const rien = 'onglet 0, pile []';
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1))).toEqual([
         'vers un onglet : onglet 1, pile []', 'vers une page : onglet 0, pile ["aide"]', `vers le premier onglet : ${rien}`, "lien de l'application : onglet 1, pile []",
+        // L'historique des onglets : le balayage depuis le bord gauche ramène à celui d'avant ; au départ, il n'y a rien.
+        'revenu au premier onglet : onglet 0, retour vers 1', 'un onglet touché deux fois : onglet 1, retour vers 0', 'après le balayage : onglet 0, retour vers rien',
         `autre://messages : ${rien}`, `https://exemple.fr/messages : ${rien}`, `carnet://messages/../aide : ${rien}`, `carnet://messages/x/y : ${rien}`, `carnet://%2e%2e/aide : ${rien}`, `carnet://aide%00 : ${rien}`,
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }

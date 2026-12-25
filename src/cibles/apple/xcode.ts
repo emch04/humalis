@@ -75,6 +75,8 @@ export interface CibleXcode {
   info: string;
   /** Le fichier des droits, dans le dossier de la cible. */
   droits?: string;
+  /** Les droits sur Mac, quand ils diffèrent (le nom du groupe d'applications). */
+  droitsMac?: string;
   /** Les conditions de compilation (`#if HUMALIS_WIDGETS`). */
   conditions: string[];
 }
@@ -186,6 +188,8 @@ function reglagesProjet(debug: boolean, pucesAppleSeulement = false): string[] {
     `GCC_OPTIMIZATION_LEVEL = ${debug ? '0' : 's'};`,
     `IPHONEOS_DEPLOYMENT_TARGET = ${VERSION_IOS};`,
     `MACOSX_DEPLOYMENT_TARGET = ${VERSION_MACOS};`,
+    // La version finale part sans les noms internes du programme (trois quarts de son poids) : ils restent dans le .dSYM, pour lire les plantages.
+    ...(debug ? [] : ['DEAD_CODE_STRIPPING = YES;', 'DEPLOYMENT_POSTPROCESSING = YES;', 'STRIP_INSTALLED_PRODUCT = YES;', 'STRIP_SWIFT_SYMBOLS = YES;']),
     ...(debug ? ['ENABLE_TESTABILITY = YES;', 'ONLY_ACTIVE_ARCH = YES;', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;', 'SWIFT_OPTIMIZATION_LEVEL = "-Onone";'] : ['ENABLE_NS_ASSERTIONS = NO;', 'SWIFT_COMPILATION_MODE = wholemodule;']),
   ].sort();
 }
@@ -236,6 +240,7 @@ function reglagesCibleSecondaire(o: OptionsXcode, c: CibleXcode, debug: boolean)
   return [
     ...PLATEFORMES[c.plateformes],
     ...(c.droits ? [`CODE_SIGN_ENTITLEMENTS = ${pb(`${c.nom}/${c.droits}`)};`] : []),
+    ...(c.droitsMac ? [`"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = ${pb(`${c.nom}/${c.droitsMac}`)};`] : []),
     ...(o.equipe ? ['CODE_SIGN_STYLE = Automatic;', `DEVELOPMENT_TEAM = ${pb(o.equipe)};`] : ['CODE_SIGN_IDENTITY = "-";', 'CODE_SIGN_STYLE = Manual;', 'DEVELOPMENT_TEAM = "";']),
     `CURRENT_PROJECT_VERSION = ${o.numero ?? 1};`,
     'ENABLE_HARDENED_RUNTIME = YES;',

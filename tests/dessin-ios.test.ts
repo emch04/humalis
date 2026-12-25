@@ -140,6 +140,8 @@ describe('le projet Apple d’une page dessinée', () => {
     expect(ios).toContain('.background(BalayageRetourHumalis())');
     expect(ios).not.toContain('.toolbarBackground(.hidden, for: .navigationBar)');
     expect(dessin).toContain('pile.interactivePopGestureRecognizer?.delegate = RetourParBalayageHumalis.commun');
+    // À la racine d'un onglet, le même geste ramène à l'onglet d'avant.
+    expect(dessin).toContain('RetourEntreOngletsHumalis.commun.poser(pile)');
     expect(dessin).toContain('func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (pile?.viewControllers.count ?? 0) > 1 }');
   });
 
