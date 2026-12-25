@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
+import { installerSiBesoin } from './aide-installation.js';
 import { descriptionTable, TABLES_TS } from '../src/cibles/serveur/tables-existantes.js';
 
 const PROGRAMME = `serveur "commerce" :
@@ -104,7 +106,11 @@ describe('clé composée — stockage PostgreSQL réel dans humalis_tables_test'
       CREATE TABLE memberships_nullable (shop_id UUID NOT NULL, account_id TEXT, role TEXT NOT NULL, UNIQUE (shop_id, account_id));
       INSERT INTO shops (id, name) VALUES ('${A}', 'Boutique A'), ('${B}', 'Boutique B');
     `);
-    const pgMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/pg/esm/index.mjs'))) as { default: { Pool: new (cfg: { connectionString: string }) => typeof pool } };
+    const paquets = join(tmpdir(), 'humalis-tables-existantes-cle');
+    mkdirSync(paquets, { recursive: true });
+    writeFileSync(join(paquets, 'package.json'), JSON.stringify({ private: true, dependencies: { pg: '^8.16.0' } }));
+    installerSiBesoin(paquets);
+    const pgMod = (await import(join(paquets, 'node_modules/pg/esm/index.mjs'))) as { default: { Pool: new (cfg: { connectionString: string }) => typeof pool } };
     pool = new pgMod.default.Pool({ connectionString: BASE });
     const js = stripTypeScriptTypes(TABLES_TS).replace(/from '\.\/stockage\.js';/, '');
     tablesMod = (await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)) as typeof tablesMod;

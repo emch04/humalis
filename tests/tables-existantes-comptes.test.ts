@@ -73,9 +73,19 @@ describe('comptes et sessions existants par variables d’environnement', () => 
       CREATE TABLE comptes_revoques (compte_id TEXT PRIMARY KEY, avant_le TIMESTAMPTZ NOT NULL);
     `);
 
-    const pgMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/pg/esm/index.mjs'))) as { default: { Pool: new (cfg: { connectionString: string }) => { end: () => Promise<void> } } };
-    const storeMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/@astratra/store-postgres/src/index.js'))) as { default: { createPostgresUsersStore: (o: { pool: unknown }) => { create: (u: Record<string, unknown>) => Promise<{ id: string }> } } };
-    const secMod = (await import(join(tmpdir(), 'humalis-tables-existantes/node_modules/@astratra/security/src/index.js'))) as { default: { hashPassword: (p: string) => Promise<string> } };
+    const { application, diagnostics } = compiler(PROGRAMME);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    for (const d of ['src', 'dist']) rmSync(join(DOSSIER, d), { recursive: true, force: true });
+    for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'commerce', source: 'commerce.humalis' })) {
+      mkdirSync(dirname(join(DOSSIER, chemin)), { recursive: true });
+      writeFileSync(join(DOSSIER, chemin), contenu);
+    }
+    installerSiBesoin(DOSSIER);
+    execFileSync('npx', ['tsc'], { cwd: DOSSIER, stdio: 'pipe' });
+
+    const pgMod = (await import(join(DOSSIER, 'node_modules/pg/esm/index.mjs'))) as { default: { Pool: new (cfg: { connectionString: string }) => { end: () => Promise<void> } } };
+    const storeMod = (await import(join(DOSSIER, 'node_modules/@astratra/store-postgres/src/index.js'))) as { default: { createPostgresUsersStore: (o: { pool: unknown }) => { create: (u: Record<string, unknown>) => Promise<{ id: string }> } } };
+    const secMod = (await import(join(DOSSIER, 'node_modules/@astratra/security/src/index.js'))) as { default: { hashPassword: (p: string) => Promise<string> } };
 
     const pool = new pgMod.default.Pool({ connectionString: BASE });
     try {
@@ -87,16 +97,6 @@ describe('comptes et sessions existants par variables d’environnement', () => 
     } finally {
       await pool.end();
     }
-
-    const { application, diagnostics } = compiler(PROGRAMME);
-    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    for (const d of ['src', 'dist']) rmSync(join(DOSSIER, d), { recursive: true, force: true });
-    for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'commerce', source: 'commerce.humalis' })) {
-      mkdirSync(dirname(join(DOSSIER, chemin)), { recursive: true });
-      writeFileSync(join(DOSSIER, chemin), contenu);
-    }
-    installerSiBesoin(DOSSIER);
-    execFileSync('npx', ['tsc'], { cwd: DOSSIER, stdio: 'pipe' });
 
     const serveur = spawn('node', ['dist/src/demarrer.js'], {
       cwd: DOSSIER,
