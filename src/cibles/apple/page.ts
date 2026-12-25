@@ -149,6 +149,9 @@ function seulementSur(g: Gestionnaire, code: string): string {
   return systemes.length ? `#if ${systemes.map((s) => `os(${s})`).join(' || ')}\n${code.replace(/\n*$/, '\n')}#endif\n` : code;
 }
 
+/** Un symbole dans sa case : il garde ses proportions, au milieu. Sans le cadre, un symbole plat (« moins ») se posait en haut. */
+const SYMBOLE_CENTRE = '.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)';
+
 export class GenerateurPage implements HotePage {
   /** Pour chaque « arrete d'ecrire » : la variable qui garde la dernière valeur vue. */
   private readonly pauses = new Map<Gestionnaire, string>();
@@ -1572,7 +1575,7 @@ export class GenerateurPage implements HotePage {
     if (icone) {
       const entreeIcone = this.exact!.icone(noeud);
       const style = entreeIcone ? this.codeExact(entreeIcone) : 'StyleHumalis.racine';
-      e.ligne(`BoiteHumalis(${style}) { ${this.dessinIcone(noeud.reglages!, '.resizable().scaledToFit()')}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
+      e.ligne(`BoiteHumalis(${style}) { ${this.dessinIcone(noeud.reglages!, SYMBOLE_CENTRE)}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
     }
     // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
     if (icone && noeud.reglages?.seule) return;
@@ -1670,7 +1673,7 @@ export class GenerateurPage implements HotePage {
       const code = this.codeExact(entree);
       this.boiteExacte(e, noeud, () => {
         const lu = noeud.reglages.icone ?? (this.valeurs.enTexte(noeud.contenu).replace(/^"|"$/g, '') || 'info');
-        e.ligne(`${this.app.iconesDessinees?.has(lu) ? `IconeDessineeHumalis(nom: ${chaineSwift(lu)})` : `Image(systemName: ${chaineSwift(nomIcone(lu))}).resizable().scaledToFit()`}.foregroundStyle(couleurHumalis(${code})).itemHumalis(StyleHumalis.plein)`);
+        e.ligne(`${this.app.iconesDessinees?.has(lu) ? `IconeDessineeHumalis(nom: ${chaineSwift(lu)})` : `Image(systemName: ${chaineSwift(nomIcone(lu))})${SYMBOLE_CENTRE}`}.foregroundStyle(couleurHumalis(${code})).itemHumalis(StyleHumalis.plein)`);
       });
       return true;
     }
