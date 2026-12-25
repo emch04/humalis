@@ -10325,6 +10325,41 @@ ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024
 sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
 512×512 ou un SVG carré.
 
+Le poids réel d'une application n'existe qu'une fois construite, par Xcode, Gradle ou .NET. Pèse-la à ce
+moment-là :
+
+```sh
+humalis peser build/Boutique.app
+```
+
+`peser` lit un `.app`, un `.ipa`, un `.apk`, un `.aab`, un `.exe`, un `.zip` ou le dossier d'un site. La
+commande donne le poids par morceau (code, bibliothèques, extensions, images, polices, sons et vidéos) et
+montre ce qui est à regarder : le débogage oublié dans une version publiée, un fichier présent deux fois,
+une extension qui a reçu une copie du code de l'application, un code Android dont rien n'a été retiré.
+Rien n'est envoyé.
+
+Pour suivre le poids d'une version à l'autre, garde une référence avec ton projet :
+
+```sh
+humalis peser build/Boutique.app --accepter "première version publiée"
+```
+
+Elle se range dans `poids/macos.json` (ou `ios`, `android`, `windows`, `web`). Ensuite, `humalis peser` compare :
+au-delà de 10 % et d'un million d'octets de plus, il avertit. Il ne compare que ce qui se compare : la même plateforme, le
+même format, les mêmes processeurs et les mêmes extensions. Un fichier `poids.json` à côté règle les seuils, et
+peut bloquer (la commande renvoie alors 1) :
+
+```json
+{
+  "android": { "avertir": 10, "bloquer": 25, "maximum": "30 Mo" },
+  "ios": { "avertir": 5 }
+}
+```
+
+`--limite "80 Mo"` donne un maximum pour une fois, `--exiger` bloque aussi sur un avertissement, et
+`--json rapport.json` écrit le rapport pour un autre outil. Une application plus légère n'est pas forcément
+une application qui marche : ouvre-la et essaie-la.
+
 Humalis dit lui-même quelques phrases : une session expirée, un champ oublié, un serveur qui ne
 répond pas. Elles disent « vous ». `ton familier` les fait passer au « tu » :
 
@@ -10701,7 +10736,9 @@ Le projet Xcode reste unique : les formes y ajoutent leurs cibles (widgets, part
 Apple Watch, Apple TV, App Clip), qui reprennent les pages et les variables partagées de
 l'application. Compilez avec `--equipe` : les valeurs passent de l'application à ses widgets
 et à ses extensions par un groupe d'applications, que seule une équipe peut ouvrir. Seules les
-valeurs qu'une forme lit y sont copiées ; les autres restent dans l'application.
+valeurs qu'une forme lit y sont copiées ; les autres restent dans l'application. Les widgets ne
+reçoivent que le code et les images dont ils se servent : ils ajoutent très peu au poids de
+l'application.
 
 | Forme | Sur Apple | Limite |
 |---|---|---|
@@ -11181,6 +11218,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis verifier <fichier>` | affiche les erreurs et les avertissements |
 | `humalis verifier <fichier> --exigeant` | traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne) |
 | `humalis verifier <fichier> --cible web --statique` | dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire |
+| `humalis peser <application>` | dit ce que pèse une application construite, et ce qui a changé |
 | `humalis verifier <fichier> --json` | les mêmes messages en JSON, avec un code stable, pour les agents d'IA |
 | `humalis formater <fichier>` | remet le fichier en forme |
 | `humalis tester` | lance les tests `*.test.humalis` |
@@ -11704,7 +11742,13 @@ humalis compile taches.humalis --cible android --sortie taches-android --serveur
   passent par un coffre chiffré par le Keystore d'Android.
 - Depuis l'émulateur, l'ordinateur s'appelle `10.0.2.2` : un serveur lancé sur
   `http://localhost:3000` y est appelé tout seul. Sinon, seul `https://` est permis.
-- Les onglets de l'application sont une barre en bas de l'écran.
+- Les onglets de l'application sont une barre en bas de l'écran. À la racine d'un onglet, le retour
+  ramène à l'onglet d'avant ; depuis le premier, il quitte l'application. Sur iPhone, dans une page
+  dessinée, glisser depuis le bord gauche fait de même.
+- L'icône se tire du `logo` du site (un PNG) : un fond qui va jusqu'au bord, et le dessin au milieu.
+  Chaque téléphone la découpe à sa forme, et Android 13 peut la montrer aux couleurs du thème.
+- L'application publiée (`gradle bundleRelease`) ne garde que le code et les images qu'elle emploie.
+  Les erreurs disent toujours leur ligne Humalis. `-Phumalis.alleger=non` garde tout, pour comparer.
 
 Tout le langage passe sur Android, comme sur Apple :
 

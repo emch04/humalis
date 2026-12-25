@@ -10215,6 +10215,39 @@ Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
 Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target.
 For the web, use a square PNG of at least 512×512 or a square SVG.
 
+The real weight of an application only exists once Xcode, Gradle or .NET has built it. Weigh it then:
+
+```sh
+humalis peser build/Boutique.app
+```
+
+`peser` reads an `.app`, `.ipa`, `.apk`, `.aab`, `.exe`, `.zip` or a site's folder. The command gives the
+weight of each part (code, libraries, extensions, images, fonts, sounds and videos) and shows what deserves
+a look: debugging data left in a published version, a file that is there twice, an extension that received a
+copy of the application's code, Android code from which nothing was removed. Nothing is sent.
+
+To follow the weight from one version to the next, keep a reference with your project:
+
+```sh
+humalis peser build/Boutique.app --accepter "first published version"
+```
+
+It is stored in `poids/macos.json` (or `ios`, `android`, `windows`, `web`). From then on, `humalis peser` compares:
+above 10 % and one million bytes more, it warns. It only compares what can be compared: the same platform, the same
+format, the same processors and the same extensions. A `poids.json` file next to it sets the thresholds, and
+can block (the command then returns 1):
+
+```json
+{
+  "android": { "avertir": 10, "bloquer": 25, "maximum": "30 Mo" },
+  "ios": { "avertir": 5 }
+}
+```
+
+`--limite "80 Mo"` gives a maximum for one run, `--exiger` also blocks on a warning, and
+`--json rapport.json` writes the report for another tool. A lighter application is not necessarily a working
+one: open it and try it.
+
 Humalis says a few sentences by itself: an expired session, a forgotten field, a server that does
 not answer. In French, Spanish and Portuguese they are formal. `ton familier` ("familiar tone")
 makes them informal:
@@ -10585,7 +10618,8 @@ The Xcode project stays single: the forms add their targets to it (widgets, shar
 Apple Watch, Apple TV, App Clip), which reuse the app's pages and shared variables. Compile
 with `--equipe`: values go from the app to its widgets and extensions through an app group,
 which only a team can open. Only the
-values a form reads are copied there; the others stay in the app.
+values a form reads are copied there; the others stay in the app. Widgets only receive the code
+and images they use: they add very little to the size of the app.
 
 | Form | On Apple | Limit |
 |---|---|---|
@@ -11062,6 +11096,7 @@ texte "…" est absent` (a text is not shown).
 | `humalis verifier <file>` | shows errors and warnings |
 | `humalis verifier <file> --exigeant` | treats accessibility, translation and publication warnings as errors (before going live) |
 | `humalis verifier <file> --cible web --statique` | also says what this target would refuse or ignore, without writing anything |
+| `humalis peser <application>` | says what a built application weighs, and what changed |
 | `humalis verifier <file> --json` | the same messages as JSON, with a stable code, for AI agents |
 | `humalis formater <file>` | reformats the file |
 | `humalis tester` | runs the `*.test.humalis` tests |
@@ -11581,7 +11616,13 @@ humalis compile taches.humalis --cible android --sortie taches-android --serveur
   through a vault encrypted by the Android Keystore.
 - From the emulator, the computer is called `10.0.2.2`: a server started on
   `http://localhost:3000` is reached automatically. Otherwise only `https://` is allowed.
-- The application tabs are a bar at the bottom of the screen.
+- The application tabs are a bar at the bottom of the screen. At the root of a tab, going back returns
+  to the previous tab; from the first one, it leaves the application. On iPhone, in a drawn page,
+  swiping from the left edge does the same.
+- The icon comes from the site's `logo` (a PNG): a background that reaches the edge, and the drawing in
+  the middle. Each phone cuts it to its own shape, and Android 13 can show it in the theme colours.
+- The published application (`gradle bundleRelease`) keeps only the code and images it uses. Errors
+  still give their Humalis line. `-Phumalis.alleger=non` keeps everything, to compare.
 
 The whole language works on Android, as on Apple:
 
