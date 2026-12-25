@@ -53,7 +53,7 @@ export interface FormesProduites {
   /** Le schéma d'adresse propre aux formes (un widget touché, un partage reçu sur Mac). */
   schemaInterne?: string;
   /** Ce que l'application écrit en plus : scènes, modificateurs de la racine, délégué du système. */
-  app: { scenes: string; racine: string; delegue: boolean; autresCibles: boolean; url: boolean };
+  app: { scenes: string; racine: string; /** Reste dans la barre des menus, sans fenêtre. */ residente?: boolean; delegue: boolean; autresCibles: boolean; url: boolean };
   /** Les pages qui ne sont pas des pages d'entrée de l'iPhone et du Mac. */
   horsEntree: Set<string>;
 }
@@ -114,6 +114,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   const montre = application.ecrans.filter((e) => e.appareil === 'montre');
   const tele = application.ecrans.filter((e) => e.appareil === 'tele');
   const barres = application.ecrans.filter((e) => e.barreSysteme);
+  const residente = barres.length > 0 && f?.demarrage?.discret === true;
   const avecWidgets = widgets.length + activites.length + tuiles.length > 0;
   const dessines = widgets.length > 0 && app.cssExact !== undefined;
   const groupe = avecWidgets || f?.partageRecu || vocales.length ? `group.${c.identifiant}` : undefined;
@@ -372,7 +373,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
   if (voitures.length) ligne('#if os(iOS) && canImport(CarPlay)\nimport CarPlay\n#endif');
   if (f?.demarrage) ligne('#if os(macOS)\nimport ServiceManagement\n#endif');
   if (fichiersOuverts.length || menus.length) ligne('import UniformTypeIdentifiers');
-  if (boutons.length) ligne('import UserNotifications');
+  if (boutons.length || (c.notifications && (raccourcis.length || voitures.length || f?.demarrage || menus.length))) ligne('import UserNotifications');
   ligne('import AVFoundation');
   ligne();
   // Le groupe d'applications.
@@ -714,10 +715,21 @@ struct CommandesVocalesHumalis: AppShortcutsProvider {
     /** Sur Mac, au lancement : le démarrage avec l'ordinateur, les services du clic droit. */
     static func auDemarrageDuMac() {${f?.demarrage ? `
         // Inscrit une fois : si la personne le retire des réglages, il n'est pas remis.
-        if !UserDefaults.standard.bool(forKey: "humalis.demarrage") {
+        let defauts = UserDefaults.standard
+        let lieu = Bundle.main.bundlePath
+        if !defauts.bool(forKey: "humalis.demarrage") {
             try? SMAppService.mainApp.register()
-            UserDefaults.standard.set(true, forKey: "humalis.demarrage")
-        }${f.demarrage.discret ? `
+        } else if defauts.string(forKey: "humalis.demarrage.lieu") != lieu {
+            // Renommée ou déplacée : macOS lancerait encore l'ancien emplacement.
+            switch SMAppService.mainApp.status {
+            case .enabled, .notFound:
+                try? SMAppService.mainApp.unregister()
+                try? SMAppService.mainApp.register()
+            default: break
+            }
+        }
+        defauts.set(true, forKey: "humalis.demarrage")
+        defauts.set(lieu, forKey: "humalis.demarrage.lieu")${f.demarrage.discret ? `
         // « avec discret » : lancée avec l'ordinateur, l'application n'ouvre pas de fenêtre.
         let evenement = NSAppleEventManager.shared().currentAppleEvent
         if evenement?.eventID == kAEOpenApplication && evenement?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem {
@@ -788,8 +800,19 @@ private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
 /** Ce que le système demande à l'application : ${[raccourcis.length && 'les raccourcis de l\'icône', voitures.length && 'CarPlay', boutons.length && 'les boutons des notifications', f?.demarrage && 'le démarrage', menus.length && 'le clic droit'].filter(Boolean).join(', ')}. */
 final class DelegueFormesHumalis: NSObject, DelegueSystemeHumalis${notif ? ', UNUserNotificationCenterDelegate' : ''} {${transmettre}
     #if os(macOS)
-    func applicationDidFinishLaunching(_ notification: Notification) {${notif ? '\n        UNUserNotificationCenter.current().delegate = self' : ''}${inscrireCategories}${f?.demarrage || menus.length ? '\n        FormesHumalis.auDemarrageDuMac()' : ''}
+    func applicationDidFinishLaunching(_ notification: Notification) {${notif ? '\n        UNUserNotificationCenter.current().delegate = self' : ''}${inscrireCategories}${f?.demarrage || menus.length ? '\n        FormesHumalis.auDemarrageDuMac()' : ''}${residente ? '\n        ResidenceHumalis.commencer()' : ''}
+    }${residente ? `
+
+    /** ⌘Q ferme les fenêtres et laisse l'icône ; « Quitter » sous l'icône, le Dock, l'extinction du Mac et une mise à jour arrêtent vraiment. */
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ResidenceHumalis.peutQuitter() ? .terminateNow : .terminateCancel
     }
+
+    /** L'application ouverte de nouveau (Finder, Launchpad, Spotlight) : sa fenêtre revient. */
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        ResidenceHumalis.montrer()
+        return false
+    }` : ''}
     #else
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {${notif ? '\n        UNUserNotificationCenter.current().delegate = self' : ''}${inscrireCategories}
         return true
@@ -822,6 +845,116 @@ final class FenetreRaccourcisHumalis: NSObject, UIWindowSceneDelegate {
         return true
     }
 }
+#endif
+`);
+  }
+  if (barres.length) {
+    ligne(`#if os(macOS) && !HUMALIS_AUTRE_CIBLE
+/** La petite fenêtre prend la hauteur de sa page, jusqu'à 560 points ; au-delà, elle défile. */
+struct HauteurDeLaBarreHumalis: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let juste = subviews.first?.sizeThatFits(ProposedViewSize(width: 300, height: nil)).height ?? 0
+        return CGSize(width: 300, height: min(max(juste, 60), 560))
+    }
+
+    func placeSubviews(in cadre: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: cadre.origin, proposal: ProposedViewSize(cadre.size))
+    }
+}
+#endif
+`);
+  }
+  if (barres.some((e) => e.barreSysteme!.nombre) || residente) {
+    ligne(`#if os(macOS) && !HUMALIS_AUTRE_CIBLE
+/** L'icône dans la barre des menus, et le nombre à côté : rien quand il vaut zéro. */
+struct EtiquetteBarreHumalis: View {
+    let titre: String
+    let icone: String
+    let nombre: @MainActor () -> Double${residente ? '\n    @Environment(\\.openWindow) private var ouvrir' : ''}
+
+    var body: some View {
+        let n = nombre()
+        HStack(spacing: 4) {
+            Image(systemName: icone)
+            if n > 0 { Text(verbatim: formaterNombre(n)).monospacedDigit() }
+        }
+        .accessibilityLabel(n > 0 ? titre + ", " + formaterNombre(n) : titre)${residente ? `
+        .onAppear { ResidenceHumalis.ouvrirUneFenetre = { ouvrir(id: ResidenceHumalis.fenetre) } }` : ''}
+    }
+}${residente ? `
+
+/** Sous la page de la barre : ouvrir l'application, ou l'arrêter pour de vrai. */
+struct PiedDeLaBarreHumalis: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Divider()
+            Button { ResidenceHumalis.montrer() } label: { Text(verbatim: "Ouvrir " + ${chaineSwift(c.nomAffiche)}) }
+                .accessibilityIdentifier("barre_ouvrir")
+            Button { ResidenceHumalis.quitter() } label: { Text(verbatim: "Quitter " + ${chaineSwift(c.nomAffiche)}) }
+                .accessibilityIdentifier("barre_quitter")
+        }
+        .tint(.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding([.horizontal, .bottom], 20)
+    }
+}
+
+/** L'application vit dans la barre des menus. Avec une fenêtre, elle est aussi dans le Dock ; sans fenêtre, seulement dans la barre. */
+@MainActor enum ResidenceHumalis {
+    static let fenetre = "principale"
+    /** Donnée par l'icône, toujours à l'écran : elle seule peut ouvrir une fenêtre quand il n'y en a plus. */
+    static var ouvrirUneFenetre: (() -> Void)?
+    private static var arret = false
+
+    /** Les fenêtres de l'application, ouvertes ou rangées dans le Dock ; ni la barre, ni sa petite fenêtre. */
+    private static var fenetres: [NSWindow] { NSApp.windows.filter { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) } }
+
+    static func commencer() {
+        for avis in [NSWindow.willCloseNotification, NSWindow.didBecomeMainNotification] {
+            NotificationCenter.default.addObserver(forName: avis, object: nil, queue: .main) { _ in
+                // La fenêtre qui se ferme compte encore pendant l'avis : on regarde juste après.
+                Task { @MainActor in suivre() }
+            }
+        }
+    }
+
+    private static func suivre() {
+        let voulue: NSApplication.ActivationPolicy = fenetres.isEmpty ? .accessory : .regular
+        if NSApp.activationPolicy() != voulue { NSApp.setActivationPolicy(voulue) }
+    }
+
+    /** La grande fenêtre devant, et la petite refermée. */
+    static func montrer() {
+        let petite = NSApp.keyWindow.flatMap { $0.canBecomeMain || $0.sheetParent != nil ? nil : $0 }
+        NSApp.setActivationPolicy(.regular)
+        if let premiere = fenetres.first {
+            if premiere.isMiniaturized { premiere.deminiaturize(nil) }
+            premiere.makeKeyAndOrderFront(nil)
+        } else {
+            ouvrirUneFenetre?()
+        }
+        petite?.close()
+        NSApp.activate()
+    }
+
+    /** Un lien touché dans la petite fenêtre ouvre sa page dans la grande ; ailleurs, rien à faire. */
+    static func apresUnLien() {
+        guard let active = NSApp.keyWindow, !active.canBecomeMain, active.sheetParent == nil else { return }
+        montrer()
+    }
+
+    static func quitter() {
+        arret = true
+        NSApp.terminate(nil)
+    }
+
+    static func peutQuitter() -> Bool {
+        // Le Dock, l'extinction et les mises à jour envoient un événement « quitter » ; ⌘Q et le menu, non.
+        if arret || NSAppleEventManager.shared().currentAppleEvent?.eventID == AEEventID(kAEQuitApplication) { return true }
+        for f in fenetres { f.close() }
+        return false
+    }
+}` : ''}
 #endif
 `);
   }
@@ -968,15 +1101,31 @@ struct PhaseFormesHumalis: ViewModifier {
   if (minis[0]) applicationDe('clip', [minis[0].page], 'ios', `${c.identifiant}.Clip`, 'HUMALIS_CLIP');
 
   // ─── La barre des menus du Mac ───────────────────────────────────────────
+  // Avec « lancer au demarrage … avec discret », l'application vit dans la barre : elle y reste sans fenêtre.
+  const etiquette = (e: Ecran) => {
+    const titre = chaineSwift(titreDePage(e));
+    const icone = chaineSwift(e.barreSysteme?.icone ? iconeForme(e.barreSysteme.icone) : 'circle');
+    const { nombre } = e.barreSysteme ?? {};
+    if (!nombre && !residente) return { tete: `MenuBarExtra(${titre}, systemImage: ${icone}) {`, suite: '' };
+    const valeur = nombre ? `Partage.commun.${nomSwift(nombre)}` : '0';
+    return { tete: 'MenuBarExtra {', suite: ` label: {
+            EtiquetteBarreHumalis(titre: ${titre}, icone: ${icone}) { ${valeur} }
+        }` };
+  };
   const scenes = barres.length
     ? `
-        #if os(macOS)${barres.map((e) => `
-        MenuBarExtra(${chaineSwift(titreDePage(e))}, systemImage: ${chaineSwift(e.barreSysteme?.icone ? iconeForme(e.barreSysteme.icone) : 'circle')}) {
-            NavigationStack { ${nomPage(e.nom)}() }
-                .frame(width: 340, height: 440)
+        #if os(macOS)${barres.map((e) => {
+          const { tete, suite } = etiquette(e);
+          return `
+        ${tete}
+            VStack(spacing: 0) {
+                HauteurDeLaBarreHumalis { ${nomPage(e.nom)}() }${residente ? `
+                PiedDeLaBarreHumalis()` : ''}
+            }
                 .overlay(alignment: .top) { PileMessagesHumalis() }
-        }
-        .menuBarExtraStyle(.window)`).join('')}
+        }${suite}
+        .menuBarExtraStyle(.window)`;
+        }).join('')}
         #endif`
     : '';
   const racine = `
@@ -995,7 +1144,7 @@ struct PhaseFormesHumalis: ViewModifier {
 	<key>com.apple.developer.carplay-driving-task</key>
 	<true/>` } : {}),
     ...(avecSchema ? { schemaInterne: schema } : {}),
-    app: { scenes, racine, delegue, autresCibles: cibles.some((x) => x.partageDossier), url: avecSchema || fichiersOuverts.length > 0 },
+    app: { scenes, ...(residente ? { residente } : {}), racine, delegue, autresCibles: cibles.some((x) => x.partageDossier), url: avecSchema || fichiersOuverts.length > 0 },
     horsEntree,
   };
 }

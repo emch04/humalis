@@ -117,11 +117,13 @@ describe('Apple : le Swift produit se construit', () => {
     expect(code).not.toMatch(/\bx = x$/m);
     expect(code).toContain('x = (x + 1)');
   });
-  it('la barre des menus du Mac prend le nom du bloc « site : » ; le fichier et le module gardent celui du projet', () => {
+  it('la barre des menus du Mac et le fichier dans Applications prennent le nom du bloc « site : » ; le module garde celui du projet', () => {
     const projet = (source: string) => lire(apple(source), /project\.pbxproj$/);
     const nomme = projet(`site :\n    nom "Atelier d'été"\n${page()}`);
     expect(nomme).toContain('PRODUCT_NAME = "Atelier d\'été";');
-    for (const l of ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', 'WRAPPER_NAME = "$(TARGET_NAME).app";']) expect(nomme).toContain(l);
+    for (const l of ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', 'WRAPPER_NAME = "$(TARGET_NAME).app";', '"WRAPPER_NAME[sdk=macosx*]" = "Atelier d\'été.app";']) expect(nomme).toContain(l);
+    // Le script qui publie cherche l'application sous ce nom.
+    expect(lire(apple(`site :\n    nom "Atelier d'été"\n${page()}`), /publier\.sh$/)).toContain('Products/Applications/Atelier d\'été.app"');
     expect(projet(page())).toContain('PRODUCT_NAME = "$(TARGET_NAME)";');
   });
 });

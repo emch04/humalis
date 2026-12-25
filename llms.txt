@@ -1478,6 +1478,7 @@ serveur "boutique" :
 - HUM-0644 Une forme qui ouvre une page inconnue : la page « compte » n'existe pas
 - HUM-0645 Deux formes du même nom : est déjà écrit ligne 1 : donnez-lui un autre nom
 - HUM-0646 Une liste qui n’existe pas hors d’une page : n'est ni une variable partagée ni une source
+- HUM-4252 Un nombre inconnu à côté de l’icône de la barre : le nombre à côté de l'icône est une variable partagée
 - HUM-0647 Trop de raccourcis sur l’icône : au plus quatre raccourcis
 - HUM-0648 Une activité en direct non déclarée : n'est pas déclarée : écrivez en haut du fichier « activite en direct
 - HUM-0649 Un bouton de notification que personne n’envoie : aucune notification du serveur n'a de bouton

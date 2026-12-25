@@ -48,6 +48,10 @@ const problemes = new Map([['o1', [{ id: 'p1', titre: 'Panne' }]]]);
 const fenetres = new Map();
 const jetonDe = (req) => req.headers.authorization ?? req.headers.cookie ?? '';
 let delaiMs = 5 * 60_000;
+/** Un code de secours vient d'être accepté : il permet d'inscrire une clé, une fois. */
+let secours = false;
+/** Les clés du compte sont nées à une autre adresse : aucune ne peut signer ici. */
+let ailleurs = false;
 
 const depuisHex = (req) => {
   const hex = req.body?.assertionHex;
@@ -99,6 +103,14 @@ const app = createSaasApp({
       fenetres.set(jetonDe(req), Date.now() + delaiMs);
       res.json({ valideJusqu: new Date(Date.now() + delaiMs).toISOString() });
     });
+    // Un code de secours remplace la clé d'accès : la même fenêtre, et le droit d'inscrire une clé.
+    application.post('/auth/preuve-secours', authMiddleware, csrfMiddleware, async (req, res) => {
+      const valide = await service().verifyRecoveryCode(req.user.id, String(req.body?.code ?? '')).catch(() => false);
+      if (!valide) return res.status(403).json({ message: 'Ce code de secours n’est pas reconnu.' });
+      fenetres.set(jetonDe(req), Date.now() + delaiMs);
+      secours = true;
+      res.json({ valideJusqu: new Date(Date.now() + delaiMs).toISOString() });
+    });
   },
 });
 
@@ -117,11 +129,14 @@ entree.get('/__semer', (_req, res) => {
   cles.set(id, { id, credentialID: id, userId: COMPTE.id, publicKey: cose.toString('base64url'), counter: 0, transports: ['internal'] });
   res.json([]);
 });
-entree.get('/__oublier', (_req, res) => { cles.clear(); fenetres.clear(); res.set('access-control-allow-origin', '*').json([]); });
+entree.get('/__ailleurs', (_req, res) => { ailleurs = true; res.set('access-control-allow-origin', '*').json([]); });
+entree.get('/__oublier', (_req, res) => { cles.clear(); fenetres.clear(); secours = false; ailleurs = false; res.set('access-control-allow-origin', '*').json([]); });
 entree.use((req, res, suite) => {
   if (req.method !== 'OPTIONS') res.on('finish', () => journal.push(`${req.method} ${req.originalUrl} ${res.statusCode}`));
   suite();
 });
+entree.post('/auth/webauthn/authenticate/options', createCorsMiddleware({ allowedOrigins: [origine], credentials: true }), (_req, res, suite) =>
+  (ailleurs ? res.status(409).json({ code: 'passkey_autre_adresse', message: 'Votre clé d’accès est née à une autre adresse.' }) : suite()));
 // Une API qui se protège : ajouter une clé demande le mot de passe, ou la signature d'une clé déjà là.
 if (process.env.API_STRICTE) {
   entree.use(createCorsMiddleware({ allowedOrigins: [origine], credentials: true }), cookieParserMiddleware());
@@ -129,7 +144,10 @@ if (process.env.API_STRICTE) {
     const siennes = await magasin.getCredentialsForUser(COMPTE.id);
     const assertion = depuisHex(req);
     const valide = siennes.length ? Boolean(assertion) && (await service().verifyAuthentication(COMPTE.id, assertion).catch(() => false)) : req.body?.password === COMPTE.motDePasse;
-    if (valide) return suite();
+    if (valide || secours) {
+      secours = false;
+      return suite();
+    }
     res.status(403).json({ message: siennes.length ? 'Signez avec une clé d’accès de ce compte.' : 'Le mot de passe est demandé.' });
   });
   // La réponse en hexadécimal, rendue au pack sans repasser par son pare-feu (il lit JSON.stringify(req.body)).

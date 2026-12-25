@@ -6757,8 +6757,8 @@ page réservée reste réservée. Avec `liens profonds "magasin" et domaine "exe
 les adresses `https://exemple.fr/essai/produit/42` ouvrent aussi l'application. Il faut compiler
 avec `--equipe` et publier sur le site le fichier écrit dans `a-publier-sur-le-site/`.
 
-`en arriere plan :`, directement dans une page, dit ce que l'application fait quand le
-système la réveille. Le système choisit le moment : jamais avant 15 minutes, souvent bien
+`en arriere plan :`, directement dans une page (ou dans un `sur application :` de la page, pour
+un programme qui fait aussi un site), dit ce que l'application fait quand le système la réveille. Le système choisit le moment : jamais avant 15 minutes, souvent bien
 plus tard. Ce bloc ne voit que les variables `avec partagee`, puisqu'aucune page n'est
 ouverte. Sur Mac, l'application doit être ouverte. Sur Windows, c'est une tâche planifiée
 de la personne, toutes les 15 minutes, qui lance l'application sans fenêtre (ou passe le
@@ -9205,6 +9205,12 @@ page "accueil" :
 - `/auth/preuve-recente` reçoit `{ "assertionHex": "…" }` : la réponse de la clé, en JSON puis en
   hexadécimal. Le défi vient de `/auth/webauthn/authenticate/options`. C'est l'API qui vérifie la
   signature et qui choisit combien de temps la preuve vaut.
+- **La clé d'accès est perdue**, ou elle est née à une autre adresse : la personne écrit un de ses
+  codes de secours. Sur le web, c'est un bouton de la même fenêtre ; ailleurs, la fenêtre du code
+  s'ouvre quand aucune clé n'a signé. `/auth/preuve-secours` reçoit `{ "code": "…" }`. Si l'API
+  l'accepte, la requête repart, ou la nouvelle clé se crée. C'est elle qui dit si un code vaut
+  encore : un code ne sert qu'une fois. Une API répond 409 avec un `code` quand les clés du compte
+  ne signent pas à son adresse.
 - Sur iPhone, Mac, Android et dans l'application de bureau, le programme doit avoir `ajouter cle d'acces`
   ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API.
   Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application
@@ -10710,7 +10716,7 @@ page "compte" :
 | Phrase | Ce que c'est | Plateformes |
 |---|---|---|
 | `widget "…" :` | un widget (`avec taille petite`, `moyenne`, `grande` ; `vers "page"` ; `actualiser toutes les 30 minutes`, 15 au moins) | iPhone, iPad, Mac, Android |
-| `page "…" dans la barre du systeme avec icone "…" :` | la barre des menus du Mac, la zone de notification | Mac, Windows, Linux |
+| `page "…" dans la barre du systeme avec icone "…" :` (`et nombre reste` : une variable partagée, écrite à côté de l'icône ; zéro ne montre rien ; pas avec Electron) | la barre des menus du Mac, la zone de notification | Mac, Windows, Linux |
 | `quand on partage vers l'application :` | le bouton « Partager » des autres applications (`partage.texte`, `partage.lien`, `partage.fichier`) | iPhone, Mac, Android, Windows |
 | `page "…" sur montre :`, `page "…" sur tele :` | l'application de la montre, de la télévision | Apple Watch, Wear OS, Apple TV, Android TV |
 | `clavier "…" :` avec `touche "…" ecrit "…"` | un clavier personnalisé | iPhone, iPad, Android |
@@ -10743,7 +10749,7 @@ l'application.
 | Forme | Sur Apple | Limite |
 |---|---|---|
 | widget | WidgetKit, petite, moyenne et grande taille ; dans une application dessinée, il suit le CSS du projet, en clair et en sombre (`.humalis-widget` est son bloc, `100vh` sa hauteur) ; se redessine dès qu'une variable partagée change | 15 minutes au moins entre deux actualisations |
-| barre du système | `MenuBarExtra` sur Mac | Mac seulement |
+| barre du système | `MenuBarExtra` sur Mac ; la petite fenêtre prend la hauteur de sa page | Mac seulement |
 | partage reçu | extension de partage, iPhone et Mac | sur iPhone, lu au retour dans l'application |
 | montre, télé | application watchOS rangée dans celle de l'iPhone ; application tvOS (`-scheme …Tele`) | pas de presse-papier, de feuille de partage ni de lien externe |
 | clavier | extension clavier, avec le globe pour changer de clavier | iPhone et iPad |
@@ -10751,7 +10757,7 @@ l'application.
 | raccourcis de l'icône | `UIApplicationShortcutItems` | iPhone et iPad |
 | commande vocale | App Intents et `AppShortcuts` ; `dire` est la réponse de Siri, ailleurs la voix de l'appareil | Siri demande un `{…}` juste après la phrase |
 | fichier ouvert | types de documents, lus là où ils sont | |
-| démarrage | `SMAppService` ; `discret` ferme la fenêtre au démarrage | Mac seulement |
+| démarrage | `SMAppService` ; `discret` ferme la fenêtre au démarrage. Avec une page dans la barre du système, l'application y reste : sans fenêtre, elle quitte le Dock ; ⌘Q ferme ses fenêtres ; « Quitter », sous l'icône, l'arrête | Mac seulement |
 | boutons de notification | catégories `humalis.boutons.Accepter\|Refuser` | |
 | recherche du système | Core Spotlight, sur le titre | |
 | tuile | `ControlWidget` du Centre de contrôle | iOS 18 au moins |
@@ -11884,7 +11890,8 @@ est passé à la fenêtre déjà ouverte.
 
 - `page "…" dans la barre du systeme` : une icône dans la zone de notification. Un clic
   ouvre la page dans une petite fenêtre près de l'icône ; le clic droit propose Ouvrir et
-  Quitter. Fermer la fenêtre de l'application la cache, sans l'arrêter.
+  Quitter. Fermer la fenêtre de l'application la cache, sans l'arrêter. `et nombre reste` pose
+  la valeur dans une pastille sur l'icône, et dans son aide.
 - `raccourcis de l'icone` : la liste de raccourcis (Jump List) du bouton de la barre des tâches.
 - `quand on ouvre un fichier` : l'application apparaît dans « Ouvrir avec » pour ces
   extensions. Windows 10 et 11 laissent la personne choisir l'application par défaut.

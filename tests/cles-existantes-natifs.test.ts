@@ -44,6 +44,17 @@ describe('API existante : ce que chaque application native emporte', () => {
     expect(tout).toContain('PreuveRecente.Demander = CompteSecurise.Prouver;');
   });
 
+  it('une clé perdue, sur chaque système : le code de secours est demandé, puis le geste ou l’ajout d’une clé reprend', () => {
+    const apple = fichier(genererProjetApple(application(ADRESSE), { ...options, equipe: 'ABCDE12345' }).fichiers, 'CompteSecurise.swift')!;
+    const android = fichier(genererProjetAndroid(application(ADRESSE), options as never).fichiers, 'ClesAcces.kt')!;
+    const windows = fichier(genererProjetWindows(application(ADRESSE), options as never).fichiers, 'CompteSecurise.cs')!;
+    // La preuve et l'ajout d'une clé, dans cet ordre : chacun rattrape la clé qui ne signe pas, et rien d'autre.
+    expect(apple.match(/catch let perdue as CleIndisponibleHumalis/g)).toHaveLength(2);
+    expect(android.match(/catch \(perdue: CleIndisponible\)/g)).toHaveLength(2);
+    expect(windows.match(/catch \(CleIndisponible perdue\)/g)).toHaveLength(2);
+    for (const code of [apple, android, windows]) expect(code.match(/"\/auth\/preuve-secours"/g)).toHaveLength(1);
+  });
+
   it('sans clé d’accès dans le programme, rien de tout cela n’est ajouté', () => {
     const sans = PROGRAMME(ADRESSE).replace('        se connecter par cle d\'acces\n', '        changer problemes par []\n').replace('        ajouter cle d\'acces\n', '        changer problemes par []\n');
     const apple = genererProjetApple(application(ADRESSE, sans), { ...options, equipe: 'ABCDE12345' }).fichiers;

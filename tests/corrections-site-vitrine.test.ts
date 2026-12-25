@@ -93,8 +93,14 @@ describe('3. le titre et la description des pages anglaises', () => {
 
   it('quand la langue change sans recharger, l’onglet suit l’aperçu, pas le premier titre', () => {
     const couche = moteur({ cobe: '0.6.3' }).get('src/couches/produits.js')!;
-    expect(couche).toContain("titreDeLaPage(() => ((titre) => (titre.includes('Exemple') ? titre : titre + ' | Exemple'))(String(t({ fr: 'Produits, Exemple', en: 'Products, Example' }))));");
+    expect(couche).toContain("titreDeLaPage(() => ((titre) => (!titre.trim() || titre.includes('Exemple') ? titre : titre + ' | Exemple'))(String(t({ fr: 'Produits, Exemple', en: 'Products, Example' }))));");
     expect(couche).toContain("descriptionDeLaPage(() => t({ fr: 'Les produits d’Exemple : des outils pour les écoles.', en: 'Example products: tools for schools.' }));");
+  });
+
+  it('sans aperçu, l’onglet suit le premier titre et garde le nom du site, comme le HTML de départ', () => {
+    const f = moteur({ cobe: '0.6.3' });
+    expect(f.get('en/index.html')).toContain('<title>Welcome | Exemple</title>');
+    expect(f.get('src/couches/accueil.js')).toContain("titreDeLaPage(() => ((titre) => (!titre.trim() || titre.includes('Exemple') ? titre : titre + ' | Exemple'))(String(t({ fr: 'Bienvenue', en: 'Welcome' }))));");
   });
 });
 

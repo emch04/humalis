@@ -956,6 +956,9 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
     return sinon
 }
 
+/** Aucune clé de cet appareil n'a signé : annulée, perdue, ou née à une autre adresse. Un code de secours peut la remplacer. */
+private struct CleIndisponibleHumalis: Error { let raison: String }
+
 private let preuveRefusee = "Vous n'avez pas confirmé : rien n'a été fait."
 
 /** Une réponse signée, en hexadécimal : en base64url, elle contient parfois « -- », qu'un pare-feu prend pour du SQL. */
@@ -1188,23 +1191,48 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
         let defi = try await appeler("/auth/webauthn/authenticate/options")
         if defi.statut == 400 || (defi.statut == 409 && defi.corps["code"] == .rien) { return nil }
         if defi.statut == 401 { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+        // Le compte a des clés, mais aucune ne signe à cette adresse : l'API le dit avec un code.
+        if defi.statut == 409 { throw CleIndisponibleHumalis(raison: raisonDuServeur(defi, sinon: "La confirmation n'a pas été acceptée. Réessayez.")) }
         guard (200..<300).contains(defi.statut) else { throw ErreurHumalis.refus(raisonDuServeur(defi, sinon: "La confirmation n'a pas été acceptée. Réessayez.")) }
-        return try await signer(donneesDe(defi.corps), annulee: annulee, refusee: "La confirmation n'a pas été acceptée. Réessayez.")
+        do {
+            return try await signer(donneesDe(defi.corps), annulee: annulee, refusee: "La confirmation n'a pas été acceptée. Réessayez.")
+        } catch {
+            throw CleIndisponibleHumalis(raison: raisonDe(error))
+        }
+    }
+
+    /** La clé d'accès est perdue, ou ne signe pas ici : un code de secours la remplace une fois. Faux si la personne renonce. */
+    private static func demanderSecours() async -> Bool {
+        await demanderCodeEnvoye("Confirmez que c’est bien vous", "Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.", valider: "Confirmer") { code in
+            try await appeler("/auth/preuve-secours", ["code": .texte(code.trimmingCharacters(in: .whitespacesAndNewlines))])
+        } != nil
     }
 
     /** La preuve récente, demandée par PreuveRecenteHumalis : la clé d'accès signe, l'API ouvre sa fenêtre. */
     static func prouver() async throws {
-        guard let signee = try await signerPourLeCompte(annulee: preuveRefusee) else { throw ErreurHumalis.refus("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.") }
+        let lue: ValeurHumalis?
+        do {
+            lue = try await signerPourLeCompte(annulee: preuveRefusee)
+        } catch let perdue as CleIndisponibleHumalis {
+            if await demanderSecours() { return }
+            throw ErreurHumalis.refus(perdue.raison)
+        }
+        guard let signee = lue else { throw ErreurHumalis.refus("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.") }
         let fin = try await appeler("/auth/preuve-recente", ["assertionHex": enHexaHumalis(signee)])
         guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "La confirmation n'a pas été acceptée. Réessayez.")) }
     }
 
-    /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Rien si la personne renonce. */
+    /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon un code de secours, ou le mot de passe. Rien si la personne renonce. */
     private static func optionsDeLApi() async throws -> (statut: Int, corps: ValeurHumalis)? {
         let chemin = "/auth/webauthn/register/options"
         let reponse = try await appeler(chemin)
         if reponse.statut != 403 || reponse.corps["code"] != .rien { return reponse }
-        if let signee = try await signerPourLeCompte(annulee: "La création de la clé d'accès a été annulée.") { return try await appeler(chemin, ["assertionHex": enHexaHumalis(signee)]) }
+        do {
+            if let signee = try await signerPourLeCompte(annulee: "La création de la clé d'accès a été annulée.") { return try await appeler(chemin, ["assertionHex": enHexaHumalis(signee)]) }
+        } catch let perdue as CleIndisponibleHumalis {
+            if await demanderSecours() { return try await appeler(chemin) }
+            throw ErreurHumalis.refus(perdue.raison)
+        }
         guard let saisi = await motDePasse("Confirmez votre mot de passe") else { return nil }
         return try await appeler(chemin, ["password": .texte(saisi)])
     }

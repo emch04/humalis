@@ -838,7 +838,7 @@ class Construction {
       ...etatsRequetesDe(this.page, this.analyse),
       ...(this.page.reglages ? { reglages: true } : {}),
       ...(this.page.pleineFenetre ? { pleineFenetre: true } : {}),
-      ...(this.page.barreSysteme ? { barreSysteme: this.page.barreSysteme } : {}),
+      ...(this.page.barreSysteme ? { barreSysteme: { ...(this.page.barreSysteme.icone !== undefined ? { icone: this.page.barreSysteme.icone } : {}), ...(this.page.barreSysteme.nombre !== undefined ? { nombre: this.page.barreSysteme.nombre } : {}) } } : {}),
       ...(this.page.appareil ? { appareil: this.page.appareil } : {}),
       ...(this.page.dessin ? { dessin: { ...this.page.dessin, ...(this.page.pleineFenetre ? { pleine: true as const } : {}) } } : {}),
       ...(this.page.sansEntete ? { sansEntete: true } : {}),

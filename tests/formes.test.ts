@@ -73,6 +73,24 @@ describe('les formes d’application spéciales', () => {
     for (const cibles of Object.values(PREVUES)) expect(cibles.length).toBeGreaterThan(0);
   });
 
+  it('une page de la barre du système n’est pas écrite là où il n’y a pas de barre, sauf si une autre page y mène', () => {
+    const source = 'page "rapide" dans la barre du systeme :\n    titre "Rapide"\n\npage "accueil" :\n    titre "Accueil"\n';
+    const noms = (s: string, cible: string) => pourLaCible(compile(s), cible).ecrans.map((e) => e.nom);
+    for (const cible of ['web', 'statique', 'android']) expect(noms(source, cible)).toEqual(['accueil']);
+    for (const cible of ['apple', 'windows', 'desktop']) expect(noms(source, cible)).toEqual(['rapide', 'accueil']);
+    expect(noms(`${source}    lien "Voir" vers "rapide"\n`, 'web')).toEqual(['rapide', 'accueil']);
+    // Elle est toujours dite une fois.
+    expect(verifierFormesPourLaCible(pourLaCible(compile(source), 'web'), 'web').map((d) => d.message).join()).toContain('la page « rapide » dans la barre du système');
+  });
+
+  it('« et nombre » : Electron le dit, il garde l’icône seule', () => {
+    const app = compile('variable reste = 2 avec partagee\npage "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n\npage "accueil" :\n    titre "Accueil"\n');
+    const dits = (cible: string) => verifierFormesPourLaCible(pourLaCible(app, cible), cible).map((d) => `${d.gravite} ${d.message}`).join();
+    expect(dits('desktop')).toMatch(/avertissement .*nombre à côté de l’icône/);
+    for (const cible of ['apple', 'windows']) expect(dits(cible)).not.toContain('nombre à côté');
+    expect(erreurs('page "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n').join()).toContain('variable reste = 0 avec partagee');
+  });
+
   it('le serveur lit « mettre a jour activite » et les boutons d’une notification', () => {
     const source = `activite en direct "livraison" :\n    titre "En route"\nserveur "boutique" :\n    roles gerant\n    donnee commande :\n        total : nombre\n    route "commandes" :\n        seul gerant peut lire commande\n        seul gerant peut modifier commande\n        seul gerant peut faire "valider" sur commande :\n            envoyer notification aux gerant avec titre "Nouvelle" et texte "Commande" et boutons "Accepter" et "Refuser"\n            mettre a jour activite "livraison" pour gerant\nquand l'utilisateur touche "Accepter" dans une notification :\n    afficher "Acceptée"\npage "a" :\n    titre "A"\n`;
     const app = compile(source);

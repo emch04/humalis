@@ -143,6 +143,7 @@ export const ICONES: readonly Icone[] = [
   { nom: 'bouclier', lucide: 'shield', alias: ['securite'] },
   { nom: 'graphique', lucide: 'chart-column', alias: ['statistiques', 'histogramme'] },
   { nom: 'courbe', lucide: 'chart-line', alias: ['tendance'] },
+  { nom: 'pouls', lucide: 'activity', alias: ['battement'] },
   { nom: 'boutique', lucide: 'store', alias: ['magasin'] },
   { nom: 'lien_externe', lucide: 'external-link', alias: ['nouvel_onglet'] },
   // Le volet latéral comme chez Apple : la même icône pour l'ouvrir et le fermer.

@@ -95,6 +95,12 @@ ${ACCUEIL}`;
     expect(fichiers.get('Pages.cs')).toContain('public const string Entree = "accueil";');
   });
 
+  it('« et nombre » : l’aide de l’icône et sa pastille suivent la variable', () => {
+    const { fichiers } = projet(`variable reste = 12 avec partagee\npage "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n\n${ACCUEIL}`);
+    expect(fichiers.get('Formes.cs')).toContain('MontrerFenetre, Quitter, Partage.reste));');
+    expect(fichiers.get('Humalis/Zone.cs')).toContain('nombre.Change +=');
+  });
+
   it('une application faite seulement d’une page dans la zone de notification ne montre pas de fenêtre au lancement', () => {
     const { fichiers } = projet('page "rapide" dans la barre du systeme :\n    titre "Rapide"\n');
     expect(fichiers.get('Formes.cs')).toContain('if (!ponctuel && !discret && false) MontrerFenetre();');

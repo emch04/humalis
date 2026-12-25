@@ -126,13 +126,17 @@ const xmlEsc = (valeur: string): string => valeur
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&apos;');
 
+/** Le fichier de l'application Mac, sous le nom que la personne connaît. */
+export const fichierMac = (nomAffiche: string): string => `${nomAffiche.replace(/[/:]+/g, '-')}.app`;
+
 /**
  * La barre des menus du Mac montre le nom du produit (« Masquer Boutique »), pas le nom affiché : il prend celui du bloc
- * « site : ». Le fichier .app, le programme et le module Swift gardent celui du projet, que les scripts connaissent.
+ * « site : ». Le fichier de l'application Mac aussi : c'est lui que montrent le Finder, le Dock et Spotlight. Le programme
+ * et le module Swift gardent celui du projet, comme le fichier de l'iPhone, que personne ne voit.
  */
 function nomDuProduit(o: OptionsXcode): string[] {
   if (o.nomAffiche === o.nom) return ['PRODUCT_NAME = "$(TARGET_NAME)";'];
-  return ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', `PRODUCT_NAME = ${pb(o.nomAffiche.replace(/[/:]+/g, '-'))};`, 'WRAPPER_NAME = "$(TARGET_NAME).app";'];
+  return ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', `PRODUCT_NAME = ${pb(o.nomAffiche.replace(/[/:]+/g, '-'))};`, 'WRAPPER_NAME = "$(TARGET_NAME).app";', `"WRAPPER_NAME[sdk=macosx*]" = ${pb(fichierMac(o.nomAffiche))};`];
 }
 
 function reglagesCible(o: OptionsXcode, debug: boolean): string[] {

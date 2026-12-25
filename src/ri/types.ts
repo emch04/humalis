@@ -82,6 +82,8 @@ export interface OutilAgentAppareilRI {
 export type FormeGardee = string | [string];
 
 export interface Application {
+  /** Les pages de la barre du système retirées de cette cible, qui n'a pas de barre : dites une fois à la compilation. */
+  barresOtees?: { nom: string; ligne: Ecran['ligne'] }[];
   /** Le multijoueur : le serveur qui sert les salons, et leurs noms (les pages s'y connectent). */
   salons?: { serveur: string; noms: string[] };
   ecrans: Ecran[];
@@ -810,8 +812,8 @@ export interface Ecran {
   reglages?: boolean;
   /** « page "x" en pleine fenetre : » : sur Apple et Windows, sans marges ni largeur limitée. */
   pleineFenetre?: boolean;
-  /** « dans la barre du systeme avec icone "horloge" » : barre des menus du Mac, zone de notification. */
-  barreSysteme?: { icone?: string };
+  /** « dans la barre du systeme avec icone "horloge" et nombre reste » : barre des menus du Mac, zone de notification, et la variable partagée écrite à côté. */
+  barreSysteme?: { icone?: string; nombre?: string };
   /** « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
   /** « dessinee pour 1440 par 900 » : sur Apple et Windows, le rendu suit le CSS au point près ; sur Windows, aussi la taille de la fenêtre qui s'ouvre. */

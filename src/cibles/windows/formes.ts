@@ -7,7 +7,7 @@
  */
 import type { Application, Ecran, Gestionnaire } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
-import { chaineCs } from './noms.js';
+import { chaineCs, nomCs } from './noms.js';
 import { GenerateurBloc, quatreEspaces, type ContexteWindows } from './page.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ICONES } from '../../vocabulaire/icones.js';
@@ -159,7 +159,7 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
           e.ligne('if (avecZone)');
           e.ligne('{');
           e.indenter(() => {
-            if (pagesBarre.length) for (const p of pagesBarre) e.ligne(`zones.Add(new ZoneNotification(Configuration.Nom, ${p.barreSysteme?.icone ? chaineCs(iconeWindows(p.barreSysteme.icone)) : 'null'}, () => Routeur.Fabrique(${chaineCs(p.nom)}, new Arguments()), MontrerFenetre, Quitter));`);
+            if (pagesBarre.length) for (const p of pagesBarre) e.ligne(`zones.Add(new ZoneNotification(Configuration.Nom, ${p.barreSysteme?.icone ? chaineCs(iconeWindows(p.barreSysteme.icone)) : 'null'}, () => Routeur.Fabrique(${chaineCs(p.nom)}, new Arguments()), MontrerFenetre, Quitter${p.barreSysteme?.nombre ? `, Partage.${nomCs(p.barreSysteme.nombre)}` : ''}));`);
             else e.ligne('zones.Add(new ZoneNotification(Configuration.Nom, null, null, MontrerFenetre, Quitter));');
           });
           e.ligne('}');

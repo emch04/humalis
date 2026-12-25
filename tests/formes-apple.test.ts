@@ -176,6 +176,64 @@ page "accueil" :
     expect(app).toContain('PageAccueil()');
   });
 
+  it('« et nombre » : la valeur s’écrit à côté de l’icône, et la suit', () => {
+    const p = apple(`variable reste = 12 avec partagee\npage "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n${P}`);
+    expect(p.lire('Essai/EssaiApp.swift')).toContain('EtiquetteBarreHumalis(titre: "Rapide", icone: "clock") { Partage.commun.reste }');
+    expect(formes(p)).toContain('struct EtiquetteBarreHumalis: View');
+    // Seule la phrase « discret » fait rester l'application : sinon, fermer et quitter ne changent pas.
+    expect(formes(p)).not.toContain('ResidenceHumalis');
+    expect(p.lire('Essai/EssaiApp.swift')).toContain('WindowGroup {');
+  });
+
+  it('avec le démarrage discret, l’application reste dans la barre : sans fenêtre, hors du Dock, et « Quitter » l’arrête', () => {
+    const p = apple(`lancer au demarrage de l'ordinateur avec discret\npage "rapide" dans la barre du systeme avec icone "clock" :\n    titre "Rapide"\n    lien "Accueil" vers "accueil"\n${P}`);
+    const app = p.lire('Essai/EssaiApp.swift');
+    expect(app).toContain('WindowGroup(id: ResidenceHumalis.fenetre)');
+    expect(app).toContain('PiedDeLaBarreHumalis()');
+    const f = formes(p);
+    expect(f).toContain('NSApp.setActivationPolicy(');
+    expect(f).toContain('func applicationShouldTerminate(');
+    expect(f).toContain('func applicationShouldHandleReopen(');
+    // Un lien touché dans la petite fenêtre montre la grande.
+    expect(p.lire('Essai/Humalis/Routes.swift')).toContain('ResidenceHumalis.apresUnLien()');
+  });
+
+  it('l’application renommée ou déplacée se réinscrit au démarrage ; retirée par la personne, elle ne revient pas', () => {
+    const f = formes(apple(`lancer au demarrage de l'ordinateur\n${P}`));
+    expect(f).toContain('defauts.string(forKey: "humalis.demarrage.lieu") != lieu');
+    expect(f).toContain('case .enabled, .notFound:');
+  });
+
+  it('la petite fenêtre de la barre garde le verre du système, son titre et ses boutons, même avec un thème', () => {
+    const p = apple(`theme :\n    couleur fond clair "#F5F5F7" sombre "#0C0C0E"\n    couleur texte clair "#1D1D1F" sombre "#F5F5F7"\n    couleur principal "#E1262D"\n    police texte "Essai" depuis "./essai.woff2"\nlancer au demarrage de l'ordinateur avec discret\npage "rapide" dans la barre du systeme :\n    titre "Rapide"\n    lien "Accueil" vers "accueil"\n${P}`);
+    const page = p.lire('Essai/Pages/PageRapide.swift');
+    expect(page).toContain('PageHumalis(titre: "Rapide", barre: true)');
+    expect(page).toContain('.font(Font.headline)');
+    expect(page).not.toContain('PolicesHumalis');
+    expect(page).not.toContain('Couleurs.accent');
+    expect(page).not.toContain('.buttonStyle(.plain)');
+    expect(p.lire('Essai/Pages/PageAccueil.swift')).toContain('PageHumalis(titre: "Accueil")');
+    // Le fond du thème reste aux pages de l'application.
+    expect(p.lire('Essai/Humalis/Interface.swift')).toContain('if barre { pageDeLaBarre } else {');
+    expect(formes(p)).toContain('Text(verbatim: "Quitter " + ');
+  });
+
+  it('des notifications et une forme de la barre : le délégué des formes sait lire une notification', () => {
+    const p = apple(`lancer au demarrage de l'ordinateur avec discret\npage "rapide" dans la barre du systeme :\n    titre "Rapide"\n${P}    bouton "Activer"\n    quand l'utilisateur clique sur "Activer" :\n        activer notifications\n\nserveur "s" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        connecte peut lire note\n`);
+    expect(formes(p)).toContain('UNUserNotificationCenterDelegate');
+    expect(formes(p)).toContain('import UserNotifications');
+  });
+
+  it('« en arriere plan » dans un « sur application : » de la page : écrit pour l’application, absent du site', () => {
+    const source = `variable reste = 12 avec partagee\npage "accueil" :\n    titre "Accueil"\n    sur application :\n        en arriere plan :\n            changer reste par reste + 1\n`;
+    const p = apple(source);
+    expect([...p.fichiers.values()].join('\n')).toContain('func tacheArrierePlanHumalis() async');
+    expect(JSON.stringify(pourLaCible(compiler(source).application!, 'web'))).not.toContain('arrierePlan');
+    // Dans un vrai bloc, la règle reste.
+    const dans = compiler('page "accueil" :\n    titre "Accueil"\n    bloc :\n        en arriere plan :\n            vibrer\n').diagnostics;
+    expect(dans.some((d) => d.message.includes('s’écrit directement dans la page'))).toBe(true);
+  });
+
   it('partage reçu : une extension de partage iPhone et Mac, lue par l’application', () => {
     const p = apple(`variable notes = [] avec partagee\nquand on partage vers l'application :\n    ajouter partage.texte a notes\n${P}`);
     expect(p.lire('Info-EssaiPartage.plist')).toContain('com.apple.share-services');

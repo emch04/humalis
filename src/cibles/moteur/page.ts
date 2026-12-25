@@ -1738,9 +1738,16 @@ ${this.avecPlanificateur(corps.texte())}}
   private titreDeLApercu(): string | undefined {
     const titre = this.ecran.apercu?.titre;
     if (titre?.type !== 'texte' || !titre.versions) return undefined;
+    return this.titreComplet(expressionJs(titre, this.contexte));
+  }
+
+  /**
+   * Le titre de l'onglet, complété du nom du site comme le HTML de départ (titreComplet de publication.ts). Un titre
+   * encore vide (une lecture en route) reste vide : l'onglet garde alors le sien.
+   */
+  private titreComplet(texte: string): string {
     const nom = this.moteur.nomSite;
-    const texte = expressionJs(titre, this.contexte);
-    return nom ? `((titre) => (titre.includes(${chaine(nom)}) ? titre : titre + ${chaine(` | ${nom}`)}))(String(${texte}))` : texte;
+    return nom ? `((titre) => (!titre.trim() || titre.includes(${chaine(nom)}) ? titre : titre + ${chaine(` | ${nom}`)}))(String(${texte}))` : texte;
   }
 
   private elementM(noeud: Element, env: Environnement | null): MElement {
@@ -1766,7 +1773,8 @@ ${this.avecPlanificateur(corps.texte())}}
         // Une page qui a un aperçu (« apercu : titre "…" en anglais "…" ») : l'onglet suit l'aperçu, dans la langue choisie,
         // comme le HTML de départ ; sinon, son premier titre.
         const apercu = niveau === 1 ? this.titreDeLApercu() : undefined;
-        const suivi = apercu ?? (this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}` : contenuJs(noeud.contenu, this.contexte));
+        const premier = contenuJs(noeud.contenu, this.contexte);
+        const suivi = apercu ?? this.titreComplet(this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${premier}` : premier);
         return el(`h${niveau}`, this.communM(noeud, [], env), contenu, dyn || apercu ? [`titreDeLaPage(() => ${suivi});`] : undefined);
       }
       case 'texte':

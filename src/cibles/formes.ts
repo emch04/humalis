@@ -88,6 +88,7 @@ function formesDuProgramme(application: Application): { forme: Forme; quoi: stri
   for (const o of f?.fichiersOuverts ?? []) ajouter('fichierOuvert', `l'ouverture des fichiers ${o.extensions.join(', ')}`, o.ligne);
   for (const b of f?.boutonsNotification ?? []) ajouter('boutonsNotification', `le bouton « ${b.bouton} » d'une notification`, b.ligne);
   for (const d of f?.donneesLocales ?? []) ajouter('donneeLocale', `la donnée locale « ${d.nom} »`, d.ligne);
+  for (const e of application.barresOtees ?? []) ajouter('barreSysteme', `la page « ${e.nom} » dans la barre du système`, e.ligne);
   for (const e of application.ecrans) {
     if (e.barreSysteme) ajouter('barreSysteme', `la page « ${e.nom} » dans la barre du système`, e.ligne);
     if (e.appareil) ajouter(e.appareil, `la page « ${e.nom} » sur ${e.appareil === 'montre' ? 'la montre' : 'la télévision'}`, e.ligne);
@@ -134,6 +135,8 @@ export function verifierFormesPourLaCible(application: Application, cible: strin
       diagnostics.push({ gravite: 'erreur', ligne, message: `${quoi} : cela n'est pas encore disponible sur la cible ${NOMS_CIBLES[cible] ?? cible}, où c'est prévu. Cibles prévues : ${prevues.map((c) => NOMS_CIBLES[c] ?? c).join(', ')}.` });
     }
   }
+  const nombre = cible === 'desktop' ? application.ecrans.find((e) => e.barreSysteme?.nombre) : undefined;
+  if (nombre) diagnostics.push({ gravite: 'avertissement', ligne: nombre.ligne ?? 1, message: `la page « ${nombre.nom} » : avec Electron, le nombre à côté de l’icône n’est pas écrit, l’icône reste seule. Les cibles apple et windows l’écrivent.` });
   if (ignorees.length) diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `sur la cible ${NOMS_CIBLES[cible] ?? cible}, ${ignorees.length > 1 ? 'ces formes n\'existent pas et sont ignorées' : 'cette forme n\'existe pas et est ignorée'} : ${ignorees.join(', ')}.` });
   return diagnostics;
 }

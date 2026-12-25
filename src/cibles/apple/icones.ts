@@ -22,7 +22,7 @@ export const SYMBOLES: Record<string, string> = {
   son: 'speaker.wave.2', muet: 'speaker.slash', lecture_media: 'play', pause: 'pause', reculer: 'backward', avancer: 'forward',
   sous_titres: 'captions.bubble', plein_ecran: 'arrow.up.left.and.arrow.down.right', stop: 'stop', rafraichir: 'arrow.clockwise',
   plus_cercle: 'plus.circle', moins_cercle: 'minus.circle', points: 'ellipsis', points_verticaux: 'ellipsis', epingle: 'pin', drapeau: 'flag',
-  signet: 'bookmark', ampoule: 'lightbulb', bouclier: 'shield', graphique: 'chart.bar', courbe: 'chart.xyaxis.line', boutique: 'storefront',
+  signet: 'bookmark', ampoule: 'lightbulb', bouclier: 'shield', graphique: 'chart.bar', courbe: 'chart.xyaxis.line', pouls: 'waveform.path.ecg', boutique: 'storefront',
   lien_externe: 'arrow.up.right.square', volet: 'sidebar.left', replier_volet: 'sidebar.left', deplier_volet: 'sidebar.left',
   tableau_de_bord: 'rectangle.3.group', boite: 'shippingbox',
 };

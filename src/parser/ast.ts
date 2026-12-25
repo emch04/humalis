@@ -1279,8 +1279,8 @@ export interface Page {
   reglages?: boolean;
   /** « page "x" en pleine fenetre : » : sur Apple et Windows, le contenu va jusqu'aux bords de la fenêtre. */
   pleineFenetre?: boolean;
-  /** « page "rapide" dans la barre du systeme avec icone "horloge" : » : barre des menus du Mac, zone de notification. */
-  barreSysteme?: { icone?: string };
+  /** « page "rapide" dans la barre du systeme avec icone "horloge" et nombre reste : » : barre des menus du Mac, zone de notification ; « nombre » : une variable partagée, écrite à côté de l'icône. */
+  barreSysteme?: { icone?: string; nombre?: string; ligne: number };
   /** « page "x" sur montre : », « sur tele : » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
   /** « page "x" dessinee pour 1440 par 900 : » : sur Mac et Windows, le rendu suit le CSS au point près, à l'échelle de la fenêtre ; sur Windows, aussi la taille de la fenêtre qui s'ouvre. */

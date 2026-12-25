@@ -1280,14 +1280,23 @@ public static class CompteSecurise
     /// <summary>Le défi du pack, signé par une clé du compte ; null si le compte n'en a pas. Un refus lève sa raison.</summary>
     private static async Task<Fiche?> SignerPourLeCompte(string annulee)
     {
-        if (!CleAcces.Disponible) throw new ErreurHumalis(SansCle);
+        if (!CleAcces.Disponible) throw new CleIndisponible(SansCle);
         var (statut, defi) = await Session.Direct("/auth/webauthn/authenticate/options", "POST", new Fiche(), renouveler: true);
         if (statut == 400 || (statut == 409 && V.Champ(defi, "code") is null)) return null;
         if (statut == 401) throw new ErreurHumalis("Connectez-vous pour continuer.", statut: 401);
+        // Le compte a des clés, mais aucune ne signe à cette adresse : l'API le dit avec un code.
+        if (statut == 409) throw new CleIndisponible(RaisonDe(statut, defi, PreuveRefusee));
         if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, defi, PreuveRefusee));
         try { return await CleAcces.Signer(DonneesDe(defi), Poignee()); }
-        catch (RefusCleAcces) { throw new ErreurHumalis(annulee); }
+        catch (RefusCleAcces) { throw new CleIndisponible(annulee); }
     }
+
+    /// <summary>Aucune clé de cet appareil n'a signé : annulée, perdue, ou née à une autre adresse. Un code de secours peut la remplacer.</summary>
+    private sealed class CleIndisponible(string raison) : Exception(raison);
+
+    /// <summary>La clé d'accès est perdue, ou ne signe pas ici : un code de secours la remplace une fois. Faux si la personne renonce.</summary>
+    private static async Task<bool> DemanderSecours() =>
+        await DemanderCodeEnvoye("Confirmez que c’est bien vous", "Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.", "Confirmer", code => Session.Direct("/auth/preuve-secours", "POST", V.FicheDe(("code", code.Trim()))), 64) is not null;
 
     /// <summary>
     /// « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
@@ -1305,18 +1314,32 @@ public static class CompteSecurise
     /// <summary>La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre.</summary>
     public static async Task Prouver()
     {
-        var signee = await SignerPourLeCompte(SansPreuve) ?? throw new ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.");
+        Fiche? lue;
+        try { lue = await SignerPourLeCompte(SansPreuve); }
+        catch (CleIndisponible perdue)
+        {
+            if (await DemanderSecours()) return;
+            throw new ErreurHumalis(perdue.Message);
+        }
+        var signee = lue ?? throw new ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.");
         var (statut, corps) = await Session.Direct("/auth/preuve-recente", "POST", V.FicheDe(("assertionHex", EnHexa(signee))));
         if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, corps, PreuveRefusee));
     }
 
-    /// <summary>Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Null si la personne renonce.</summary>
+    /// <summary>Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon un code de secours, ou le mot de passe. Null si la personne renonce.</summary>
     private static async Task<(int statut, object? corps)?> OptionsDeLApi()
     {
         const string chemin = "/auth/webauthn/register/options";
         var reponse = await Session.Direct(chemin, "POST", new Fiche(), renouveler: true);
         if (reponse.statut != 403 || V.Champ(reponse.corps, "code") is not null) return reponse;
-        if (await SignerPourLeCompte("La création de la clé d'accès a été annulée.") is { } signee) return await Session.Direct(chemin, "POST", V.FicheDe(("assertionHex", EnHexa(signee))));
+        Fiche? signee;
+        try { signee = await SignerPourLeCompte("La création de la clé d'accès a été annulée."); }
+        catch (CleIndisponible perdue)
+        {
+            if (await DemanderSecours()) return await Session.Direct(chemin, "POST", new Fiche());
+            throw new ErreurHumalis(perdue.Message);
+        }
+        if (signee is not null) return await Session.Direct(chemin, "POST", V.FicheDe(("assertionHex", EnHexa(signee))));
         var saisi = await MotDePasse("Confirmez votre mot de passe");
         return saisi is null ? null : await Session.Direct(chemin, "POST", V.FicheDe(("password", saisi)));
     }
@@ -1468,11 +1491,12 @@ public static class CompteSecurise
         DemanderCodeEnvoye("Changer le mot de passe", new Moyen("email", true, indice).Phrase, "Changer", action);
 
     /// <summary>Un code demandé une fois : la fenêtre reste tant qu'il est refusé. Rend la réponse, ou null si la personne ferme.</summary>
-    private static Task<object?> DemanderCodeEnvoye(string titre, string explication, string valider, Func<string, Task<(int statut, object? corps)>> action)
+    private static Task<object?> DemanderCodeEnvoye(string titre, string explication, string valider, Func<string, Task<(int statut, object? corps)>> action, int longueur = 9)
     {
         var fin = new TaskCompletionSource<object?>();
         var fenetre = new Fenetre(titre, () => fin.TrySetResult(null));
         var (bloc, entree) = Saisie("Code");
+        entree.MaxLength = longueur;
         var envoi = Bouton(valider, true);
         async void Verifier()
         {

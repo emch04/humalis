@@ -88,6 +88,7 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ["Confirmez que c'est bien vous", "Confirme que c'est bien toi"],
   ['Cet appareil ne peut pas vérifier votre identité.', 'Cet appareil ne peut pas vérifier ton identité.'],
   ["Confirmez-la avec votre clé d'accès", "Confirme-la avec ta clé d'accès"],
+  ["Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.", "Tu n'as plus ta clé d'accès ? Écris un de tes codes de secours. Chacun ne sert qu'une fois."],
   ["Vous n'avez pas confirmé : rien n'a été fait.", "Tu n'as pas confirmé : rien n'a été fait."],
   ['ajoutez-en une, puis recommencez.', 'ajoutes-en une, puis recommence.'],
   ['avant de la lire. Recommencez : une autre clé sera créée.', 'avant de la lire. Recommence : une autre clé sera créée.'],

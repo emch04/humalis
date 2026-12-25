@@ -364,7 +364,7 @@ public sealed class ZoneNotification : IDisposable
     private Window? petite;
     private DateTime cacheeA;
 
-    public ZoneNotification(string infobulle, string? nomIcone, Func<PageHumalis?>? fabrique, Action ouvrir, Action quitter)
+    public ZoneNotification(string infobulle, string? nomIcone, Func<PageHumalis?>? fabrique, Action ouvrir, Action quitter, Signal? nombre = null)
     {
         this.fabrique = fabrique;
         this.ouvrir = ouvrir;
@@ -383,7 +383,49 @@ public sealed class ZoneNotification : IDisposable
             else Basculer();
         };
         icone.Visible = true;
+        if (nombre is null) return;
+        seule = icone.Icon;
+        nombre.Change += n => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Compter(infobulle, V.N(n)));
+        Compter(infobulle, V.N(nombre.Valeur));
     }
+
+    private System.Drawing.Icon? seule;
+
+    /// <summary>« et nombre … » : écrit dans une pastille sur l'icône, et dans son aide ; zéro laisse l'icône seule.</summary>
+    private void Compter(string nom, double n)
+    {
+        var texte = n > 99 ? "99+" : V.T(Math.Floor(n));
+        var aide = n > 0 ? nom + " : " + V.T(Math.Floor(n)) : nom;
+        icone.Text = aide.Length > 63 ? aide[..63] : aide;
+        var avant = icone.Icon;
+        if (n <= 0 || seule is null) icone.Icon = seule;
+        else
+        {
+            using var image = new System.Drawing.Bitmap(32, 32);
+            using (var g = System.Drawing.Graphics.FromImage(image))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.DrawIcon(seule, new System.Drawing.Rectangle(0, 0, 32, 32));
+                var large = texte.Length > 2 ? 32 : texte.Length > 1 ? 24 : 19;
+                using var fond = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(196, 43, 28));
+                using var police = new System.Drawing.Font("Segoe UI", 15, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+                using var centre = new System.Drawing.StringFormat { Alignment = System.Drawing.StringAlignment.Center, LineAlignment = System.Drawing.StringAlignment.Center, FormatFlags = System.Drawing.StringFormatFlags.NoWrap };
+                var pastille = new System.Drawing.Rectangle(32 - large, 13, large, 19);
+                g.FillEllipse(fond, new System.Drawing.Rectangle(pastille.X, pastille.Y, 19, 19));
+                g.FillEllipse(fond, new System.Drawing.Rectangle(pastille.Right - 19, pastille.Y, 19, 19));
+                g.FillRectangle(fond, new System.Drawing.Rectangle(pastille.X + 9, pastille.Y, Math.Max(1, large - 18), 19));
+                g.DrawString(texte, police, System.Drawing.Brushes.White, pastille, centre);
+            }
+            var poignee = image.GetHicon();
+            try { using var passagere = System.Drawing.Icon.FromHandle(poignee); icone.Icon = (System.Drawing.Icon)passagere.Clone(); }
+            finally { DestroyIcon(poignee); }
+        }
+        if (avant is not null && !ReferenceEquals(avant, seule)) avant.Dispose();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr poignee);
 
     private void Basculer()
     {

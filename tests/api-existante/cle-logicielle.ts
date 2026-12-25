@@ -23,6 +23,8 @@ export function creerAppareil(origine: string) {
     cles,
     /** « annuler » : la personne ferme la fenêtre du système. */
     annuler: false,
+    /** La clé n'est plus sur cet appareil : créer marche, signer se ferme sans réponse. */
+    annulerSignature: false,
     demandes: [] as string[],
     /** Un identifiant dont la forme en base64url contient « -- » (un filtre le prendrait pour du SQL). */
     tirets: false,
@@ -51,7 +53,7 @@ export function creerAppareil(origine: string) {
     },
     async get({ publicKey: o }: any) {
       appareil.demandes.push('signer');
-      if (appareil.annuler) throw Object.assign(new Error('annulée'), { name: 'NotAllowedError' });
+      if (appareil.annuler || appareil.annulerSignature) throw Object.assign(new Error('annulée'), { name: 'NotAllowedError' });
       const permises = (o.allowCredentials ?? []).map((c: any) => octets(c.id).toString('base64url'));
       const id = [...cles.keys()].find((c) => permises.length === 0 || permises.includes(c));
       if (!id) throw Object.assign(new Error('aucune clé'), { name: 'NotAllowedError' });

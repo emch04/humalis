@@ -10,6 +10,7 @@
  */
 
 import { LISTE_MAC } from './mises-a-jour.js';
+import { fichierMac } from './xcode.js';
 
 /** Les réglages d'export d'Xcode (xcodebuild -exportArchive -exportOptionsPlist). */
 export function reglagesExport(methode: 'app-store-connect' | 'developer-id', equipe: string | undefined, destination: 'export' | 'upload' = 'export'): string {
@@ -35,7 +36,9 @@ export function reglagesExport(methode: 'app-store-connect' | 'developer-id', eq
 }
 
 /** publier.sh : archive, export, installateur Mac, notarisation. */
-export function scriptPublier(nom: string, misesAJour?: string): string {
+export function scriptPublier(nom: string, misesAJour?: string, nomAffiche: string = nom): string {
+  // Entre guillemets du script : rien n'y est exécuté.
+  const mac = fichierMac(nomAffiche).replace(/[\\"$`]/g, '\\$&');
   return `#!/bin/sh
 # Produit par Humalis : publier l'application (voir LISEZMOI.md, « Signer et publier »).
 #   sh publier.sh ipa       l'iPhone et l'iPad : build/ipa/${nom}.ipa
@@ -103,10 +106,10 @@ case "$mode" in
     if [ -n "\${HUMALIS_SIGNATURE_INSTALLEUR:-}" ]; then
       # Hors du Mac App Store : l'application est signée « Developer ID », puis l'installateur, puis notarisé.
       exporter "build/${nom}-macOS.xcarchive" publier/mac.plist build/mac
-      application="build/mac/${nom}.app"
+      application="build/mac/${mac}"
     else
       # Sans certificat d'installateur : l'application de l'archive, signée par l'équipe, pour ses propres Mac.
-      application="build/${nom}-macOS.xcarchive/Products/Applications/${nom}.app"
+      application="build/${nom}-macOS.xcarchive/Products/Applications/${mac}"
     fi
     mkdir -p build/pkg
     rm -f "build/pkg/${nom}.pkg"
@@ -124,7 +127,7 @@ case "$mode" in
     fi
     echo "PKG : build/pkg/${nom}.pkg"
     ;;
-${misesAJour ? miseAJourMac(nom, misesAJour) : ''}  *)
+${misesAJour ? miseAJourMac(nom, misesAJour, mac) : ''}  *)
     echo "Utilisation : sh publier.sh ipa | envoyer | pkg${misesAJour ? ' | maj' : ''}" >&2
     exit 2
     ;;
@@ -133,7 +136,7 @@ esac
 }
 
 /** « sh publier.sh maj » : l'archive .zip signée et la liste des versions, à déposer à l'adresse de « mises a jour depuis ». */
-function miseAJourMac(nom: string, adresse: string): string {
+function miseAJourMac(nom: string, adresse: string, mac: string): string {
   const depuis = `'${adresse.replaceAll("'", "'\\''")}'`;
   return `  maj)
     [ -f "\${HUMALIS_CLE_MISES_A_JOUR:-}" ] || { echo "HUMALIS_CLE_MISES_A_JOUR manque : le fichier mises-a-jour.cle (« humalis signer cles-application »)." >&2; exit 2; }
@@ -147,13 +150,13 @@ function miseAJourMac(nom: string, adresse: string): string {
     archiver macOS
     if [ -n "$cle" ]; then
       exporter "build/${nom}-macOS.xcarchive" publier/mac.plist build/mac
-      application="build/mac/${nom}.app"
+      application="build/mac/${mac}"
       ditto -c -k --sequesterRsrc --keepParent "$application" build/a-notariser.zip
       xcrun notarytool submit build/a-notariser.zip --key "$HUMALIS_ASC_CLE" --key-id "$HUMALIS_ASC_CLE_ID" --issuer "$HUMALIS_ASC_EMETTEUR" --wait
       xcrun stapler staple "$application"
       rm -f build/a-notariser.zip
     else
-      application="build/${nom}-macOS.xcarchive/Products/Applications/${nom}.app"
+      application="build/${nom}-macOS.xcarchive/Products/Applications/${mac}"
       echo "Sans la clé d'App Store Connect, l'application n'est pas notarisée : pour vos propres Mac seulement." >&2
     fi
     version="$(plutil -extract CFBundleShortVersionString raw "$application/Contents/Info.plist")"

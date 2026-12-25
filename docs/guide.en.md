@@ -6747,7 +6747,8 @@ parameters. A restricted page stays restricted. With
 `https://example.com/test/produit/42` open the app too. Compile with `--equipe` and publish on
 the site the file written to `a-publier-sur-le-site/`.
 
-`en arriere plan :`, directly in a page, says what the app does when the system wakes it.
+`en arriere plan :`, directly in a page (or in a `sur application :` of the page, for a program that
+also makes a site), says what the app does when the system wakes it.
 The system picks the moment: never before 15 minutes, often much later. This block only
 sees `avec partagee` variables, since no page is open. On Mac, the app must be open. On
 Windows, it is a scheduled task of the signed-in person, every 15 minutes, that starts the app
@@ -9123,6 +9124,12 @@ page "accueil" :
 - `/auth/preuve-recente` receives `{ "assertionHex": "…" }`: the passkey's answer, as JSON then in
   hexadecimal. The challenge comes from `/auth/webauthn/authenticate/options`. The API checks the
   signature and chooses how long the proof lasts.
+- **The passkey is lost**, or it was created at another address: the person types one of their
+  backup codes. On the web, it is a button in the same window; elsewhere, the code window opens
+  when no passkey has signed. `/auth/preuve-secours` receives `{ "code": "…" }`. If the API accepts
+  it, the request is sent again, or the new passkey is created. The API decides whether a code is
+  still valid: a code works only once. An API answers 409 with a `code` when the account's passkeys
+  cannot sign at its address.
 - On iPhone, Mac, Android and in the desktop app, the program must have `ajouter cle d'acces` or
   `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple,
   compile with `--equipe`. On Android, the API must accept the app's origin
@@ -10592,7 +10599,7 @@ page "compte" :
 | Sentence | What it is | Platforms |
 |---|---|---|
 | `widget "…" :` | a widget (`avec taille petite`, `moyenne`, `grande`; `vers "page"`; `actualiser toutes les 30 minutes`, 15 at least) | iPhone, iPad, Mac, Android |
-| `page "…" dans la barre du systeme avec icone "…" :` | the Mac menu bar, the notification area | Mac, Windows, Linux |
+| `page "…" dans la barre du systeme avec icone "…" :` (`et nombre reste`: a shared variable, written next to the icon; zero shows nothing; not with Electron) | the Mac menu bar, the notification area | Mac, Windows, Linux |
 | `quand on partage vers l'application :` | other apps' Share button (`partage.texte`, `partage.lien`, `partage.fichier`) | iPhone, Mac, Android, Windows |
 | `page "…" sur montre :`, `page "…" sur tele :` | the watch app, the TV app | Apple Watch, Wear OS, Apple TV, Android TV |
 | `clavier "…" :` with `touche "…" ecrit "…"` | a custom keyboard | iPhone, iPad, Android |
@@ -10624,7 +10631,7 @@ and images they use: they add very little to the size of the app.
 | Form | On Apple | Limit |
 |---|---|---|
 | widget | WidgetKit, small, medium and large; in a drawn app it follows the project's CSS, light and dark (`.humalis-widget` is its block, `100vh` its height); redrawn as soon as a shared variable changes | at least 15 minutes between refreshes |
-| system bar | `MenuBarExtra` on Mac | Mac only |
+| system bar | `MenuBarExtra` on Mac; the small window takes the height of its page | Mac only |
 | share received | share extension, iPhone and Mac | on iPhone, read when returning to the app |
 | watch, TV | watchOS app bundled in the iPhone app; tvOS app (`-scheme …Tele`) | no clipboard, share sheet or external link |
 | keyboard | keyboard extension, with the globe to switch keyboards | iPhone and iPad |
@@ -10632,7 +10639,7 @@ and images they use: they add very little to the size of the app.
 | icon shortcuts | `UIApplicationShortcutItems` | iPhone and iPad |
 | voice command | App Intents and `AppShortcuts`; `dire` is Siri's answer, elsewhere the device's voice | Siri asks for a `{…}` right after the phrase |
 | file opened | document types, read in place | |
-| startup | `SMAppService`; `discret` closes the window at startup | Mac only |
+| startup | `SMAppService`; `discret` closes the window at startup. With a page in the system bar, the app stays there: without a window, it leaves the Dock; ⌘Q closes its windows; "Quit", under the icon, stops it | Mac only |
 | notification buttons | categories `humalis.boutons.Accepter\|Refuser` | |
 | system search | Core Spotlight, on the title | |
 | tile | Control Center `ControlWidget` | iOS 18 or later |
@@ -11752,7 +11759,8 @@ an opened file, a right-click or a notification button is passed to the window a
 
 - `page "…" dans la barre du systeme`: an icon in the notification area. A click opens the
   page in a small window next to the icon; right-click offers Open and Quit. Closing the
-  app's window hides it without stopping it.
+  app's window hides it without stopping it. `et nombre reste` puts the value in a badge on the
+  icon, and in its tooltip.
 - `raccourcis de l'icone`: the jump list of the taskbar button.
 - `quand on ouvre un fichier`: the app appears in "Open with" for these extensions.
   Windows 10 and 11 let the person choose the default app.

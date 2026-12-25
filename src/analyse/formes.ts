@@ -97,6 +97,15 @@ export function analyserFormes(programme: Programme, analyserCommePage: (page: P
     if (!listes.has(liste)) erreur(`« ${liste} » n'est ni une variable partagée ni une source : en dehors d'une page, une liste se déclare en haut du fichier (variable ${liste} = [] avec partagee), ou se lit d'une source.${proposerNom(liste, listes)}`, ligne);
   };
 
+  // « et nombre reste » : écrit à côté de l'icône, page fermée comprise. Seule une variable partagée existe alors.
+  for (const p of programme.pages) {
+    const nombre = p.barreSysteme?.nombre;
+    if (nombre !== undefined && !programme.partages.some((v) => v.nom === nombre)) {
+      const noms = new Set(programme.partages.map((v) => v.nom));
+      erreur(`le nombre à côté de l'icône est une variable partagée : déclarez « ${nombre} » en haut du fichier (variable ${nombre} = 0 avec partagee).${proposerNom(nombre, noms)}`, p.barreSysteme!.ligne);
+    }
+  }
+
   if (formes) {
     unique(formes.widgets, 'le widget');
     unique(formes.activites, 'l’activité');

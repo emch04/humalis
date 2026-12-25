@@ -773,6 +773,9 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
   });
   e.ligne();
   e.ligne('/** Où en est la personne dans les pages. */');
+  // Une page touchée dans la petite fenêtre de la barre des menus s'ouvre dans la grande.
+  const residente = application.formes?.demarrage?.discret === true && application.ecrans.some((x) => x.barreSysteme);
+  const DEPUIS_LA_BARRE = '#if os(macOS) && !HUMALIS_AUTRE_CIBLE\n      defer { ResidenceHumalis.apresUnLien() }\n      #endif';
   e.ligne('@MainActor @Observable final class Routeur {');
   e.indenter(() => {
     e.ligne('static let commun = Routeur()');
@@ -795,6 +798,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne('#endif');
     };
     e.bloc('func aller(_ route: Route, ancre: String? = nil) {', () => {
+      if (residente) e.ligne(DEPUIS_LA_BARRE);
       apresLaFenetre('aller(route, ancre: ancre)');
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); self.ancre = ancre; return }');
       e.ligne('if route == .accueilHumalis { chemin = []; self.ancre = ancre; return }');
@@ -813,6 +817,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     });
     e.ligne();
     e.bloc('/** Un lien du menu, ou venu d\'une autre application : la pile repart de cette page. Un onglet s\'ouvre à sa place. */\n  func allerAuMenu(_ route: Route) {', () => {
+      if (residente) e.ligne(DEPUIS_LA_BARRE);
       apresLaFenetre('allerAuMenu(route)');
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = rangDeLOnglet(route) { choisirOnglet(rang); return }');
       e.ligne('avant = [:]');
@@ -1237,7 +1242,7 @@ struct ${nom}App: App {${notifications || fonds.formes?.delegue ? `
     #endif
 ${inscrire}
     var body: some Scene {
-        WindowGroup {
+        WindowGroup${fonds.formes?.residente ? '(id: ResidenceHumalis.fenetre)' : ''} {
             ${racineScene}
         }${fonds.liens ? `
         .handlesExternalEvents(matching: ["*"])` : ''}${aLaPhase}${tacheFond}
@@ -2194,7 +2199,7 @@ import TexturesHumalis
   });
   if (options.essaisUi !== undefined) fichiers.set(`${nom}Essais/Parcours.swift`, options.essaisUi);
   // Publier : l'IPA (App Store, TestFlight) et l'installateur Mac, en une commande (publier.sh).
-  fichiers.set('publier.sh', scriptPublier(nom, misesAJour?.adresse));
+  fichiers.set('publier.sh', scriptPublier(nom, misesAJour?.adresse, nomAffiche));
   fichiers.set('publier/ipa.plist', reglagesExport('app-store-connect', options.equipe));
   fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));

@@ -1114,7 +1114,7 @@ export class GenerateurPage implements HotePage {
         e.ligne('}');
       } else {
         const groupe = this.parametres !== undefined || this.nomForce !== undefined;
-        e.ligne(groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}) {`);
+        e.ligne(groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}${this.ecran.barreSysteme ? ', barre: true' : ''}) {`);
         if (groupe && this.ancree(attaches)) e.ligne(`  AncreHumalis()${this.app.cssExact ? '.itemHumalis(.absent)' : ''}`);
         for (const l of corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2));
         e.ligne('}');
@@ -2255,7 +2255,9 @@ export class GenerateurPage implements HotePage {
         e.indenter(() => {
           const aTaille = noeud.options.some((o) => o.nom === 'taille');
           const police = this.app.policeTitres;
-          if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}${this.app.graisseTitres !== undefined ? `, ${this.app.graisseTitres}` : ''}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
+          // La petite fenêtre de la barre des menus a l'allure du système : son titre est celui d'un panneau.
+          if (this.ecran.barreSysteme) e.ligne('.font(Font.headline)'); // « .font(.headline) » prendrait la police du thème.
+          else if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}${this.app.graisseTitres !== undefined ? `, ${this.app.graisseTitres}` : ''}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
           // La graisse du fichier des titres, s'il dit la sienne ; le gras sinon.
           if (this.app.graisseTitres === undefined) e.ligne('.bold()');
           e.ligne('.accessibilityAddTraits(.isHeader)');
@@ -2350,7 +2352,7 @@ export class GenerateurPage implements HotePage {
       ...this.desactive(noeud),
       ...nomLu,
       ...(enfonce !== undefined ? [`.accessibilityAddTraits(${enfonce} ? .isSelected : [])`, `.background(RoundedRectangle(cornerRadius: 8).fill(${enfonce} ? Couleurs.accent.opacity(0.25) : Color.clear))`] : []),
-      ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
+      ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : this.ecran.barreSysteme ? ['.tint(.primary)'] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
       ...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []),
       ...raccourci,
       ...survol,
@@ -2376,7 +2378,7 @@ export class GenerateurPage implements HotePage {
     e.indenter(() => this.ecrireLibelle(e, noeud));
     e.ligne('}');
     const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
-    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
+    this.modifieurs(e, noeud.options, 'lien', [...(this.ecran.barreSysteme ? ['.tint(.primary)'] : ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)'])]), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
   }
 
   /** Ce que fait un lien : ses événements, puis la page, l'adresse externe ou l'ancre où il mène. */

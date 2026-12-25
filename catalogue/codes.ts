@@ -856,6 +856,7 @@ export const CODES: Record<string, string> = {
   "forme-page-inconnue": "HUM-0644",
   "forme-deux-fois": "HUM-0645",
   "forme-liste-inconnue": "HUM-0646",
+  "forme-barre-nombre": "HUM-4252",
   "raccourcis-trop": "HUM-0647",
   "activite-inconnue": "HUM-0648",
   "bouton-notification-orphelin": "HUM-0649",

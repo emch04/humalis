@@ -2031,7 +2031,18 @@ struct PageHumalis<Contenu: View>: View {
     var racine: RacinePageHumalis = .defilement
     /** « en pleine fenetre » : le contenu va jusqu'aux bords. */
     var pleineFenetre = false
+    /** La petite fenêtre de la barre des menus : le verre du système, ses espaces et ses boutons, sans le fond du thème. */
+    var barre = false
     @ViewBuilder let contenu: () -> Contenu
+
+    private var pageDeLaBarre: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { contenu() }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
 
     private var natif: Bool {
         #if os(iOS)
@@ -2063,6 +2074,10 @@ struct PageHumalis<Contenu: View>: View {
     }
 
     var body: some View {
+        if barre { pageDeLaBarre } else { page }
+    }
+
+    private var page: some View {
         Group {
             if natif {
                 pageNative.navigationTitle(titre)

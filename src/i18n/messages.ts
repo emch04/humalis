@@ -165,6 +165,8 @@ export const MESSAGES: Versions[] = [
   { fr: "Cette action est sensible. Confirmez-la avec votre clé d'accès : Face ID, Touch ID ou Windows Hello.", en: 'This action is sensitive. Confirm it with your passkey: Face ID, Touch ID or Windows Hello.' },
   { fr: 'Confirmer', en: 'Confirm' },
   { fr: 'Annuler', en: 'Cancel' },
+  { fr: "Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.", en: 'No longer have your passkey? Enter one of your backup codes. Each one works only once.' },
+  { fr: "Ce code de secours n'est pas accepté.", en: 'This backup code is not accepted.' },
   { fr: "Vous n'avez pas confirmé : rien n'a été fait.", en: 'You did not confirm: nothing was done.' },
   { fr: "La confirmation n'a pas été acceptée. Réessayez.", en: 'The confirmation was not accepted. Try again.' },
   { fr: "Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.", en: 'This action requires a passkey, and this account has none: add one, then start again.' },

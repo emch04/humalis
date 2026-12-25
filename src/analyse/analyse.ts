@@ -3679,7 +3679,7 @@ class AnalysePage {
     }
 
     let implicite: { nom: string; type: TypeValeur } | undefined;
-    if (evenement.genre === 'arrierePlan' && (place.genre !== 'page' || this.pileBlocs.length > 0)) {
+    if (evenement.genre === 'arrierePlan' && (place.genre !== 'page' || this.pileBlocs.some((b) => b.plateforme === undefined))) {
       this.erreur('« en arriere plan : » s’écrit directement dans la page, hors de tout bloc et de toute boucle.', evenement.ligne);
     }
     if (evenement.genre === 'soumission') {

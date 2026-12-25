@@ -1363,6 +1363,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Base64
 import android.util.Log
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CredentialManager
@@ -1382,6 +1392,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.domerrors.InvalidStateError
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import java.security.MessageDigest
+import kotlinx.coroutines.launch
 
 private val NON_GEREE: String get() = "Cet appareil ne gère pas les clés d'accès."
 
@@ -1401,6 +1412,8 @@ private fun activiteOuRefus() = Activite.courante ?: throw ErreurHumalis("La fen
 // rangent leur valeur sous « data ». Un serveur Humalis, lui, répond sur /auth/cle-acces.
 
 private val SANS_PREUVE: String get() = "Vous n'avez pas confirmé : rien n'a été fait."
+/** Aucune clé de cet appareil n'a signé : annulée, perdue, ou née à une autre adresse. Un code de secours peut la remplacer. */
+private class CleIndisponible(val raison: String) : Exception(raison)
 private val PREUVE_REFUSEE: String get() = "La confirmation n'a pas été acceptée. Réessayez."
 
 /** Cette API n'a pas cette route. */
@@ -1411,28 +1424,65 @@ private fun enHexa(json: String) = json.toByteArray(Charsets.UTF_8).joinToString
 
 /** Le défi du pack, signé par une clé du compte ; null si le compte n'en a pas. */
 private suspend fun signerPourLeCompte(annulee: String): String? {
-    if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
+    if (Build.VERSION.SDK_INT < 28) throw CleIndisponible(NON_GEREE)
     val defi = Serveur.echange("/auth/webauthn/authenticate/options", "POST", fiche(), listOf("x-humalis-origine" to origineDeLApplication()))
     if (defi.first == 400 || (defi.first == 409 && champ(defi.second, "code") == null)) return null
     if (defi.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
+    // Le compte a des clés, mais aucune ne signe à cette adresse : l'API le dit avec un code.
+    if (defi.first == 409) throw CleIndisponible(raisonRefus(defi, PREUVE_REFUSEE))
     if (defi.first !in 200..299) throw ErreurHumalis(raisonRefus(defi, PREUVE_REFUSEE))
-    return signer(versJson(donneesDe(defi.second)), annulee)
+    return try { signer(versJson(donneesDe(defi.second)), annulee) } catch (e: ErreurHumalis) { throw CleIndisponible(e.raison) }
+}
+
+/** La clé d'accès est perdue, ou ne signe pas ici : un code de secours la remplace une fois. Faux si la personne renonce. */
+private suspend fun demanderSecours(): Boolean = demanderDansFenetre("Confirmez que c’est bien vous", false) { fenetre, fin ->
+    var code by remember { mutableStateOf("") }
+    var occupe by remember { mutableStateOf(false) }
+    val portee = rememberCoroutineScope()
+    val verifier: () -> Unit = {
+        if (!occupe && code.isNotBlank()) {
+            occupe = true
+            portee.launch {
+                try {
+                    val reponse = Serveur.echange("/auth/preuve-secours", "POST", fiche("code" to code.trim()))
+                    if (reponse.first in 200..299) fin(true) else fenetre.alerte = raisonRefus(reponse, "Ce code de secours n'est pas accepté.")
+                } catch (e: ErreurHumalis) {
+                    fenetre.alerte = SANS_REPONSE
+                }
+                occupe = false
+            }
+        }
+    }
+    Text("Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.")
+    ChampFenetre("Code de secours", code, { code = it.take(64) }, verifier, KeyboardType.Ascii)
+    Button(onClick = verifier, enabled = !occupe, modifier = Modifier.fillMaxWidth()) { Text("Confirmer") }
 }
 
 /** La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre. */
 suspend fun prouverParCle() {
-    if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) throw ErreurHumalis(SANS_PREUVE)
-    val signee = signerPourLeCompte(SANS_PREUVE) ?: throw ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.")
+    val signee = try {
+        if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) throw CleIndisponible(SANS_PREUVE)
+        signerPourLeCompte(SANS_PREUVE)
+    } catch (perdue: CleIndisponible) {
+        if (demanderSecours()) return
+        throw ErreurHumalis(perdue.raison)
+    } ?: throw ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.")
     val fin = Serveur.echange("/auth/preuve-recente", "POST", fiche("assertionHex" to enHexa(signee)))
     if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, PREUVE_REFUSEE))
 }
 
-/** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Null si la personne renonce. */
+/** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon un code de secours, ou le mot de passe. Null si la personne renonce. */
 private suspend fun optionsDeLApi(origine: List<Pair<String, String>>): Pair<Int, Any?>? {
     val chemin = "/auth/webauthn/register/options"
     val reponse = Serveur.echange(chemin, "POST", fiche(), origine)
     if (reponse.first != 403 || champ(reponse.second, "code") != null) return reponse
-    signerPourLeCompte("La création de la clé d'accès a été annulée.")?.let { return Serveur.echange(chemin, "POST", fiche("assertionHex" to enHexa(it)), origine) }
+    val signee = try {
+        signerPourLeCompte("La création de la clé d'accès a été annulée.")
+    } catch (perdue: CleIndisponible) {
+        if (demanderSecours()) return Serveur.echange(chemin, "POST", fiche(), origine)
+        throw ErreurHumalis(perdue.raison)
+    }
+    if (signee != null) return Serveur.echange(chemin, "POST", fiche("assertionHex" to enHexa(signee)), origine)
     val saisi = demanderMotDePasse("Confirmez votre mot de passe") ?: return null
     return Serveur.echange(chemin, "POST", fiche("password" to saisi), origine)
 }

@@ -1062,23 +1062,42 @@ export function creerCompteSecurise(o) {
   const absente = (reponse) => [404, 405, 501].includes(reponse.statut);
   const SANS_CLE_DU_COMPTE = () => "Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.";
 
+  /** Aucune clé de cet appareil n'a signé : annulée, ou perdue. */
+  class SignatureAbsente extends Error {}
+  /** Le compte a des clés, mais aucune ne signe à cette adresse : l'API le dit avec un code. */
+  const neSignePasIci = (refus) => refus.statut === 409 && refus.corps?.code !== undefined;
+
   /** Le défi du pack, signé par une clé du compte. « sansCle » : le compte n'en a pas. */
   async function signerPourLeCompte(annulee) {
     const defi = await appeler('/auth/webauthn/authenticate/options', {});
     const sansCle = !defi.ok && (defi.statut === 400 || (defi.statut === 409 && defi.corps?.code === undefined));
     if (!defi.ok) return { refus: defi, sansCle };
     const options = defi.corps.data ?? defi.corps;
-    return { reponse: await signerSurAppareil(options, options.allowCredentials ?? [], annulee) };
+    try {
+      return { reponse: await signerSurAppareil(options, options.allowCredentials ?? [], annulee) };
+    } catch (erreur) {
+      throw new SignatureAbsente(erreur?.message ?? annulee);
+    }
   }
 
-  /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Rien si la personne renonce. */
+  /** La clé d'accès est perdue, ou ne signe pas ici : un code de secours la remplace une fois (POST /auth/preuve-secours). Faux si la personne renonce. */
+  const demanderSecours = async () =>
+    (await demanderJusquAuBout('Confirmez que c’est bien vous', "Vous n'avez plus votre clé d'accès ? Écrivez un de vos codes de secours. Chacun ne sert qu'une fois.", saisie('Code de secours', { autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 64, required: true }), 'Confirmer', (code) => appeler('/auth/preuve-secours', { code: code.trim() }), "Ce code de secours n'est pas accepté.")) !== null;
+
+  /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon un code de secours, ou le mot de passe. Rien si la personne renonce. */
   async function optionsDeLApi() {
     const chemin = '/auth/webauthn/register/options';
     const reponse = await appeler(chemin, {});
     if (reponse.statut !== 403 || reponse.corps?.code !== undefined) return reponse;
-    const signee = await signerPourLeCompte("La création de la clé d'accès a été annulée.");
+    let signee;
+    try {
+      signee = await signerPourLeCompte("La création de la clé d'accès a été annulée.");
+    } catch (erreur) {
+      if (erreur instanceof SignatureAbsente && (await demanderSecours())) return appeler(chemin, {});
+      throw erreur;
+    }
     if (signee.reponse) return appeler(chemin, { assertionHex: enHexa(signee.reponse) });
-    if (!signee.sansCle) return signee.refus;
+    if (!signee.sansCle) return neSignePasIci(signee.refus) && (await demanderSecours()) ? appeler(chemin, {}) : signee.refus;
     const saisi = await motDePasse('Confirmez votre mot de passe');
     return saisi === null ? null : appeler(chemin, { password: saisi });
   }
@@ -1167,7 +1186,8 @@ export function creerCompteSecurise(o) {
       const confirmer = bouton('Confirmer', true, async () => {
         confirmer.disabled = true;
         try {
-          if (!saitLesCles()) return finir(SANS_CLE());
+          // Sans clé ici, la fenêtre reste : le code de secours est sur le bouton d'à côté.
+          if (!saitLesCles()) return fenetre.dire(SANS_CLE());
           const signee = await signerPourLeCompte(SANS_PREUVE());
           if (signee.sansCle) return finir(SANS_CLE_DU_COMPTE());
           const reponse = signee.reponse ? await appeler('/auth/preuve-recente', { assertionHex: enHexa(signee.reponse) }) : signee.refus;
@@ -1179,7 +1199,10 @@ export function creerCompteSecurise(o) {
         }
         confirmer.disabled = false;
       });
-      fenetre.corps.append(paragraphe("Cette action est sensible. Confirmez-la avec votre clé d'accès : Face ID, Touch ID ou Windows Hello."), confirmer, bouton('Annuler', false, () => finir(SANS_PREUVE())));
+      fenetre.corps.append(paragraphe("Cette action est sensible. Confirmez-la avec votre clé d'accès : Face ID, Touch ID ou Windows Hello."), confirmer, bouton('Utiliser un code de secours', false, async () => {
+        fenetre.fermer();
+        finir((await demanderSecours()) ? undefined : SANS_PREUVE());
+      }), bouton('Annuler', false, () => finir(SANS_PREUVE())));
       confirmer.focus();
     });
   }

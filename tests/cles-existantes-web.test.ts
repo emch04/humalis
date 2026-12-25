@@ -24,6 +24,17 @@ const suite = (nom: string, env: Record<string, string>, essais: (c: { site: () 
     essais({ site: () => site, api: () => api });
   });
 
+const lireCodes = (fenetre: { tous(): { balise: string; textContent: string }[] }) => fenetre.tous().find((e) => e.balise === 'pre')!.textContent.split('\n');
+/** Une première clé, et ses codes de secours. */
+const clePuisCodes = async (site: Site) => {
+  const fin = site.utilisateur.ajouterCle();
+  const f = await site.fenetre();
+  const codes = lireCodes(f);
+  site.toucher(f, 'J’ai gardé ces codes');
+  expect(await fin).toBe(true);
+  return codes;
+};
+
 suite('clés d’accès d’une API existante', {}, ({ site, api }) => {
   it('« ajouter cle d’acces » passe par les routes du pack, et montre les codes de secours une fois', async () => {
     const fin = site().utilisateur.ajouterCle();
@@ -97,6 +108,52 @@ suite('clés d’accès d’une API qui demande une preuve pour en ajouter une',
     expect(await ferme).toBe(false);
     expect((await api().journal()).some((l) => l.includes('/verify'))).toBe(false);
     expect(site().appareil.demandes).toEqual([]);
+  });
+});
+
+suite('une clé d’accès de plus, quand l’ancienne est perdue', { API_STRICTE: '1' }, ({ site, api }) => {
+  const premiere = async () => {
+    const fin = site().utilisateur.ajouterCle();
+    const f = await site().fenetre();
+    site().saisir(f, MOT);
+    site().toucher(f, 'Continuer');
+    await new Promise((ok) => setTimeout(ok, 300));
+    const codes = lireCodes(await site().fenetre());
+    site().toucher(await site().fenetre(), 'J’ai gardé ces codes');
+    expect(await fin).toBe(true);
+    await api().ordre('vider');
+    return codes;
+  };
+
+  for (const cas of ['la signature est annulée', 'la clé est née à une autre adresse']) {
+    it(`${cas} : un code de secours permet d’en créer une`, async () => {
+      const [code] = await premiere();
+      if (cas.startsWith('la clé')) await api().ordre('ailleurs');
+      site().appareil.annulerSignature = true;
+      const fin = site().utilisateur.ajouterCle();
+      const f = await site().fenetre();
+      expect(f.texte()).toMatch(/codes de secours/);
+      site().saisir(f, code!);
+      site().toucher(f, 'Confirmer');
+      expect(await fin).toBe(true);
+      expect(site().appareil.cles.size).toBe(2);
+      expect((await api().journal()).filter((l) => !l.includes('/authenticate/'))).toEqual([
+        'POST /auth/webauthn/register/options 403',
+        'POST /auth/preuve-secours 200',
+        'POST /auth/webauthn/register/options 200',
+        'POST /auth/webauthn/register/verify 200',
+      ]);
+    });
+  }
+
+  it('fermer cette fenêtre ne crée aucune clé, et dit pourquoi', async () => {
+    await premiere();
+    site().appareil.annulerSignature = true;
+    const fin = site().utilisateur.ajouterCle();
+    site().toucher(await site().fenetre(), 'Fermer');
+    expect(await fin).toBe(false);
+    expect(site().messages.at(-1)).toBe("La création de la clé d'accès a été annulée.");
+    expect(site().appareil.cles.size).toBe(1);
   });
 });
 
@@ -216,6 +273,81 @@ suite('la preuve récente', {}, ({ site, api }) => {
     site().appareil.cles.set(id, cle);
     site().toucher(f, 'Confirmer');
     expect((await fin).titre).toBe('Non');
+  });
+
+  it('la clé est perdue : un code de secours la remplace, une fois, et la requête repart', async () => {
+    const [premier, second] = await clePuisCodes(site());
+    await api().ordre('vider');
+    const fin = site().creer('Neuf');
+    site().toucher(await site().fenetre(), 'Utiliser un code de secours');
+    const f = await site().fenetre();
+    expect(site().fenetres()).toHaveLength(1);
+    expect(f.texte()).toMatch(/Chacun ne sert qu'une fois/);
+    site().saisir(f, 'abcd-efgh-0000');
+    await site().toucher(f, 'Confirmer');
+    expect(f.texte()).toMatch(/n’est pas reconnu/);
+    site().saisir(f, `  ${premier} `);
+    site().toucher(f, 'Confirmer');
+    expect(await fin).toEqual({ id: expect.any(String), titre: 'Neuf' });
+    expect(await api().journal()).toEqual([
+      'POST /v1/organisations/o1/problemes 403',
+      'POST /auth/preuve-secours 403',
+      'POST /auth/preuve-secours 200',
+      'POST /v1/organisations/o1/problemes 201',
+    ]);
+    expect(site().appareil.demandes).toEqual(['creer']);
+    expect(site().fenetres()).toEqual([]);
+
+    // Déjà servi : refusé. Un autre code convient.
+    await api().ordre('fermer');
+    const encore = site().creer('Encore');
+    site().toucher(await site().fenetre(), 'Utiliser un code de secours');
+    const g = await site().fenetre();
+    site().saisir(g, premier!);
+    await site().toucher(g, 'Confirmer');
+    expect(g.texte()).toMatch(/n’est pas reconnu/);
+    site().saisir(g, second!);
+    site().toucher(g, 'Confirmer');
+    expect(await encore).toMatchObject({ titre: 'Encore' });
+  });
+
+  it('fermer la fenêtre du code de secours ne renvoie rien, et le dit', async () => {
+    await clePuisCodes(site());
+    await api().ordre('vider');
+    const fin = site().creer('Non');
+    site().toucher(await site().fenetre(), 'Utiliser un code de secours');
+    site().toucher(await site().fenetre(), 'Fermer');
+    expect(await fin).toBeUndefined();
+    expect(site().messages.at(-1)).toBe("Vous n'avez pas confirmé : rien n'a été fait.");
+    expect(await api().journal()).toEqual(['POST /v1/organisations/o1/problemes 403']);
+  });
+
+  it('une clé née à une autre adresse : la raison reste à l’écran, et le code de secours est là', async () => {
+    const [code] = await clePuisCodes(site());
+    await api().ordre('ailleurs');
+    const fin = site().creer('Neuf');
+    const f = await site().fenetre();
+    await site().toucher(f, 'Confirmer');
+    expect(f.texte()).toMatch(/née à une autre adresse/);
+    site().toucher(f, 'Utiliser un code de secours');
+    const g = await site().fenetre();
+    site().saisir(g, code!);
+    site().toucher(g, 'Confirmer');
+    expect(await fin).toMatchObject({ titre: 'Neuf' });
+  });
+
+  it('un navigateur qui ne gère pas les clés d’accès laisse encore le code de secours', async () => {
+    const [code] = await clePuisCodes(site());
+    vi.stubGlobal('PublicKeyCredential', undefined);
+    const fin = site().creer('Neuf');
+    const f = await site().fenetre();
+    await site().toucher(f, 'Confirmer');
+    expect(f.texte()).toMatch(/ne gère pas les clés d'accès/);
+    site().toucher(f, 'Utiliser un code de secours');
+    const g = await site().fenetre();
+    site().saisir(g, code!);
+    site().toucher(g, 'Confirmer');
+    expect(await fin).toMatchObject({ titre: 'Neuf' });
   });
 
   it('une API qui demande toujours une preuve ne fait pas tourner le site en rond', async () => {

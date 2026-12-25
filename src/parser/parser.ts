@@ -2937,13 +2937,19 @@ function analyserPage(flux: FluxTokens): Page {
   let barreSysteme: Page['barreSysteme'];
   let appareil: Page['appareil'];
   for (let i = 0; i < 3; i++) {
-    // « dans la barre du systeme avec icone "horloge" » : barre des menus du Mac, zone de notification.
+    // « dans la barre du systeme avec icone "horloge" et nombre reste » : barre des menus du Mac, zone de notification.
     if (estLeMot(flux.actuel(), 'dans') && estLeMot(flux.regarder(1), 'barre') && estLeMot(flux.regarder(2), 'systeme')) {
+      const { ligne } = flux.actuel();
       flux.avancer(); flux.avancer(); flux.avancer();
-      barreSysteme = {};
+      barreSysteme = { ligne };
       if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'icone')) {
         flux.avancer(); flux.avancer();
         barreSysteme.icone = flux.attendre('CHAINE', undefined, 'le nom de l’icône entre guillemets').valeur;
+      }
+      // « … et nombre reste » : écrit à côté de l'icône, à toute heure.
+      if (estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'nombre')) {
+        flux.avancer(); flux.avancer();
+        barreSysteme.nombre = flux.attendre('IDENTIFIANT', undefined, 'le nom d’une variable partagée : et nombre reste').valeur;
       }
     }
     // « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision.

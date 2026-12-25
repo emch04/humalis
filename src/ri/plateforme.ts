@@ -97,6 +97,15 @@ export function pourLaCible(application: Application, cible: string): Applicatio
   adaptee.fichiersStyle = fichiersStyle;
   // « page "x" sur montre », « sur tele » : seulement là où la montre et la télévision ont leur application.
   if (!visees.includes('montre') && adaptee.ecrans) adaptee.ecrans = adaptee.ecrans.filter((e) => e.appareil === undefined);
+  // « page "x" dans la barre du systeme » : sans barre, ce n'est pas une page de plus. Elle reste si une autre y mène.
+  if (!['apple', 'windows', 'desktop', 'serveur'].includes(cible) && adaptee.ecrans) {
+    const nommee = (nom: string) => JSON.stringify({ ...adaptee, ecrans: adaptee.ecrans.filter((e) => e.nom !== nom) }).includes(`"${nom}"`);
+    const otees = adaptee.ecrans.filter((e) => e.barreSysteme && !nommee(e.nom));
+    if (otees.length > 0 && otees.length < adaptee.ecrans.length) {
+      adaptee.ecrans = adaptee.ecrans.filter((e) => !otees.includes(e));
+      adaptee.barresOtees = otees.map(({ nom, ligne }) => ({ nom, ligne }));
+    }
+  }
   // Une barre latérale est propre au Mac ; ailleurs elle prend la place de l'en-tête si le projet n'en a pas.
   if (cible !== 'apple' && adaptee.disposition?.barre) {
     const { barre, ...reste } = adaptee.disposition;
