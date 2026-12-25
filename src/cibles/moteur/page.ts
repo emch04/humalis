@@ -1724,7 +1724,7 @@ ${this.avecPlanificateur(corps.texte())}}
   }
 
   private communM(noeud: Element, avant: [string, Attr | undefined][] = [], env: Environnement | null = null): [string, Attr | undefined][] {
-    const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['data-humalis', noeud.id], ['class', this.classesM(noeud, env)]];
+    const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['id', noeud.ancre], ['data-humalis', noeud.id], ['class', this.classesM(noeud, env)]];
     if (noeud.annonce) liste.push(['aria-live', 'polite'], ['aria-atomic', 'true']);
     for (const a of attributsRaccourci(noeud)) liste.push(a);
     liste.push(...this.evenementsDe(noeud.id));
