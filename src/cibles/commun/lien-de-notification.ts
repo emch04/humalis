@@ -75,6 +75,10 @@ export const LIEN_DE_NOTIFICATION_SWIFT = String.raw`
     /** Cet appareil reçoit les notifications de ce compte. */
     func inscrire() { if let compte = Session.commun.compteGarde { UserDefaults.standard.set(compte, forKey: Self.cle) } }
 
+    /** Une notification se montre à son compte seulement ; sans compte écrit, à tous. */
+    func estPourIci(_ compte: String?) -> Bool { Self.estPour(compte, ici: Session.commun.compteGarde) }
+    nonisolated static func estPour(_ compte: String?, ici: String?) -> Bool { compte == nil || compte == ici }
+
     func recevoir(_ lien: String?, compte: String?) {
         guard let lien else { return }
         numero += 1
@@ -121,7 +125,12 @@ struct SuivreLeLienHumalis: ViewModifier {
 nonisolated func lienDeLaReponseHumalis(_ reponse: UNNotificationResponse) -> (lien: String?, compte: String?)? {
     guard reponse.actionIdentifier == UNNotificationDefaultActionIdentifier else { return nil }
     let donnees = reponse.notification.request.content.userInfo
-    return (donnees["lien"] as? String, donnees["compte"] as? String ?? (donnees["compte"] as? NSNumber)?.stringValue)
+    return (donnees["lien"] as? String, compteDeLaNotificationHumalis(donnees))
+}
+
+/** Le compte à qui le serveur l'a envoyée, s'il l'a dit. */
+nonisolated func compteDeLaNotificationHumalis(_ donnees: [AnyHashable: Any]) -> String? {
+    donnees["compte"] as? String ?? (donnees["compte"] as? NSNumber)?.stringValue
 }
 #endif
 `;

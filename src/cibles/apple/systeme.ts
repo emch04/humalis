@@ -2800,7 +2800,13 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. « nonisolated » : la classe est
      *  aussi le délégué de l'application (fil principal), et Swift 6 refuse la réponse isolée à une demande qui ne l'est pas. */
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+        #if HUMALIS_SANS_FENETRE
         repondre([.banner, .sound, .badge])
+        #else
+        // Celle d'un autre compte (sorti sans réseau : le serveur ne le sait pas encore) ne se montre pas à la personne présente.
+        let suite = SuiteDePresentationHumalis(dire: repondre), compte = compteDeLaNotificationHumalis(notification.request.content.userInfo)
+        Task { @MainActor in suite.dire(LienDeNotification.commun.estPourIci(compte) ? [.banner, .sound, .badge] : []) }
+        #endif
     }
 
     #if !HUMALIS_SANS_FENETRE
@@ -2819,6 +2825,8 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
 /** Ce que le système attend une fois la réponse traitée. UIKit n'accepte cet appel que sur le fil principal : une méthode « async » le
  *  ferait d'un autre fil, et l'application touchée en arrière-plan se fermerait. */
 private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
+/** Ce que le système attend avant de montrer une notification. */
+struct SuiteDePresentationHumalis: @unchecked Sendable { let dire: (UNNotificationPresentationOptions) -> Void }
 #endif
 `;
 

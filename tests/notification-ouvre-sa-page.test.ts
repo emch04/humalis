@@ -75,10 +75,13 @@ describe('une notification touchée', () => {
         writeFileSync(f, texte.replace(/^@main\n/m, ''));
         sources.push(f);
       }
-      writeFileSync(join(d, 'main.swift'), `import Foundation\nfor lien in ${JSON.stringify(LIENS.map(([l]) => l)).replaceAll('\\u0000', '')} {\n    switch Routeur.routeDeLAdresse(lien) ?? .accueilHumalis {\n    case .probleme(let id, let vue): print(["probleme", id, vue].compactMap { $0 }.joined(separator: " "))\n    case .aide: print("aide")\n    case .connexion: print("connexion")\n    case .accueil: print("accueil")\n    }\n}\n`);
+      writeFileSync(join(d, 'main.swift'), `import Foundation\nfor lien in ${JSON.stringify(LIENS.map(([l]) => l)).replaceAll('\\u0000', '')} {\n    switch Routeur.routeDeLAdresse(lien) ?? .accueilHumalis {\n    case .probleme(let id, let vue): print(["probleme", id, vue].compactMap { $0 }.joined(separator: " "))\n    case .aide: print("aide")\n    case .connexion: print("connexion")\n    case .accueil: print("accueil")\n    }\n}\nlet un = compteDeLaNotificationHumalis(["compte": "ada", "lien": "/aide"]), sept = compteDeLaNotificationHumalis(["compte": 7])\nprint("montrée :", LienDeNotification.estPour(un, ici: "ada"), LienDeNotification.estPour(un, ici: "bob"), LienDeNotification.estPour(un, ici: nil), LienDeNotification.estPour(sept, ici: "7"), LienDeNotification.estPour(compteDeLaNotificationHumalis([:]), ici: "bob"))\n`);
       const c = spawnSync('swiftc', ['-swift-version', '6', '-Onone', '-module-cache-path', join(d, 'cache'), '-o', join(d, 'essai'), ...sources, join(d, 'main.swift')], { encoding: 'utf8', timeout: 300_000 });
       expect(c.status, c.stderr.slice(-2500)).toBe(0);
-      expect(spawnSync(join(d, 'essai'), { encoding: 'utf8' }).stdout.trim().split('\n').map((l, i) => [LIENS[i]![0], l])).toEqual(LIENS);
+      const lues = spawnSync(join(d, 'essai'), { encoding: 'utf8' }).stdout.trim().split('\n');
+      // Reçue pendant qu'une autre personne utilise l'application : jamais montrée.
+      expect(lues.pop()).toBe('montrée : true false false true true');
+      expect(lues.map((l, i) => [LIENS[i]![0], l])).toEqual(LIENS);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 
@@ -122,6 +125,7 @@ describe('une notification touchée', () => {
     const apple = [...(genererProjetApple(compile(), options).fichiers as Map<string, unknown>).values()].map(String).join('\n');
     expect(apple).toContain('UNUserNotificationCenter.current().delegate = self');
     expect(apple).toMatch(/didReceive reponse: UNNotificationResponse/);
+    expect(apple).toMatch(/willPresent notification[\s\S]{0,900}?estPourIci\(compte\) \? \[\.banner, \.sound, \.badge\] : \[\]/);
     expect(apple).toContain('.modifier(SuivreLeLienHumalis())');
     const android = [...(genererProjetAndroid(compile(), options).fichiers as Map<string, unknown>).values()].map(String).join('\n');
     expect(android).toMatch(/if \(savedInstanceState == null\) LienDeNotification\.recevoir\(intent\)/);
