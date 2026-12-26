@@ -2345,7 +2345,8 @@ struct GardeHumalis<Contenu: View>: View {
         Group {
             if !Session.commun.pret { ProgressView() }
             else if autorise { contenu() }
-            else { Color.clear.task { Routeur.commun.remplacerPourConnexion(sinon, puis: ici) } }
+            // Sur Mac, la page de départ reste vivante sous les autres : la porte se rejoue quand un lien ou un retour y ramène.
+            else { Color.clear.task(id: Routeur.commun.chemin) { Routeur.commun.remplacerPourConnexion(sinon, puis: ici) } }
         }
         .task { await Session.commun.attendre() }
     }

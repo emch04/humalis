@@ -44,6 +44,10 @@ Task { @MainActor in
     await Session.commun.ouvrirSession(compte("b")); await attendre(0.5)
     r.revenir(); await attendre(2)
     print("§B : " + (p.journal.contains("de a") ? "voit le secret d'A" : "ne voit rien d'A"))
+    // Personne n'est connecté : la page de départ, réservée, reste vivante sous la connexion. Un lien y ramène.
+    await Session.commun.seDeconnecter(); await attendre(1)
+    r.allerAuMenu(.accueilHumalis); await attendre(1.5)
+    print("§Rappelée à l'accueil sans compte : " + (r.chemin.last == .connexion ? "la connexion" : "une page vide"))
     exit(0)
 }
 app.run()
@@ -98,7 +102,7 @@ describe('la page d’un compte ne revient pas devant un autre, sur iPhone, iPad
         const p = spawn(join(d, 'essai'), [], { env: { ...process.env, HOME: d, CFFIXED_USER_HOME: d } });
         let s = ''; p.stdout.on('data', (m) => { s += m; }); p.on('error', rate); p.on('close', () => ok(s)); setTimeout(() => p.kill(), 60_000).unref();
       });
-      expect(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1))).toEqual(['A : voit son secret', "B : ne voit rien d'A"]);
+      expect(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1))).toEqual(['A : voit son secret', "B : ne voit rien d'A", "Rappelée à l'accueil sans compte : la connexion"]);
     } finally { rmSync(d, { recursive: true, force: true }); api.closeAllConnections(); api.close(); }
   }, 520_000);
 });
