@@ -28,6 +28,14 @@ describe('graphiques — les graduations', () => {
     expect(graduations(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
     expect(graduations(-30, 70)).toEqual([-40, -20, 0, 20, 40, 60, 80]);
   });
+  it('n’ont pas de virgule quand toutes les valeurs sont entières : une demi-erreur n’existe pas', () => {
+    const textes = (montants: (number | null)[]) => de(calculerGraphique(courbe, montants.map((montant, i) => ({ mois: String(i), montant })), formaterNombre, 640).formes, 'texte', 'graduation').map((f) => (f as { texte: string }).texte);
+    expect(textes([0, 1, 0])).toEqual(['0', '1']);
+    expect(textes([1, null, 3])).toEqual(['0', '1', '2', '3']);
+    expect(textes([-1, 1])).toEqual(['-1', '0', '1']);
+    expect(textes([0, 12])).toEqual(['0', '5', '10', '15']);
+    expect(textes([0.5, 1])).toEqual(['0', '0,2', '0,4', '0,6', '0,8', '1']);
+  });
   it('donnent une échelle quand toutes les valeurs sont égales', () => {
     const g = calculerGraphique({ ...courbe }, [{ mois: 'A', montant: 5 }, { mois: 'B', montant: 5 }], formaterNombre, 640);
     expect(de(g.formes, 'texte', 'graduation').map((f) => (f as { texte: string }).texte)).toEqual(['0', '1', '2', '3', '4', '5']);

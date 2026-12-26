@@ -37,13 +37,14 @@ public static class GeometrieGraphique
     private const double Taille = 14, Caractere = Taille * 0.62;
 
     private static double Arrondir(double n) => Math.Floor(n * 100 + 0.5) / 100;
-    private static double[] Graduations(double mini, double maxi)
+    private static double[] Graduations(double mini, double maxi, bool entiers)
     {
         if (maxi == mini) maxi = mini + 1;
         var brut = (maxi - mini) / 5;
         var puissance = Math.Pow(10, Math.Floor(Math.Log10(brut)));
         var rapport = brut / puissance;
         var pas = (rapport <= 1 ? 1 : rapport <= 2 ? 2 : rapport <= 5 ? 5 : 10) * puissance;
+        if (entiers) pas = Math.Max(1, pas);
         var valeurs = new List<double>();
         for (var i = Math.Floor(mini / pas + 1e-9); i <= Math.Ceiling(maxi / pas - 1e-9); i++)
             valeurs.Add(double.Parse((i * pas).ToString("G12", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
@@ -108,7 +109,7 @@ public static class GeometrieGraphique
         if (presentes.All(v => v == 0)) { g.Vide = true; return g; }
         if (series.Length > 1) for (var i = 0; i < series.Length; i++) g.Legende.Add(new(series[i].Nom, couleurs[i], formes[i]));
         // L'axe des valeurs commence à zéro, jamais tronqué.
-        var echelle = Graduations(Math.Min(0, presentes.Min()), Math.Max(0, presentes.Max()));
+        var echelle = Graduations(Math.Min(0, presentes.Min()), Math.Max(0, presentes.Max()), presentes.All(double.IsInteger));
         var textes = echelle.Select(formater).ToArray();
         double gauche = textes.Max(t => t.Length) * Caractere + 14, droite = largeur - 12, bas = g.Hauteur - Taille - 16;
         double Y(double v) => bas - (v - echelle[0]) / (echelle[^1] - echelle[0]) * (bas - 12);

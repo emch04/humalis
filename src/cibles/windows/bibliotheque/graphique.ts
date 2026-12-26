@@ -48,13 +48,14 @@ public sealed class GraphiqueHumalis : FrameworkElement
         new(t, Langues.Culture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), taille, pinceau, VisualTreeHelper.GetDpi(this).PixelsPerDip);
 
     /// <summary>« graduations » du web : de min à max, par pas de 1, 2 ou 5 fois une puissance de 10.</summary>
-    public static double[] Graduations(double min, double max)
+    public static double[] Graduations(double min, double max, bool entiers)
     {
         if (max == min) max = min + 1;
         var brut = (max - min) / 5;
         var puissance = Math.Pow(10, Math.Floor(Math.Log10(brut)));
         var rapport = brut / puissance;
         var pas = (rapport <= 1 ? 1 : rapport <= 2 ? 2 : rapport <= 5 ? 5 : 10) * puissance;
+        if (entiers) pas = Math.Max(1, pas);
         var valeurs = new List<double>();
         for (var i = (long)Math.Floor(min / pas + 1e-9); i <= (long)Math.Ceiling(max / pas - 1e-9); i++) valeurs.Add(Math.Round(i * pas, 10));
         return valeurs.ToArray();
@@ -157,7 +158,7 @@ public sealed class GraphiqueHumalis : FrameworkElement
         }
         var tous = Valeurs.SelectMany(s => s).Where(v => v.HasValue).Select(v => v!.Value).ToArray();
         if (tous.Length == 0) return;
-        var graduations = Graduations(Math.Min(0, tous.Min()), Math.Max(0, tous.Max()));
+        var graduations = Graduations(Math.Min(0, tous.Min()), Math.Max(0, tous.Max()), tous.All(double.IsInteger));
         var bas = graduations.First();
         var sommet = graduations.Last();
         var gauche = graduations.Max(g => Texte(Ecrire(g), 11, Discret).Width) + 8;

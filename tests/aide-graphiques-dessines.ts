@@ -10,6 +10,9 @@ export const CAS = [
   { genre: 'camembert', etiquettes: ['Loyer', 'Transport', 'Reste'], series: [[50, 25, 25]], douce: false, largeur: 640 },
   { genre: 'camembert', etiquettes: ['Tout'], series: [[7]], douce: false, largeur: 400 },
   { genre: 'courbe', etiquettes: ['a'], series: [[0]], douce: false, largeur: 640 },
+  // Des nombres entiers seulement : aucune graduation à virgule.
+  { genre: 'courbe', etiquettes: ['1 h', '2 h', '3 h'], series: [[0, 1, 0]], douce: true, largeur: 640 },
+  { genre: 'barres', etiquettes: ['a', 'b'], series: [[2, 0.5], [1, 1]], douce: false, largeur: 640 },
 ] as const;
 
 export const nombre = (n: number) => String(Math.round(n * 100) / 100 + 0);

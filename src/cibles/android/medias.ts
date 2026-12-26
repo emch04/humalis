@@ -169,13 +169,13 @@ data class SerieHumalis(val nom: String, val valeurs: List<Double>, val couleur:
 
 private val PALETTE = listOf(Couleurs.bleu, Couleurs.orange, Couleurs.vert, Couleurs.violet, Couleurs.rose, Couleurs.gris)
 
-/** Des graduations « jolies » (1, 2 ou 5 fois une puissance de 10, environ cinq) de min à max, avec min ≤ 0 ≤ max. */
-fun graduations(minimum: Double, maximum: Double): List<Double> {
+/** Des graduations « jolies » (1, 2 ou 5 fois une puissance de 10, environ cinq) de min à max, avec min ≤ 0 ≤ max. Des valeurs toutes entières n'ont pas de graduation à virgule. */
+fun graduations(minimum: Double, maximum: Double, entiers: Boolean = false): List<Double> {
     val max = if (maximum == minimum) minimum + 1 else maximum
     val brut = (max - minimum) / 5
     val puissance = Math.pow(10.0, Math.floor(Math.log10(brut)))
     val rapport = brut / puissance
-    val pas = (if (rapport <= 1) 1.0 else if (rapport <= 2) 2.0 else if (rapport <= 5) 5.0 else 10.0) * puissance
+    val pas = Math.max(if (entiers) 1.0 else 0.0, (if (rapport <= 1) 1.0 else if (rapport <= 2) 2.0 else if (rapport <= 5) 5.0 else 10.0) * puissance)
     return (Math.floor(minimum / pas + 1e-9).toInt()..Math.ceil(max / pas - 1e-9).toInt()).map { it * pas }
 }
 
@@ -235,7 +235,7 @@ fun GraphiqueHumalis(genre: String, titre: String, description: String, etiquett
                 return@Canvas
             }
             val toutes = series.flatMap { it.valeurs }
-            val echelle = graduations(Math.min(0.0, toutes.minOrNull() ?: 0.0), Math.max(0.0, toutes.maxOrNull() ?: 1.0))
+            val echelle = graduations(Math.min(0.0, toutes.minOrNull() ?: 0.0), Math.max(0.0, toutes.maxOrNull() ?: 1.0), toutes.all { it == Math.rint(it) })
             val bas = echelle.first()
             val haut = echelle.last()
             // La marge de gauche suit la plus longue graduation écrite.

@@ -28,13 +28,14 @@ function arrondir(n) {
   return Math.round(n * 100) / 100;
 }
 
-/** Des graduations « jolies » (1, 2 ou 5 fois une puissance de 10, environ cinq) de min à max, avec min ≤ 0 ≤ max. */
-function graduations(min, max) {
+/** Des graduations « jolies » (1, 2 ou 5 fois une puissance de 10, environ cinq) de min à max, avec min ≤ 0 ≤ max. Des valeurs toutes entières n'ont pas de graduation à virgule. */
+function graduations(min, max, entiers) {
   if (max === min) max = min + 1;
   const brut = (max - min) / 5;
   const puissance = Math.pow(10, Math.floor(Math.log10(brut)));
   const rapport = brut / puissance;
-  const pas = (rapport <= 1 ? 1 : rapport <= 2 ? 2 : rapport <= 5 ? 5 : 10) * puissance;
+  let pas = (rapport <= 1 ? 1 : rapport <= 2 ? 2 : rapport <= 5 ? 5 : 10) * puissance;
+  if (entiers) pas = Math.max(1, pas);
   const valeurs = [];
   for (let i = Math.floor(min / pas + 1e-9); i <= Math.ceil(max / pas - 1e-9); i++) valeurs.push(Number((i * pas).toPrecision(12)));
   return valeurs;
@@ -159,7 +160,7 @@ function calculerGraphique(config, lignes, formater, largeur) {
   if (series.length > 1) resultat.legende = series.map((s) => ({ nom: s.nom, couleur: s.couleur, repere: s.repere }));
 
   // Les axes : l'axe des valeurs commence à zéro, jamais tronqué.
-  const echelle = graduations(minimum, maximum);
+  const echelle = graduations(minimum, maximum, valeurs.every((serie) => serie.every((v) => v === null || Number.isInteger(v))));
   const textes = echelle.map((v) => formater(v));
   const gauche = plusLong(textes) * LARGEUR_CARACTERE + 14;
   const droite = largeur - 12;

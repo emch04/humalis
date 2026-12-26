@@ -39,12 +39,12 @@ object GeometrieGraphique {
     private const val CARACTERE = TAILLE * 0.62
 
     private fun arrondir(n: Double) = floor(n * 100 + 0.5) / 100
-    private fun graduations(mini: Double, maxi: Double): List<Double> {
+    private fun graduations(mini: Double, maxi: Double, entiers: Boolean): List<Double> {
         val haut = if (maxi == mini) mini + 1 else maxi
         val brut = (haut - mini) / 5
         val puissance = 10.0.pow(floor(log10(brut)))
         val rapport = brut / puissance
-        val pas = (if (rapport <= 1) 1 else if (rapport <= 2) 2 else if (rapport <= 5) 5 else 10) * puissance
+        val pas = max(if (entiers) 1.0 else 0.0, (if (rapport <= 1) 1 else if (rapport <= 2) 2 else if (rapport <= 5) 5 else 10) * puissance)
         return (floor(mini / pas + 1e-9).toInt()..ceil(haut / pas - 1e-9).toInt()).map { BigDecimal(it * pas).round(MathContext(12, RoundingMode.HALF_EVEN)).toDouble() }
     }
     private fun raccourcir(t: String, maximum: Int) = if (t.length > maximum) t.take(maximum - 1) + "…" else t
@@ -96,7 +96,7 @@ object GeometrieGraphique {
         if (presentes.none { it != 0.0 }) { g.vide = true; return g }
         if (series.size > 1) series.forEachIndexed { i, s -> g.legende += RepereGraphe(s.nom, couleurs[i], reperes[i]) }
         // L'axe des valeurs commence à zéro, jamais tronqué.
-        val echelle = graduations(min(0.0, presentes.min()), max(0.0, presentes.max()))
+        val echelle = graduations(min(0.0, presentes.min()), max(0.0, presentes.max()), presentes.all { it == floor(it) })
         val textes = echelle.map(formater)
         val gauche = textes.maxOf { it.length } * CARACTERE + 14
         val droite = largeur - 12

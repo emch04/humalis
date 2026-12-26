@@ -1228,7 +1228,8 @@ struct GraphiqueHumalis: View {
         VStack(alignment: .leading, spacing: 8) {
             Chart(points) { marques($0) }
                 .chartForegroundStyleScale(range: genre == .camembert ? [Couleurs.bleu, Couleurs.vert, Couleurs.orange, Couleurs.violet, Couleurs.rose, Couleurs.jaune, Couleurs.rouge, Couleurs.gris] : couleurs)
-                .chartYAxis { AxisMarks { valeur in
+                // Des valeurs toutes entières n'ont pas de graduation à virgule.
+                .chartYAxis { AxisMarks(values: .automatic(minimumStride: points.allSatisfy { $0.valeur == $0.valeur.rounded() } ? 1.0 : 0.0)) { valeur in
                     AxisGridLine()
                     AxisValueLabel { if let v = valeur.as(Double.self) { Text(verbatim: ecrire(v)) } }
                 } }

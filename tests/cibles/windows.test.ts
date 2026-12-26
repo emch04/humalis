@@ -580,6 +580,7 @@ describe('cible Windows — graphiques, fichiers, code QR', () => {
   it('les graduations suivent les pas du web (1, 2 ou 5 fois une puissance de 10)', () => {
     const graphique = projet(COMPTEUR).get('Humalis/Graphique.cs')!;
     expect(graphique).toContain('var pas = (rapport <= 1 ? 1 : rapport <= 2 ? 2 : rapport <= 5 ? 5 : 10) * puissance;');
+    expect(graphique).toContain('Graduations(Math.Min(0, tous.Min()), Math.Max(0, tous.Max()), tous.All(double.IsInteger))');
     expect(graphique).toContain('private static readonly string[] Reperes = { "rond", "carre", "triangle", "losange" };');
   });
 

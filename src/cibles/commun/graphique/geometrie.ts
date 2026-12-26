@@ -65,7 +65,7 @@ type Formater = (valeur: number) => string;
 // le compilateur n'évalue aucun texte, ce que la politique de contenu d'un site refuse (le bac à sable du site public).
 const moteur = moteurGraphique as unknown as {
   calculerGraphique(config: ConfigGraphique, lignes: unknown, formater: Formater, largeur: number): Graphe;
-  graduations(min: number, max: number): number[];
+  graduations(min: number, max: number, entiers?: boolean): number[];
   htmlDuGraphique(config: ConfigHtml, lignes: unknown, formater: Formater): string;
   PALETTE_GRAPHIQUE: string[];
 };

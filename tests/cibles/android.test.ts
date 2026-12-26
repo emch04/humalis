@@ -725,7 +725,8 @@ describe('cible Android — les médias', () => {
     expect(c).toContain('GraphiqueHumalis("barres", "Graphique en barres", "Les ventes montent.", liste(ventes).map { texte(champ(it, "mois")) }, listOf(SerieHumalis("Ventes", liste(ventes).map { nombre(champ(it, "montant")) }, Couleurs.bleu), SerieHumalis("Achats", liste(ventes).map { nombre(champ(it, "achats")) }, Couleurs.orange)), devise = "FC")');
     expect(c).toContain('GraphiqueHumalis("camembert"');
     const g = f.get(`${CODE}/Graphiques.kt`)!;
-    expect(g).toContain('fun graduations(minimum: Double, maximum: Double): List<Double>');
+    expect(g).toContain('fun graduations(minimum: Double, maximum: Double, entiers: Boolean = false): List<Double>');
+    expect(g).toContain('toutes.all { it == Math.rint(it) })');
     expect(g).toContain('"Voir les données"');
   });
 
