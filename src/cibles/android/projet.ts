@@ -3,6 +3,7 @@ import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
 import { VERROUILLAGE_KT } from './verrouillage.js';
 import { vibrationKt } from './vibration.js';
+import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
@@ -1296,6 +1297,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       const { composant, vue, exact: place, fonction, page, recues } = demandes[i]!;
       ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page, recues }).generer());
     }
+    partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.fonction, `${dossierCode}/${d.fonction}.kt`])));
     ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT + (widgets.length ? WIDGET_DESSINE_KT : '')));

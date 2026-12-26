@@ -1,3 +1,4 @@
+import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { reposDuBord } from '../commun/largeur-native.js';
@@ -828,6 +829,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
       const { composant, vue, exact, classe, recues } = demandes[i]!;
       fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact, recues).generer(app));
     }
+    partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.classe, `Composants/${d.classe}.cs`])));
     fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
     fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
