@@ -52,6 +52,22 @@ describe('à la fin de la session, rien de privé ne reste', () => {
     expect(cs).toContain('static Partage() { Session.SessionFermee += OublierDonneesDuServeur; }');
     expect(cs).toMatch(/OublierDonneesDuServeur\(\)\s*\{\s*profil\.Ecrire\(\(object\?\)null\);\s*projets\.Ecrire/);
   });
+  it('« memorisee en secret » part avec la personne ; un choix « memorisee » reste', () => {
+    const app = () => compiler(programme(
+      'source "s" :', '>adresse "https://api.exemple.org"', '>session astratra', '',
+      'variable cle_perso = "" avec partagee et memorisee en secret', 'variable theme_choisi = "clair" avec partagee et memorisee', '',
+      'page "accueil" reservee a connecte sinon vers "entree" :', '>titre "T"', '>texte cle_perso', '>texte theme_choisi', '>champ mot de passe "Clé"', '>bouton "Garder"', '>quand l\'utilisateur clique sur "Garder" :', '>>changer cle_perso par champ "Clé"', '>>changer theme_choisi par "sombre"', '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter', '',
+      'page "entree" :', '>titre "Entrée"',
+    ));
+    expect(app().diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const corps = (code: string, debut: RegExp) => debut.exec(code)?.[1] ?? 'ABSENT';
+    const produits = [
+      corps(tout(genererProjetApple(app().application as never, options).fichiers, /Partage\.swift$/), /func oublierLaPersonne\(\) \{([\s\S]*?)\n  \}/),
+      corps(tout(genererProjetAndroid(app().application as never, options).fichiers, /Partage\.kt$/), /fun oublierLaPersonne\(\) \{([\s\S]*?)\n {2,4}\}/),
+      corps(tout(genererProjetWindows(app().application as never, options).fichiers, /Partage\.cs$/), /void OublierLaPersonne\(\)\s*\{([\s\S]*?)\n {4,8}\}/),
+    ];
+    for (const code of produits) { expect(code).toMatch(/clePerso/); expect(code).not.toMatch(/themeChoisi/); }
+  });
   it('une application sans requête qui remplit une variable partagée n’écrit rien de plus', () => {
     const sans = compiler(programme('variable theme_choisi = "clair" avec partagee', '', 'page "accueil" :', '>titre "T"'));
     expect(tout(genererProjetMoteur(sans.application!, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' }), /partages\.js$/)).not.toContain('fin-de-session');
