@@ -10617,12 +10617,12 @@ activite en direct "livraison" :
     texte "Arriving in 10 minutes"
 
 raccourcis de l'icone :
-    raccourci "My account" vers "compte" avec icone "user"
+    raccourci "My account" vers "compte" avec icone "utilisateur"
 
 commande vocale "My balance" :
     dire "Your balance is {solde} €"
 
-tuile "Clock in" avec icone "clock" :
+tuile "Clock in" avec icone "horloge" :
     afficher "Clocked in"
 
 clavier "Quick replies" :

@@ -910,15 +910,19 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
     let groupeEnCours: string | undefined;
     // Des onglets seulement pour le téléphone (« sur ios et android ») vivent dans sa barre du bas : ils n'ajoutent aucun menu ailleurs.
     const pourLeTelephone = ongletsApplication.every((o) => o.plateformes?.every((p) => p === 'ios' || p === 'android'));
+    const lignesDesOnglets: number[] = [];
     const liens = (pourLeTelephone ? [] : ongletsApplication).flatMap((o) => {
       const intertitre = o.groupe && o.groupe !== groupeEnCours ? [`        texte "${sansGuillemets(o.groupe)}" avec style "humalis-menu-groupe"`] : [];
       groupeEnCours = o.groupe;
       const lien = `lien "${sansGuillemets(o.titre)}"${versionsDesOnglets.get(o.titre) ?? ''} vers "${o.page}"${o.icone ? ` avec icone "${o.icone}"` : ''}`;
       // Un onglet propre à certaines plateformes : son lien du menu aussi.
-      return [...intertitre, ...(o.plateformes ? [`        sur ${o.plateformes.join(' et ')} :`, `            ${lien}`] : [`        ${lien}`])];
+      const lignes = [...intertitre, ...(o.plateformes ? [`        sur ${o.plateformes.join(' et ')} :`, `            ${lien}`] : [`        ${lien}`])];
+      // Chaque ligne du menu se signale à celle de son onglet.
+      lignesDesOnglets.push(...lignes.map(() => o.ligne));
+      return lignes;
     }).join('\n');
     if (liens) {
-      const menuOnglets = analyserSyntaxe(analyserLexique(`entete :\n    menu :\n${liens}\n`).map((t) => ({ ...t, ligne: ongletsApplication![0].ligne }))).entete!;
+      const menuOnglets = analyserSyntaxe(analyserLexique(`entete :\n    menu :\n${liens}\n`).map((t) => ({ ...t, ligne: lignesDesOnglets[t.ligne - 3] ?? ongletsApplication![0].ligne }))).entete!;
       if (entete) entete.corps.push(...menuOnglets.corps);
       else entete = menuOnglets;
     }

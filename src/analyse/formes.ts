@@ -10,6 +10,7 @@ import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
 import { simplifier } from './elements.js';
 import { lireCapture } from './capture-erreurs.js';
+import { verifierNomIcone } from './ecran.js';
 
 /** Une déclaration écrite en Humalis (« variable partage = fiche avec texte "" … »), lue par le vrai parser. */
 function declaration(ligne: string): Instruction {
@@ -96,6 +97,14 @@ export function analyserFormes(programme: Programme, analyserCommePage: (page: P
   const listeExiste = (liste: string, ligne: number) => {
     if (!listes.has(liste)) erreur(`« ${liste} » n'est ni une variable partagée ni une source : en dehors d'une page, une liste se déclare en haut du fichier (variable ${liste} = [] avec partagee), ou se lit d'une source.${proposerNom(liste, listes)}`, ligne);
   };
+
+  // Une icône écrite hors d'une page : un nom inconnu ne montrerait qu'un « ? » sur l'appareil. Prévenir suffit : le reste marche.
+  // Le menu tiré des onglets a déjà pu le dire à la même ligne.
+  const signaler = { erreur: (message: string, ligne: number) => void (diagnostics.some((d) => d.ligne === ligne && d.message === message) || diagnostics.push({ gravite: 'avertissement', message, ligne })), avertissement: () => undefined, typeDe: () => ({ genre: 'inconnu' }) as never };
+  const icones: { icone?: string; ligne: number }[] = [
+    ...(programme.ongletsApplication ?? []), ...programme.pages.flatMap((p) => p.barreSysteme ?? []), ...(formes?.raccourcisIcone ?? []), ...(formes?.tuiles ?? []),
+  ];
+  for (const { icone, ligne } of icones) if (icone) verifierNomIcone(icone, ligne, signaler);
 
   // « et nombre reste » : écrit à côté de l'icône, page fermée comprise. Seule une variable partagée existe alors.
   for (const p of programme.pages) {

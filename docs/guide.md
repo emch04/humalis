@@ -10734,12 +10734,12 @@ activite en direct "livraison" :
     texte "Arrivée dans 10 minutes"
 
 raccourcis de l'icone :
-    raccourci "Mon compte" vers "compte" avec icone "user"
+    raccourci "Mon compte" vers "compte" avec icone "utilisateur"
 
 commande vocale "Mon solde" :
     dire "Votre solde est de {solde} €"
 
-tuile "Pointer" avec icone "clock" :
+tuile "Pointer" avec icone "horloge" :
     afficher "Pointé"
 
 clavier "Réponses rapides" :
