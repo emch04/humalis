@@ -1149,7 +1149,8 @@ class ProcessusHumalis : Application() {
     override fun onCreate() {
         super.onCreate()
         Appli.contexte = this
-${preparer ? '        EtatsPrets.preparer()\n' : ''}    }
+        HumalisLignes.installer(this)
+${fichiers.has(`${dossier}/CaptureErreurs.kt`) ? '        CaptureErreurs.installer(this)\n' : ''}${preparer ? '        EtatsPrets.preparer()\n' : ''}    }
 }
 `);
   if (!preparer) return;
