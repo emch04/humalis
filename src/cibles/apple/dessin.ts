@@ -3098,7 +3098,8 @@ private func hauteurPileHumalis(_ pile: StyleHumalis, _ ecran: CGFloat, _ x: Con
 
 #if os(macOS)
 /** Une fenêtre ouverte, posée par la page au-dessus d'elle-même. */
-struct FenetrePoseeHumalis: Identifiable { let id: UUID; let vue: AnyView }
+/** La fenêtre garde l'environnement de là où elle est écrite, sauf le thème : il peut changer pendant qu'elle est ouverte (son propre bouton « Sombre »). */
+struct FenetrePoseeHumalis: Identifiable { let id: UUID; let vue: @MainActor (ColorScheme) -> AnyView }
 struct CleFenetresHumalis: PreferenceKey {
     nonisolated(unsafe) static let defaultValue: [FenetrePoseeHumalis] = []
     static func reduce(value: inout [FenetrePoseeHumalis], nextValue: () -> [FenetrePoseeHumalis]) { value += nextValue() }
@@ -3111,10 +3112,12 @@ extension EnvironmentValues {
 }
 /** La page, et les fenêtres qu'elle a ouvertes par-dessus. */
 private struct HoteDesFenetresHumalis: ViewModifier {
+    @Environment(\.colorScheme) private var theme
     func body(content: Content) -> some View {
+        let theme = theme
         content
             .focusEffectDisabled()
-            .overlayPreferenceValue(CleFenetresHumalis.self) { posees in ZStack { ForEach(posees) { $0.vue } } }
+            .overlayPreferenceValue(CleFenetresHumalis.self) { posees in ZStack { ForEach(posees) { $0.vue(theme) } } }
     }
 }
 #endif
@@ -3259,7 +3262,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             .transaction { $0.disablesAnimations = true }
             #else
             // Comme le <dialog> du site : par-dessus la page entière, dans la même fenêtre, à la taille de son CSS.
-            .preference(key: CleFenetresHumalis.self, value: ouverte ? [FenetrePoseeHumalis(id: id, vue: AnyView(dialogue.environment(\.self, environnement)))] : [])
+            .preference(key: CleFenetresHumalis.self, value: ouverte ? [FenetrePoseeHumalis(id: id) { theme in AnyView(dialogue.environment(\.colorScheme, theme).environment(\.self, environnement)) }] : [])
             #endif
             // Un lien de la fenêtre ouvre une autre page : comme sur le web, la fenêtre ne reste pas par-dessus.
             .onChange(of: Routeur.commun.chemin) { _, _ in if ouverte { ouverte = false } }
