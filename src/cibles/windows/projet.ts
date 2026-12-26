@@ -742,6 +742,23 @@ ${nomApplication(nom)}.exe --desinstaller
 ` : ''}`;
 }
 
+/** Les espaces de noms de .NET et d'Humalis que le code produit cite. */
+const ESPACES_PRIS = ['System', 'Windows', 'Microsoft', 'Humalis'];
+
+/**
+ * Une application nommée comme une pièce d'Humalis (« chemins », « messages », « session ») : son espace de noms cacherait cette pièce,
+ * et le projet ne se construirait pas. Seul cet espace change ; le programme et le fichier .exe gardent leur nom.
+ */
+function avecNomLibre(fichiers: Map<string, string>, app: string): void {
+  const type = new RegExp(`\\b(?:class|struct|interface|enum|record|delegate \\S+)\\s+${app}\\b`);
+  if (!ESPACES_PRIS.includes(app) && ![...fichiers].some(([nom, code]) => nom.endsWith('.cs') && typeof code === 'string' && type.test(code))) return;
+  for (const [nom, code] of fichiers) {
+    if (typeof code !== 'string') continue;
+    if (nom.endsWith('.cs')) fichiers.set(nom, code.replace(new RegExp(`^(namespace|using) ${app};`, 'gm'), `$1 ${app}Application;`));
+    else if (nom.endsWith('.csproj')) fichiers.set(nom, code.replace(`<RootNamespace>${app}</RootNamespace>`, `<RootNamespace>${app}Application</RootNamespace>`));
+  }
+}
+
 export function genererProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
   return avecTon(complete.site?.ton, complete, options, produireProjetWindows);
 }
@@ -1333,6 +1350,7 @@ internal static class InitTexturesKtx2Humalis
   if ([...fichiers.values()].some(aDesReperes)) {
     for (const [chemin, contenu] of fichiers) if (chemin.endsWith('.cs') && !aDesReperes(contenu)) fichiers.set(chemin, `#line hidden\n${contenu}`);
   }
+  avecNomLibre(fichiers, app);
   return { fichiers, diagnostics, moteurs };
 }
 

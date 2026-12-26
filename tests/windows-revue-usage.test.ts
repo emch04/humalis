@@ -75,3 +75,21 @@ describe('Windows : une erreur du programme ne ferme pas l’application', () =>
     expect(fenetre).toMatch(/UI\.Lancer\(async \(\) => \{ try \{ await page\.EnBas\(\); \} finally \{ enBas = false; \} \}\)/);
   });
 });
+
+describe('Windows : le nom de l’application ne cache aucune pièce d’Humalis', () => {
+  const nomme = (nom: string) => genererProjetWindows(compiler(SIMPLE).application!, { nom, source: 'essai.humalis' } as never).fichiers;
+  const espaces = (f: Map<string, unknown>) => new Set([...f].filter(([n]) => n.endsWith('.cs')).flatMap(([, c]) => [...String(c).matchAll(/^namespace (\w+);/gm)].map((m) => m[1]!)));
+  it('« chemins » reçoit un espace de noms à part, et le programme garde son nom', () => {
+    const f = nomme('chemins');
+    expect([...espaces(f)]).toEqual(expect.arrayContaining(['Humalis', 'CheminsApplication']));
+    expect(espaces(f).has('Chemins')).toBe(false);
+    expect(f.get('Chemins.csproj')).toContain('<AssemblyName>Chemins</AssemblyName>');
+  });
+  it('aucune des pièces d’Humalis ne peut être cachée par le nom d’une application', () => {
+    const types = new Set([...nomme('boutique')].filter(([n]) => n.startsWith('Humalis/')).flatMap(([, c]) => [...String(c).matchAll(/^(?:public |internal )?(?:static |sealed |abstract |partial )*(?:class|struct|enum|record|interface) (\w+)/gm)].map((m) => m[1]!)));
+    expect(types.size).toBeGreaterThan(40);
+    const caches = [...types].filter((type) => { const f = nomme(type); return espaces(f).has(type); });
+    expect(caches).toEqual([]);
+  }, 60_000);
+  it('un nom libre ne change pas', () => expect([...nomme('boutique')].some(([, c]) => /^namespace Boutique;/m.test(c))).toBe(true));
+});
