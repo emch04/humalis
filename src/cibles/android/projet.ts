@@ -654,6 +654,12 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       });
     }
     e.ligne();
+    e.ligne("/** Le mode sombre, la taille du texte : l'écran se redessine sans se refaire, et ce que la personne écrivait reste. Les barres du système suivent. */");
+    e.bloc('override fun onConfigurationChanged(neuve: android.content.res.Configuration) {', () => {
+      e.ligne('super.onConfigurationChanged(neuve)');
+      e.ligne('enableEdgeToEdge()');
+    });
+    e.ligne();
     e.bloc('override fun onDestroy() {', () => {
       e.ligne('if (Activite.courante === this) Activite.courante = null');
       e.ligne('super.onDestroy()');

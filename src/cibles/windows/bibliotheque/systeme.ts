@@ -1186,21 +1186,18 @@ public sealed class FenetrePrincipale : Window
         Loaded += (_, _) => Dispatcher.InvokeAsync(Rentrer, DispatcherPriority.Loaded);
         Routeur.Montrer += Afficher;
         // De retour d'un paiement ouvert dans le navigateur : la page relit ses données (la fiche payée).
-        Activated += async (_, _) =>
+        Activated += (_, _) =>
         {
-            if (!Serveur.RetourDePaiement() || Routeur.Page is not { } page) return;
-            try { await page.RelireTout(); }
-            catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }
+            if (Serveur.RetourDePaiement() && Routeur.Page is { } page) UI.Lancer(page.RelireTout);
         };
         // Le bas de la page devient visible : la page peut charger la suite (« arrive en bas de »).
         var enBas = false;
-        defilement.ScrollChanged += async (_, _) =>
+        defilement.ScrollChanged += (_, _) =>
         {
             if (enBas || Routeur.Page is not { } page || defilement.ScrollableHeight - defilement.VerticalOffset > 200) return;
             enBas = true;
-            try { await page.EnBas(); }
-            catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }
-            finally { enBas = false; }
+            // Comme un clic : une erreur du programme se dit, elle ne ferme pas l'application.
+            UI.Lancer(async () => { try { await page.EnBas(); } finally { enBas = false; } });
         };
         PreviewKeyDown += QuandTouche;
         MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Routeur.Revenir(); };

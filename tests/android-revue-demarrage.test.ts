@@ -202,3 +202,16 @@ describe('Android : ce que la personne a coupé, et ce qu’une tuile change', (
     expect(fond).toMatch(/tacheArrierePlan\(\)\n[^\n]*\n\s+FormesHumalis\.actualiser\(applicationContext\)/);
   });
 });
+
+describe('Android : le mode sombre du soir n’efface pas ce que la personne écrit', () => {
+  const f = produire('page "accueil" :\n    champ texte "Nom"\n');
+  it('le thème, la taille du texte et la densité changent sans refaire l’écran', () => {
+    const prises = /android:configChanges="([^"]+)"/.exec(f.get('app/src/main/AndroidManifest.xml')!)![1]!.split('|');
+    for (const c of ['uiMode', 'fontScale', 'density', 'orientation', 'screenSize', 'keyboardHidden']) expect(prises).toContain(c);
+    // La langue, elle, refait l'écran : ses textes viennent des ressources du système.
+    expect(prises).not.toContain('locale');
+  });
+  it('les barres du système suivent le nouveau thème', () => {
+    expect(f.get(`${CODE}/MainActivity.kt`)!).toMatch(/override fun onConfigurationChanged\(neuve: android\.content\.res\.Configuration\) \{\n\s+super\.onConfigurationChanged\(neuve\)\n\s+enableEdgeToEdge\(\)/);
+  });
+});

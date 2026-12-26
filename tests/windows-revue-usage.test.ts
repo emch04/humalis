@@ -65,3 +65,13 @@ describe('Windows : installer, tomber, désinstaller', () => {
     expect(coffre).toContain('Memoire.Remplacer(');
   });
 });
+
+describe('Windows : une erreur du programme ne ferme pas l’application', () => {
+  it('arriver en bas d’une page ou revenir d’un paiement passe par le même filet qu’un clic', () => {
+    const systeme = produire(SIMPLE).get('Humalis/Systeme.cs')!;
+    const fenetre = systeme.slice(systeme.indexOf('public sealed class FenetrePrincipale'), systeme.indexOf('private void Cadrer('));
+    expect(fenetre).not.toMatch(/\+= async \(_, _\) =>/);
+    expect(fenetre).toContain('UI.Lancer(page.RelireTout)');
+    expect(fenetre).toMatch(/UI\.Lancer\(async \(\) => \{ try \{ await page\.EnBas\(\); \} finally \{ enBas = false; \} \}\)/);
+  });
+});
