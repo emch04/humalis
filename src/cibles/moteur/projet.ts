@@ -300,8 +300,9 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
 
   const routes: { chemin: string; fichier: string }[] = [];
   const entrees: [string, string][] = [];
-  // Un envoi « hors ligne » vers une API à session appartient à un compte : la page doit savoir lequel.
-  let session = application.envoisGardes !== undefined && application.sources.some((s) => s.session);
+  // Un envoi « hors ligne » et les pages gardées d'une API à session appartiennent à un compte : la page doit savoir lequel, même si
+  // aucune page de ce programme ne connecte personne (le même site peut avoir ouvert la session ailleurs).
+  let session = (application.envoisGardes !== undefined || application.pagesGardees !== undefined) && application.sources.some((s) => s.session);
   let serveur = false;
   const scriptsEcrits = new Set<string>();
   const ecrireCouche = (id: string, g: GenerateurMoteur): string => {

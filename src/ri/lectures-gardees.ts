@@ -86,6 +86,10 @@ export function garderLesLectures(application: Application): Application {
     // Au retour du serveur, tout le chargement se refait.
     if (application.sources.some((s) => s.session) && rejouable(g.actions)) g.relisible = true;
   }
+  if (application.sources.some((s) => s.session)) for (const e of [...application.ecrans, ...application.composants]) for (const g of chargements(e)) {
+    if (!g.relisible) g.reprenable = true;
+    effacerLesEchecs(g.actions, e, application);
+  }
   objets([ecrans, application.disposition], (o) => {
     const a = o as unknown as Action;
     if (a.type === 'requete' && a.garde === undefined && gardable(a) && auChargement.has(modele(a))) a.garde = 'noter';
@@ -159,6 +163,43 @@ function marquer(actions: Action[], gardable: (a: Action) => a is Requete): void
   suite(actions, []);
 }
 
+const MARQUE = 'echec_du_chargement_';
+/**
+ * Un chargement qui se refait (au retour du serveur) repart sur une page où son « si erreur » a déjà écrit : « Impossible de charger »
+ * resterait à côté de la liste revenue. Chaque « essayer » se souvient qu'il a échoué ; réussi ensuite, il rend leur valeur de départ aux
+ * variables que seul son échec avait changées. Un premier chargement réussi, lui, ne touche à rien.
+ */
+function effacerLesEchecs(actions: Action[], ecran: Ecran, application: Application): void {
+  const essais: Extract<Action, { type: 'essayer' }>[] = [];
+  parcourir(actions, (a) => { if (a.type === 'essayer' && !a.implicite) essais.push(a); });
+  const ecrites = (corps: Action[], sauf?: Action[]): Set<string> => {
+    const noms = new Set<string>();
+    const voir = (liste: Action[]): void => {
+      if (liste === sauf) return;
+      for (const a of liste) {
+        if (a.type === 'affectation') noms.add(tete(a.nom));
+        if (a.type === 'requete' && a.resultat !== undefined) noms.add(a.resultat);
+        if (a.type === 'ajout' || a.type === 'retrait') noms.add(tete(a.liste));
+        for (const c of corpsDe(a)) voir(c);
+      }
+    };
+    voir(corps);
+    return noms;
+  };
+  for (const essai of essais) {
+    if (JSON.stringify(essai.siErreur).includes(MARQUE)) continue;
+    const ailleurs = ecrites(actions, essai.siErreur);
+    const etats = [...ecrites(essai.siErreur)].filter((nom) => !ailleurs.has(nom))
+      .map((nom) => ecran.etat.find((v) => v.nom === nom) ?? application.partages.find((v) => v.nom === nom))
+      .filter((v): v is NonNullable<typeof v> => v !== undefined && !v.lectureSeule && !v.locale);
+    if (etats.length === 0) continue;
+    const marque = `${MARQUE}${ecran.etat.length + 1}`;
+    ecran.etat.push({ nom: marque, type: { genre: 'booleen' }, initiale: FAUX, ligne: essai.ligne ?? ecran.ligne ?? 1 });
+    essai.siErreur.unshift({ type: 'affectation', nom: marque, valeur: VRAI });
+    essai.corps.push({ type: 'si', test: { gauche: { type: 'variable', nom: marque }, operateur: 'vrai' }, alors: [{ type: 'affectation', nom: marque, valeur: FAUX }, ...etats.map((v): Action => ({ type: 'affectation', nom: v.nom, valeur: v.initiale }))], sinon: [] });
+  }
+}
+
 /** Rejouer ce chargement donne le même état : aucun envoi, et rien qui s'ajoute à ce qui est déjà là. */
 export function rejouable(actions: Action[]): boolean {
   let oui = true;
@@ -182,6 +223,7 @@ const VUES_AU_PLUS = 24;
 
 const VIDE: Valeur = { type: 'rien' } as Valeur;
 const FAUX: Valeur = { type: 'booleen', valeur: false } as Valeur;
+const VRAI: Valeur = { type: 'booleen', valeur: true } as Valeur;
 
 /**
  * Une page sans écran : ses lectures, et celles des composants qu'elle montrerait, avec leurs conditions. Toutes les variables y

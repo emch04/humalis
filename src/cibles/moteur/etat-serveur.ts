@@ -33,6 +33,7 @@ export function sourcesAvecEtat(code: string, envois: boolean): string {
       // Ce que l'onglet connaît déjà vaut mieux qu'un échec, et ce n'en est pas un.
       const connue = dernieresReponses.get(cle);
       direHorsLigne(leSuivi(source), lues.get(cle) ?? null);
+      if (connue === undefined) lecturesCoupees++;
       if (connue !== undefined) { appel.suivi?.(REPOS); return ${envois ? `avecRetouches(${connue}, appel, cle, Infinity)` : connue}; }
     }
     const message = await messageDeLErreur(erreur, source);`);
@@ -60,6 +61,22 @@ function relireApres() {
 export function relireApresRefus(relire) { aRelire.add(relire); nettoyer(() => aRelire.delete(relire)); }
 `;
 
+/** Un chargement qui envoie quelque chose ne se rejoue pas tel quel ; coupé avant son premier envoi, il n'a encore rien fait. */
+export const REPRENDRE_JS = String.raw`
+const aReprendre = new Set();
+let lecturesCoupees = 0, envoisTentes = 0;
+export function chargementRepris(charger) {
+  const refaire = async () => {
+    aReprendre.delete(refaire);
+    const coupees = lecturesCoupees, envois = envoisTentes, rendu = await charger();
+    if (lecturesCoupees !== coupees && envoisTentes === envois) aReprendre.add(refaire);
+    return rendu;
+  };
+  nettoyer(() => aReprendre.delete(refaire));
+  return refaire;
+}
+`;
+
 export const etatServeurJs = (envois: boolean, phrases: PhrasesHorsLigne): string => `${REGLE_ETAT_JS}${String.raw`
 /** Une question sans réponse au bout de 3 secondes est un échec ; une lecture muette depuis 2,5 secondes la fait poser. */
 const DELAI_QUESTION = 3000, SILENCE = 2500;
@@ -82,6 +99,7 @@ async function sansServeur(reponse, source) {
 }
 /** Un appel de cette page vers une API suivie : a-t-elle répondu ? Un refus est une réponse. */
 async function noterLAppel(url, attente, methode = 'GET') {
+  if (methode !== 'GET') envoisTentes++;
   const source = Object.values(SOURCES).find((s) => s.compte && String(url).startsWith(s.base + '/'));
   if (!source) return attente;
   const suivi = leSuivi(source);PARTIE
@@ -114,7 +132,7 @@ VIDER  if (suivi.etat.horsLigne) return;
   const attendent = [...suivi.revenus];
   suivi.revenus.clear();
   for (const reprendre of attendent) reprendre();
-  if (etait) relireApres();
+  if (etait) { relireApres(); setTimeout(() => { for (const refaire of [...aReprendre]) void refaire(); }, 0); }
   const ouvertures = [...suivi.retours];
   suivi.retours.clear();
   for (const reprendre of ouvertures) reprendre();

@@ -216,6 +216,10 @@ export class GenerateurMoteur extends GenerateurPage {
     const g = this.ecran.gestionnaires.filter((x) => x.declencheur === 'chargement');
     return g.length > 0 && g.every((x) => x.relisible);
   }
+  /** Le chargement envoie quelque chose : coupé avant son premier envoi, il se refait au retour du serveur (src/ri/lectures-gardees.ts). */
+  private get chargementReprenable(): boolean {
+    return !this.chargementRelisible && this.ecran.gestionnaires.some((x) => x.declencheur === 'chargement' && x.reprenable) && contientRequete(this.chargements);
+  }
   /** Les noms qui ne sont pas des boîtes ici : les paramètres et les variables locales d'une fonction. */
   declare private horsBoites?: Set<string>;
   private gabarits: { nom: string; html: string }[] = [];
@@ -1245,7 +1249,7 @@ export class GenerateurMoteur extends GenerateurPage {
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));
-        options.push('auChargement');
+        options.push(this.chargementReprenable ? 'auChargement: chargementRepris(auChargement)' : 'auChargement');
         if (this.chargementRelisible) corps.ligne('relireApresRefus(auChargement);');
       }
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
@@ -1350,7 +1354,8 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
           corps.bloc('const auChargement = async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '};');
           corps.ligne('relireApresRefus(auChargement);');
           corps.ligne('executer(auChargement);');
-        } else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
+        } else if (this.chargementReprenable) corps.bloc('executer(chargementRepris(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '}));');
+        else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
       }
     });
     const arbre = this.groupe(this.ecran.vue, null);
@@ -2096,7 +2101,7 @@ const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule',
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde', 'adresseDansLaLangue'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
+const NOMS_SERVEUR = ['chargementRepris', 'serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

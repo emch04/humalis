@@ -1329,6 +1329,8 @@ export interface Gestionnaire {
   millisecondes?: number;
   /** Un chargement qui se rejoue sans conséquence : il se refait quand un envoi « hors ligne » est refusé, et au retour du serveur. */
   relisible?: true;
+  /** Un chargement qui envoie quelque chose : il se refait au retour du serveur seulement si une lecture a été coupée avant tout envoi. */
+  reprenable?: true;
   /** L'événement n'est actif que tant que ce test est vrai. */
   tantQue?: Test;
   /** Le texte du bouton « Voir plus » ; null : pas de bouton. */

@@ -11,7 +11,7 @@ import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
 import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
-import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
+import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, REPRENDRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
 import { parleHorsLigne, phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisGardesJs, sourcesAvecEnvois } from './envois-gardes.js';
 
@@ -62,7 +62,7 @@ ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
 ${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
-${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? etatServeurJs(envois, phrases) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
+${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? REPRENDRE_JS : ''}${etat ? etatServeurJs(envois, phrases) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
   return etat ? appelsAvecEtat(code, sourceSession!.nom) : code;
 }
 
