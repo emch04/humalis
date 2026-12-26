@@ -881,7 +881,8 @@ struct EtiquetteBarreHumalis: View {
     var body: some View {
         let n = nombre()
         HStack(spacing: 4) {
-            Image(systemName: icone)
+            // La barre du Mac ne lit que la description de l'image : sans elle, VoiceOver dit le nom du symbole au lieu de celui de la page.
+            Image(nsImage: NSImage(systemSymbolName: icone, accessibilityDescription: titre) ?? NSImage())
             if n > 0 { Text(verbatim: formaterNombre(n)).monospacedDigit() }
         }
         .accessibilityLabel(n > 0 ? titre + ", " + formaterNombre(n) : titre)${residente ? `

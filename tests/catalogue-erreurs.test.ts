@@ -110,7 +110,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/morceaux.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/temps-reel.ts'), /gravite: 'erreur'/g) +
       compter(lire('src/analyse/capture-erreurs.ts'), /\berreur\(\s*[`'"]/g) +
-      compter(lire('src/analyse/formes.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g) +
+      // Moins un : l'icône inconnue d'une forme redit le message d'ecran.ts, déjà compté.
+      compter(lire('src/analyse/formes.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g) - 1 +
       compter(lire('src/analyse/services.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/parser/jeux.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/jeux.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +

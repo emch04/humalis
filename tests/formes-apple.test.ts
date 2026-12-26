@@ -183,6 +183,7 @@ page "accueil" :
     const p = apple(`variable reste = 12 avec partagee\npage "rapide" dans la barre du systeme avec icone "clock" et nombre reste :\n    titre "Rapide"\n${P}`);
     expect(p.lire('Essai/EssaiApp.swift')).toContain('EtiquetteBarreHumalis(titre: "Rapide", icone: "clock") { Partage.commun.reste }');
     expect(formes(p)).toContain('struct EtiquetteBarreHumalis: View');
+    expect(formes(p)).toContain('NSImage(systemSymbolName: icone, accessibilityDescription: titre)');
     // Seule la phrase « discret » fait rester l'application : sinon, fermer et quitter ne changent pas.
     expect(formes(p)).not.toContain('ResidenceHumalis');
     expect(p.lire('Essai/EssaiApp.swift')).toContain('WindowGroup {');
