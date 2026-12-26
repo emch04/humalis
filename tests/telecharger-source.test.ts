@@ -131,7 +131,7 @@ describe('le web : le vrai transport, exécuté', () => {
   });
   it('la page : dans « essayer », un refus passe à « si erreur »', () => {
     const page = genererProjetMoteur(app(ESSAI), { nom: 'e', adresse: 'http://localhost', source: 'a.humalis' }).get('src/couches/reglages.js') as string;
-    expect(page).toMatch(/await serveur\.telechargerDeLaSource\(adresseAvec\(\['organisations\/', '\/export'\], organisation\.v\), `export \$\{[^}]*organisation\.v[^}]*\}\.json`, \{ source: 'atelier' \}\);\n\s+if \(serveur\.echecs\(\) > \$\w+\) return serveur\.raison\(\);/);
+    expect(page).toMatch(/await serveur\.telechargerDeLaSource\(adresseAvec\(\['organisations\/', '\/export'\], organisation\.v\), `export \$\{[^}]*organisation\.v[^}]*\}\.json`, \{ source: 'atelier', temoin: \$essai1 \}\);\n\s+if \(\$essai1\.refuse\) return \$essai1\.raison;/);
   });
 });
 

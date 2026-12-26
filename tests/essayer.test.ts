@@ -39,11 +39,10 @@ describe('essayer … si erreur', () => {
     expect(verifierPourLeStatique(compiler(COMMANDE).application!).filter((d) => d.gravite === 'erreur')).toEqual([]);
     const fichiers = genererProjetStatique(compiler(COMMANDE).application!, { nom: 'c', source: 'c.humalis' });
     const page = fichiers.get('pages/commande.js')!;
-    expect(page).toContain('serveur.taire(true);');
-    expect(page).toMatch(/if \(serveur\.echecs\(\) > echecsEssai\) return serveur\.raison\(\);/);
+    expect(page).toContain('const temoinEssai = { tait: true };');
+    expect(page).toContain('if (temoinEssai.refuse) return temoinEssai.raison;');
     expect(page).toContain('const raison = raisonEssai;');
-    expect(page).toContain('serveur.taire(false);');
-    expect(fichiers.get('humalis/humalis.js')).toContain('raison: () => derniereRaison,');
+    expect(page).toContain('temoinEssai.tait = false;');
     expect(() => new Script(page)).not.toThrow();
     expect(() => new Script(fichiers.get('humalis/humalis.js')!)).not.toThrow();
   });
@@ -111,7 +110,7 @@ describe('essayer … si erreur', () => {
     const fichiers = genererProjetStatique(compiler(source).application!, { nom: 'c', source: 'c.humalis' });
     const page = fichiers.get('pages/connexion.js')!;
     expect(page).toContain('await utilisateur.seConnecter(champEmail, motDePasseSaisi, true)');
-    expect(page).not.toContain('serveur.taire');
+    expect(page).not.toContain('temoinEssai');
     expect(fichiers.get('humalis/humalis.js')).toContain('if (lever) throw Object.assign(new Error(message), { statut });');
   });
 

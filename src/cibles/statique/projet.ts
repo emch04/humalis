@@ -1550,16 +1550,8 @@ export const SERVEUR_JS = `
   }
 
   /** Une requête ; en cas d'échec, un message en français, et la valeur actuelle est gardée. */
-  /** Le nombre de requêtes qui ont échoué depuis l'ouverture de la page : un formulaire s'arrête après un envoi refusé. */
-  let echecs = 0;
-  /** Pendant « essayer », le message automatique se tait : c'est « si erreur » qui parle. */
-  let silence = 0;
   /** Le serveur n'a pas répondu (réseau coupé, serveur arrêté) : pas de raison plus précise. */
   const PAS_DE_REPONSE = "Le serveur n'a pas répondu.";
-  /** La raison du dernier échec, que reçoit « si erreur » (« raison ») : la phrase du serveur quand il refuse. */
-  let derniereRaison = PAS_DE_REPONSE;
-  /** Le statut de ce refus (« erreur.statut »), ou rien sans réponse. */
-  let dernierStatut = null;
 
 ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   async function appeler(adresse, options, actuelle, temoin) {
@@ -1581,14 +1573,14 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       // On attendait une liste et on reçoit autre chose : la valeur actuelle est gardée.
       return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : valeur;
     } catch (erreur) {
-      echecs += 1;
-      // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
-      if (temoin) temoin.refuse = true;
       // Jamais le texte anglais du navigateur (« Failed to fetch ») ni celui d'une réponse illisible.
-      dernierStatut = erreur?.statut ?? null;
-      derniereRaison = erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
-      // Une raison précise (une limite dépassée, un refus du serveur) se lit telle quelle, comme sur le site web.
-      if (silence === 0) afficherMessage(derniereRaison === PAS_DE_REPONSE ? "Le serveur n'a pas répondu. Réessayez dans un instant." : derniereRaison, 'erreur');
+      const raison = erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
+      // Un refus se note chez celui qui attend cette réponse-là (« essayer », la suite d'un événement), avec sa raison et son statut :
+      // deux demandes en route en même temps ne se prêtent pas leurs échecs.
+      if (temoin) Object.assign(temoin, { refuse: true, raison, statut: erreur?.statut ?? null });
+      // Une raison précise (une limite dépassée, un refus du serveur) se lit telle quelle, comme sur le site web. Dans « essayer », c'est
+      // « si erreur » qui parle.
+      if (!temoin?.tait) afficherMessage(raison === PAS_DE_REPONSE ? "Le serveur n'a pas répondu. Réessayez dans un instant." : raison, 'erreur');
       return actuelle;
     }
   }
@@ -1610,16 +1602,9 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   }
 
   const serveur = {
-    echecs: () => echecs,
-    // « essayer » : le message automatique se tait, et « si erreur » reçoit la raison.
-    taire: (oui) => {
-      silence += oui ? 1 : -1;
-    },
-    raison: () => derniereRaison,
-    statut: () => dernierStatut,
-    lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
+    lire: (adresse, actuelle, options) => appeler(adresse, { method: 'GET' }, actuelle, options?.temoin),
     // « avec id dans produit » : un seul élément, par son identifiant.
-    lireUn: async (adresse, id, actuelle) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
+    lireUn: async (adresse, id, actuelle, options) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle, options?.temoin)),
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     envoyer: (adresse, donnees, actuelle, options) =>
       appeler(adresse, { method: 'POST', headers: entetes(options?.entetes), body: JSON.stringify(donnees) }, actuelle, options?.temoin),

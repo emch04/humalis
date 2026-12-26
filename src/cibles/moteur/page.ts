@@ -507,11 +507,16 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   protected override suivreEnvoi(e: Ecrivain): string | undefined {
-    return this.essai || this.optimiste ? undefined : super.suivreEnvoi(e);
+    return this.temoin ?? super.suivreEnvoi(e);
+  }
+
+  /** L'objet que « serveur » remplit si la demande est refusée : celui du « essayer » en cours, sinon celui de « optimiste ». */
+  private get temoin(): string | undefined {
+    return this.essai ?? this.optimiste?.temoin;
   }
 
   /** Ce qu'il faut pour réécrire une variable après un échec (« optimiste ») ; annulé après la première requête. */
-  private optimiste?: { avant: string; echecs: string; variables: string[] };
+  private optimiste?: { avant: string; temoin: string; variables: string[] };
   private essai?: string;
   private dansEssai = false;
   private compteurs = { chargeurs: 0, essais: 0, optimistes: 0, signatures: 0 };
@@ -566,16 +571,18 @@ export class GenerateurMoteur extends GenerateurPage {
   /** Après un appel au serveur : un échec arrête « essayer » ; un envoi refusé, la suite de l'événement. */
   private apresAppel(e: Ecrivain, envoi: boolean, suivi?: string): void {
     const opt = this.optimiste;
-    if (this.essai) e.ligne(`if (serveur.echecs() > ${this.essai}) return serveur.raison();`);
-    else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
-    if (opt) {
-      e.bloc(`if (serveur.echecs() > ${opt.echecs}) {`, () => {
+    // « optimiste » dans « essayer » : l'écran revient en arrière avant que « si erreur » ne parle.
+    if (this.essai && opt) e.bloc(`if (${this.essai}.refuse) {`, () => { for (const nom of opt.variables) e.ligne(`${this.lu(nom)} = ${opt.avant}.${camel(nom)};`); });
+    if (this.essai) e.ligne(`if (${this.essai}.refuse) return ${this.essai}.raison;`);
+    else if (suivi && !opt) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
+    if (opt && !this.essai) {
+      e.bloc(`if (${opt.temoin}.refuse) {`, () => {
         for (const nom of opt.variables) e.ligne(`${this.lu(nom)} = ${opt.avant}.${camel(nom)};`);
         e.ligne(`afficherMessage("L'action n'a pas été prise en compte : on a remis les choses comme avant.", 'erreur');`);
         e.ligne('return;');
       });
-      this.optimiste = undefined;
     }
+    this.optimiste = undefined;
   }
 
   /**
@@ -642,11 +649,11 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'optimiste': {
         const n = ++this.compteurs.optimistes;
         const avant = `$avant${n}`;
-        const echecs = `$echecsOptimiste${n}`;
+        const temoin = `$optimiste${n}`;
         e.ligne(`const ${avant} = structuredClone({ ${action.variables.map((nom) => `${camel(nom)}: ${this.lu(nom)}`).join(', ')} });`);
-        e.ligne(`const ${echecs} = serveur.echecs();`);
         this.ecrireActions(e, action.corps, locales, modif);
-        this.optimiste = { avant, echecs, variables: action.variables };
+        if (!this.essai) e.ligne(`const ${temoin} = {};`);
+        this.optimiste = { avant, temoin, variables: action.variables };
         return true;
       }
       case 'photoEcran': {
@@ -698,7 +705,7 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.verificationHumaine && action.source === undefined && action.mode === 'envoyer') {
           options.push("entetes: { 'x-human-token': jetonVerificationHumaine() }");
         }
-        const suivi = action.mode === 'envoyer' ? this.suivreEnvoi(e) : undefined;
+        const suivi = action.mode === 'envoyer' ? this.suivreEnvoi(e) : this.temoin;
         if (suivi) options.push(`temoin: ${suivi}`);
         if (options.length > 0) args.push(...(action.resultat === undefined ? ['undefined'] : []), `{ ${options.join(', ')} }`);
         if (action.resultat !== undefined) {
@@ -1018,7 +1025,7 @@ export class GenerateurMoteur extends GenerateurPage {
           return true;
         }
         const n = ++this.compteurs.essais;
-        const echecs = `$echecsEssai${n}`;
+        const essai = `$essai${n}`;
         const raison = `$raison${n}`;
         // « erreur.statut » : écrit seulement si « si erreur » le lit.
         const avecStatut = litLeStatut(action.siErreur), statut = `$statut${n}`;
@@ -1042,15 +1049,15 @@ export class GenerateurMoteur extends GenerateurPage {
           return true;
         }
         if (requetes) {
-          e.ligne(`const ${echecs} = serveur.echecs();`);
-          e.ligne('serveur.taire(true);');
+          // Ce que ses demandes y notent si elles sont refusées ; leur message se tait, « si erreur » parle.
+          e.ligne(`const ${essai} = { tait: true };`);
         }
         e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
         e.ligne('try {');
         e.indenter(() => e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
           const avant = this.essai;
           const dansAvant = this.dansEssai;
-          if (requetes) this.essai = echecs;
+          if (requetes) this.essai = essai;
           this.dansEssai = true;
           this.ecrireActions(e, action.corps, locales, modif);
           this.essai = avant;
@@ -1061,7 +1068,7 @@ export class GenerateurMoteur extends GenerateurPage {
         e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
         if (requetes) {
           e.ligne('} finally {');
-          e.indenter(() => e.ligne('serveur.taire(false);'));
+          e.indenter(() => e.ligne(`${essai}.tait = false;`));
         }
         e.ligne('}');
         if (action.siErreur.length || this.formulaireEnCours) {
@@ -1069,7 +1076,7 @@ export class GenerateurMoteur extends GenerateurPage {
             if (this.formulaireEnCours) e.ligne('$garder = true;');
             e.ligne(`const raison = ${raison};`);
             // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
-            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? ${essai}.statut ?? null : ${statut}` : statut};`);
             this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
         }

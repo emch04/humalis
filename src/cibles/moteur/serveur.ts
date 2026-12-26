@@ -460,10 +460,9 @@ async function appelerSource(adresse, options, actuelle, appel) {
   } catch (erreur) {
     if (fins !== finsDeSession) return depassee(appel, actuelle);
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
-    if (appel.temoin) appel.temoin.refuse = true;
+    noterRefus(appel.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
-    if (!appel.silencieux) dire(message, 'erreur', appel.relancer);
+    if (!appel.silencieux) dire(message, 'erreur', appel.relancer, appel.temoin);
     // Refusée par le serveur, la réponse montrée s'en va ; sur une coupure, elle reste à l'écran avec le message.
     if (erreur instanceof ErreurSource && erreur.code < 500 && erreur.code !== 429) { dernieresReponses.delete(cle); return actuelle; }
     return montree;
@@ -519,9 +518,8 @@ async function telechargerDeLaSource(adresse, nom, options) {
     }
   } catch (erreur) {
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
-    if (options.temoin) options.temoin.refuse = true;
-    if (!options.silencieux) dire(message, 'erreur');
+    noterRefus(options.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
+    if (!options.silencieux) dire(message, 'erreur', undefined, options.temoin);
     return false;
   }
 }
@@ -624,10 +622,19 @@ async function avecSession(lancer) {
 
 function serveurTexte(sources: boolean, renouveler: boolean, suites = false): string {
   return String.raw`
-let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0, silence = 0;
+let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0;
 /** Une réponse refusée : sa raison, et son statut pour « erreur.statut ». */
 const refusDuServeur = (message, statut) => Object.assign(new Error(message), { statut });
-function dire(message, genre, relancer) { if (silence === 0) afficherMessage(message, genre, relancer); }
+/**
+ * Un refus se note chez celui qui attend cette réponse-là (« essayer », « optimiste », la suite d'un événement), avec sa raison et son
+ * statut : deux demandes en route en même temps ne se prêtent pas leurs échecs.
+ */
+function noterRefus(temoin, raison, statut) {
+  echecs++; derniereRaison = raison; dernierStatut = statut;
+  if (temoin) Object.assign(temoin, { refuse: true, raison, statut });
+}
+/** Dans « essayer », le message de ses demandes se tait : c'est « si erreur » qui parle. Celui des autres se dit. */
+function dire(message, genre, relancer, temoin) { if (!temoin?.tait) afficherMessage(message, genre, relancer); }
 async function reduireImage(fichier) {
   const image = await createImageBitmap(fichier);
   const echelle = Math.min(1, 480 / Math.max(image.width, image.height));
@@ -680,11 +687,11 @@ async function appeler(adresse, options, actuelle, temoin) {
     return valeur;
   } catch (erreur) {
     if (fins !== finsDeSession && !(erreur?.statut === 401)) return depassee({ temoin }, actuelle);
-    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
+    const raison = raisonDe(erreur);
     // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
-    if (temoin) temoin.refuse = true;
+    noterRefus(temoin, raison, erreur?.statut ?? null);
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return actuelle;
-    dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
+    dire(raison === PAS_DE_REPONSE ? REESSAYER() : raison, 'erreur', undefined, temoin);
     return actuelle;
   }
 }
@@ -707,20 +714,19 @@ async function telecharger(adresse, id, options) {
     document.body.append(lien); lien.click(); lien.remove();
     setTimeout(() => URL.revokeObjectURL(adresseFichier), 10000);
   } catch (erreur) {
-    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
-    if (options?.temoin) options.temoin.refuse = true;
+    const raison = raisonDe(erreur);
+    noterRefus(options?.temoin, raison, erreur?.statut ?? null);
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return;
-    dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
+    dire(raison === PAS_DE_REPONSE ? REESSAYER() : raison, 'erreur', undefined, options?.temoin);
   }
 }
 export const serveur = {
   raison: () => derniereRaison,
   statut: () => dernierStatut,
   echecs: () => echecs,
-  taire: (oui) => { silence += oui ? 1 : -1; },
-  lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle),
+  lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle, options?.temoin),
   // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
-  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
+  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle, options?.temoin)),
   envoyer: async (adresse, donnees, actuelle, options) => {
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
@@ -1536,12 +1542,12 @@ async function messageDuFichier(erreur, source) {
 export async function televerser(choisi, adresse, options, actuelle) {
   const fichiers = Array.isArray(choisi) ? choisi : choisi ? [choisi] : [];
   // Rien n'est parti : la suite de l'événement s'arrête, et « essayer » passe à « si erreur ».
-  const refuser = (message, statut = null) => { echecs++; derniereRaison = message; dernierStatut = statut; if (options.temoin) options.temoin.refuse = true; };
+  const refuser = (message, statut = null) => noterRefus(options.temoin, message, statut);
   const source = options.source === undefined ? SERVEUR_PROPRE : SOURCES[options.source];
   if (fichiers.length === 0) {
     const message = "Choisissez d'abord un fichier.";
     refuser(message);
-    if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
+    if (!options.silencieux) (options.message ?? dire)(message, 'erreur', undefined, options.temoin);
     options.suivi?.({ statut: 'erreur', message });
     return actuelle;
   }
@@ -1571,7 +1577,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     const message = await messageDuFichier(erreur, source);
     refuser(message, erreur.code > 0 ? erreur.code : null);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
-    if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
+    if (!options.silencieux) (options.message ?? dire)(message, 'erreur', undefined, options.temoin);
     return actuelle;
   }
 }

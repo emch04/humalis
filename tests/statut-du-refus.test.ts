@@ -76,7 +76,7 @@ describe('erreur.statut — sur le web', () => {
   });
   it('le site statique le donne aussi', () => {
     const page = String(siteStatique(programme('serveur "s" :', '>donnee note :', '>>texte_note : texte', '>route "notes" :', '>>tout le monde peut creer note', 'page "accueil" :', '>titre "A"', '>bouton "Go"', '>quand l\'utilisateur clique sur "Go" :', '>>essayer :', '>>>envoyer requete vers "/api/notes" avec texte_note = "x"', '>>si erreur :', '>>>afficher "{erreur.statut}"')).get('pages/accueil.js'));
-    expect(page).toContain('serveur.statut()');
+    expect(page).toContain('temoinEssai.statut ?? null');
   });
 });
 

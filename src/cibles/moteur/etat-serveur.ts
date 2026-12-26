@@ -36,7 +36,7 @@ export function sourcesAvecEtat(code: string, envois: boolean): string {
       if (connue !== undefined) { appel.suivi?.(REPOS); return ${envois ? `avecRetouches(${connue}, appel, cle, Infinity)` : connue}; }
     }
     const message = await messageDeLErreur(erreur, source);`);
-  t = changer(t, "if (!appel.silencieux) dire(message, 'erreur', appel.relancer);", "if (!appel.silencieux && !(lecture && erreur instanceof ServeurCoupe)) dire(message, 'erreur', appel.relancer);");
+  t = changer(t, "if (!appel.silencieux) dire(message, 'erreur', appel.relancer, appel.temoin);", "if (!appel.silencieux && !(lecture && erreur instanceof ServeurCoupe)) dire(message, 'erreur', appel.relancer, appel.temoin);");
   t = changer(t, '  dernieresReponses.set(cle, valeur);', '  dernieresReponses.set(cle, valeur); lues.set(cle, Date.now());');
   return changer(t, 'const dernieresReponses = new Map();', "const dernieresReponses = new Map();\n/** L'heure de chacune, pour dire de quand datent les données. */\nconst lues = new Map();");
 }
