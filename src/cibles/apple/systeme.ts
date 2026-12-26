@@ -606,6 +606,42 @@ private struct PlaceAgrandieHumalis: Layout {
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
 }
 
+#if os(iOS)
+/** Le thème choisi se pose sur la fenêtre, avant sa première image. */
+private struct ThemeDeLaFenetreHumalis: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+    final class Vue: UIView {
+        var style = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
+        override func willMove(toWindow fenetre: UIWindow?) {
+            super.willMove(toWindow: fenetre)
+            fenetre?.overrideUserInterfaceStyle = style
+        }
+    }
+    func makeUIView(context: Context) -> Vue {
+        let vue = Vue()
+        vue.isUserInteractionEnabled = false
+        vue.isAccessibilityElement = false
+        vue.style = style
+        return vue
+    }
+    func updateUIView(_ vue: Vue, context: Context) { if vue.style != style { vue.style = style } }
+}
+#endif
+
+extension View {
+    /**
+     * Le thème de toute l'application. Sur iPhone et iPad, « preferredColorScheme » fixerait aussi la couleur de l'heure et de la batterie :
+     * en clair, noires même sur une image noire. Posé sur la fenêtre, le système les accorde à ce qu'il y a dessous.
+     */
+    @ViewBuilder func themeHumalis(_ schema: ColorScheme?) -> some View {
+        #if os(iOS)
+        background(ThemeDeLaFenetreHumalis(style: schema == .light ? .light : schema == .dark ? .dark : .unspecified).frame(width: 0, height: 0))
+        #else
+        preferredColorScheme(schema)
+        #endif
+    }
+}
+
 /** Les fichiers de passage de cette application, et d'elle seule : sur Mac, le dossier temporaire est commun à tous les programmes. */
 enum DossierDePassage {
     static var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("humalis-" + (Bundle.main.bundleIdentifier ?? "application"), isDirectory: true) }
