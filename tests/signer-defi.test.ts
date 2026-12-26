@@ -68,6 +68,16 @@ describe('le web : le vrai code de la clé d’accès, exécuté', () => {
     expect(signee.id).toBe('Y2xl');
     expect(signee.response).toEqual({ clientDataJSON: 'AQI', authenticatorData: 'Aw', signature: '-_8', userHandle: 'BA' });
   });
+  it('un défi décrit par une donnée du programme garde les noms que le navigateur attend : domaine, clés permises, vérification', async () => {
+    let recu: any;
+    vi.stubGlobal('PublicKeyCredential', class {});
+    vi.stubGlobal('navigator', { credentials: { get: async (o: any) => { recu = o; throw new DOMException('non', 'NotAllowedError'); } } });
+    const { securite } = await charger();
+    // Ce que la page a vraiment en main : la réponse de l'API, passée par les noms du programme.
+    await securite.signerDefi({ challenge: 'AQID', rpid: 'exemple.org', allowcredentials: [{ id: 'Y2xl', type: 'public-key', transports: ['internal'] }], userverification: 'required', timeout: 60000 });
+    expect(recu.publicKey).toMatchObject({ rpId: 'exemple.org', userVerification: 'required', timeout: 60000, allowCredentials: [{ type: 'public-key', transports: ['internal'] }] });
+    expect(Object.keys(recu.publicKey).filter((nom) => /^(rpid|allowcredentials|userverification)$/.test(nom))).toEqual([]);
+  });
   it('annulée par la personne : une erreur dans « essayer », un message sinon', async () => {
     vi.stubGlobal('PublicKeyCredential', class {});
     vi.stubGlobal('navigator', { credentials: { get: async () => { throw new DOMException('annulé', 'NotAllowedError'); } } });
@@ -93,19 +103,19 @@ describe('le web : le vrai code de la clé d’accès, exécuté', () => {
 describe('Apple, Android et Windows : la signature du système', () => {
   it('Apple', () => {
     const swift = tout(genererProjetApple(app(ESSAI) as never, options).fichiers, /\.swift$/);
-    expect(swift).toContain('static func signerDefi(_ options: ValeurHumalis) async throws -> ValeurHumalis {');
+    expect(swift).toMatch(/static func signerDefi\(_ recues: ValeurHumalis\) async throws -> ValeurHumalis \{\s+let options = nomsDuDefi\(recues\)/);
     expect(swift).toMatch(/signature = try await CompteSecuriseHumalis\.signerDefi\(/);
     expect(tout(genererProjetApple(app(SANS_ESSAI) as never, options).fichiers, /\.swift$/)).toMatch(/guard let (signee\d+) = await CompteSecuriseHumalis\.signerDefiOuDire\(/);
   });
   it('Android', () => {
     const kt = tout(genererProjetAndroid(app(ESSAI) as never, options).fichiers, /\.kt$/);
-    expect(kt).toContain('suspend fun signerDefi(options: Any?): Any? {');
+    expect(kt).toMatch(/suspend fun signerDefi\(recues: Any\?\): Any\? \{\s+val options = nomsDuDefi\(recues\)/);
     expect(kt).toMatch(/signature = signerDefi\(/);
     expect(tout(genererProjetAndroid(app(SANS_ESSAI) as never, options).fichiers, /\.kt$/)).toMatch(/val (signee\d+) = signerDefiOuDire\([^\n]*\) \?: return/);
   });
   it('Windows', () => {
     const cs = tout(genererProjetWindows(app(ESSAI) as never, options).fichiers, /\.cs$/);
-    expect(cs).toContain('public static async Task<object?> SignerDefi(object? options, bool dansUnEssai = false)');
+    expect(cs).toMatch(/public static async Task<object\?> SignerDefi\(object\? recues, bool dansUnEssai = false\)\s+\{\s+var options = NomsDuDefi\(recues\);/);
     expect(cs).toMatch(/var (hSignee\d+) = await CompteSecurise\.SignerDefi\([^\n]*, true\);/);
   });
 });

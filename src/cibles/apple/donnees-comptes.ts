@@ -1350,11 +1350,23 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
         ])
     }
 
+    /** Les noms d'un défi WebAuthn : décrit par une donnée du programme, il arrive avec les noms du programme (« rpid »). */
+    private static func nomsDuDefi(_ valeur: ValeurHumalis) -> ValeurHumalis {
+        let noms = ["rpId", "allowCredentials", "userVerification"]
+        switch valeur {
+        case .liste(let valeurs): return .liste(valeurs.map(nomsDuDefi))
+        case .fiche(let champs):
+            return .fiche(Dictionary(champs.map { nom, v in (noms.first { $0.lowercased() == nom.lowercased() } ?? nom, nomsDuDefi(v)) }, uniquingKeysWith: { premier, _ in premier }))
+        default: return valeur
+        }
+    }
+
     /**
      * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
      * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie.
      */
-    static func signerDefi(_ options: ValeurHumalis) async throws -> ValeurHumalis {
+    static func signerDefi(_ recues: ValeurHumalis) async throws -> ValeurHumalis {
+        let options = nomsDuDefi(recues)
         guard case .texte(let defi) = options["challenge"], !defi.isEmpty else { throw ErreurHumalis.refus("Ce défi ne se signe pas : il lui manque « challenge ».") }
         guard await VerrouillageHumalis.proposer(VerrouillageHumalis.pourCle) else { throw ErreurHumalis.refus("La signature a été annulée.") }
         return try await signer(options, annulee: "La signature a été annulée.", refusee: "Ce défi ne se signe pas : il lui manque « challenge ».")
