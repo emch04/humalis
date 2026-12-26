@@ -107,6 +107,15 @@ struct PileMessagesHumalis: View {
         case .erreur: return Couleurs.rouge
         }
     }
+    /** L'encre qui se lit sur ce fond : noire sur les couleurs claires du mode sombre, comme sur le site. */
+    private func encre(_ genre: GenreMessage) -> Color {
+        switch genre {
+        case .info: return Couleurs.encreBleu
+        case .reussite: return Couleurs.encreVert
+        case .avertissement: return Couleurs.encreOrange
+        case .erreur: return Couleurs.encreRouge
+        }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -124,7 +133,7 @@ struct PileMessagesHumalis: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Fermer")
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(encre(message.genre))
                 .padding(12)
                 .background(couleur(message.genre), in: RoundedRectangle(cornerRadius: 10))
                 .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
