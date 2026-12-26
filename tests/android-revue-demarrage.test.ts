@@ -227,6 +227,18 @@ describe('Android : une notification est pour quelqu’un', () => {
     expect(n).toContain('if (Session.compteGarde != null && Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) joindre() else seRetirer()');
   });
 
+  it('une autre personne active les siennes et notre serveur ne répond pas : l’appareil reste à retirer, il n’est pas resté à la première', () => {
+    const n = produire(NOTIFIE).get(`${CODE}/Notifications.kt`)!;
+    const de = (debut: string, fin: string) => n.slice(n.indexOf(debut), n.indexOf(fin, n.indexOf(debut)));
+    // Google accepte d'abord : la marque ne part que pour la même personne, ou une fois l'inscription écrite au serveur.
+    expect(de('private suspend fun joindre()', 'private fun quitter()')).toContain('if (Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) Coffre.effacer(CLE_A_RETIRER)');
+    const inscrire = de('suspend fun inscrire(', 'private const val CLE_NOTIFIE');
+    expect(inscrire.indexOf('Coffre.effacer(CLE_A_RETIRER)')).toBeGreaterThan(inscrire.indexOf('Coffre.ecrire(CLE_NOTIFIE, compte)'));
+    // Un retrait en attente ne passe pas au milieu de cette inscription ; il reprend à la sortie ou au lancement suivant.
+    expect(de('suspend fun seRetirer()', 'suspend fun inscrire(')).toContain('if (demandee) return@withLock false');
+    expect(de('private fun quitter()', 'suspend fun seRetirer()')).toContain('demandee = false');
+  });
+
   it('le serveur dit toujours pour qui elle est, avec ou sans lien', () => {
     expect(NOTIFICATIONS).toContain('const pour = { compte, ...(n.lien ? { lien: n.lien } : {}) };');
     expect(NOTIFICATIONS).toContain('body: n.texte }, data: pour }');

@@ -245,10 +245,13 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
 
     /** Une inscription et un retrait ne se croisent pas : le dernier demandé a le dernier mot. */
     private val tour = kotlinx.coroutines.sync.Mutex()
-    private suspend fun attendre(tache: com.google.android.gms.tasks.Task<Void>): Boolean = suspendCancellableCoroutine { suite -> tache.addOnCompleteListener { suite.resume(it.isSuccessful) } }
+    private suspend fun attendre(tache: com.google.android.gms.tasks.Task<Void>): Boolean = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+        suspendCancellableCoroutine { suite -> tache.addOnCompleteListener { if (suite.isActive) suite.resume(it.isSuccessful) } }
+    } ?: false
 
     private suspend fun joindre(): Boolean = tour.withLock {
-        Coffre.effacer(CLE_A_RETIRER)
+        // La même personne revient : son inscription d'avant est encore la bonne. Pour une autre, elle ne l'est qu'une fois écrite au serveur.
+        if (Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) Coffre.effacer(CLE_A_RETIRER)
         attendre(FirebaseMessaging.getInstance().register())
     }
 
@@ -257,7 +260,9 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
      * demander pour qui elle est ; sortie sans réseau, notre serveur l'aurait encore envoyée, et la personne suivante l'aurait lue.
      */
     private fun quitter() {
-        if (!REGLEE || Coffre.lire(CLE_NOTIFIE) == null) return
+        // Demandée sans réponse du serveur : il l'a peut-être écrite quand même.
+        if (!REGLEE || (Coffre.lire(CLE_NOTIFIE) == null && !demandee)) return
+        demandee = false
         Coffre.ecrire(CLE_A_RETIRER, "oui")
         // Tout de suite si le réseau est là ; sinon Android rappelle l'application quand il revient, même fermée.
         DepartDesNotifications.prevoir(Appli.contexte)
@@ -267,6 +272,8 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
     /** Vrai : l'appareil ne reçoit plus rien, ou n'a pas à se retirer. */
     suspend fun seRetirer(): Boolean = tour.withLock {
         if (!REGLEE || Coffre.lire(CLE_A_RETIRER) == null) return@withLock true
+        // La personne présente s'inscrit en ce moment : se retirer maintenant lui ferait perdre ses notifications.
+        if (demandee) return@withLock false
         attendre(FirebaseMessaging.getInstance().unregister()).also { if (it) Coffre.effacer(CLE_A_RETIRER) }
     }
 
@@ -279,6 +286,8 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
         } catch (_: ErreurHumalis) { return /* Relu au prochain lancement. */ }
         demandee = false
         Coffre.ecrire(CLE_NOTIFIE, compte)
+        // Le serveur donne l'appareil à cette personne : la précédente n'y reçoit plus rien.
+        Coffre.effacer(CLE_A_RETIRER)
         LienDeNotification.inscrire()
     }
 
