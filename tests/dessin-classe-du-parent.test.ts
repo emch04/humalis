@@ -70,7 +70,7 @@ describe.each(CIBLES)('$nom : un composant à données suit la classe de son par
       expect(code).toMatch(recoit);
       const lu = choix.exec(code)!;
       expect(lu, code).not.toBeNull();
-      const cache = (style: string) => [...style.matchAll(/\bs\d+\b/g)].some((m) => sans.has(m[0]));
+      const cache = (style: string) => [...style.matchAll(/\bs\(?(\d+)/g)].some((m) => sans.has(`s${m[1]}`));
       expect([cache(lu[1]!), cache(lu[2]!)]).toEqual([vraiCache, !vraiCache]);
     }
   });
