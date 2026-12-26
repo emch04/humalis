@@ -18,6 +18,8 @@ function parcourirLesBlocs(noeud: unknown, compte: { numero: number }, bloc: (no
   if (!noeud || typeof noeud !== 'object') return 0;
   const o = noeud as { type?: unknown; genre?: unknown; cible?: unknown };
   if (o.type === 'element') return o.genre === 'lien' && typeof o.cible === 'string' ? 1 : 0;
+  // Une fenêtre n'est pas un menu fixe : ouverte sur une autre page, elle commence en haut, comme dans un navigateur.
+  if (o.type === 'fenetre') { for (const x of Object.values(noeud)) parcourirLesBlocs(x, compte, (b, numero) => bloc(b, numero, 0)); return 0; }
   const numero = o.type === 'bloc' ? ++compte.numero : 0;
   let liens = 0;
   for (const x of Array.isArray(noeud) ? noeud : Object.values(noeud)) liens += parcourirLesBlocs(x, compte, bloc);
