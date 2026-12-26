@@ -9,7 +9,7 @@
 /** Les états de survol et les largeurs mesurées d'une vue, numérotés depuis 1 : leur compteur court sur toute l'application. */
 export function etatsNumerotes(code: string): string {
   const numeros = new Map([...new Set([...code.matchAll(/\b((?:etat|largeur)\d+) (?:=>|->)/g)].map((m) => m[1]!))].map((nom, i) => [nom, `${nom.replace(/\d+$/, '')}_${i + 1}`] as const));
-  return numeros.size === 0 ? code : code.replace(/\b(?:etat|largeur)\d+\b/g, (nom) => numeros.get(nom) ?? nom);
+  return numeros.size === 0 ? code : code.replace(/(?<![.\w])(?:etat|largeur)\d+\b/g, (nom) => numeros.get(nom) ?? nom);
 }
 
 /** « ComposantMenuDessine12Corps » nomme la vue « ComposantMenuDessine12 ». */

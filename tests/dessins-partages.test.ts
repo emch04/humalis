@@ -72,6 +72,7 @@ describe('réunir les vues', () => {
     expect(Object.keys(reunir(v))).toHaveLength(3);
   });
   it('les états de survol se numérotent dans la vue, sans toucher un état reçu', () => {
+    expect(etatsNumerotes('Pour { etat1 -> Texte(etat1, Partage.etat1) }')).toBe('Pour { etat_1 -> Texte(etat_1, Partage.etat1) }');
     expect(etatsNumerotes('AvecEtat(etat712 => (etat712.survol, etat9.survol, AvecLargeur(largeur80 => largeur80)))')).toBe('AvecEtat(etat_1 => (etat_1.survol, etat9.survol, AvecLargeur(largeur_2 => largeur_2)))');
   });
 });
