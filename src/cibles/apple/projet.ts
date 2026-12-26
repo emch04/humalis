@@ -7,7 +7,7 @@ import { misesAJourNatives } from '../commun/mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
-import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
@@ -2212,6 +2212,11 @@ import TexturesHumalis
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
   fichiers.set(MARQUE_APPLE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (pucesAppleSeulement ? `\n## Sur Mac\n\nLa vision, l'optimisation et le calcul symbolique de cette application demandent un Mac à puce Apple (M1 ou plus récent).\n` : '') + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées dans le paquet local `SonHumalis`, avec leur licence.') : ''));
+  // Les secrets des pages partent avec la personne, même quand leur page n'est pas ouverte.
+  const secrets = secretsDesPages(application).map((s) => chaineSwift(`${cle}:${simplifier(s.ecran)}:${simplifier(s.nom)}`));
+  if (secrets.length) for (const [nom, contenu] of fichiers) {
+    if (typeof contenu === 'string' && nom.endsWith('.swift')) fichiers.set(nom, contenu.replace('        for partie in quandPersonnePartie { partie() }\n', () => `        for partie in quandPersonnePartie { partie() }\n        for secret in [${secrets.join(', ')}] { Coffre.effacer(secret) }\n`));
+  }
   return { fichiers, diagnostics };
 }
 

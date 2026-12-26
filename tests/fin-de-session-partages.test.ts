@@ -68,6 +68,23 @@ describe('à la fin de la session, rien de privé ne reste', () => {
     ];
     for (const code of produits) { expect(code).toMatch(/clePerso/); expect(code).not.toMatch(/themeChoisi/); }
   });
+  it('un secret gardé par une page (sans « partagee ») part du coffre avec la personne, même sa page fermée', () => {
+    const app = (...debut: string[]) => compiler(programme(
+      ...debut, 'page "accueil" :', '>titre "T"', '>lien "Coffre" vers "coffre"', '',
+      'page "coffre" :', '>variable jeton_perso = "" avec memorisee en secret', '>variable vue = "liste" avec memorisee', '>titre "Coffre"', '>texte jeton_perso', '>texte vue', '>champ mot de passe "Jeton"', '>bouton "Garder"', '>quand l\'utilisateur clique sur "Garder" :', '>>changer jeton_perso par champ "Jeton"', '>>changer vue par "carte"',
+    )).application as never;
+    const compte = ['source "s" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
+    const swift = (a: never) => tout(genererProjetApple(a, options).fichiers, /\.swift$/), kotlin = (a: never) => tout(genererProjetAndroid(a, options).fichiers, /\.kt$/), cs = (a: never) => tout(genererProjetWindows(a, options).fichiers, /\.cs$/);
+    const effaces = [/for secret in \[([^\]]*)\] \{ Coffre\.effacer\(secret\) \}/, /for \(secret in listOf\(([^)]*)\)\) Coffre\.effacer\(secret\)/, /foreach \(var secret in new\[\] \{ ([^}]*) \}\) Coffre\.Ecrire\(secret, "null"\);/];
+    [swift, kotlin, cs].forEach((produire, i) => {
+      const code = produire(app(...compte)), cles = effaces[i]!.exec(code)?.[1] ?? '';
+      expect(cles).toMatch(/^"[^"]*jeton_?perso"$/i);
+      // La clé effacée est bien celle où la page garde son secret.
+      expect(code.split(cles).length - 1).toBeGreaterThanOrEqual(2);
+      // Sans compte, personne ne part : rien n'est écrit de plus.
+      expect(produire(app())).not.toMatch(effaces[i]!);
+    });
+  });
   it('une application sans requête qui remplit une variable partagée n’écrit rien de plus', () => {
     const sans = compiler(programme('variable theme_choisi = "clair" avec partagee', '', 'page "accueil" :', '>titre "T"'));
     expect(tout(genererProjetMoteur(sans.application!, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' }), /partages\.js$/)).not.toContain('fin-de-session');

@@ -21,6 +21,15 @@ export function partagesDeLaPersonne(application: Application): Set<string> {
   return new Set(application.partages.filter((p) => !p.locale && (!p.memorisee || p.secret) && !p.horsLigne && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
 }
 
+/**
+ * Les secrets gardés par une page ou un composant (« memorisee en secret », sans « partagee ») : ils sont à la personne connectée, et partent
+ * du coffre de l'appareil avec elle.
+ */
+export function secretsDesPages(application: Application): { ecran: string; nom: string }[] {
+  if (!aUneConnexion(application)) return [];
+  return [...application.ecrans, ...application.composants].flatMap((e) => e.etat.filter((v) => v.memorisee && v.secret).map((v) => ({ ecran: e.nom, nom: v.nom })));
+}
+
 export function partagesDuServeur(application: Application): Set<string> {
   const partages = new Set(application.partages.filter((p) => !p.locale).map((p) => p.nom));
   const remplies = new Set<string>();

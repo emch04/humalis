@@ -5,7 +5,7 @@ import { vibrationKt } from './vibration.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
-import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -1984,5 +1984,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
   etatsPrets(fichiers, dossierCode, paquet);
+  // Les secrets des pages partent avec la personne, même quand leur page n'est pas ouverte.
+  const secrets = secretsDesPages(application).map((s) => chaineKotlin(`${app.cle}.${s.ecran}.${s.nom}`));
+  if (secrets.length) for (const [nom, contenu] of fichiers) {
+    if (typeof contenu === 'string' && nom.endsWith('.kt')) fichiers.set(nom, contenu.replace('        quandPersonnePartie.forEach { it() }\n', () => `        quandPersonnePartie.forEach { it() }\n        for (secret in listOf(${secrets.join(', ')})) Coffre.effacer(secret)\n`));
+  }
   return { fichiers, diagnostics };
 }

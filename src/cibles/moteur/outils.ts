@@ -363,7 +363,8 @@ function memoriserSecret(cle, variable) {
   coffre
     .lire(cle)
     .then((gardee) => {
-      if (gardee === null || changee) return;
+      // « null » : effacé quand la personne est partie, ou rien de gardé.
+      if (gardee === null || gardee === 'null' || changee) return;
       connue = gardee;
       variable.v = JSON.parse(gardee);
     })
