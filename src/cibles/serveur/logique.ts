@@ -489,10 +489,10 @@ async function envoyerFCM(jeton: string, contenu: object): Promise<number> {
     body: JSON.stringify({ message: { ...(INSTALLATION_ANDROID.test(jeton) ? { fid: jeton } : { token: jeton }), ...contenu, android: { priority: 'high' } } }),
   });
   if (reponse.ok) return reponse.status;
-  // Un 404 ou un 400 sans ce code est un mauvais réglage ou un message refusé : il ne doit pas effacer les téléphones de tout le monde.
+  // Un 404 ou un 400 sans ce code, ou SENDER_ID_MISMATCH, est un mauvais réglage ou un message refusé : il ne doit pas effacer les téléphones de tout le monde.
   const recu = (await reponse.json().catch(() => null)) as { error?: { details?: { errorCode?: unknown }[] } } | null;
   const code = Array.isArray(recu?.error?.details) ? recu.error.details.map((d) => d?.errorCode).find((c) => typeof c === 'string') : undefined;
-  if (code === 'UNREGISTERED' || code === 'SENDER_ID_MISMATCH') return APPAREIL_PERDU;
+  if (code === 'UNREGISTERED') return APPAREIL_PERDU;
   console.error('Firebase a refusé une notification : ' + reponse.status + (code ? ' ' + String(code) : ''));
   return reponse.status;
 }

@@ -101,7 +101,7 @@ describe('Serveur : les envois vers Firebase', () => {
   });
 
   it('un mauvais réglage ou une panne n’efface aucun téléphone', async () => {
-    for (const r of [{ statut: 404, corps: { error: { code: 404, status: 'NOT_FOUND' } } }, refus(400, 'INVALID_ARGUMENT'), refus(503, 'UNAVAILABLE'), { statut: 403, corps: { error: { status: 'PERMISSION_DENIED' } } }]) {
+    for (const r of [{ statut: 404, corps: { error: { code: 404, status: 'NOT_FOUND' } } }, refus(403, 'SENDER_ID_MISMATCH'), refus(400, 'INVALID_ARGUMENT'), refus(503, 'UNAVAILABLE'), { statut: 403, corps: { error: { status: 'PERMISSION_DENIED' } } }]) {
       const { restent } = await envoyer([ANCIEN, INSTALLATION], () => r);
       expect(restent, JSON.stringify(r)).toEqual([ANCIEN, INSTALLATION]);
       service!.close();
