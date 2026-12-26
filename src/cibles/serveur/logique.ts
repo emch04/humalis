@@ -415,8 +415,14 @@ function envoyerAPNs(jeton: string, genre: 'alert' | 'liveactivity', corps: obje
     let recu = '';
     requete.setEncoding('utf8');
     requete.on('data', (morceau: string) => { if (recu.length < 4096) recu += morceau; });
-    // 400 : cet appareil est perdu seulement si Apple le dit de LUI. Un mauvais sujet donne aussi 400, pour tout le monde.
-    requete.on('end', () => { client.close(); ok(statut === 400 && /"(BadDeviceToken|DeviceTokenNotForTopic)"/.test(recu) ? APPAREIL_PERDU : statut); });
+    // Seul 410 dit que CET appareil est perdu. BadDeviceToken (mauvais hôte : essai ou production) et DeviceTokenNotForTopic
+    // (mauvais sujet) viennent aussi d'un mauvais réglage, pour tous les appareils à la fois : aucun n'est effacé.
+    requete.on('end', () => {
+      client.close();
+      const raison = /"reason"\s*:\s*"([A-Za-z]{1,60})"/.exec(recu)?.[1];
+      if (statut !== 200 && statut !== APPAREIL_PERDU) console.error('Apple a refusé une notification (' + statut + (raison ? ', ' + raison : '') + ') : vérifiez les réglages HUMALIS_APNS_*.');
+      ok(statut);
+    });
     requete.end(JSON.stringify(corps));
   });
 }
