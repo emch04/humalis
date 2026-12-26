@@ -600,8 +600,50 @@ function couleur(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
     const l = rgb.split(/[\s,/]+/).filter(Boolean).map((p) => (p.endsWith('%') ? parseFloat(p) / 100 : parseFloat(p)));
     if (l.length >= 3 && l.every((n) => !Number.isNaN(n))) return [l[0] / 255, l[1] / 255, l[2] / 255, l[3] ?? 1].map(arrondir) as CouleurJ;
   }
-  return undefined;
+  return couleurMelangee(v, courante);
 }
+
+/** Les espaces où « color-mix() » se calcule ici ; un autre est dit dans le rapport. */
+const ESPACES: Record<string, { vers: (c: number[]) => number[]; depuis: (c: number[]) => number[] }> = {
+  srgb: { vers: (c) => c, depuis: (c) => c },
+  'srgb-linear': { vers: (c) => c.map(enLineaire), depuis: (c) => c.map(enSrgb) },
+  oklab: {
+    vers: (c) => {
+      const [r, v, b] = c.map(enLineaire) as [number, number, number];
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * v + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * v + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * v + 0.6299787005 * b);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+    },
+    depuis: (c) => {
+      const [k, a, b] = c as [number, number, number];
+      const l = (k + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (k - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (k - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map(enSrgb);
+    }
+  }
+};
+function enLineaire(x: number): number { return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
+function enSrgb(x: number): number { return x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055; }
+
+/** « color-mix(in srgb, var(--encre) 26%, white) » : les parts ramenées à cent, chaque couleur comptée selon son opacité. */
+function couleurMelangee(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
+  const lu = /^color-mix\(\s*in\s+([\w-]+)\s*,(.*)\)$/is.exec(valeur);
+  const espace = lu && ESPACES[lu[1]!.toLowerCase()], termes = lu ? parVirgules(lu[2]!) : [];
+  if (!espace || termes.length !== 2) return undefined;
+  const lus = termes.map((terme) => {
+    const mots = parEspaces(terme.trim()), part = mots.find((m) => /^\d*\.?\d+%$/.test(m));
+    return { c: couleur(mots.filter((m) => m !== part).join(' '), courante), part: part === undefined ? undefined : parseFloat(part) / 100 };
+  });
+  const [un, deux] = lus as [(typeof lus)[0], (typeof lus)[0]];
+  if (!un.c || !deux.c || [un, deux].some((x) => x.part !== undefined && x.part > 1)) return undefined;
+  const p = un.part ?? (deux.part === undefined ? 0.5 : 1 - deux.part), q = deux.part ?? 1 - p, somme = p + q;
+  if (somme === 0) return undefined;
+  const a = un.c[3] * (p / somme), b = deux.c[3] * (q / somme), force = a + b;
+  if (force === 0) return [0, 0, 0, 0];
+  const x = espace.vers(un.c.slice(0, 3)), y = espace.vers(deux.c.slice(0, 3));
+  const melange = espace.depuis(x.map((n, i) => (n * a + y[i]! * b) / force)).map((n) => Math.min(1, Math.max(0, n)));
+  return [...melange, force * Math.min(1, somme)].map(arrondir) as CouleurJ;
+}
+/** Un « color-mix() » écrit dans un espace que le dessin ne calcule pas. */
+const MELANGE_INCONNU = /color-mix\(\s*in\s+(?!(?:srgb|srgb-linear|oklab)\s*,)[^,]*,/i;
 
 interface Contexte { taille: number; dessin: { largeur: number; hauteur: number }; courante: CouleurJ }
 
@@ -3014,6 +3056,7 @@ export class CssExact {
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v, p)] as [string, string]);
+    for (const [p, v] of decl) if (MELANGE_INCONNU.test(v)) this.noter(`${p}: ${v}`, 'le dessin mélange les couleurs « in srgb », « in srgb-linear » et « in oklab » : ce mélange-là n\'est pas repris');
     const h: Herite = { ...parent, vars };
     const contexte0: Contexte = { taille: parent.t, dessin, courante: parent.c };
 
