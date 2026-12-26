@@ -41,7 +41,7 @@ describe('revue 4.0.0, Z11-4 — le coffre DPAPI (lecture du code produit)', () 
   });
 
   it('un coffre écrit avant la zone 11 est relu une fois, puis réécrit lié', () => {
-    expect(coffre).toMatch(/if \(clair is null && Transformer\(octets, false\) is \{ \} ancien\)\s*\{[^}]*Transformer\(ancien, true, Entropie\(cle\)\) is \{ \} lie\) File\.WriteAllBytes\(chemin, lie\);/);
+    expect(coffre).toMatch(/if \(clair is null && Transformer\(octets, false\) is \{ \} ancien\)\s*\{[^}]*Transformer\(ancien, true, Entropie\(cle\)\) is \{ \} lie\) Memoire\.Remplacer\(chemin, lie, sur: true\);/);
   });
 
   it('la mémoire native de l\'entropie est libérée', () => {
