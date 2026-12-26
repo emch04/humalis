@@ -745,13 +745,16 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     if (jeton !== numero) return;
     const { couches, options } = registre.get(adresse);
     if (refuse(options)) return aller(refuse(options), { remplacer, garde: cible.pathname + cible.search });
-    if (historique) {
-      retenirPosition(cleEntree, positionDefilement());
-      cleEntree = Date.now();
-      pousser(cible.href, remplacer, garde ? { apres: garde } : {});
-    }
-    cheminOuvert = cible.pathname.replace(/\\/+$/, '') || '/';
     const echanger = () => {
+      // La transition attend un instant avant d'appeler : la personne a pu repartir. L'adresse change ici, avec la page, jamais
+      // avant : sinon la page qui s'ouvre lirait les filtres d'une autre.
+      if (jeton !== numero) return;
+      if (historique) {
+        retenirPosition(cleEntree, positionDefilement());
+        cleEntree = Date.now();
+        pousser(cible.href, remplacer, garde ? { apres: garde } : {});
+      }
+      cheminOuvert = cible.pathname.replace(/\\/+$/, '') || '/';
       let commun = 0;
       while (commun < actives.length && commun < couches.length - 1 && actives[commun].id === empreinte(couches[commun], trouve.parametres)) commun++;
       for (let i = actives.length - 1; i >= commun; i--) actives[i].arreter();
@@ -780,8 +783,13 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     };
     // Une transition douce quand le navigateur sait la faire, jamais si la personne a demandé moins d'animations.
     if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      await document.startViewTransition(echanger).updateCallbackDone;
+      const transition = document.startViewTransition(echanger);
+      // Coupée par la suivante, elle rejette ses promesses : ce n'est pas une panne. L'échange, lui, reste attendu.
+      transition.ready.catch(() => {});
+      transition.finished.catch(() => {});
+      await transition.updateCallbackDone;
     } else echanger();
+    if (jeton !== numero) return;
     preparerVisibles(800);
   } catch (erreur) {
     console.error(erreur);

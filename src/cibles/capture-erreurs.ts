@@ -364,7 +364,8 @@ function sansObjet(message, source, ligne, colonne) {
 }
 const ancienOnError = window.onerror;
 window.onerror = function (message, source, ligne, colonne, erreur) {
-  void rapporter(erreur instanceof Error ? erreur : sansObjet(message, source, ligne, colonne));
+  // « ResizeObserver loop … » : le navigateur dit qu'il finira une mise en place à l'image suivante. Rien n'est cassé.
+  if (erreur instanceof Error || !/^ResizeObserver loop /.test(String(message))) void rapporter(erreur instanceof Error ? erreur : sansObjet(message, source, ligne, colonne));
   return typeof ancienOnError === 'function' ? ancienOnError.call(this, message, source, ligne, colonne, erreur) : false;
 };
 window.addEventListener('unhandledrejection', (evenement) => { void rapporter(evenement.reason); });
