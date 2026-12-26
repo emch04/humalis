@@ -30,7 +30,9 @@ export const avecClesDeLApi = (application: Application) => sourceDeSession(appl
 /** « se connecter avec google par … » (ou apple) d'une API existante : elle peut répondre l'étape du code, comme à un mot de passe. */
 export const avecEtapeDeLApi = (application: Application) => sourceDeSession(application) !== undefined && /"type":"connexion(Google|Apple)"/.test(JSON.stringify([application.ecrans, application.composants]));
 export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
-export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification);
+/** La fenêtre de la double authentification peut s'ouvrir : celle du serveur du programme, ou celle d'une API existante qu'une page propose. */
+export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification) ||
+  /"quoi":"doubleAuthentification"/.test(JSON.stringify([application.ecrans, application.composants, application.disposition]));
 export const avecLocalesSynchro = (application: Application) => application.partages.some((p) => p.locale?.synchronisee !== undefined);
 
 /** src/humalis/donnees-locales.js */
