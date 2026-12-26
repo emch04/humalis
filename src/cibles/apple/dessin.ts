@@ -1738,6 +1738,8 @@ struct IconeDessineeHumalis: View {
 /** Entre le bord d'une boîte et son contenu : dehors, ses coins ; dedans, ces coins moins l'épaisseur de chaque côté. */
 private struct AnneauHumalis: Shape {
     let coins: [CGFloat], bords: [CGFloat]
+    /** Le dedans seul, sans l'anneau : là où « overflow: hidden » coupe. */
+    var dedansSeul = false
     func path(in r: CGRect) -> Path {
         var p = Path()
         // Des coins trop grands se réduisent ensemble, comme dans un navigateur.
@@ -1745,8 +1747,8 @@ private struct AnneauHumalis: Shape {
         let k = min(part(coins[0], coins[1], r.width), part(coins[3], coins[2], r.width), part(coins[0], coins[3], r.height), part(coins[1], coins[2], r.height))
         let cotes = [(3, 0), (1, 0), (1, 2), (3, 2)]
         // Entre deux côtés sans bord, le dehors et le dedans se confondent : un coin droit n'y laisse pas de filet.
-        let c = coins.enumerated().map { i, v in bords[cotes[i].0] > 0 || bords[cotes[i].1] > 0 ? max(0, v * k) : 0 }
-        tour(&p, r, c.map { CGSize(width: $0, height: $0) })
+        let c = coins.enumerated().map { i, v in dedansSeul || bords[cotes[i].0] > 0 || bords[cotes[i].1] > 0 ? max(0, v * k) : 0 }
+        if !dedansSeul { tour(&p, r, c.map { CGSize(width: $0, height: $0) }) }
         let dedans = CGRect(x: r.minX + bords[3], y: r.minY + bords[0], width: max(0, r.width - bords[1] - bords[3]), height: max(0, r.height - bords[0] - bords[2]))
         tour(&p, dedans, cotes.enumerated().map { i, b in CGSize(width: max(0, c[i] - bords[b.0]), height: max(0, c[i] - bords[b.1])) })
         return p
@@ -2144,7 +2146,7 @@ struct BoiteHumalis<Contenu: View>: View {
     private var boite: some View {
         corps
             // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
-            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme))
+            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
             .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
             .modifier(VerreHumalis(sorte: s.lg, forme: forme))
             .modifier(PolygoneCoupe(points: s.po, x: x))
@@ -2513,7 +2515,13 @@ struct ColleHumalis: ViewModifier {
 private struct CoupeHumalis: ViewModifier {
     let actif: Bool
     let forme: UnevenRoundedRectangle
-    func body(content: Content) -> some View { if actif { content.mask { forme }.transformPreference(CleOrnementsTouches.self) { $0 = [] } } else { content } }
+    let coins: [CGFloat], bords: [CGFloat]
+    func body(content: Content) -> some View {
+        if !actif { content }
+        // Une boîte bordée coupe au dedans de sa bordure, arrondi compris : une image ronde y reste ronde, sans passer sur la bordure.
+        else if bords.contains(where: { $0 > 0 }) { content.mask { AnneauHumalis(coins: coins, bords: bords, dedansSeul: true) }.transformPreference(CleOrnementsTouches.self) { $0 = [] } }
+        else { content.mask { forme }.transformPreference(CleOrnementsTouches.self) { $0 = [] } }
+    }
 }
 private struct PolygoneCoupe: ViewModifier {
     let points: [[MesureHumalis]]?
