@@ -238,7 +238,9 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
-        </service>`
+        </service>
+        <!-- Une personne sortie sans réseau : l'appareil se retire de ses notifications dès que le réseau revient. -->
+        <service android:name=".DepartDesNotifications" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />`
     : '';
   const fournisseur = besoins.fichiers
     ? `

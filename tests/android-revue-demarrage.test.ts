@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
+import { NOTIFICATIONS } from '../src/cibles/serveur/logique.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 
 /**
@@ -211,6 +212,25 @@ describe('Android : une notification est pour quelqu’un', () => {
     expect(garde).toBeGreaterThan(0);
     // Avant tout ce qui montre, boutons compris.
     expect(service.indexOf('NotificationsHumalis.montrer')).toBeGreaterThan(garde);
+  });
+
+  it('application fermée, c’est Android qui montre : à la sortie, l’appareil se retire chez Google, tout de suite ou au retour du réseau', () => {
+    const f = produire(NOTIFIE), n = f.get(`${CODE}/Notifications.kt`)!;
+    expect(n).toContain('Session.quandSessionFermee.add { quitter() }');
+    const quitter = n.slice(n.indexOf('private fun quitter()'), n.indexOf('suspend fun seRetirer()'));
+    // Écrit d'abord : l'application peut s'arrêter avant la réponse de Google.
+    expect(quitter.indexOf('Coffre.ecrire(CLE_A_RETIRER')).toBeLessThan(quitter.indexOf('DepartDesNotifications.prevoir('));
+    expect(n).toMatch(/FirebaseMessaging\.getInstance\(\)\.unregister\(\)\)\.also \{ if \(it\) Coffre\.effacer\(CLE_A_RETIRER\) \}/);
+    expect(n).toContain('setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)');
+    expect(f.get('app/src/main/AndroidManifest.xml')).toContain('<service android:name=".DepartDesNotifications" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />');
+    // La même personne revient : elle reste inscrite. Une autre : l'appareil se retire.
+    expect(n).toContain('if (Session.compteGarde != null && Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) joindre() else seRetirer()');
+  });
+
+  it('le serveur dit toujours pour qui elle est, avec ou sans lien', () => {
+    expect(NOTIFICATIONS).toContain('const pour = { compte, ...(n.lien ? { lien: n.lien } : {}) };');
+    expect(NOTIFICATIONS).toContain('body: n.texte }, data: pour }');
+    expect(NOTIFICATIONS).toMatch(/envoyerAPNs\(jeton, 'alert', \{ aps, [^\n]*, compte, /);
   });
 });
 
