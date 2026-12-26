@@ -125,6 +125,9 @@ describe('une notification touchée', () => {
     const apple = [...(genererProjetApple(compile(), options).fichiers as Map<string, unknown>).values()].map(String).join('\n');
     expect(apple).toContain('UNUserNotificationCenter.current().delegate = self');
     expect(apple).toMatch(/didReceive reponse: UNNotificationResponse/);
+    // À la sortie, l'appareil ne reçoit plus rien d'Apple ; il se réinscrit quand la même personne revient.
+    expect(apple).toMatch(/quandSessionFermee\.append \{[\s\S]{0,200}?NSApplication\.shared\.unregisterForRemoteNotifications\(\)[\s\S]{0,80}?UIApplication\.shared\.unregisterForRemoteNotifications\(\)/);
+    expect(apple).toMatch(/quandOuverte = \{ await reprendreNotifications\(\) \}/);
     expect(apple).toMatch(/willPresent notification[\s\S]{0,900}?estPourIci\(compte\) \? \[\.banner, \.sound, \.badge\] : \[\]/);
     expect(apple).toContain('.modifier(SuivreLeLienHumalis())');
     const android = [...(genererProjetAndroid(compile(), options).fichiers as Map<string, unknown>).values()].map(String).join('\n');

@@ -7,12 +7,12 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 
-/** Un élément qui change au survol et suit le thème : au changement de thème, il montre le nouveau tout de suite, sans qu'on quitte la page. */
+/** Une fenêtre ouverte sur Mac emporte l'environnement de la page. Le thème change pendant qu'elle est ouverte, par son propre bouton : le choix marqué doit suivre. */
 const CSS = 'body{margin:0}.humalis-page{padding:0;margin:0;max-width:none}.choix{width:100px;height:100px;background:#00ff00}.choix:hover{opacity:.9}.choix.mis{background:#ff0000}';
-const SOURCE = programme('utiliser style "./page.css"', '', 'variable repos = 0 avec partagee', '', 'composant "Choix" :', '>bouton "Sombre" avec nom "sombre" et style "choix" et style "mis" si theme est sombre', '>quand l\'utilisateur clique sur "sombre" :', '>>changer repos par 0', '>>changer theme par sombre', '', 'composant "Menu" :', '>variable ouvert = vrai', '>bouton "Ouvrir" avec nom "ouvrir"', '>quand l\'utilisateur clique sur "ouvrir" :', '>>changer ouvert par faux', '>si ouvert :', '>>bloc avec style "menu" :', '>>>texte "Apparence"', '>>>Choix', '', 'page "accueil" dessinee pour 390 par 800 :', '>Menu');
+const SOURCE = programme('utiliser style "./page.css"', '', 'variable repos = 0 avec partagee', '', 'composant "Choix" :', '>bouton "Sombre" avec nom "sombre" et style "choix" et style "mis" si theme est sombre', '>quand l\'utilisateur clique sur "sombre" :', '>>changer repos par 0', '>>changer theme par sombre', '', 'page "accueil" dessinee pour 390 par 800 :', '>quand la page se charge :', '>>montrer "Menu"', '>fenetre "Menu" :', '>>Choix');
 
-describe('le thème lu dans un élément qui suit la souris, sur Apple', () => {
-  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('l’élément suit le thème aussitôt (vraie fenêtre)', () => {
+describe('le thème change pendant qu’une fenêtre est ouverte, sur Mac', () => {
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('ce que la fenêtre montre suit aussitôt (vraie fenêtre)', () => {
     const c = compiler(SOURCE);
     expect(c.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const { fichiers } = genererProjetApple(c.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', CSS]]) });

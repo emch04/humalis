@@ -68,8 +68,16 @@ export const LIEN_DE_NOTIFICATION_SWIFT = String.raw`
     private static let cle = "humalis.notifications.compte"
 
     private init() {
-        // Les notifications d'un compte qui s'en va partent avec lui.
-        Session.commun.quandSessionFermee.append { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+        // Les notifications d'un compte qui s'en va partent avec lui, et Apple n'en remet plus à cet appareil, même si notre serveur ne
+        // sait rien de la sortie (sans réseau). La même personne revient : reprendreNotifications() réinscrit l'appareil.
+        Session.commun.quandSessionFermee.append {
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+            #if os(macOS)
+            NSApplication.shared.unregisterForRemoteNotifications()
+            #else
+            UIApplication.shared.unregisterForRemoteNotifications()
+            #endif
+        }
     }
 
     /** Cet appareil reçoit les notifications de ce compte. */
