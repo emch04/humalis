@@ -78,7 +78,7 @@ describe('Android : une page dessinée suit son CSS', () => {
     const { fichiers } = genererProjetAndroid(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./essai.css', css]]) } as never);
     const lire = (nom: string) => String([...fichiers].find(([c]) => c.endsWith(`/${nom}.kt`))![1]);
     expect(lire('StylesDessines')).toContain('\\"d\\":\\"contents\\"');
-    const fondu = /"l:fondu:rouge" to (?:Dessin\.varianteHumalis\()?StylesDessines\.s(\d+)/.exec(lire('PageAccueil'));
+    const fondu = /"l:fondu:rouge" to (?:Dessin\.varianteHumalis\()?StylesDessines\.s\((\d+)\)/.exec(lire('PageAccueil'));
     expect(fondu).not.toBeNull();
     expect(lire('StylesDessines').split('\n').filter((l) => l.trim().startsWith('"{'))[Number(fondu![1])]).toContain('\\"fl\\":[0.004,0.008,0.012,1]');
     expect([...fichiers.keys()].some((c) => c.endsWith('DESSIN-SUR-ANDROID.md'))).toBe(false);

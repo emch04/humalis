@@ -244,18 +244,33 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
   e.ligne();
   e.ligne('import androidx.compose.ui.text.font.FontFamily');
   e.ligne();
-  // Un style se lit la première fois qu'une page le montre ; par paquets, pour la taille qu'Android permet à une classe.
+  // Un style se lit la première fois qu'une page le montre, par son numéro dans des paquets de textes. Une fonction par style remplissait
+  // la classe : une application de dix-huit mille styles dépassait la limite de Java et ne se construisait plus.
   const parPaquet = 400;
-  for (let i = 0; i * parPaquet < table.length; i++) {
-    e.bloc(`private object TextesDesStyles${i} {`, () => {
-      e.bloc('val tous = arrayOf(', () => { for (const { json } of table.slice(i * parPaquet, (i + 1) * parPaquet)) e.ligne(`${chaineKotlin(json)},`); }, ')');
-    });
-  }
+  const paquets = (nom: string, textes: string[]) => {
+    for (let i = 0; i * parPaquet < textes.length; i++) {
+      e.bloc(`private object ${nom}${i} {`, () => {
+        e.bloc('val tous = arrayOf(', () => { for (const texte of textes.slice(i * parPaquet, (i + 1) * parPaquet)) e.ligne(`${chaineKotlin(texte)},`); }, ')');
+      });
+    }
+  };
+  const texteDu = (nom: string, textes: string[]) => (textes.length === 0 ? '""' : `when (i / ${parPaquet}) { ${Array.from({ length: Math.ceil(textes.length / parPaquet) }, (_, i) => `${i} -> ${nom}${i}.tous[i % ${parPaquet}]`).join('; ')}; else -> "" }`);
+  const textes = table.map(({ json }) => json);
+  // « 0,3:s12,s7|0:v4 » : à partir de quelle plage de largeur chaque style vaut, en clair, puis en sombre.
+  const choix = css.choixNommes.map(({ themes }) => themes.map((t) => `${t.debuts.join(',')}:${t.styles.join(',')}`).join('|'));
+  table.forEach(({ nom }, i) => { if (nom !== `s${i}`) throw new Error(`Le style ${nom} n'est pas à sa place.`); });
+  css.choixNommes.forEach(({ nom }, i) => { if (nom !== `v${i}`) throw new Error(`Le choix ${nom} n'est pas à sa place.`); });
+  paquets('TextesDesStyles', textes);
+  paquets('TextesDesChoix', choix);
   e.bloc('object StylesDessines {', () => {
     e.ligne(`private val lus = arrayOfNulls<StyleDessine>(${table.length})`);
-    e.ligne(`private fun lire(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(when (i / ${parPaquet}) { ${Array.from({ length: Math.ceil(table.length / parPaquet) }, (_, i) => `${i} -> TextesDesStyles${i}.tous[i % ${parPaquet}]`).join('; ')}${table.length ? '; ' : ''}else -> "{}" }).also { lus[i] = it }`);
-    table.forEach(({ nom }, i) => e.ligne(`val ${nom}: StyleDessine get() = lire(${i})`));
-    for (const { nom, themes } of css.choixNommes) e.ligne(`val ${nom}: StyleDessine get() = Dessin.choixHumalis(${themes.map((t) => `intArrayOf(${t.debuts.join(', ')}), arrayOf(${t.styles.join(', ')})`).join(', ')})`);
+    e.ligne(`private val choisis = arrayOfNulls<ChoixDessin>(${choix.length})`);
+    e.ligne(`private fun texteDuStyle(i: Int): String = ${texteDu('TextesDesStyles', textes)}`);
+    e.ligne(`private fun texteDuChoix(i: Int): String = ${texteDu('TextesDesChoix', choix)}`);
+    e.ligne('/** Un style, par son numéro. */');
+    e.ligne('fun s(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(texteDuStyle(i)).also { lus[i] = it }');
+    e.ligne('/** Un choix entre des styles, selon la largeur et le mode sombre, par son numéro. */');
+    e.ligne('fun v(i: Int): StyleDessine = Dessin.choixHumalis(choisis[i] ?: ChoixDessin.lire(texteDuChoix(i)).also { choisis[i] = it })');
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
@@ -1997,8 +2012,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Le compilateur de Kotlin garde toute l'application en mémoire : plus elle a de fichiers, plus il lui en faut.
   const fichiersKotlin = [...fichiers.keys()].filter((f) => f.endsWith('.kt')).length;
   const memoireKotlin = fichiersKotlin > 2500 ? 8192 : fichiersKotlin > 1000 ? 6144 : app.dessin ? 4096 : undefined;
-  // R8 relit toute l'application dans Gradle lui-même : une grande lui demande aussi davantage.
-  const gradleProprietes = fichiersKotlin > 1000 ? PROPRIETES_GRADLE.replace('-Xmx2048m', '-Xmx4096m') : PROPRIETES_GRADLE;
+  // R8 relit toute l'application dans Gradle lui-même : une grande lui demande aussi davantage. Quand le démon de Kotlin échoue, Gradle
+  // recommence dans son propre processus : sans la même pile, cette seconde tentative cachait la vraie erreur derrière un débordement.
+  const grandePile = memoireKotlin ? PROPRIETES_GRADLE.replace(/^(org\.gradle\.jvmargs=-Xmx\d+m)/m, '$1 -Xss32m') : PROPRIETES_GRADLE;
+  const gradleProprietes = fichiersKotlin > 1000 ? grandePile.replace('-Xmx2048m', '-Xmx4096m') : grandePile;
   fichiers.set('gradle.properties', memoireKotlin ? `${gradleProprietes}kotlin.daemon.jvmargs=-Xmx${memoireKotlin}m -Xss32m\n` : gradleProprietes);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/regles-r8.pro', reglesR8({ matrices: utiliseMatrices(application), google: Boolean(connexions.google), iaOnnx: avecIaOnnx, iaGguf: avecIaGguf }));
@@ -2054,6 +2071,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('.gitignore', IGNORES_GIT);
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
+  // Chaque style se lit par son numéro : « StylesDessines.s12 » demanderait une fonction par style, et une classe Java en a une limite.
+  if (app.dessin) for (const [chemin, code] of fichiers) if (chemin.endsWith('.kt') && code.includes('StylesDessines.')) fichiers.set(chemin, code.replace(/\bStylesDessines\.([sv])(\d+)\b/g, 'StylesDessines.$1($2)'));
   etatsPrets(fichiers, dossierCode, paquet);
   return { fichiers, diagnostics };
 }

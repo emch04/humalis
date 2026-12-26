@@ -521,16 +521,32 @@ object Dessin {
     /** Vrai dans ces façons de voir la page (une règle de téléphone ne vaut pas sur une tablette). */
     fun parmi(vararg variantes: Int): Boolean = variante.intValue in variantes
     fun varianteHumalis(vararg styles: StyleDessine): StyleDessine = styles[min(styles.size - 1, variante.intValue)]
-    /** Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre. */
-    fun choixHumalis(debuts: IntArray, styles: Array<StyleDessine>, debutsSombres: IntArray? = null, sombres: Array<StyleDessine>? = null): StyleDessine {
+    /** Le style qui vaut pour la largeur et le mode en cours, parmi ceux d'un choix de StylesDessines. */
+    internal fun choixHumalis(choix: ChoixDessin): StyleDessine {
         val i = variante.intValue
-        fun a(d: IntArray, s: Array<StyleDessine>, plage: Int) = s[max(0, d.indexOfLast { it <= plage })]
-        if (debutsSombres == null || sombres == null) return a(debuts, styles, i)
-        return if (i % 2 == 0) a(debuts, styles, i / 2) else a(debutsSombres, sombres, i / 2)
+        return if (choix.themes.size == 1) choix.themes[0].pour(i) else choix.themes[i % 2].pour(i / 2)
     }
     /** Le style d'une ligne de boucle selon sa place : seule, première, dernière, ou entre les deux. */
     fun rangHumalis(i: Int, n: Int, seule: StyleDessine, premiere: StyleDessine, derniere: StyleDessine, milieu: StyleDessine): StyleDessine =
         if (i == 0) (if (i == n - 1) seule else premiere) else if (i == n - 1) derniere else milieu
+}
+
+/** « 0,3:s12,s7|0:v4 » : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre. */
+internal class ChoixDessin(val themes: Array<Theme>) {
+    /** Les numéros des styles ; un autre choix (« v4 ») s'écrit en négatif. */
+    class Theme(private val debuts: IntArray, private val styles: IntArray) {
+        fun pour(plage: Int): StyleDessine {
+            val n = styles[max(0, debuts.indexOfLast { it <= plage })]
+            return if (n >= 0) StylesDessines.s(n) else StylesDessines.v(-n - 1)
+        }
+    }
+    companion object {
+        fun lire(texte: String) = ChoixDessin(Array(texte.count { it == '|' } + 1) { n ->
+            val (debuts, styles) = texte.split('|')[n].split(':')
+            fun numero(nom: String) = nom.substring(1).toInt().let { if (nom[0] == 's') it else -it - 1 }
+            Theme(debuts.split(',').map { it.toInt() }.toIntArray(), styles.split(',').map(::numero).toIntArray())
+        })
+    }
 }
 
 /** Un élément dont le CSS suit le pointeur ou le focus (« :hover », « :focus »). */
