@@ -1424,6 +1424,15 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
   return `\n## Formes de l'application\n\n${lignes.join('\n')}\n`;
 }
 
+/**
+ * Les états de survol d'une vue, numérotés depuis 1 dans cette vue. Leur compteur court sur toute l'application : sans cela,
+ * deux dessins identiques d'un composant ne se ressemblaient jamais, et chacun gardait sa copie.
+ */
+const etatsNumerotes = (code: string): string => {
+  const numeros = new Map([...new Set([...code.matchAll(/\bEtatVueHumalis \{ etat(\d+) in/g)].map((m) => m[1]!))].map((n, i) => [n, i + 1] as const));
+  return numeros.size === 0 ? code : code.replace(/\betat(\d+)\b/g, (mot, n: string) => (numeros.has(n) ? `etat_${numeros.get(n)}` : mot));
+};
+
 /** La question et les messages des pages dessinées, par appareil (Humalis/Dessin.swift). */
 function stylesSysteme(css: CssExact, dessin: { largeur: number; hauteur: number; pleine?: true }): string {
   const table = (os: 'ios' | 'macos') => [...css.systeme(dessin, os)].map(([cle, code]) => `            ${chaineSwift(cle)}: ${code},`).join('\n');
@@ -1656,7 +1665,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   const vuesDessinees = new Map<string, { nom: string; place: boolean }>();
   app.vueDessinee = (demande) => {
     const base = `${nomComposant(demande.composant.nom)}Dessin`;
-    const code = new GenerateurPage({ ...demande.composant, vue: contenuDeLAppel(demande.appel, demande.composant) }, app, demande.composant.parametres, `${base}0`, false, demande).generer();
+    const code = etatsNumerotes(new GenerateurPage({ ...demande.composant, vue: contenuDeLAppel(demande.appel, demande.composant) }, app, demande.composant.parametres, `${base}0`, false, demande).generer());
     let vue = vuesDessinees.get(code);
     if (!vue) {
       vue = { nom: `${base}${[...vuesDessinees.values()].filter((v) => v.nom.startsWith(base) && /^\d+$/.test(v.nom.slice(base.length))).length + 1}`, place: code.includes('let placeDessin: ') };
