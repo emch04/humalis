@@ -105,50 +105,50 @@ object ImagesDeWidgets {
         private set
     fun refaire() { tour++ }
 
+    /** Rend à l'application ce que le dessin en cours lui empruntait : son thème, et la largeur qui choisit ses styles. */
+    private var rendre: (() -> Unit)? = null
+    private fun devant() = Activite.courante?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+
+    /** L'application revient à l'écran : le dessin commencé s'arrête là, et se refera quand elle le quittera. */
+    fun ceder() { rendre?.invoke() }
+
     /**
      * Le contenu se dessine dans un écran invisible, avec les mêmes éléments que les pages : une fois en clair, une fois en sombre. L'image
-     * reste sous la mémoire qu'Android accorde à un widget.
+     * reste sous la mémoire qu'Android accorde à un widget. Le thème et la largeur sont ceux de toute l'application : jamais pendant qu'elle
+     * est à l'écran, où ses pages passeraient au clair puis au sombre.
      */
     suspend fun dessiner(contexte: Context, taille: DpSize, vue: @Composable (NavHostController) -> Unit): ImageDeWidget = seul.withLock {
         withContext(Dispatchers.Main) {
-            val ecran = contexte.resources.displayMetrics
-            val (l, h) = taille.width.value to taille.height.value
-            val pixels = l * h * ecran.density * ecran.density
-            val permis = ecran.widthPixels.toFloat() * ecran.heightPixels * 0.35f
-            val densite = ecran.density * if (pixels > permis) sqrt(permis / pixels) else 1f
-            val (large, haut) = (l * densite).roundToInt().coerceAtLeast(1) to (h * densite).roundToInt().coerceAtLeast(1)
-            val texture = SurfaceTexture(false).apply { setDefaultBufferSize(large, haut) }
-            val surface = Surface(texture)
-            val affichage = (contexte.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
-                .createVirtualDisplay("widget", large, haut, (densite * 160).roundToInt(), surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-            val hote = HoteDeWidget()
-            val presentation = Presentation(contexte, affichage.display)
-            val avant = Dessin.varianteLue()
-            try {
-                lateinit var couche: GraphicsLayer
-                val vueCompose = ComposeView(presentation.context).apply {
-                    setViewTreeLifecycleOwner(hote)
-                    setViewTreeSavedStateRegistryOwner(hote)
-                    setContent {
-                        couche = rememberGraphicsLayer()
-                        val nav = remember { NavHostController(contexte) }
-                        Box(Modifier.requiredSize(taille).drawWithContent { couche.record { this@drawWithContent.drawContent() }; drawLayer(couche) }) { vue(nav) }
-                    }
-                }
-                presentation.window?.decorView?.let { it.setViewTreeLifecycleOwner(hote); it.setViewTreeSavedStateRegistryOwner(hote) }
-                presentation.window?.setBackgroundDrawable(null)
-                presentation.setContentView(vueCompose, ViewGroup.LayoutParams(large, haut))
-                presentation.show()
-                suspend fun prise(sombre: Boolean): Bitmap {
-                    Apparence.imposer(sombre)
-                    // Les images du style se lisent à côté : la vue se redessine quand elles arrivent.
-                    delay(if (sombre) 150 else 350)
-                    return couche.toImageBitmap().asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
-                }
-                val clair = prise(false)
-                val sombre = prise(true)
-                ImageDeWidget(clair, sombre, vueCompose.getChildAt(0).let { it as? RootForTest }?.semanticsOwner?.unmergedRootSemanticsNode?.let(::textes).orEmpty().let { l -> l.filterIndexed { i, t -> i == 0 || t != l[i - 1] } }.joinToString(", "))
-            } finally {
+            var image: ImageDeWidget? = null
+            while (image == null) {
+                while (devant()) delay(500)
+                image = essayer(contexte, taille, vue)
+            }
+            image
+        }
+    }
+
+    /** Une image, ou rien si l'application est revenue à l'écran entre-temps. */
+    private suspend fun essayer(contexte: Context, taille: DpSize, vue: @Composable (NavHostController) -> Unit): ImageDeWidget? {
+        val ecran = contexte.resources.displayMetrics
+        val (l, h) = taille.width.value to taille.height.value
+        val pixels = l * h * ecran.density * ecran.density
+        val permis = ecran.widthPixels.toFloat() * ecran.heightPixels * 0.35f
+        val densite = ecran.density * if (pixels > permis) sqrt(permis / pixels) else 1f
+        val (large, haut) = (l * densite).roundToInt().coerceAtLeast(1) to (h * densite).roundToInt().coerceAtLeast(1)
+        val texture = SurfaceTexture(false).apply { setDefaultBufferSize(large, haut) }
+        val surface = Surface(texture)
+        val affichage = (contexte.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+            .createVirtualDisplay("widget", large, haut, (densite * 160).roundToInt(), surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+        val hote = HoteDeWidget()
+        val presentation = Presentation(contexte, affichage.display)
+        val avant = Dessin.varianteLue()
+        var vueCompose: ComposeView? = null
+        var fini = false
+        val finir = {
+            if (!fini) {
+                fini = true
+                vueCompose?.disposeComposition()
                 Apparence.imposer(null)
                 Dessin.remettre(avant)
                 hote.finir()
@@ -157,6 +157,42 @@ object ImagesDeWidgets {
                 surface.release()
                 texture.release()
             }
+        }
+        rendre = finir
+        try {
+            lateinit var couche: GraphicsLayer
+            val dessinee = ComposeView(presentation.context).apply {
+                setViewTreeLifecycleOwner(hote)
+                setViewTreeSavedStateRegistryOwner(hote)
+                setContent {
+                    couche = rememberGraphicsLayer()
+                    val nav = remember { NavHostController(contexte) }
+                    Box(Modifier.requiredSize(taille).drawWithContent { couche.record { this@drawWithContent.drawContent() }; drawLayer(couche) }) { vue(nav) }
+                }
+            }
+            vueCompose = dessinee
+            presentation.window?.decorView?.let { it.setViewTreeLifecycleOwner(hote); it.setViewTreeSavedStateRegistryOwner(hote) }
+            presentation.window?.setBackgroundDrawable(null)
+            presentation.setContentView(dessinee, ViewGroup.LayoutParams(large, haut))
+            presentation.show()
+            suspend fun prise(sombre: Boolean): Bitmap? {
+                if (fini) return null
+                Apparence.imposer(sombre)
+                // Les images du style se lisent à côté : la vue se redessine quand elles arrivent.
+                delay(if (sombre) 150 else 350)
+                if (fini) return null
+                return couche.toImageBitmap().asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            }
+            val clair = prise(false) ?: return null
+            val sombre = prise(true) ?: return null
+            return ImageDeWidget(clair, sombre, dessinee.getChildAt(0).let { it as? RootForTest }?.semanticsOwner?.unmergedRootSemanticsNode?.let(::textes).orEmpty().let { l -> l.filterIndexed { i, t -> i == 0 || t != l[i - 1] } }.joinToString(", "))
+        } catch (e: RuntimeException) {
+            // L'écran invisible s'est fermé pendant la photo : ce n'est pas une panne.
+            if (fini && e !is kotlinx.coroutines.CancellationException) return null
+            throw e
+        } finally {
+            finir()
+            rendre = null
         }
     }
 

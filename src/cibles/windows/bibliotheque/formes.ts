@@ -50,7 +50,8 @@ public static class InstanceUnique
         {
             // Ce lancement vient de la personne (Explorateur, Jump List) : la première instance peut passer devant.
             AllowSetForegroundWindow(-1);
-            using var tube = new NamedPipeClientStream(".", Tube, PipeDirection.Out);
+            // Un tube du même nom ouvert par quelqu'un d'autre sur cet ordinateur ne reçoit rien.
+            using var tube = new NamedPipeClientStream(".", Tube, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             tube.Connect(5000);
             tube.Write(JsonSerializer.SerializeToUtf8Bytes(arguments));
         }
@@ -113,7 +114,7 @@ public static class Integration
         {
             var fichier = Path.Combine(Memoire.Dossier, "lancements.txt");
             var lignes = File.Exists(fichier) ? File.ReadAllLines(fichier).TakeLast(49).ToList() : new List<string>();
-            lignes.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + (dejaLance ? " (transmis) " : " ") + string.Join(" ", arguments.Select(x => "[" + x + "]")));
+            lignes.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + (dejaLance ? " (transmis) " : " ") + string.Join(" ", arguments.Select(x => "[" + (x.IndexOf("&preuve=", StringComparison.Ordinal) is >= 0 and var fin ? x[..fin] : x) + "]")));
             File.WriteAllLines(fichier, lignes);
         }
         catch (Exception) { }
@@ -512,6 +513,7 @@ public sealed class ZoneNotification : IDisposable
  */
 export const TOASTS_CS = String.raw`// Produit par Humalis : les notifications de Windows avec des boutons.
 using System;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Humalis;
@@ -519,6 +521,31 @@ namespace Humalis;
 public static class Toasts
 {
     private static string E(string s) => System.Security.SecurityElement.Escape(s) ?? "";
+
+    private const string ClePreuve = "humalis.notifications.preuve";
+
+    /// <summary>N'importe quelle page web peut appeler le protocole de l'application : un bouton ne répond que s'il porte cette preuve, tirée au hasard et gardée au coffre.</summary>
+    private static string Preuve
+    {
+        get
+        {
+            if (Coffre.Lire(ClePreuve) is { Length: 64 } gardee) return gardee;
+            var neuve = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            Coffre.Ecrire(ClePreuve, neuve);
+            return neuve;
+        }
+    }
+
+    /// <summary>Le bouton que demande « notification?bouton=Accepter&amp;preuve=… », ou rien si cette demande ne vient pas d'une notification de l'application.</summary>
+    public static string? BoutonProuve(string demande)
+    {
+        const string prefixe = "notification?bouton=", suite = "&preuve=";
+        var fin = demande.LastIndexOf(suite, StringComparison.Ordinal);
+        if (fin < 0 || !demande.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)) return null;
+        if (Coffre.Lire(ClePreuve) is not { Length: 64 } attendue) return null;
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(demande[(fin + suite.Length)..]), Encoding.UTF8.GetBytes(attendue))) return null;
+        return Uri.UnescapeDataString(demande[prefixe.Length..fin]);
+    }
 
     /// <summary>Une notification : titre, texte, et trois boutons au plus ; un bouton répond sans ouvrir l'application.</summary>
     public static void Montrer(string titre, string texte, params string[] boutons)
@@ -529,7 +556,7 @@ public static class Toasts
         if (boutons.Length > 0)
         {
             x.Append("<actions>");
-            foreach (var b in boutons) x.Append("<action content=\"").Append(E(b)).Append("\" activationType=\"protocol\" arguments=\"").Append(E(Integration.Schema + ":notification?bouton=" + Uri.EscapeDataString(b))).Append("\"/>");
+            foreach (var b in boutons) x.Append("<action content=\"").Append(E(b)).Append("\" activationType=\"protocol\" arguments=\"").Append(E(Integration.Schema + ":notification?bouton=" + Uri.EscapeDataString(b) + "&preuve=" + Preuve)).Append("\"/>");
             x.Append("</actions>");
         }
         x.Append("</toast>");

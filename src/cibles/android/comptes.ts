@@ -271,6 +271,11 @@ suspend fun activerNotifications() {
         Messages.afficher("Les notifications ne sont pas permises : autorisez-les dans les réglages de l'appareil.", "erreur")
         return
     }
+    // Accordées un jour puis coupées dans les réglages, ou coupées sur un Android qui ne pose pas la question.
+    if (!NotificationManagerCompat.from(Appli.contexte).areNotificationsEnabled()) {
+        Messages.afficher("Les notifications ne sont pas permises : autorisez-les dans les réglages de l'appareil.", "erreur")
+        return
+    }
     if (!NotificationsHumalis.REGLEE) {
         Messages.afficher("Les notifications ne sont pas encore réglées pour cette application.", "avertissement")
         return

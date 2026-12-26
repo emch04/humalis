@@ -286,6 +286,7 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
     </queries>
 ` : ''}
     <application
+        android:name=".ProcessusHumalis"
         android:allowBackup="true"
         android:fullBackupContent="@xml/sauvegarde"
         android:dataExtractionRules="@xml/extraction_donnees"

@@ -71,7 +71,7 @@ ${ACCUEIL}`;
     const bib = fichiers.get('Humalis/Formes.cs')!;
     expect(bib).toContain('new Mutex(true, @"Local\\Humalis-" + Configuration.Identifiant');
     expect(bib).toContain('NamedPipeServerStream(Tube, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)');
-    expect(fichiers.get('Formes.cs')).toContain('if (arguments.Contains("--desinstaller"))');
+    expect(fichiers.get('Formes.cs')).toContain('if (arguments is ["--desinstaller", ..])');
     expect(fichiers.get('LISEZMOI.md')).toContain('Essai.exe --desinstaller');
     // Le lancement suivant laisse la fenêtre déjà ouverte passer devant ; chaque lancement reçu est noté.
     expect(bib).toContain('AllowSetForegroundWindow(-1);');
@@ -154,7 +154,7 @@ ${ACCUEIL}`;
     expect(formes).toContain('case "Accepter": await Executer(new FormeBouton1(new Arguments())); break;');
     expect(formes).toContain('case "Refuser": await Executer(new FormeBouton2(new Arguments())); break;');
     expect(formes).toContain('Integration.Protocole(retirer);');
-    expect(formes).toContain('const string prefixe = "notification?bouton=";');
+    expect(formes).toContain('if (Toasts.BoutonProuve(demande) is { } bouton) await Bouton(bouton);');
     const toasts = fichiers.get('Humalis/Toasts.cs')!;
     expect(toasts).toContain('activationType=\\"protocol\\" arguments=\\"');
     expect(toasts).toContain('ToastNotificationManager.CreateToastNotifier(Integration.Aumid)');

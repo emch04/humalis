@@ -105,7 +105,8 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
     e.ligne('public static bool Avant(string[] arguments)');
     e.ligne('{');
     e.indenter(() => {
-      e.ligne('if (arguments.Contains("--desinstaller"))');
+      e.ligne("// En premier seulement : l'adresse d'une page web, donnée au protocole de l'application, ne peut pas l'ajouter derrière.");
+      e.ligne('if (arguments is ["--desinstaller", ..])');
       e.ligne('{');
       e.indenter(() => {
         e.ligne('Installer(retirer: true);');
@@ -269,8 +270,7 @@ export function formesWindows(application: Application, ctx: ContexteWindows, es
           e.ligne('{');
           e.indenter(() => {
             e.ligne('var demande = a[0][schema.Length..].TrimStart(\'/\');');
-            e.ligne('const string prefixe = "notification?bouton=";');
-            e.ligne('if (demande.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)) await Bouton(Uri.UnescapeDataString(demande[prefixe.Length..]));');
+            e.ligne('if (Toasts.BoutonProuve(demande) is { } bouton) await Bouton(bouton);');
             e.ligne('else MontrerFenetre();');
             e.ligne('return;');
           });

@@ -1310,7 +1310,7 @@ internal static class InitTexturesKtx2Humalis
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
-  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain, formes.actives));
   // Le paquet du Microsoft Store : son manifeste et ses images, que « humalis paquet-magasin » complète.
   const filme = avecReunion || /\bEnregistrement\.Media\("video"/.test(codePages);
   fichiers.set('magasin/AppxManifest.xml', manifesteMagasin(application, { executable: app, nomAffiche, identifiant, micro: filme || avecEnregistrement || avecDictee || enDirect, camera: filme }));

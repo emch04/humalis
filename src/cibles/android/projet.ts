@@ -623,6 +623,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('super.onCreate(savedInstanceState)');
       e.ligne('Appli.contexte = applicationContext');
       e.ligne('Activite.courante = this');
+      e.ligne('IntentionRecue.nettoyer(intent)');
       if (application.misesAJourMagasin) e.ligne('MisesAJour.suivre(this)');
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
@@ -657,13 +658,14 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('if (Activite.courante === this) Activite.courante = null');
       e.ligne('super.onDestroy()');
     });
+    e.ligne();
+    e.ligne(application.liensProfonds ? '/** Un lien profond reçu quand l\'application est déjà ouverte : la navigation le suit. */' : '/** Ce que le système ou une autre application demande quand celle-ci est déjà ouverte. */');
+    e.bloc('override fun onNewIntent(intent: Intent) {', () => {
+      e.ligne('super.onNewIntent(intent)');
+      e.ligne('IntentionRecue.nettoyer(intent)');
+      if (application.liensProfonds) e.ligne('if (lireLien(intent)) Liens.recu = intent');
+    });
     if (application.liensProfonds) {
-      e.ligne();
-      e.ligne('/** Un lien profond reçu quand l\'application est déjà ouverte : la navigation le suit. */');
-      e.bloc('override fun onNewIntent(intent: Intent) {', () => {
-        e.ligne('super.onNewIntent(intent)');
-        e.ligne('if (lireLien(intent)) Liens.recu = intent');
-      });
       e.ligne();
       e.ligne('/** Un lien reçu : le retour d\'Apple, ou le jeton d\'un lien de mot de passe ; vrai s\'il mène à une page. */');
       e.bloc('private fun lireLien(intent: Intent?): Boolean {', () => {
@@ -1079,19 +1081,71 @@ function avantLaPremierePage(activite: string, lignes: string[]): string {
   return activite.replace(lancement, () => `${lignes.map((l) => `\n        ${l}`).join('')}${lancement}`);
 }
 
+/** Une ligne de l'activité déjà ouverte qui reçoit une nouvelle intention, une fois celle-ci nettoyée. */
+function enRoute(activite: string, ligne: string): string {
+  const nettoyee = '        super.onNewIntent(intent)\n        IntentionRecue.nettoyer(intent)\n';
+  if (!activite.includes(nettoyee)) throw new Error('MainActivity.kt a changé : ce qui arrive en route ne peut pas y être écrit.');
+  return activite.replace(nettoyee, () => `${nettoyee}        ${ligne}\n`);
+}
+
 /**
- * Les objets qui tiennent un état d'écran, créés à la première ligne du démarrage. Né sur un autre fil pendant que l'écran se compose,
- * un état est refusé par Compose, et l'application se ferme : cela arrivait au tout premier lancement, quand le téléphone est lent.
+ * Ce que l'activité reçoit vient souvent d'une autre application, qui peut y écrire n'importe quoi. La bibliothèque de navigation lit
+ * l'intention toute seule : ses propres clés, ou une adresse « androidx.navigation », ouvriraient n'importe quelle page avec n'importe
+ * quelles valeurs, sans passer par les liens que le programme déclare.
+ */
+const INTENTION_KT = String.raw`// Produit par Humalis : ce que le système ou une autre application demande, nettoyé avant d'être lu.
+package PAQUET
+
+import android.content.Intent
+import android.os.Bundle
+
+object IntentionRecue {
+    private val ordres = listOf("deepLinkIds", "deepLinkArgs", "deepLinkExtras", "deepLinkIntent").map { "android-support-nav:controller:" + it }
+
+    fun nettoyer(intent: Intent?) {
+        if (intent == null) return
+        try {
+            // Un contenu illisible (une classe inconnue ici) fermerait l'application à la première lecture.
+            intent.extras?.keySet()
+            for (cle in ordres) intent.removeExtra(cle)
+        } catch (e: RuntimeException) {
+            intent.replaceExtras(null as Bundle?)
+        }
+        if (intent.data?.encodedAuthority?.equals("androidx.navigation", ignoreCase = true) == true) intent.data = null
+    }
+}
+`;
+
+/**
+ * Ce que chaque processus de l'application prépare avant tout : son contexte, puis les objets qui tiennent un état d'écran. Né sur un
+ * autre fil pendant que l'écran se compose, un état est refusé par Compose, et l'application se ferme : cela arrivait au tout premier
+ * lancement, quand le téléphone est lent. Le système la réveille aussi sans l'ouvrir (un widget, une tâche de fond, une notification) :
+ * c'est donc le processus qui prépare, pas seulement la première page.
  */
 function etatsPrets(fichiers: Map<string, string>, dossier: string, paquet: string): void {
   const objets: string[] = [];
   for (const [nom, code] of fichiers) {
     if (!nom.startsWith(`${dossier}/`) || !nom.endsWith('.kt')) continue;
-    for (const m of code.matchAll(/^(?:internal )?object (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm)) if (/^ {4}[^\n]*\bmutableState\w*Of\b/m.test(m[2]!)) objets.push(m[1]!);
+    for (const m of code.matchAll(/^(?:internal )?object (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm)) if (/^ {4}[^\n]*(?:\bmutable\w*State\w*Of\b|\bEtatMemorise\()/m.test(m[2]!)) objets.push(m[1]!);
   }
-  if (objets.length === 0) return;
+  const preparer = objets.length > 0;
   const activite = `${dossier}/MainActivity.kt`, contexte = '        Appli.contexte = applicationContext\n', code = fichiers.get(activite);
   if (!code?.includes(contexte)) throw new Error('MainActivity.kt a changé : les états de l\'écran ne peuvent pas être créés au démarrage.');
+  fichiers.set(`${dossier}/ProcessusHumalis.kt`, `// Produit par Humalis : le processus de l'application, quelle que soit la raison qui le réveille.
+package ${paquet}
+
+import android.app.Application
+
+/** Un widget, une tâche de fond ou une notification réveille l'application sans ouvrir de page : tout est prêt pour eux aussi. */
+class ProcessusHumalis : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Appli.contexte = this
+${preparer ? '        EtatsPrets.preparer()\n' : ''}    }
+}
+`);
+  if (!preparer) return;
+  // Pendant une restauration, Android ouvre l'activité sans ce processus : elle prépare aussi.
   fichiers.set(activite, code.replace(contexte, `${contexte}        EtatsPrets.preparer()\n`));
   fichiers.set(`${dossier}/EtatsPrets.kt`, `// Produit par Humalis : les états que l'écran lit, créés avant tout le reste.
 package ${paquet}
@@ -1591,6 +1645,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
   if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
+  ecrireCode('IntentionRecue.kt', kotlin(paquet, INTENTION_KT));
   ecrireCode('Lectures.kt', kotlin(paquet, LECTURES_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
@@ -1787,7 +1842,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     }
     const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
     if (/\b(portee|vieHumalis|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
-    ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte)));
+    ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte), (application.formes?.widgets.length ?? 0) > 0));
   }
   // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
   if (application.preparations?.length) {
@@ -1841,10 +1896,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     // L'activité transmet ce qu'elle reçoit (raccourci, partage, fichier, commande vocale) ; la première page prête le fait.
     let code = fichiers.get(activite)!;
     code = avantLaPremierePage(code, ['if (savedInstanceState == null) FormesHumalis.recevoir(applicationContext, intent)']);
-    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n');
-    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n    }\n\n    override fun onDestroy() {');
+    code = enRoute(code, 'FormesHumalis.recevoir(applicationContext, intent)');
     code = code.replace('    override fun onDestroy() {', '    /** En passant à l\'arrière-plan : les widgets et la recherche du téléphone reprennent les dernières valeurs. */\n    override fun onStop() {\n        super.onStop()\n        FormesHumalis.quitter(applicationContext)\n    }\n\n    override fun onDestroy() {');
-    code = code.replace('        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n', '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n        LaunchedEffect(FormesHumalis.enAttente) { FormesHumalis.enAttente?.let { FormesHumalis.enAttente = null; it(nav) } }\n');
+    if (app.dessin && application.formes?.widgets.length) code = code.replace('    override fun onDestroy() {', "    /** Un widget se dessinait derrière : l'écran reprend aussitôt son thème et sa largeur. */\n    override fun onStart() {\n        ImagesDeWidgets.ceder()\n        super.onStart()\n    }\n\n    override fun onDestroy() {");
+    code = code.replace('        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n', '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n        LaunchedEffect(FormesHumalis.enAttente) { FormesHumalis.enAttente?.let { FormesHumalis.enAttente = null; portee.launch { actionHumalis { it(nav) } } } }\n');
     fichiers.set(activite, code);
   }
   // « activer notifications » : Firebase Cloud Messaging, avec les identifiants donnés par --firebase.
@@ -1856,8 +1911,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     // La notification touchée ouvre la page de son lien, l'application déjà ouverte ou non.
     ecrireCode('LienDeNotification.kt', lienDeNotificationKotlin(paquet, application, routes, routes.get(entree.nom)!.motif.split('/{')[0]!.split('?')[0]!));
     let code = avantLaPremierePage(fichiers.get(activite)!, ['NotificationsHumalis.configurer(applicationContext)', 'LienDeNotification.brancher()', 'if (savedInstanceState == null) LienDeNotification.recevoir(intent)']);
-    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n');
-    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n    }\n\n    override fun onDestroy() {');
+    code = enRoute(code, 'LienDeNotification.recevoir(intent)');
     const suivie = '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n';
     fichiers.set(activite, code.replace(suivie, `${suivie}        SuivreLeLien(nav, actuelle)\n`));
     if (!options.firebase) avertir(1, "« activer notifications » : sans --firebase, l'application demande la permission mais ne peut pas recevoir de notification. Compilez avec --firebase google-services.json (téléchargé depuis la console Firebase), et réglez HUMALIS_FCM_COMPTE sur le serveur.");

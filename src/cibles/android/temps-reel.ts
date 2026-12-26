@@ -233,7 +233,7 @@ suspend fun Serveur.appelReussiOuGarder(adresse: String, methode: String? = null
 }
 `;
 
-export function fondKotlin(paquet: string, corps: string, envois: boolean): string {
+export function fondKotlin(paquet: string, corps: string, envois: boolean, widgets = false): string {
   return `// Produit par Humalis : ce que l'application fait quand le système la réveille (« en arriere plan : »).
 package ${paquet}
 
@@ -261,7 +261,7 @@ class TravailHumalis(contexte: Context, reglages: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         Appli.contexte = applicationContext
         tacheArrierePlan()
-        return Result.success()
+${widgets ? '        // Ce qui vient d\'être lu se voit tout de suite sur l\'écran d\'accueil.\n        FormesHumalis.actualiser(applicationContext)\n' : ''}        return Result.success()
     }
 }
 

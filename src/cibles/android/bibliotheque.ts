@@ -336,6 +336,7 @@ private fun depuisJsonHumalis(v: Any?): Any? = when (v) {
 
 /** « lire json t » : la valeur écrite en JSON. */
 fun lireJsonHumalis(texte: Any?): Any? {
+    if (jsonTropProfond(brutHumalis(texte))) throw IllegalArgumentException("« lire json » : ce texte a trop de niveaux les uns dans les autres.")
     try {
         val lecteur = org.json.JSONTokener(brutHumalis(texte))
         val valeur = lecteur.nextValue()
@@ -1258,8 +1259,25 @@ fun remplacer(cherche: Any?, remplace: Any?, dans: Any?): String =
 
 // ─── JSON ──────────────────────────────────────────────────────────────────
 
+/** Plus de 500 niveaux les uns dans les autres : lu niveau par niveau, un tel texte fermerait l'application. Aucune vraie réponse n'en a autant. */
+fun jsonTropProfond(texte: String): Boolean {
+    var niveau = 0
+    var dansUnTexte = false
+    var i = 0
+    while (i < texte.length) {
+        when (texte[i]) {
+            '\\' -> if (dansUnTexte) i++
+            '"' -> dansUnTexte = !dansUnTexte
+            '[', '{' -> if (!dansUnTexte && ++niveau > 500) return true
+            ']', '}' -> if (!dansUnTexte) niveau--
+        }
+        i++
+    }
+    return false
+}
+
 /** Un texte JSON en valeur Humalis ; rien s'il n'en est pas un. */
-fun lireJson(texte: String): Any? = try {
+fun lireJson(texte: String): Any? = if (jsonTropProfond(texte)) null else try {
     depuisJson(JSONTokener(texte).nextValue())
 } catch (e: Exception) {
     null
@@ -1783,6 +1801,8 @@ object Coffre {
     private const val ALIAS = "humalis.coffre"
     private val preferences by lazy { Appli.contexte.getSharedPreferences("humalis.coffre", Context.MODE_PRIVATE) }
 
+    /** Un fil à la fois : deux premières ouvertures ensemble créeraient deux clés, et ce que la première a chiffré ne se relirait plus. */
+    @Synchronized
     private fun cle(): SecretKey {
         val magasin = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (magasin.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }

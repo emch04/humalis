@@ -1363,7 +1363,19 @@ public static class Memoire
     public static void Ecrire(string cle, object? valeur)
     {
         Toutes()[cle] = valeur;
-        try { File.WriteAllText(Fichier, V.EnJson(Toutes())); } catch (Exception) { }
+        try { Remplacer(Fichier, Encoding.UTF8.GetBytes(V.EnJson(Toutes()))); } catch (Exception) { }
+    }
+
+    /// <summary>Écrit à côté, puis remplace d'un coup : coupée en route, l'application retrouve ce qui était là. « sur » attend que le disque ait vraiment écrit.</summary>
+    internal static void Remplacer(string chemin, byte[] octets, bool sur = false)
+    {
+        var neuf = chemin + ".neuf";
+        using (var fichier = new FileStream(neuf, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            fichier.Write(octets, 0, octets.Length);
+            fichier.Flush(sur);
+        }
+        File.Move(neuf, chemin, true);
     }
 
     /// <summary>Une variable gardée : relue au démarrage, écrite à chaque changement. Un secret passe par le coffre.</summary>
@@ -1458,7 +1470,7 @@ public static class Coffre
             {
                 // Un coffre écrit avant que chaque valeur soit liée à sa clé : relu une fois, puis réécrit lié.
                 clair = ancien;
-                if (Transformer(ancien, true, Entropie(cle)) is { } lie) File.WriteAllBytes(chemin, lie);
+                if (Transformer(ancien, true, Entropie(cle)) is { } lie) Memoire.Remplacer(chemin, lie, sur: true);
             }
             return clair is null ? null : Encoding.UTF8.GetString(clair);
         }
@@ -1470,7 +1482,7 @@ public static class Coffre
         try
         {
             var chiffre = Transformer(Encoding.UTF8.GetBytes(valeur), true, Entropie(cle));
-            if (chiffre is not null) File.WriteAllBytes(Chemin(cle), chiffre);
+            if (chiffre is not null) Memoire.Remplacer(Chemin(cle), chiffre, sur: true);
         }
         catch (Exception) { }
     }
