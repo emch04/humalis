@@ -11814,8 +11814,8 @@ an opened file, a right-click or a notification button is passed to the window a
   `partage.fichier` is the file path, `partage.texte` the text of a `.txt`, `partage.lien`
   the address of an Internet shortcut. The compiler reminds you.
 
-`Application.exe --desinstaller` removes everything the app registered: run it before
-deleting the `.exe` file.
+Uninstalled from Windows Settings, the app removes what it registered by itself. Without an
+installer, `Application.exe --desinstaller` does it: run it before deleting the `.exe` file.
 
 Without code signing, Windows shows a warning (SmartScreen) on first launch: "More
 info", then "Run anyway".

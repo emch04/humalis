@@ -475,6 +475,8 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     e.ligne(`package ${paquet}`);
     e.ligne();
     for (const i of imports) e.ligne(`import ${i}`);
+    // « attendre 2 secondes » dans une tuile, un partage reçu, un bouton…
+    if (/\bdelay\(/.test(corps) && !imports.includes('kotlinx.coroutines.delay')) e.ligne('import kotlinx.coroutines.delay');
     return `${e.texte()}\n${corps.replace(/^\n+/, '')}`;
   };
 

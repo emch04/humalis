@@ -52,6 +52,16 @@ describe('les messages de Humalis dans la langue de la personne', () => {
     expect(tout).not.toMatch(/const val \w+ = t\(/);
     expect(tout).toMatch(/private val \w+: String get\(\) = t\(mapOf\("fr" to "Ce code est incorrect\."/);
   });
+  it('Android : l’appareil parle aussi la langue de la personne (photo, position, notifications, Google, dictée, fichiers)', () => {
+    const riche = programme('langues : francais, anglais', '', 'serveur "alertes" :', '>connexion google', '>donnee alerte :', '>>texte : texte', '>route "alertes" :', '>>connecte peut lire alerte', '',
+      'page "accueil" :', '>variable p = rien', '>variable lieu = rien', '>variable note = rien', '>variable code_lu = ""', '>titre "Un" en anglais "One"', '>champ texte "Mot" en anglais "Word"', '>vue web "https://exemple.org" avec description "Aide" en anglais "Help"',
+      '>bouton "Agir" en anglais "Act"', '>quand l\'utilisateur clique sur "Agir" :', '>>photo dans p', '>>position dans lieu', '>>scanner code dans code_lu', '>>enregistrer audio dans note sans fenetre', '>>activer notifications', '>>se connecter avec google', '>>dicter dans champ "Mot"');
+    const f = genererProjetAndroid(compiler(riche).application! as never, options).fichiers;
+    const reste = restes(f, /\.kt$/, /\/(Page[A-Z]|Composant|Fonctions|Partage|Configuration)\w*\.kt$/, /t\(mapOf\((?:"\w+" to "(?:[^"\\]|\\.)*"(?:, )?)+\)\)/g);
+    expect(reste).toEqual([]);
+    const tout = [...f].filter(([n]) => n.endsWith('.kt')).map(([, c]) => String(c)).join('\n');
+    for (const phrase of ['Notifications are not allowed: allow them in the device settings.', 'Location is not allowed: allow it in the device settings.', 'No Google account has been added to this device.', 'Place the code inside the frame', 'This address cannot be opened.', 'The page “']) expect(tout).toContain(phrase);
+  });
   it('les mots de la personne restent les siens', () => {
     const page = [...apple(deux)].find(([n]) => n.endsWith('PageAccueil.swift'))![1];
     expect(String(page)).toContain('"My title"');

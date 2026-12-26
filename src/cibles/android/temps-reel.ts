@@ -246,7 +246,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
-
+${/\bdelay\(/.test(corps) ? 'import kotlinx.coroutines.delay\n' : ''}
 /** Le système choisit le moment : jamais avant 15 minutes, souvent plus tard, quand le réseau est là. */
 object ArrierePlan {
     fun planifier(contexte: Context) {

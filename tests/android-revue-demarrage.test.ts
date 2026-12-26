@@ -215,3 +215,22 @@ describe('Android : le mode sombre du soir n’efface pas ce que la personne éc
     expect(f.get(`${CODE}/MainActivity.kt`)!).toMatch(/override fun onConfigurationChanged\(neuve: android\.content\.res\.Configuration\) \{\n\s+super\.onConfigurationChanged\(neuve\)\n\s+enableEdgeToEdge\(\)/);
   });
 });
+
+describe('Android : un mélange de phrases se construit', () => {
+  it('une photo, une position ou une vibration sans « verifier identite » a tout ce que son code appelle', () => {
+    for (const phrase of ['photo dans p', 'position dans p', 'vibrer']) {
+      const f = produire(`page "accueil" :\n    variable p = rien\n    bouton "x"\n    quand l'utilisateur clique sur "x" :\n        ${phrase}\n`);
+      const code = [...f].filter(([n]) => n.endsWith('.kt')).map(([, c]) => c).join('\n');
+      expect(code, phrase).toMatch(/suspend fun proposerVerrouillage\(/);
+      expect(code, phrase).toMatch(/val VERROUILLAGE_POUR_IDENTITE/);
+    }
+  });
+
+  it('« attendre » marche aussi hors d’une page : partage, tuile, fichier, commande, bouton de notification, tâche de fond', () => {
+    const attente = '    attendre 1 seconde\n';
+    const f = produire(MELANGE.replace('    changer solde par solde + 1\n', attente + '    changer solde par solde + 1\n').replaceAll('    rediriger vers "compte"\n', attente + '    rediriger vers "compte"\n')
+      .replace('page "accueil" :\n', `quand l'utilisateur touche "Oui" dans une notification :\n${attente}    changer solde par 1\ncommande vocale "Aller" :\n${attente}    changer solde par 2\npage "accueil" :\n    en arriere plan :\n    ${attente}        changer solde par 3\n`));
+    const fautifs = [...f].filter(([n, c]) => n.endsWith('.kt') && /(?<![.\w])delay\(/.test(c) && !/import kotlinx\.coroutines\.(delay|\*)/.test(c) && !/kotlinx\.coroutines\.delay\(/.test(c)).map(([n]) => n.split('/').pop());
+    expect(fautifs).toEqual([]);
+  });
+});

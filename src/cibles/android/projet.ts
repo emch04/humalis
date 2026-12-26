@@ -1,6 +1,7 @@
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
+import { VERROUILLAGE_KT } from './verrouillage.js';
 import { vibrationKt } from './vibration.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
@@ -1935,15 +1936,22 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       avertir(application.liensProfonds.ligne, `« se connecter avec apple » sur Android : réglez APPLE_RETOUR_ANDROID=${application.liensProfonds.schema}://connexion-apple sur le serveur, et ajoutez ${serveurPublic(options.serveur)}/auth/apple/retour aux adresses de retour de l'identifiant de services (APPLE_SERVICE_ID) chez Apple.`);
     }
   }
+  // Appareil.kt explique l'appareil sans verrouillage, même quand aucune page ne le demande : les deux vont ensemble.
+  if (fichiers.has(`${dossierCode}/Appareil.kt`) && !fichiers.has(`${dossierCode}/Verrouillage.kt`)) {
+    ecrireCode('Verrouillage.kt', kotlin(paquet, VERROUILLAGE_KT));
+    donneesComptes.aTraduire.push('Verrouillage.kt');
+  }
   if (app.langues) {
     const codes = app.langues;
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
-    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', 'Envois.kt', 'EnvoisSources.kt', 'LecturesGardees.kt', ...donneesComptes.aTraduire]) {
-      const chemin = `${dossierCode}/${fichier}`;
-      if (!fichiers.has(chemin)) continue;
-      fichiers.set(chemin, traduireMessagesKotlin(fichiers.get(chemin)!, codes, messages));
+    // Toute la bibliothèque, sauf ce qui porte les mots du programme (ses pages, ses fonctions, ses variables, ses widgets).
+    const duProgramme = /^(Page[A-Z0-9]|Composant|VueWidget|Widget|Tuile|Boutons|Voiture|Recherche|Fonctions|Partage|Preparations|StylesDessines|HumalisLignes|Configuration)/;
+    for (const [chemin, code] of [...fichiers]) {
+      const fichier = chemin.startsWith(`${dossierCode}/`) ? chemin.slice(dossierCode.length + 1) : '';
+      if (!fichier.endsWith('.kt') || fichier.includes('/') || (duProgramme.test(fichier) && fichier !== 'PagesGardees.kt')) continue;
+      fichiers.set(chemin, traduireMessagesKotlin(code, codes, messages));
     }
   }
 

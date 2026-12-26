@@ -209,6 +209,7 @@ serveur/ia.ts | th) return { manque: refus + 'renseignez ' + manque.join(' e
 serveur/logique.ts | 'existe pas : rien à changer (vérifiez d'abord « si ${i.fi
 serveur/logique.ts | ) : un relais de paiement, le vôtre, qui parle à votre
 serveur/logique.ts | 400).json({ erreur: ${chaine(`précisez « ${enMembres} »`)}
+serveur/logique.ts | ? ', ' + raison : '') + ') : vérifiez les réglages HUMALI
 serveur/logique.ts | iement, le vôtre, qui parle à votre service de paiement
 serveur/logique.ts | r && erreur.message.includes('réglez « '));
 serveur/logique.ts | t pas réglés sur ce serveur : renseignez ' + [...r.manque, .
