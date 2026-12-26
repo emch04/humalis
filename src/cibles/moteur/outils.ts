@@ -503,7 +503,7 @@ export function navigationJs(routes: RouteMoteur[], options: { partages: boolean
     ...(options.minuteries ? ['minuteriesDeCouche'] : []),
     ...(options.raccourcis ? ['ecouterRaccourcis'] : []),
     ...(options.planifie ? ['arreterMinuteries'] : []),
-    ...(options.adressesRecues ? ['afficherMessage'] : []),
+    'afficherMessage',
     ...(options.langues ? ['relireLangue'] : []),
   ];
   return `// Produit par Humalis : ouvrir une page, changer de page sans recharger.
@@ -792,10 +792,17 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     if (jeton !== numero) return;
     preparerVisibles(800);
   } catch (erreur) {
+    if (jeton !== numero) return;
+    // Le site ne répond pas : la page ouverte reste, au lieu de l'erreur du navigateur. S'il répond, c'est qu'il a changé : on la charge.
+    if (await siteMuet(cible.href)) {
+      if (jeton === numero) afficherMessage("Le serveur n'a pas répondu. Réessayez dans un instant.", 'erreur', () => aller(cible.href, { historique, remplacer, garde }));
+      return;
+    }
     console.error(erreur);
     location.assign(cible.href);
   }
 }
+const siteMuet = async (adresse) => navigator.onLine === false || fetch(adresse, { method: 'HEAD', cache: 'no-store' }).then(() => false, () => true);
 
 function preparerLien(lien) {
   if (!lien) return undefined;

@@ -293,23 +293,32 @@ async function lireEnCommun(adresse, url, options) {
 /** Un 401 d'une source « session astratra » : la session est-elle finie, ou l'API refuse-t-elle autre chose ? */
 const REFUS_SESSION = String.raw`
 const relectures = new Map();
-/** La session de cette API est-elle toujours ouverte ? Une seule lecture pour des refus arrivés ensemble ; une coupure ne le prouve pas. */
+/** La session de cette API est-elle toujours ouverte ? Une seule lecture pour des refus arrivés ensemble ; null : une coupure ou une panne ne le dit pas. */
 function sessionOuverte(source) {
   if (!relectures.has(source.base)) relectures.set(source.base, (async () => {
     const controle = new AbortController();
     const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
     try {
       const reponse = await fetch(source.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal });
+      if (reponse.status >= 500 || reponse.status === 429) return null;
       return reponse.ok && ((await reponse.json())?.data?.id ?? null) !== null;
-    } catch { return false; }
+    } catch { return null; }
     finally { clearTimeout(minuteur); relectures.delete(source.base); }
   })());
   return relectures.get(source.base);
 }
 /** Session toujours ouverte : l'API refuse autre chose (un mot de passe actuel faux), et sa phrase le dit. */
 async function messageDu401(erreur, source) {
-  return source.compte && erreur.message !== '' && await sessionOuverte(source) ? erreur.message : 'Connectez-vous pour continuer.';
+  if (source.compte && (erreur.message !== '' || sessionDuSite?.ouverte())) {
+    const ouverte = await sessionOuverte(source);
+    if (ouverte && erreur.message !== '') return erreur.message;
+    // Fermée ailleurs (« se déconnecter partout », mot de passe changé, délai passé) : la page réservée ramène à la connexion.
+    if (ouverte === false) await sessionDuSite?.finie();
+  }
+  return 'Connectez-vous pour continuer.';
 }
+/** La personne connectée à ce site, quand sa session est celle d'une source : { ouverte(), finie() }. */
+let sessionDuSite = null;
 `;
 
 const SOURCES = String.raw`
@@ -460,6 +469,8 @@ async function appelerSource(adresse, options, actuelle, appel) {
   } catch (erreur) {
     if (fins !== finsDeSession) return depassee(appel, actuelle);
     const message = await messageDeLErreur(erreur, source);
+    // Ce refus a appris que la session est finie : c'est dit une fois, pour toutes les demandes.
+    if (fins !== finsDeSession) return depassee(appel, actuelle);
     noterRefus(appel.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!appel.silencieux) dire(message, 'erreur', appel.relancer, appel.temoin);
@@ -518,6 +529,7 @@ async function telechargerDeLaSource(adresse, nom, options) {
     }
   } catch (erreur) {
     const message = await messageDeLErreur(erreur, source);
+    if (fins !== finsDeSession) return depassee(options, false);
     noterRefus(options.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
     if (!options.silencieux) dire(message, 'erreur', undefined, options.temoin);
     return false;

@@ -77,11 +77,21 @@ export function suivreLaSession(o) {
 
 /** Dans serveur.js : la session de la source, son cookie et son jeton CSRF. */
 export const SUIVRE_SESSION_JS = String.raw`
+const direLaFin = () => dire('Votre session a expiré. Connectez-vous de nouveau.', 'avertissement');
+let finEnCours = null;
+sessionDuSite = {
+  ouverte: () => personne.v !== null,
+  finie: () => (finEnCours ??= (async () => {
+    if (personne.v === null) return;
+    await relireSession({ doux: true });
+    if (personne.v === null) direLaFin();
+  })().finally(() => { finEnCours = null; })),
+};
 if (globalThis.document && globalThis.addEventListener) suivreLaSession({
   page: globalThis, document: globalThis.document, garde: { getItem: (c) => localStorage.getItem(c), setItem: (c, v) => localStorage.setItem(c, v), removeItem: (c) => localStorage.removeItem(c) },
   ouverte: () => personne.v !== null,
   renouveler: () => envoyerAvecJeton(BASE_AUTH + '/auth/renew', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH }),
   relire: relireSession,
-  finie: () => dire('Votre session a expiré. Connectez-vous de nouveau.', 'avertissement'),
+  finie: direLaFin,
 });
 `;

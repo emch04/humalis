@@ -107,4 +107,32 @@ describe.skipIf(SANS_NAVIGATEUR)('changer de page en se pressant', () => {
     expect(erreurs).toEqual([]);
     await c.close();
   }, 60_000);
+
+  it('sans réseau, une page jamais ouverte ne remplace pas l’application par l’erreur du navigateur ; « Réessayer » l’ouvre au retour', async () => {
+    const { c, p, erreurs } = await ouvrir(0);
+    await p.goto(`${base}/`);
+    await c.setOffline(true);
+    await toucher(p, 'Aide');
+    await pause(900);
+    expect(await etat(p)).toBe(' Accueil');
+    expect(await p.locator('.humalis-message').innerText()).toContain("n'a pas répondu");
+    await c.setOffline(false);
+    await p.locator('.humalis-message').getByRole('button', { name: 'Réessayer' }).click();
+    await pause(900);
+    expect(await etat(p)).toBe('/aide Aide');
+    expect(erreurs).toEqual([]);
+    await c.close();
+  }, 60_000);
+
+  it('le site a changé de version : le lien recharge la page, il ne reste pas sans effet', async () => {
+    const { c, p } = await ouvrir(0);
+    await p.goto(`${base}/`);
+    let avant = 1;
+    // Le code d'avant n'est plus là : le premier appel tombe sur un 404, le rechargement trouve la page neuve.
+    await p.route('**/aide/index.html', (q: any) => (avant-- > 0 ? q.fulfill({ status: 404, body: 'non' }) : q.continue()));
+    await toucher(p, 'Aide');
+    await pause(1500);
+    expect(await etat(p)).toBe('/aide Aide');
+    await c.close();
+  }, 60_000);
 });
