@@ -62,6 +62,60 @@ describe('le CSS', () => {
     expect(lus('un', 'deux', 'trois').sort()).toEqual(['deux', 'largeur.auPlus(760)', 'trois', 'un']);
     expect(lus('un', 'deux', 'trois', 'quatre').sort()).toEqual(['deux', 'quatre', 'trois', 'un']);
   });
+  it('une branche où l’élément n’est pas ne prend pas une des quatre places : elle est cachée tant qu’il est à l’écran', () => {
+    // « :has » regarde si l'attente et la fiche sont là ; l'élément, lui, est toujours dans l'autre branche.
+    const css = '.liste{container:equipe / inline-size}.vue:has(.attente) .date{color:#112233}.vue:has(.fiche) .date{color:#445566}.large .date{margin-top:1px}.date{padding-left:14px}@container equipe (max-width:760px){.date{display:none}}';
+    const source = `utiliser style "./e.css"
+
+page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
+    variable lu = "a"
+    variable vue = "b"
+    variable large = vrai
+    bloc avec style "vue" :
+        si lu est vide :
+            texte "Un instant" avec style "attente"
+        sinon :
+            si vue est egal a "c" :
+                texte "La fiche" avec style "fiche"
+            sinon :
+                bloc avec style "liste" et style "large" si large :
+                    texte "26 decembre" avec style "date"
+`;
+    const c = compiler(source);
+    expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const fichiers = genererProjetAndroid(c.application!, { nom: 'essai', source: 'e.humalis', fichiersStyle: new Map([['./e.css', css]]) }).fichiers;
+    const page = [...fichiers].find(([n, f]) => n.endsWith('.kt') && String(f).includes('TexteDessine') && String(f).includes('26 decembre'))![1] as string;
+    const avant = page.slice(0, page.indexOf('26 decembre')), nom = /TexteDessine\((\w+), "$/.exec(avant)?.[1];
+    expect(avant.split('\n').find((l) => l.includes(`val ${nom} = `))).toContain('auPlus(760)');
+  });
+  it('un « si … sinon » écrit à côté ne prend qu’une des quatre places : une de ses deux branches est toujours là', () => {
+    // « :has » regarde les deux branches de deux « si » : quatre questions, mais seulement deux réponses.
+    const css = '.liste{container:equipe / inline-size}.vue:has(.attente) .date{color:#112233}.vue:has(.pret) .date{color:#223344}.vue:has(.fiche) .date{color:#445566}.vue:has(.total) .date{color:#556677}.large .date{margin-top:1px}.date{padding-left:14px}@container equipe (max-width:760px){.date{display:none}}';
+    const source = `utiliser style "./e.css"
+
+page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
+    variable lu = "a"
+    variable vue = "b"
+    variable large = vrai
+    bloc avec style "vue" :
+        si lu est vide :
+            texte "Un instant" avec style "attente"
+        sinon :
+            texte "Pret" avec style "pret"
+        si vue est egal a "c" :
+            texte "La fiche" avec style "fiche"
+        sinon :
+            texte "Le total" avec style "total"
+        bloc avec style "liste" et style "large" si large :
+            texte "26 decembre" avec style "date"
+`;
+    const c = compiler(source);
+    expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const fichiers = genererProjetAndroid(c.application!, { nom: 'essai', source: 'e.humalis', fichiersStyle: new Map([['./e.css', css]]) }).fichiers;
+    const page = [...fichiers].find(([n, f]) => n.endsWith('.kt') && String(f).includes('TexteDessine') && String(f).includes('26 decembre'))![1] as string;
+    const avant = page.slice(0, page.indexOf('26 decembre')), nom = /TexteDessine\((\w+), "$/.exec(avant)?.[1];
+    expect(avant.split('\n').find((l) => l.includes(`val ${nom} = `))).toContain('auPlus(760)');
+  });
   it('ce que le dessin ne lit pas est dit', () => {
     expect(lire(`${DEHORS}@container equipe (max-height:300px){.x{opacity:.5}}`).notes.join()).toMatch(/@container equipe \(max-height/);
   });

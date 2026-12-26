@@ -5,7 +5,7 @@
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
 import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
-import { seExcluent, tropDeStyles } from './styles-conditionnels.js';
+import { estLaBranche, seCompletent, seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
@@ -1430,9 +1430,11 @@ export class CssExact {
     this.tailleLue = false;
     const milieu = this.calculer(enfant, DEDANS, h, dessin);
     const exclusives = conds.flatMap((c, i) => conds.slice(i + 1).flatMap((d, j) => (seExcluent(c.si, d.si) ? [[i, i + 1 + j] as const] : [])));
+    const completes = exclusives.filter(([i, j]) => seCompletent(conds[i]!.si, conds[j]!.si));
     const cas: CasDeClasses = {
       conds,
-      possible: (k) => exclusives.reduce((n, [i, j]) => ((n >> i) & 1 && (n >> j) & 1 ? n & ~(1 << j) : n), k),
+      // « si x » et son « sinon » : ni l'un ni l'autre n'existe pas à l'écran, ce cas se lit comme le « si ».
+      possible: (k) => (k === 0 ? 0 : completes.reduce((n, [i, j]) => ((n >> i) & 1 || (n >> j) & 1 ? n : n | (1 << i)), exclusives.reduce((n, [i, j]) => ((n >> i) & 1 && (n >> j) & 1 ? n & ~(1 << j) : n), k))),
       milieux: [milieu],
       hParent: (k) => duParent.herites[duParent.conds.reduce((acc, c, j) => { const i = conds.indexOf(c); return i >= 0 && (k >> i) & 1 ? acc | (1 << j) : acc; }, 0)]!,
       avec: (k, faire) => {
@@ -1443,7 +1445,7 @@ export class CssExact {
         try { return faire(); } finally { this.casEnCours = casAvant; for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
       },
     };
-    for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.possible(k) !== k ? cas.milieux[cas.possible(k)]! : cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
+    for (let k = 1; k < 2 ** conds.length; k++) { const p = cas.possible(k); cas.milieux[k] = cas.milieux[p] ??= cas.avec(p, () => this.calculer(enfant, DEDANS, cas.hParent(p), dessin)); }
     // Les conditions qui changent ce dont hérite le contenu : il les suit aussi, même si aucune règle ne le vise.
     const cles = cas.milieux.map((m) => m.herite === milieu.herite ? '' : cleHerite(m.herite));
     if (cles.some((c) => c !== '')) cas.milieux.forEach((m, k) => { cles[k] = cleHerite(m.herite); });
@@ -1761,7 +1763,7 @@ export class CssExact {
     /** Un cas impossible reprend celui qu'il remplace : il ne se lira jamais. */
     const parCas = (faire: (k: number) => string): string[] => {
       const lus: string[] = [];
-      for (let k = 0; k < nCas; k++) { const p = cas?.possible(k) ?? k; lus.push(p !== k ? lus[p]! : faire(k)); }
+      for (let k = 0; k < nCas; k++) { const p = cas?.possible(k) ?? k; lus[k] = lus[p] ??= faire(p); }
       return lus;
     };
     const codes = parCas((k) => (!boucle && cas ? this.ref(cas.milieux[k]!.style) : dans(k, (hk) => selon((rang) => this.calculer(b, rang, hk, dessin).style))));
@@ -1831,7 +1833,7 @@ export class CssExact {
           deux[cote] = porteuse;
           this.porteusesParCondition.set(condition, deux);
           // Hors de la liste commune : seuls les éléments pour qui elle compte la reçoivent (presencesUtiles).
-          this.presenceSi.set(porteuse, { boite: porteuse, classes: [MARQUE_PRESENCE], si: cote === 0 ? test : nier(test) });
+          this.presenceSi.set(porteuse, { boite: porteuse, classes: [MARQUE_PRESENCE], si: estLaBranche(cote === 0 ? test : nier(test), condition, cote) });
         }
       }
       b.enfants.forEach(presences);
@@ -2191,11 +2193,14 @@ export class CssExact {
     // Une marque dont la condition lit un « calcul » local déclaré plus loin ne se lit pas ici (Swift le refuserait).
     let localesIci: ReadonlySet<string> = new Set();
     for (let p: Boite | undefined = b; p; p = p.parent) if (p.locales) { localesIci = p.locales; break; }
+    // Dans le « sinon », l'autre branche est cachée tant que l'élément est à l'écran : sa marque ne prend pas une des quatre places.
+    const absentes = new Set<Boite>();
+    for (const p of ancetres) for (const [condition, cote] of p.branches) this.porteusesParCondition.get(condition)?.forEach((m, i) => { if (m && i !== cote) absentes.add(m); });
     const nomsVus = (t: Test) => this.nomsVus(t);
     const lisibleIci = (c: ClassesSi) => nomsVus(c.si).every((n) => !this.nomsLocaux.has(n) || localesIci.has(n));
     for (const c of avecMarques) {
       const marque = c.classes.includes(MARQUE_PRESENCE);
-      if (marque && !lisibleIci(c)) continue;
+      if (marque && (absentes.has(c.boite) || !lisibleIci(c))) continue;
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       // Un champ d'un autre composant : sa saisie ne se lit pas d'ici. Il compte comme vide, ce qu'il est au départ.
