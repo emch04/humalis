@@ -532,7 +532,7 @@ describe('cible statique — formulaires et genres de champs', () => {
   it('vérifie les champs avant l’envoi, puis les vide', () => {
     expect(tout).toMatch(/afficherMessage\('Le champ « [^»]+ » est obligatoire\.', 'erreur'\);/);
     expect(tout).toMatch(/temoin: \$envoi1 \}\);\n\s*if \(\$envoi1\.refuse\) return;/);
-    expect(fichiers.get('humalis/humalis.js')).toContain('echecs: () => echecs,');
+    expect(fichiers.get('humalis/humalis.js')).toContain('Object.assign(temoin, { refuse: true, raison');
     expect(fichiers.get('humalis/styles.css')).toContain('.humalis-formulaire');
   });
 });

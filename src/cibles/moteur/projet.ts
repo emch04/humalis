@@ -428,7 +428,7 @@ document.querySelector('main a').textContent = ${traduit("Revenir à l'accueil")
 document.title = ${traduit('Page introuvable')};
 `);
     }
-    fichiers.set('404.html', pageHtml('Page introuvable', "Cette page n'existe pas.", feuilles, codes ? '/src/routes/introuvable.js' : undefined, '<h1>Page introuvable</h1>\n<p>Cette page n\'existe pas.</p>\n<a href="/">Revenir à l\'accueil</a>', { bascule: false, langue }, []));
+    fichiers.set('404.html', pageHtml('Page introuvable', "Cette page n'existe pas.", feuilles, codes ? '/src/routes/introuvable.js' : undefined, '<div class="humalis-introuvable">\n<h1>Page introuvable</h1>\n<p>Cette page n\'existe pas.</p>\n<a href="/">Revenir à l\'accueil</a>\n</div>', { bascule: false, langue }, []));
     entrees.push(['introuvable', '404.html']);
   }
 

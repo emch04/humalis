@@ -191,9 +191,11 @@ ${fonctions.join('\n')}`,
     fichiers.set(script, page.script);
   }
   fichiers.set('404.html', pageHtml('Page introuvable', "Cette page n'existe pas.", feuilles, [...(captureErreurs ? ['humalis/capture-erreurs.js'] : []), ...(application.langues ? ['humalis/humalis.js', 'pages/introuvable-humalis.js'] : [])], [
+    '<div class="humalis-introuvable">',
     '<h1>Page introuvable</h1>',
     "<p>Cette page n'existe pas.</p>",
     `<a href="index.html">Revenir à l'accueil</a>`,
+    '</div>',
   ], { bascule: false, langue }));
   // Plusieurs langues : la page introuvable est redessinée dans la langue de la personne.
   if (application.langues) fichiers.set('pages/introuvable-humalis.js', INTROUVABLE_JS);
@@ -1840,9 +1842,11 @@ const { creer } = humalis;
 
 humalis.demarrer({
   dessiner: () => [
-    creer('h1', {}, 'Page introuvable'),
-    creer('p', {}, "Cette page n'existe pas."),
-    creer('a', { href: 'index.html' }, "Revenir à l'accueil"),
+    creer('div', { class: 'humalis-introuvable' },
+      creer('h1', {}, 'Page introuvable'),
+      creer('p', {}, "Cette page n'existe pas."),
+      creer('a', { href: 'index.html' }, "Revenir à l'accueil"),
+    ),
   ],
 });
 `;
