@@ -1,6 +1,6 @@
 /** Capture des erreurs du serveur produit : aucune donnée de requête ou de formulaire ne sort. */
 import type { CaptureRI, ChampErreurRI, JetonRI, RequeteCaptureRI, ServeurRI } from '../../ri/types.js';
-import { LIMITES_RAPPORT, calculsJs, codeAppelsJs, codeFichierNodeJs, codeNettoyerJs, ecrireValeur, ecritureJs } from '../capture-erreurs.js';
+import { FILE_ENVOIS_MAX, LIMITES_RAPPORT, calculsJs, codeAppelsJs, codeFichierNodeJs, codeFileJs, codeNettoyerJs, ecrireValeur, ecritureJs } from '../capture-erreurs.js';
 
 const q = (valeur: string) => JSON.stringify(valeur);
 
@@ -82,16 +82,13 @@ export function codeCaptureErreurs(serveur: ServeurRI): string {
   return `// Produit par Humalis : capture sûre des erreurs du processus et d'Express.
 import { erreurDuJournal, ligneHumalis, pileHumalis } from './lignes.js';
 
-const enCours = new Set<string>();
 const limites = new Map<string, number[]>();
-let dansLaCapture = false;
-
+${codeFileJs(true)}
 ${codeEnvoi(capture.requetes)}
 ${codeFichierNodeJs(true)}
 ${codeAppelsJs(true)}
 ${TYPE_RAPPORT}
 export async function rapporterErreur(inconnue: unknown, page = ''): Promise<void> {
-  if (dansLaCapture) return;
   const date = new Date().toISOString();
   const reduite = erreurDuJournal(inconnue);
   const brute = reduite instanceof Error ? reduite : new Error('Erreur inconnue');
@@ -99,15 +96,13 @@ export async function rapporterErreur(inconnue: unknown, page = ''): Promise<voi
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const passages = (limites.get(cle) ?? []).filter((instant) => maintenant - instant < 60_000);
-  if (passages.length >= 3 || enCours.has(cle)) return;
+  if (passages.length >= 3 || enAttente >= ${FILE_ENVOIS_MAX}) return;
   passages.push(maintenant);
   limites.set(cle, passages);
   if (limites.size > 500) for (const [nom, dates] of limites) if (dates.every((instant) => maintenant - instant >= 60_000)) limites.delete(nom);
-  enCours.add(cle);
-  dansLaCapture = true;
-  try {
+  await aSonTour(async () => {
 ${calculsJs(capture.calculs, '    ', true)}${capture.requetes.map((r) => `    await envoyer(${configuration(r)}, ${corpsTs(r)});`).join('\n')}
-  } finally { dansLaCapture = false; enCours.delete(cle); }
+  });
 }
 
 let branche = false;

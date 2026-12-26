@@ -305,6 +305,21 @@ function envoisJs(capture: CaptureClient, serveur: string, navigateur: boolean):
 }
 
 /**
+ * La file des envois : une panne en entraîne souvent une autre, et celle qui arrive pendant un envoi attend son tour au lieu de se
+ * perdre. Un seul envoi à la fois, vingt en attente au plus ; ce qui échoue ici ne devient jamais une nouvelle erreur.
+ */
+export const FILE_ENVOIS_MAX = 20;
+export const codeFileJs = (typescript: boolean): string => `/** Un seul envoi à la fois ; une erreur qui arrive pendant ce temps attend son tour (${FILE_ENVOIS_MAX} au plus). */
+let derniere${typescript ? ': Promise<void>' : ''} = Promise.resolve();
+let enAttente = 0;
+function aSonTour(envoi${typescript ? ': () => Promise<void>' : ''})${typescript ? ': Promise<void>' : ''} {
+  enAttente += 1;
+  derniere = derniere.then(envoi).catch(() => { /* Un échec d'envoi ne devient pas une nouvelle erreur. */ }).finally(() => { enAttente -= 1; });
+  return derniere;
+}
+`;
+
+/**
  * Petit module autonome, chargé avant les pages du web (moteur Humalis) ou du site statique. `serveur` : l'expression
  * JavaScript de l'adresse du serveur Humalis (le relais des rapports qui portent un secret). `plateforme` : « bureau »
  * dans une fenêtre d'Electron.
@@ -313,8 +328,7 @@ export function codeCaptureNavigateur(capture: CaptureClient, version = '1.0.0',
   const envois = envoisJs(capture, serveur, true);
   return `// Produit par Humalis : capture des erreurs du navigateur.
 const passages = new Map();
-let captureEnCours = false;
-${codeNettoyerJs(false)}
+${codeFileJs(false)}${codeNettoyerJs(false)}
 /** Un script de la pile : son chemin sur ce site, ou son adresse ailleurs ; jamais ses paramètres. */
 function fichierDe(adresse) {
   try {
@@ -332,7 +346,6 @@ function duProjet(adresse) {
 
 ${codeAppelsJs(false)}
 ${outilsJs(envois, capture)}async function rapporter(inconnue) {
-  if (captureEnCours) return;
   const date = new Date().toISOString();
   // La pile rendue à ses lignes Humalis (« ligne 9 de boutique.humalis ») quand le site en a la table (un seul appel, borné).
   let pile = typeof inconnue?.stack === 'string' ? inconnue.stack.split('\\n', 150).map((l) => l.slice(0, 2000)).join('\\n') : '';
@@ -347,14 +360,13 @@ ${outilsJs(envois, capture)}async function rapporter(inconnue) {
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const dates = (passages.get(cle) ?? []).filter((date) => maintenant - date < 60000);
-  if (dates.length >= 3) return;
+  if (dates.length >= 3 || enAttente >= ${FILE_ENVOIS_MAX}) return;
   dates.push(maintenant);
   passages.set(cle, dates);
   if (passages.size > 500) for (const [nom, anciennes] of passages) if (anciennes.every((date) => maintenant - date >= 60000)) passages.delete(nom);
-  captureEnCours = true;
-  try {
+  await aSonTour(async () => {
 ${envois}
-  } finally { captureEnCours = false; }
+  });
 }
 /** Une erreur dont le navigateur ne donne que la position : elle garde la sienne, pas celle de ce script. */
 function sansObjet(message, source, ligne, colonne) {
@@ -377,29 +389,26 @@ export function codeCaptureNode(capture: CaptureClient, version = '1.0.0', serve
   return `// @ts-nocheck
 // Produit par Humalis : capture du processus principal Electron.
 const passages = new Map();
-let enCours = false;
-${codeNettoyerJs(false)}
+${codeFileJs(false)}${codeNettoyerJs(false)}
 ${codeFichierNodeJs(false)}
 /** Le code du projet se reconnaît à son fichier Humalis ; celui de la fenêtre principale est écrit par Humalis. */
 const duProjet = () => false;
 
 ${codeAppelsJs(false)}
 ${outilsJs(envois, capture)}export async function rapporterErreur(inconnue, page = '') {
-  if (enCours) return;
   const erreur = { message: nettoyer(inconnue?.message ?? 'Erreur inconnue'), type: typeDe(inconnue), pile: nettoyer(inconnue?.stack), appels: appelsDe(sansMessage(inconnue?.message, inconnue?.stack)), ligne: '', page: nettoyer(page), version: ${q(version)}, date: new Date().toISOString(), plateforme: 'bureau' };
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const dates = (passages.get(cle) ?? []).filter((date) => maintenant - date < 60000);
-  if (dates.length >= 3) return;
+  if (dates.length >= 3 || enAttente >= ${FILE_ENVOIS_MAX}) return;
   dates.push(maintenant); passages.set(cle, dates);
   if (passages.size > 500) {
     for (const [nom, anciennes] of passages) if (anciennes.every((d) => maintenant - d >= 60000)) passages.delete(nom);
     if (passages.size > 500) { const plusAncienne = passages.keys().next().value; if (plusAncienne !== undefined) passages.delete(plusAncienne); }
   }
-  enCours = true;
-  try {
+  await aSonTour(async () => {
 ${envois}
-  } finally { enCours = false; }
+  });
 }
 process.on('uncaughtException', (erreur) => { void rapporterErreur(erreur).finally(() => { process.exitCode = 1; }); });
 process.on('unhandledRejection', (erreur) => { void rapporterErreur(erreur); });

@@ -391,3 +391,53 @@ describe('le processus principal d’Electron', () => {
     expect(corps.evenements[0].exception.pile).toEqual([{ fichier: '/Users/[masqué]/App.app/Contents/Resources/app.asar/dist/principal.js', fonction: 'ouvrir', ligne: 3, app: false }]);
   });
 });
+
+/** Une panne en entraîne souvent une autre : celles qui arrivent pendant un envoi attendent leur tour, aucune n'est perdue. */
+describe('plusieurs erreurs au même moment', () => {
+  const noms = (corps: string[]) => corps.map((c) => JSON.parse(c).evenements[0].exception.message);
+  /** Un service lent : chaque envoi finit quand on le lui dit. */
+  function lent() {
+    const corps: string[] = [], finir: (() => void)[] = [];
+    let ensemble = 0, leplus = 0;
+    const envoi = async (_url: unknown, o: { body: string }) => { corps.push(o.body); leplus = Math.max(leplus, ++ensemble); await new Promise<void>((ok) => finir.push(ok)); ensemble -= 1; return { ok: true }; };
+    const tout = async () => { for (let i = 0; i < 80; i++) { await attendre(); finir.shift()?.(); } };
+    return { corps, envoi, tout, leplus: () => leplus };
+  }
+  const panne = (message: string) => Object.assign(new TypeError(message), { stack: `TypeError: ${message}\n    at payer (https://site.fr/assets/${message}.js:1:2)` });
+
+  it('dans une page : chacune part, une seule à la fois, dans l’ordre', async () => {
+    const s = lent();
+    const fenetre = { onerror: null as unknown as (...a: unknown[]) => void, addEventListener: () => undefined };
+    new Function('window', 'location', 'fetch', 'crypto', codeCaptureNavigateur(captureClient(lire(enPage(IMBRIQUE + DIRECT + REQUETE)).formes)))(fenetre, { pathname: '/', host: 'site.fr' }, s.envoi, crypto);
+    for (const m of ['un', 'deux', 'trois']) fenetre.onerror(m, '', 1, 1, panne(m));
+    await s.tout();
+    expect(noms(s.corps)).toEqual(['un', 'deux', 'trois']);
+    expect(s.leplus()).toBe(1);
+  });
+
+  it('une avalanche s’arrête à vingt en attente, et la suivante part encore après', async () => {
+    const s = lent();
+    const fenetre = { onerror: null as unknown as (...a: unknown[]) => void, addEventListener: () => undefined };
+    new Function('window', 'location', 'fetch', 'crypto', codeCaptureNavigateur(captureClient(lire(enPage(IMBRIQUE + DIRECT + REQUETE)).formes)))(fenetre, { pathname: '/', host: 'site.fr' }, s.envoi, crypto);
+    for (let i = 0; i < 100; i++) fenetre.onerror(`p${i}`, '', 1, 1, panne(`p${i}`));
+    await s.tout();
+    expect(s.corps).toHaveLength(20);
+    fenetre.onerror('apres', '', 1, 1, panne('apres'));
+    await s.tout();
+    expect(noms(s.corps).at(-1)).toBe('apres');
+  });
+
+  it('dans le processus principal d’Electron et sur le serveur', async () => {
+    const s = lent();
+    const code = codeCaptureNode(captureClient(lire(enPage(IMBRIQUE + DIRECT + REQUETE)).formes)).replace('export async function rapporterErreur', 'module.exports.f = rapporterErreur; async function rapporterErreur');
+    const module = { exports: {} as { f: (e: unknown) => Promise<void> } };
+    new Function('module', 'process', 'fetch', stripTypeScriptTypes(code))(module, { on: () => undefined, cwd: () => '/' }, s.envoi);
+    const bureau = Promise.all(['un', 'deux'].map((m) => module.exports.f(panne(m))));
+    await s.tout(); await bureau;
+    expect(noms(s.corps)).toEqual(['un', 'deux']);
+
+    const { rapporter, appels } = await serveur();
+    await Promise.all(['a', 'b', 'c'].map((m) => rapporter(panne(m))));
+    expect(noms(appels.map((a) => a.options.body))).toEqual(['a', 'b', 'c']);
+  });
+});

@@ -1,5 +1,5 @@
 /** Capture des exceptions WPF et .NET, écrite seulement quand la forme est présente. */
-import { CHEMIN_RELAIS_ERREURS, LIMITES_RAPPORT, MASQUES, ecrireValeur, envoisCible, type CaptureClient, type EcritureCapture } from '../capture-erreurs.js';
+import { CHEMIN_RELAIS_ERREURS, FILE_ENVOIS_MAX, LIMITES_RAPPORT, MASQUES, ecrireValeur, envoisCible, type CaptureClient, type EcritureCapture } from '../capture-erreurs.js';
 import { chaineCs } from './noms.js';
 
 const ECRITURE: EcritureCapture = {
@@ -60,6 +60,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -70,7 +71,9 @@ public static class CaptureErreurs
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(3) };
     private static readonly object Verrou = new();
     private static readonly Dictionary<string, List<DateTime>> Passages = new();
-    private static bool enCours;
+    /** La file des envois, hors du fil de la fenêtre : un service lent ne la fige pas, et une erreur qui arrive pendant un envoi attend son tour. */
+    private static Task derniere = Task.CompletedTask;
+    private static int enAttente;
 
     private static string Couper(string texte, int max)
     {
@@ -118,7 +121,8 @@ ${MASQUES.map(([motif, remplacement, casse]) => `        resultat = Regex.Replac
 ${outils(calculs + envois)}    public static void Installer(Application application)
     {
         application.DispatcherUnhandledException += (_, evenement) => Signaler(evenement.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, evenement) => Signaler(evenement.ExceptionObject as Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, evenement) => { Signaler(evenement.ExceptionObject as Exception); Vider(); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Vider();
         TaskScheduler.UnobservedTaskException += (_, evenement) => { Signaler(evenement.Exception); evenement.SetObserved(); };
         HumalisLignes.ErreurRattrapee += Signaler;
     }
@@ -129,21 +133,35 @@ ${outils(calculs + envois)}    public static void Installer(Application applicat
         var rapport = new Rapport(Nettoyer(exception.Message), Nettoyer(exception.GetType().Name, ${LIMITES_RAPPORT.type}), Nettoyer(HumalisLignes.Pile(exception)), AppelsDe(exception), HumalisLignes.Ligne(exception), Nettoyer(Routeur.Page?.GetType().Name ?? ""), ${chaineCs(version)}, Instant(), "bureau");
         var cle = rapport.message + "|" + rapport.pile.Split('\\n')[0];
         lock (Verrou) {
-            if (enCours) return;
             var maintenant = DateTime.UtcNow;
             if (!Passages.TryGetValue(cle, out var dates)) Passages[cle] = dates = new();
             dates.RemoveAll(date => maintenant - date >= TimeSpan.FromMinutes(1));
-            if (dates.Count >= 3) return;
+            if (dates.Count >= 3 || enAttente >= ${FILE_ENVOIS_MAX}) return;
             dates.Add(maintenant);
             if (Passages.Count > 500) {
                 foreach (var k in Passages.Where(p => p.Value.All(d => maintenant - d >= TimeSpan.FromMinutes(1))).Select(p => p.Key).ToList()) Passages.Remove(k);
                 if (Passages.Count > 500) Passages.Remove(Passages.Keys.First());
             }
-            enCours = true;
+            enAttente++;
+            derniere = derniere.ContinueWith(_ => Envoyer(rapport), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
+    }
+
+    /** L'application s'arrête : ce qui attend a quatre secondes pour partir. */
+    private static void Vider()
+    {
+        Task attendue;
+        lock (Verrou) attendue = derniere;
+        try { attendue.Wait(TimeSpan.FromSeconds(4)); } catch { }
+    }
+
+    private static void Envoyer(Rapport rapport)
+    {
         try {
 ${calculs}${envois}
-        } finally { lock (Verrou) enCours = false; }
+        }
+        catch { /* Un échec d'envoi ne devient pas une nouvelle erreur. */ }
+        finally { lock (Verrou) enAttente--; }
     }
 
     private sealed record Rapport(string message, string type, string pile, List<object?> appels, string ligne, string page, string version, string date, string plateforme);

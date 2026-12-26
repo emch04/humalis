@@ -96,7 +96,7 @@ describe('serveur produit', () => {
     expect(capture).toContain("process.on('uncaughtException'");
     expect(capture).toContain("process.on('unhandledRejection'");
     expect(capture).toContain('AbortSignal.timeout(3000)');
-    expect(capture).toContain('dansLaCapture');
+    expect(capture).toContain('aSonTour(async () => {');
     expect(fichiers.get('src/serveur.ts') ?? [...fichiers.values()].find((x) => x.includes('brancherErreursProcessus()'))).toContain('brancherErreursProcessus()');
   });
 });
