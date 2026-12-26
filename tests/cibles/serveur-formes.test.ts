@@ -65,7 +65,7 @@ describe('cible serveur — activité en direct et boutons des notifications', (
     expect(serveur).toContain("routeActivites.post('/', ...acces.connecte, csrfMiddleware, notifications.inscrireActivite);");
     expect(serveur).toContain("app.use('/auth/activites', routeActivites);");
     expect(notifications).toContain("await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now(), ...(sessionDe(req) ? { session: sessionDe(req) } : {}) });");
-    expect(notifications).toContain('if (statut === 410 || statut === 400) await appareils.supprimer(a.id);');
+    expect(notifications).toContain('if (statut === APPAREIL_PERDU) await appareils.supprimer(a.id);');
   });
 
   it('FCM : sur Android, la mise à jour est un message de données que l’application relit', () => {

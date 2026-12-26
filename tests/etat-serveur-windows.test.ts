@@ -98,8 +98,9 @@ Dire(HorsLigneHumalis.Oui ? "hors ligne" : "en ligne");
 var p = new Page(); await p.Charger(); var lue = HorsLigneHumalis.DerniereLecture; Dire("lu à la minute : " + (lue?[..16] == V.Maintenant()[..16]));
 Demander("couper"); await Attendre(2100); await p.Charger(); while (!HorsLigneHumalis.Oui) await Attendre(50); await Attendre(300);
 Dire("hors ligne : " + HorsLigneHumalis.Oui + ", " + Avis()); Dire("la dernière lecture reste : " + (HorsLigneHumalis.DerniereLecture == lue));
-Demander("rallumer"); while (HorsLigneHumalis.Oui) await Attendre(50); Dire("de retour : " + !HorsLigneHumalis.Oui);
-await Session.SeDeconnecter(); Dire("sortie : " + (HorsLigneHumalis.DerniereLecture ?? "rien"));`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'windows'));
+// La page se relit au retour, lentement : la réponse arrive après la sortie, et ne doit rien réécrire.
+Demander("lent"); Demander("rallumer"); while (HorsLigneHumalis.Oui) await Attendre(50); Dire("de retour : " + !HorsLigneHumalis.Oui); await Attendre(200);
+await Session.SeDeconnecter(); await Attendre(3500); Dire("sortie : " + (HorsLigneHumalis.DerniereLecture ?? "rien"));`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'windows'));
     expect(lues).toEqual(['en ligne', 'lu à la minute : True', 'hors ligne : True, 0 avis', 'la dernière lecture reste : True', 'de retour : True', 'sortie : rien']);
   }, 240_000);
 });

@@ -3,6 +3,7 @@ import { iconeAdaptativeDuLogo, iconeDuLogo } from '../src/cibles/android/icone.
 import { decoderPngRgba, encoderPngRgba, toile, type ImageRgba } from '../src/image/png.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
+import { pourLaCible } from '../src/ri/plateforme.js';
 
 const ROUGE: [number, number, number, number] = [226, 38, 44, 255];
 const carre = (i: ImageRgba, x: number, y: number, l: number, h: number, c: number[]) => { for (let b = y; b < y + h; b++) for (let a = x; a < x + l; a++) i.rgba.set(c, (b * i.largeur + a) * 4); return i; };
@@ -57,5 +58,34 @@ describe('l’icône Android tirée du logo', () => {
     const { fichiers } = genererProjetAndroid(application!, { nom: 'Essai', source: 'a.humalis', images: new Map([['./logo.png', logo]]) } as never);
     for (const f of ['mipmap-anydpi-v26/ic_launcher.xml', 'mipmap-xxxhdpi/ic_launcher.png', 'mipmap-xxxhdpi/ic_launcher_dessin.png', 'mipmap-xxxhdpi/ic_launcher_une_couleur.png']) expect(fichiers.has(`app/src/main/res/${f}`), f).toBe(true);
     expect(fichiers.get('app/src/main/res/values/ic_launcher_background.xml')).toContain('#e2262c');
+  });
+
+  it('la barre du haut montre le dessin en blanc, à sa taille, jamais un rond vide', () => {
+    const i = iconeDuLogo(encoderPngRgba(carre(toile(512, 512, ROUGE), 156, 206, 200, 100, [255, 255, 255, 255])), '#000000')!;
+    const n = decoderPngRgba(i.notification!)!;
+    expect([n.largeur, n.hauteur]).toEqual([96, 96]);
+    // Le dessin remplit la largeur utile, et le fond du logo reste transparent.
+    expect(lire(i.notification, 48, 48)).toEqual([255, 255, 255, 255]);
+    expect(lire(i.notification, 10, 48)[3]).toBeGreaterThan(200);
+    expect(lire(i.notification, 85, 48)[3]).toBeGreaterThan(200);
+    expect(lire(i.notification, 48, 12)[3]).toBeLessThan(10);
+    expect(lire(i.notification, 2, 48)[3]).toBeLessThan(10);
+  });
+
+  it('chaque notification porte cette icône ; sans dessin détachable, une cloche', () => {
+    const source = ['site :', '    nom "Essai"', '    logo "./logo.png"', '', 'serveur "alertes" :', '    donnee alerte :', '        texte : texte', '    route "alertes" :', '        connecte peut lire alerte', '',
+      'page "accueil" :', '    titre "A"', '    bouton "Activer"', '    quand l\'utilisateur clique sur "Activer" :', '        activer notifications', ''].join('\n');
+    const produire = (logo: Buffer | undefined) => genererProjetAndroid(pourLaCible(compiler(source).application!, 'android'), { nom: 'Essai', source: 'a.humalis', images: new Map(logo ? [['./logo.png', logo.toString('base64')]] : []) } as never).fichiers;
+    const avec = produire(encoderPngRgba(carre(toile(128, 128, ROUGE), 40, 40, 48, 48, [255, 255, 255, 255])));
+    expect(avec.has('app/src/main/res/drawable-xxxhdpi/ic_notification.png')).toBe(true);
+    expect(avec.has('app/src/main/res/drawable/ic_notification.xml')).toBe(false);
+    const degrade = toile(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) degrade.rgba.set([x * 2, y * 2, 0, 255], (y * 128 + x) * 4);
+    // Une application sans notification n'emporte pas d'icône pour elles.
+    const sans = genererProjetAndroid(compiler('page "accueil" :\n    titre "A"\n').application!, { nom: 'Essai', source: 'a.humalis' } as never).fichiers;
+    expect([...sans.keys()].filter((f) => f.includes('ic_notification'))).toEqual([]);
+    for (const f of [produire(encoderPngRgba(degrade)), produire(undefined)]) {
+      expect(f.get('app/src/main/res/drawable/ic_notification.xml')).toContain('<vector');
+      expect(f.has('app/src/main/res/drawable-xxxhdpi/ic_notification.png')).toBe(false);
+    }
   });
 });

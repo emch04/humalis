@@ -324,8 +324,11 @@ public static class HorsLigneHumalis
     public static string? DerniereLecture => lecture.Lire() as string;
 
     internal static void Suivre() => etat.Ecrire(EtatDuServeur.Affiche);
-    internal static void Lue()
+    /// <summary>Une lecture partie avant la sortie peut répondre après elle : elle est à la personne d'avant, et ne se note plus.</summary>
+    internal static int Session { get; private set; }
+    internal static void Lue(int partie)
     {
+        if (partie != Session) return;
         var instant = V.Maintenant();
         if (lecture.Valeur is string avant && string.CompareOrdinal(avant, 0, instant, 0, 16) == 0) return;
         lecture.Ecrire(instant);
@@ -333,6 +336,7 @@ public static class HorsLigneHumalis
     }
     internal static void Oublier()
     {
+        Session++;
         lecture.Ecrire(null);
         Memoire.Ecrire(Cle, null);
     }
@@ -348,8 +352,8 @@ export function serveurCsAvecEtat(code: string, phrases: PhrasesHorsLigne): stri
     {
         if (EtatDuServeur.De(source) is not { } etat) return await LancerSeul(fabriquer, source, false);
         using var modele = fabriquer();
-        ${parleHorsLigne(phrases) ? 'var recu =' : 'return'} await etat.Suivre(modele.Method == HttpMethod.Get, () => LancerSeul(fabriquer, source, true), r => RelaisMuet((int)r.reponse.StatusCode, r.corps, source));
-${parleHorsLigne(phrases) ? '        if (modele.Method == HttpMethod.Get && recu.reponse.IsSuccessStatusCode && modele.RequestUri?.AbsolutePath.EndsWith("/auth/me") != true) HorsLigneHumalis.Lue();\n        return recu;\n' : ''}    }
+        ${parleHorsLigne(phrases) ? 'var partie = HorsLigneHumalis.Session;\n        var recu =' : 'return'} await etat.Suivre(modele.Method == HttpMethod.Get, () => LancerSeul(fabriquer, source, true), r => RelaisMuet((int)r.reponse.StatusCode, r.corps, source));
+${parleHorsLigne(phrases) ? '        if (modele.Method == HttpMethod.Get && recu.reponse.IsSuccessStatusCode && modele.RequestUri?.AbsolutePath.EndsWith("/auth/me") != true) HorsLigneHumalis.Lue(partie);\n        return recu;\n' : ''}    }
 
     /// <summary>Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui.</summary>
     private static bool RelaisMuet(int code, string? corps, Source? source)

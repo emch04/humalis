@@ -172,7 +172,7 @@ export function executerAndroid(cas: Cas[], fichiers: [string, string][] = []): 
       ecrire(dossier, [[`c/pont-${nom}.cpp`, pont[1] as string]]);
       reussir('c++', ['-std=c++17', '-O1', '-dynamiclib', ...inclusions, `c/pont-${nom}.cpp`, ...liens, '-o', `lib${nom}_humalis.dylib`], dossier);
     }
-    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|Lectures)\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
+    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|Lectures|EtatsPrets)\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
     ecrire(dossier, [...fichiers, ...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, t as string]), ['Essai.kt', `package ${paquet}
 object Messages { fun afficher(texte: String, genre: String = "info") { throw Exception(texte) } }
 // Une valeur illisible arrête l'action : ici, elle arrête l'essai.
@@ -281,7 +281,7 @@ export function compilerAndroid(source: string): string[] {
   const methodes = [...code.matchAll(/^    suspend fun quandClique\w+\(\) \{\n[\s\S]*?\n    \}\n/gm)].map((m) => m[0]);
   if (methodes.length === 0) throw new Error('aucun évènement produit');
   return dansUnDossier('android-entier', (dossier) => {
-    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/PageEssai\.kt$/.test(c) && !/^import androidx?\.(?!net\.Uri)/m.test(String(t)));
+    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|EtatsPrets)\.kt$/.test(c) && !/^import androidx?\.(?!net\.Uri)/m.test(String(t)));
     ecrire(dossier, [...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, String(t)]), ['Uri.kt', 'package android.net\nclass Uri { companion object { fun parse(t: String) = Uri() } }\n'],
       ['Contexte.kt', `package ${paquet}
 class Contexte {

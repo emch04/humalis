@@ -851,8 +851,8 @@ describe('cible Android — les notifications', () => {
     expect(page(f, 'PageAccueil')).toContain('activerNotifications()');
     const n = f.get(`${CODE}/Notifications.kt`)!;
     expect(n).toContain('permission(Manifest.permission.POST_NOTIFICATIONS)');
-    expect(n).toContain('Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))');
-    expect(n).toContain('setProjectId("projet-essai")');
+    expect(n).toContain('Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to installation))');
+    expect(f.get('app/src/main/res/values/firebase.xml')).toContain('>projet-essai</string>');
     expect(f.get(`${CODE}/MainActivity.kt`)).toContain('NotificationsHumalis.configurer(applicationContext)');
     const m = f.get('app/src/main/AndroidManifest.xml')!;
     expect(m).toContain('android.permission.POST_NOTIFICATIONS');

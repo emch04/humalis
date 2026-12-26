@@ -6661,6 +6661,8 @@ In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPI
 for the sandbox). Android goes through Firebase Cloud Messaging: compile the app with
 `--firebase google-services.json` (downloaded from the Firebase console), and give the server
 `HUMALIS_FCM_COMPTE`, the service account's JSON file (as is or in base 64).
+The notification's icon is the drawing of your logo, in white; a bell if nothing in the logo
+stands out from its background.
 An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way.
 Notifications leave in small batches.
 

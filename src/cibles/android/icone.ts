@@ -11,6 +11,8 @@ const COTE = 432;
 const VISIBLE = 288;
 /** Le rayon du cercle où rien n'est coupé : 33 points. */
 const SUR = 132;
+/** L'icône d'une notification : 24 points, dont 20 pour le dessin. */
+const BARRE = 96, DESSIN_BARRE = 80;
 
 type Couleur = [number, number, number];
 export interface IconeDuLogo {
@@ -19,6 +21,8 @@ export interface IconeDuLogo {
   dessin?: Buffer;
   /** Le dessin en une couleur : les icônes à thème d'Android 13. */
   uneCouleur?: Buffer;
+  /** Le dessin en blanc, à la taille de la barre du haut : l'icône des notifications. */
+  notification?: Buffer;
 }
 
 const pixel = (i: ImageRgba, x: number, y: number): [number, number, number, number] => {
@@ -84,11 +88,30 @@ export function iconeDuLogo(octets: Uint8Array, marque: string): IconeDuLogo | u
     return encoderPngRgba(image);
   };
   const seul = Math.max(plus, 0.01);
+  // Android ne garde que la transparence de cette icône : le logo entier, fond compris, donnait un rond vide.
+  let x0 = lue.largeur, y0 = lue.hauteur, x1 = -1, y1 = -1;
+  for (let y = 0; y < lue.hauteur; y++) for (let x = 0; x < lue.largeur; x++) {
+    if (force(pixel(lue, x, y)) / seul <= 0.25) continue;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  let notification: Buffer | undefined;
+  if (x1 >= x0 && y1 >= y0) {
+    const coupe = toile(x1 - x0 + 1, y1 - y0 + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      coupe.rgba.set([255, 255, 255, Math.round(255 * Math.min(1, force(pixel(lue, x, y)) / seul))], ((y - y0) * coupe.largeur + x - x0) * 4);
+    }
+    const t = DESSIN_BARRE / Math.max(coupe.largeur, coupe.hauteur);
+    const petit = redimensionner(coupe, Math.max(1, Math.round(coupe.largeur * t)), Math.max(1, Math.round(coupe.hauteur * t)));
+    const image = toile(BARRE, BARRE);
+    poser(image, petit, (BARRE - petit.largeur) >> 1, (BARRE - petit.hauteur) >> 1);
+    notification = encoderPngRgba(image);
+  }
   return {
     // Un logo sans fond : blanc, ou la couleur de la marque quand le dessin est presque blanc.
     fond: { couleur: opaque ? hexa(uni) : clair / poids > 215 ? marque : '#ffffff' },
     dessin: couche((p) => p),
     uneCouleur: couche((p) => [255, 255, 255, Math.round(255 * Math.min(1, force(p) / seul))]),
+    ...(notification ? { notification } : {}),
   };
 }
 

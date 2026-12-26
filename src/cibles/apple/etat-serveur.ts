@@ -281,13 +281,17 @@ const HORS_LIGNE_SWIFT = `
     private init() {}
 
     func suivre() { if oui != EtatDuServeur.affiche { oui = EtatDuServeur.affiche } }
-    func lue() {
+    /** Une lecture partie avant la sortie peut répondre après elle : elle est à la personne d'avant, et ne se note plus. */
+    private(set) var session = 0
+    func lue(_ partie: Int) {
+        if partie != session { return }
         let instant = maintenant()
         if derniereLecture?.prefix(16) == instant.prefix(16) { return }
         derniereLecture = instant
         UserDefaults.standard.set(instant, forKey: Self.cle)
     }
     func oublier() {
+        session += 1
         derniereLecture = nil
         UserDefaults.standard.removeObject(forKey: Self.cle)
     }
@@ -317,8 +321,8 @@ export function serveurSwiftAvecEtat(code: string, phrases: PhrasesHorsLigne): s
 
     private func lancer(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {
         guard let etat = EtatDuServeur.de(source) else { return try await lancerSeul(requete, source: source, suivi: false) }
-        ${parleHorsLigne(phrases) ? 'let recu =' : 'return'} try await etat.suivre(lecture: requete.httpMethod == "GET", { [self] in try await lancerSeul(requete, source: source, suivi: true) }, muet: { [self] in relaisMuet($0, $1.statusCode, source) })
-${parleHorsLigne(phrases) ? '        if requete.httpMethod == "GET", (200..<300).contains(recu.1.statusCode), requete.url?.path.hasSuffix("/auth/me") != true { HorsLigneHumalis.commun.lue() }\n        return recu\n' : ''}    }
+        ${parleHorsLigne(phrases) ? 'let partie = HorsLigneHumalis.commun.session\n        let recu =' : 'return'} try await etat.suivre(lecture: requete.httpMethod == "GET", { [self] in try await lancerSeul(requete, source: source, suivi: true) }, muet: { [self] in relaisMuet($0, $1.statusCode, source) })
+${parleHorsLigne(phrases) ? '        if requete.httpMethod == "GET", (200..<300).contains(recu.1.statusCode), requete.url?.path.hasSuffix("/auth/me") != true { HorsLigneHumalis.commun.lue(partie) }\n        return recu\n' : ''}    }
 
     private func lancerSeul(_ requete: URLRequest, source: SourceHumalis?, suivi: Bool) async throws -> (Data, HTTPURLResponse) {
         // Seules les lectures sont rejouées : un envoi rejoué pourrait commander deux fois. Un serveur suivi répond de sa panne lui-même.

@@ -25,7 +25,7 @@ export const VERSIONS = {
   googleid: '1.2.1',
   navigateur: '1.10.0',
   travail: '2.12.0',
-  firebase: '24.1.2',
+  firebase: '26.0.3',
   /** Le calcul matriciel : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices. */
   ejml: '0.43.1',
   /** Modèle du système Android (Gemini Nano via ML Kit GenAI Prompt API, licence Apache 2.0). */
@@ -229,6 +229,11 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
   ])];
   const service = besoins.notifications
     ? `
+        <!-- L'inscription par l'identifiant d'installation, et seulement quand la personne active les notifications. -->
+        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="humalis" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />
         <service android:name=".ServiceNotificationsHumalis" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -391,6 +396,20 @@ export function couleurIcone(marque: string): string {
 </resources>
 `;
 }
+
+/** Une cloche blanche : l'icône des notifications d'une application dont le logo n'a pas de dessin qui se détache. */
+export const CLOCHE_NOTIFICATION = `<?xml version="1.0" encoding="utf-8"?>
+<!-- Produit par Humalis : l'icône des notifications. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,3 C8.7,3 6,5.7 6,9 L6,14 L4,17 L20,17 L18,14 L18,9 C18,5.7 15.3,3 12,3 Z M9.5,18.5 C9.5,19.9 10.6,21 12,21 C13.4,21 14.5,19.9 14.5,18.5 Z" />
+</vector>
+`;
 
 export const AVANT_PLAN_ICONE = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis : un « H » blanc au centre de l'icône. -->

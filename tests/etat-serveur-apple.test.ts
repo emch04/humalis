@@ -93,8 +93,9 @@ dire(h.oui ? "hors ligne" : "en ligne")
 let p = Page(); await p.charger(); let lue = h.derniereLecture; dire("lu à la minute : \\(lue?.prefix(16) == maintenant().prefix(16))")
 await demander("couper"); await attendre(2100); await p.charger(); while !h.oui { await attendre(50) }; await attendre(300)
 dire("hors ligne : \\(h.oui), \\(avis())"); dire("la dernière lecture reste : \\(h.derniereLecture == lue)")
-await demander("rallumer"); while h.oui { await attendre(50) }; dire("de retour : \\(!h.oui)")
-await Session.commun.seDeconnecter(); dire("sortie : " + (h.derniereLecture ?? "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'apple'));
+// La page se relit au retour, lentement : la réponse arrive après la sortie, et ne doit rien réécrire.
+await demander("lent"); await demander("rallumer"); while h.oui { await attendre(50) }; dire("de retour : \\(!h.oui)"); await attendre(200)
+await Session.commun.seDeconnecter(); await attendre(3500); dire("sortie : " + (h.derniereLecture ?? "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'apple'));
     expect(lues).toEqual(['en ligne', 'lu à la minute : true', 'hors ligne : true, 0 avis', 'la dernière lecture reste : true', 'de retour : true', 'sortie : rien']);
   }, 240_000);
 });

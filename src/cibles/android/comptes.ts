@@ -166,8 +166,17 @@ export function lireFirebase(texte: string, identifiant: string): Firebase | und
   }
 }
 
+/**
+ * Les ressources que Firebase lit seul au démarrage de chaque processus. Une notification peut réveiller l'application sans
+ * ouvrir sa première page : écrits seulement dans MainActivity.kt, les identifiants manquaient alors.
+ */
+export function firebaseXml(firebase: Firebase): string {
+  const x = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  const ligne = (nom: string, valeur: string) => `    <string name="${nom}" translatable="false">${x(valeur)}</string>\n`;
+  return `<?xml version="1.0" encoding="utf-8"?>\n<!-- Produit par Humalis : les identifiants publics de Firebase (google-services.json). -->\n<resources>\n${ligne('google_app_id', firebase.application)}${ligne('gcm_defaultSenderId', firebase.expediteur)}${ligne('google_api_key', firebase.cleApi)}${ligne('project_id', firebase.projet)}</resources>\n`;
+}
+
 export function notificationsKotlin(paquet: string, firebase?: Firebase, donnees: { boutons?: boolean; activites?: boolean } = {}): string {
-  const chaine = (t: string) => JSON.stringify(t).replace(/\$/g, '\\$');
   return `// Produit par Humalis : les notifications, reçues par Firebase Cloud Messaging.
 package ${paquet}
 
@@ -178,8 +187,6 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -195,19 +202,14 @@ object NotificationsHumalis {
     /** Vrai si l'application a été compilée avec --firebase : sans lui, elle ne peut pas recevoir de notification. */
     const val REGLEE = ${firebase ? 'true' : 'false'}
 
-    /** Au lancement : le canal des notifications, et Firebase avec les identifiants du projet. */
+    /** Au lancement : le canal des notifications, et l'inscription relue. Firebase démarre seul (res/values/firebase.xml). */
     fun configurer(contexte: Context) {
         Session.quandOuverte = { reprendre() }
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { reprendre() }
         if (Build.VERSION.SDK_INT >= 26) {
             val canal = NotificationChannel(CANAL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT)
             (contexte.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(canal)
         }
-${firebase
-    ? `        if (FirebaseApp.getApps(contexte).isEmpty()) FirebaseApp.initializeApp(
-            contexte,
-            FirebaseOptions.Builder().setApiKey(${chaine(firebase.cleApi)}).setApplicationId(${chaine(firebase.application)}).setProjectId(${chaine(firebase.projet)}).setGcmSenderId(${chaine(firebase.expediteur)}).build(),
-        )`
-    : ''}
     }
 
     /** Montre une notification reçue pendant que l'application est ouverte. */
@@ -216,7 +218,7 @@ ${firebase
         configurer(contexte)
         val numero = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
         val ouvrir = android.app.PendingIntent.getActivity(contexte, numero, android.content.Intent(contexte, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("lien", donnees["lien"]).putExtra("compte", donnees["compte"]), android.app.PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(contexte, CANAL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(titre).setContentText(texte).setContentIntent(ouvrir).setAutoCancel(true)
+        val notification = NotificationCompat.Builder(contexte, CANAL).setSmallIcon(R.drawable.ic_notification).setContentTitle(titre).setContentText(texte).setContentIntent(ouvrir).setAutoCancel(true)
 ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvrir l'application, sauf s'il n'a pas de réponse écrite.
         boutons.take(3).forEachIndexed { rang, bouton ->
             val action = if (bouton in BOUTONS_ECRITS) {
@@ -228,21 +230,38 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
 ` : ''}        NotificationManagerCompat.from(contexte).notify(numero, notification.build())
     }
 
-    suspend fun inscrire(jeton: String) {
-        if (Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to jeton))) Session.compteGarde?.let { Coffre.ecrire(CLE_NOTIFIE, it) }
+    /** La personne vient d'accepter : la réponse de Firebase inscrit cet appareil pour elle. */
+    private var demandee = false
+
+    /** Demande l'inscription ; l'identifiant d'installation arrive par onRegistered. Faux si Google n'a pas répondu. */
+    suspend fun demander(): Boolean {
+        demandee = true
+        return joindre()
+    }
+
+    private suspend fun joindre(): Boolean = suspendCancellableCoroutine { suite ->
+        FirebaseMessaging.getInstance().register().addOnCompleteListener { tache -> suite.resume(tache.isSuccessful) }
+    }
+
+    /** L'identifiant donné par Firebase va au serveur, pour la personne qui a activé les notifications ici et pour elle seule. */
+    suspend fun inscrire(installation: String) {
+        val compte = Session.compteGarde ?: return
+        if (Session.jeton == null || (!demandee && Coffre.lire(CLE_NOTIFIE) != compte)) return
+        try {
+            if (!Serveur.appelReussi("/auth/appareils", "POST", fiche("android" to installation))) return
+        } catch (_: ErreurHumalis) { return /* Relu au prochain lancement. */ }
+        demandee = false
+        Coffre.ecrire(CLE_NOTIFIE, compte)
         LienDeNotification.inscrire()
     }
 
     /** Le compte pour qui cet appareil a activé les notifications. */
     private const val CLE_NOTIFIE = "humalis.notifications"
 
-    /** Le serveur oublie cet appareil avec la session. La même personne revient : il est réinscrit en silence ; une autre choisit pour elle. */
+    /** À chaque lancement et à chaque retour de la même personne, l'appareil se réinscrit en silence ; une autre choisit pour elle. */
     private suspend fun reprendre() {
         if (!REGLEE || Session.compteGarde == null || Coffre.lire(CLE_NOTIFIE) != Session.compteGarde) return
-        val jeton: String? = suspendCancellableCoroutine { suite ->
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { tache -> suite.resume(if (tache.isSuccessful) tache.result else null) }
-        }
-        if (jeton != null) try { Serveur.appel("/auth/appareils", "POST", fiche("android" to jeton)) } catch (_: ErreurHumalis) { /* La personne peut toujours les activer elle-même. */ }
+        joindre()
     }
 }
 
@@ -256,23 +275,16 @@ suspend fun activerNotifications() {
         Messages.afficher("Les notifications ne sont pas encore réglées pour cette application.", "avertissement")
         return
     }
-    val jeton: String? = suspendCancellableCoroutine { suite ->
-        FirebaseMessaging.getInstance().token.addOnCompleteListener { tache -> suite.resume(if (tache.isSuccessful) tache.result else null) }
-    }
-    if (jeton == null) {
-        Messages.afficher("Les notifications n'ont pas pu être activées. Réessayez dans un instant.", "erreur")
-        return
-    }
-    NotificationsHumalis.inscrire(jeton)
+    if (!NotificationsHumalis.demander()) Messages.afficher("Les notifications n'ont pas pu être activées. Réessayez dans un instant.", "erreur")
 }
 
-/** Firebase donne un nouveau jeton, ou une notification arrive pendant que l'application est ouverte. */
+/** Firebase donne l'identifiant de cette installation, ou une notification arrive pendant que l'application est ouverte. */
 class ServiceNotificationsHumalis : FirebaseMessagingService() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    override fun onNewToken(jeton: String) {
+    override fun onRegistered(installationId: String) {
         Appli.contexte = applicationContext
-        if (Session.jeton != null) portee.launch { NotificationsHumalis.inscrire(jeton) }
+        portee.launch { NotificationsHumalis.inscrire(installationId) }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

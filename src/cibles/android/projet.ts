@@ -65,7 +65,7 @@ import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions } from './actions.js';
-import { APPLE_KT, GOOGLE_KT, notificationsKotlin, type Firebase } from './comptes.js';
+import { APPLE_KT, firebaseXml, GOOGLE_KT, notificationsKotlin, type Firebase } from './comptes.js';
 import { DIRECT_KT, ENVOIS_KT, fondKotlin } from './temps-reel.js';
 import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js';
 import { langueDuStyle } from '../commun/styles-natifs.js';
@@ -96,7 +96,7 @@ import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSource
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { iconeAdaptativeDuLogo, iconeDuLogo } from './icone.js';
-import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, reglesR8, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
+import { AVANT_PLAN_ICONE, CLOCHE_NOTIFICATION, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, reglesR8, EXTRACTION_DONNEES, SAUVEGARDE, sansMemoireDansLeNuage, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
@@ -1045,7 +1045,7 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
         .replace('import androidx.navigation.compose.rememberNavController\n', 'import androidx.wear.compose.navigation.rememberSwipeDismissableNavController\n')
         .replace('rememberNavController()', 'rememberSwipeDismissableNavController()')
         .replace(/\bNavHost\(nav, /, 'SwipeDismissableNavHost(nav, ')
-        .replace('setContent { ApplicationHumalis() }', 'setContent { CadreMontre { ApplicationHumalis() } }'),
+        .replace(/^( *)setContent \{ (.*) \}$/m, (_, marge: string, page: string) => `${marge}setContent { CadreMontre { ${page} } }`),
     );
     // Les marges du cadre rond vont dans la colonne qui défile de chaque page (voir CadreMontre).
     for (const [chemin, texte] of fichiers) {
@@ -1055,7 +1055,7 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
     }
     fichiers.set(`${code}/CadreMontre.kt`, kotlin(paquet, CADRE_MONTRE_KT));
   } else {
-    ecrire(`${code}/MainActivity.kt`, (t) => t.replace('setContent { ApplicationHumalis() }', 'setContent { CadreTele { ApplicationHumalis() } }'));
+    ecrire(`${code}/MainActivity.kt`, (t) => t.replace(/^( *)setContent \{ (.*) \}$/m, (_, marge: string, page: string) => `${marge}setContent { CadreTele { ${page} } }`));
     fichiers.set(`${code}/CadreTele.kt`, kotlin(paquet, CADRE_TELE_KT));
     fichiers.set(`${appareil}/src/main/res/drawable/banniere_tele.xml`, BANNIERE_TELE);
     if (!fichiers.has(`${appareil}/src/main/res/values/ic_launcher_background.xml`)) fichiers.set(`${appareil}/src/main/res/values/ic_launcher_background.xml`, couleurIcone(application.theme?.couleurs.find((c) => c.nom === 'marque')?.clair ?? '#1f5fbf'));
@@ -1068,6 +1068,44 @@ export const identifiantDe = (nom: string, donne?: string): string => identifian
 
 /** Le type Kotlin d'un paramètre « nombre entier » (src/cibles/commun/entiers-natifs.ts). */
 const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
+
+/**
+ * Des lignes à faire avant la première page, dans MainActivity.kt, quoi que l'application pose autour d'elle (« ouverture »,
+ * « vibration legere au toucher »). Chercher « setContent { ApplicationHumalis() } » en entier perdait ces lignes en silence.
+ */
+function avantLaPremierePage(activite: string, lignes: string[]): string {
+  const lancement = '\n        setContent { ';
+  if (!activite.includes(lancement)) throw new Error('MainActivity.kt a changé : « setContent » est introuvable, le démarrage ne peut pas y être écrit.');
+  return activite.replace(lancement, () => `${lignes.map((l) => `\n        ${l}`).join('')}${lancement}`);
+}
+
+/**
+ * Les objets qui tiennent un état d'écran, créés à la première ligne du démarrage. Né sur un autre fil pendant que l'écran se compose,
+ * un état est refusé par Compose, et l'application se ferme : cela arrivait au tout premier lancement, quand le téléphone est lent.
+ */
+function etatsPrets(fichiers: Map<string, string>, dossier: string, paquet: string): void {
+  const objets: string[] = [];
+  for (const [nom, code] of fichiers) {
+    if (!nom.startsWith(`${dossier}/`) || !nom.endsWith('.kt')) continue;
+    for (const m of code.matchAll(/^(?:internal )?object (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm)) if (/^ {4}[^\n]*\bmutableState\w*Of\b/m.test(m[2]!)) objets.push(m[1]!);
+  }
+  if (objets.length === 0) return;
+  const activite = `${dossier}/MainActivity.kt`, contexte = '        Appli.contexte = applicationContext\n', code = fichiers.get(activite);
+  if (!code?.includes(contexte)) throw new Error('MainActivity.kt a changé : les états de l\'écran ne peuvent pas être créés au démarrage.');
+  fichiers.set(activite, code.replace(contexte, `${contexte}        EtatsPrets.preparer()\n`));
+  fichiers.set(`${dossier}/EtatsPrets.kt`, `// Produit par Humalis : les états que l'écran lit, créés avant tout le reste.
+package ${paquet}
+
+/** Créé sur un autre fil pendant que l'écran se compose, un état ne peut pas être lu : l'application se fermerait. */
+internal object EtatsPrets {
+    private var objets: List<Any> = emptyList()
+
+    fun preparer() {
+        objets = listOf(${objets.sort().join(', ')})
+    }
+}
+`);
+}
 
 export function genererProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   return avecTon(recue.site?.ton, recue, options, produireProjetAndroid);
@@ -1452,7 +1490,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Les lignes Humalis : la table est remplie quand le projet est écrit (cibles/lignes-humalis.ts).
   ecrireCode('HumalisLignes.kt', tableKotlin(paquet, [], []));
   const cheminActiviteLignes = `${dossierCode}/MainActivity.kt`;
-  fichiers.set(cheminActiviteLignes, fichiers.get(cheminActiviteLignes)!.replace('        setContent { ApplicationHumalis() }', '        HumalisLignes.installer(applicationContext)\n        setContent { ApplicationHumalis() }'));
+  fichiers.set(cheminActiviteLignes, avantLaPremierePage(fichiers.get(cheminActiviteLignes)!, ['HumalisLignes.installer(applicationContext)']));
   if (application.formes?.erreurArrive) {
     ecrireCode('CaptureErreurs.kt', kotlin(paquet, captureErreursKotlin(captureClient(application.formes))));
     // La page en cours, pour « erreur.page ».
@@ -1460,7 +1498,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       if (code.includes('val nav = rememberNavController()')) fichiers.set(chemin, code.replace(/^(\s*)val nav = rememberNavController\(\)$/m, (ligne, marge: string) => `${ligne}\n${marge}androidx.compose.runtime.DisposableEffect(nav) {\n${marge}    val suivi = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ -> CaptureErreurs.page = destination.route ?: "" }\n${marge}    nav.addOnDestinationChangedListener(suivi)\n${marge}    onDispose { nav.removeOnDestinationChangedListener(suivi) }\n${marge}}`));
     }
     const cheminActivite = `${dossierCode}/MainActivity.kt`;
-    fichiers.set(cheminActivite, fichiers.get(cheminActivite)!.replace('        setContent { ApplicationHumalis() }', '        CaptureErreurs.installer(applicationContext)\n        setContent { ApplicationHumalis() }'));
+    fichiers.set(cheminActivite, avantLaPremierePage(fichiers.get(cheminActivite)!, ['CaptureErreurs.installer(applicationContext)']));
   }
   // Les polices livrées avec le projet (.ttf, .otf) : des ressources de l'application.
   const policesCopiees = new Set<string>();
@@ -1767,24 +1805,18 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       return corps.texte();
     }));
     const activitePrincipale = `${dossierCode}/MainActivity.kt`;
-    // Quoi que l'application pose autour de sa première page (« ouverture », « vibration legere au toucher »).
-    const lancement = '\n        setContent { ';
-    const activite = fichiers.get(activitePrincipale)!;
-    if (!activite.includes(lancement)) throw new Error("MainActivity.kt a changé : les pages préparées ne savent plus où démarrer.");
-    fichiers.set(activitePrincipale, activite.replace(lancement, () => `\n        LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)${lancement}`));
+    fichiers.set(activitePrincipale, avantLaPremierePage(fichiers.get(activitePrincipale)!, ['LecturesGardees.demarrer(Preparations.pages, Preparations::reperes)']));
   }
   if (application.envoisGardes) {
-    // Quoi que l'application pose autour de sa première page : la file démarre avant elle.
-    const principale = `${dossierCode}/MainActivity.kt`, lancement = '\n        setContent { ';
-    if (!fichiers.get(principale)!.includes(lancement)) throw new Error('MainActivity.kt a changé : les envois gardés ne savent plus où démarrer.');
-    fichiers.set(principale, fichiers.get(principale)!.replace(lancement, () => `\n        EnvoisDesSources.demarrer()${lancement}`));
+    const principale = `${dossierCode}/MainActivity.kt`;
+    fichiers.set(principale, avantLaPremierePage(fichiers.get(principale)!, ['EnvoisDesSources.demarrer()']));
   }
   const avecGardes = avecEnvois || [...fichiers.values()].some((f) => /\bappel(Reussi)?OuGarder\(/.test(f));
   if (avecGardes) ecrireCode('Envois.kt', kotlin(paquet, ENVOIS_KT));
   if (/\becouterDirect\(/.test(codePages)) ecrireCode('Direct.kt', kotlin(paquet, DIRECT_KT));
   // L'activité démarre les envois gardés et planifie la tâche d'arrière-plan.
   const activite = `${dossierCode}/MainActivity.kt`;
-  fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecKtx2 ? '        InitTexturesKtx2Humalis.installer()\n' : ''}${avecSon3d ? '        Son3dHumalis.installer()\n' : ''}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
+  fichiers.set(activite, avantLaPremierePage(fichiers.get(activite)!, [...donneesComptes.demarrage, ...(avecKtx2 ? ['InitTexturesKtx2Humalis.installer()'] : []), ...(avecSon3d ? ['Son3dHumalis.installer()'] : []), ...(avecGardes ? ['EnvoisGardes.demarrer()'] : []), ...(fonds.length ? ['ArrierePlan.planifier(applicationContext)'] : [])]));
   if (donneesComptes.fenetres) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1FenetreSecuriteHumalis()\n'));
   if (avecParlerAgent) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1AccordsAgentHumalis { actions -> portee.launch { actions() } }\n'));
   // Les formes d'application spéciales : widgets, tuiles, partage, clavier, activités, voiture…
@@ -1808,7 +1840,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (formes.actif) {
     // L'activité transmet ce qu'elle reçoit (raccourci, partage, fichier, commande vocale) ; la première page prête le fait.
     let code = fichiers.get(activite)!;
-    code = code.replace('        setContent { ApplicationHumalis() }', '        if (savedInstanceState == null) FormesHumalis.recevoir(applicationContext, intent)\n        setContent { ApplicationHumalis() }');
+    code = avantLaPremierePage(code, ['if (savedInstanceState == null) FormesHumalis.recevoir(applicationContext, intent)']);
     if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n');
     else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n    }\n\n    override fun onDestroy() {');
     code = code.replace('    override fun onDestroy() {', '    /** En passant à l\'arrière-plan : les widgets et la recherche du téléphone reprennent les dernières valeurs. */\n    override fun onStop() {\n        super.onStop()\n        FormesHumalis.quitter(applicationContext)\n    }\n\n    override fun onDestroy() {');
@@ -1820,9 +1852,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (formes.notifications && !/\bactiverNotifications\(/.test(codePages)) avertir(1, "les boutons des notifications et l'activité mise à jour par le serveur arrivent par Firebase : écrivez « activer notifications » dans une page, sinon cet appareil ne les reçoit pas.");
   if (avecNotifications) {
     ecrireCode('Notifications.kt', notificationsKotlin(paquet, options.firebase, formes.donnees));
+    if (options.firebase) fichiers.set('app/src/main/res/values/firebase.xml', firebaseXml(options.firebase));
     // La notification touchée ouvre la page de son lien, l'application déjà ouverte ou non.
     ecrireCode('LienDeNotification.kt', lienDeNotificationKotlin(paquet, application, routes, routes.get(entree.nom)!.motif.split('/{')[0]!.split('?')[0]!));
-    let code = fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        LienDeNotification.brancher()\n        if (savedInstanceState == null) LienDeNotification.recevoir(intent)\n        setContent { ApplicationHumalis() }');
+    let code = avantLaPremierePage(fichiers.get(activite)!, ['NotificationsHumalis.configurer(applicationContext)', 'LienDeNotification.brancher()', 'if (savedInstanceState == null) LienDeNotification.recevoir(intent)']);
     if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n');
     else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n    }\n\n    override fun onDestroy() {');
     const suivie = '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n';
@@ -1936,14 +1969,20 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       else image('ic_launcher_fond', icone.fond.image);
       image('ic_launcher_dessin', icone.dessin);
       image('ic_launcher_une_couleur', icone.uneCouleur);
+      if (icone.notification) fichiers.set('app/src/main/res/drawable-xxxhdpi/ic_notification.png', contenuBinaire(icone.notification.toString('base64')));
     }
   } else {
     fichiers.set('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', iconeAdaptative());
     fichiers.set('app/src/main/res/values/ic_launcher_background.xml', couleurIcone(marque));
     fichiers.set('app/src/main/res/drawable/ic_launcher_foreground.xml', AVANT_PLAN_ICONE);
   }
+  // L'icône des notifications, seulement dans une application qui en montre.
+  const imageNotification = 'app/src/main/res/drawable-xxxhdpi/ic_notification.png';
+  if (![...fichiers.values()].some((t) => /R\.drawable\.ic_notification|@drawable\/ic_notification/.test(t))) fichiers.delete(imageNotification);
+  else if (!fichiers.has(imageNotification)) fichiers.set('app/src/main/res/drawable/ic_notification.xml', CLOCHE_NOTIFICATION);
   fichiers.set('.gitignore', IGNORES_GIT);
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
+  etatsPrets(fichiers, dossierCode, paquet);
   return { fichiers, diagnostics };
 }

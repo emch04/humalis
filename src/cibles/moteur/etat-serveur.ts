@@ -84,7 +84,7 @@ async function sansServeur(reponse, source) {
 async function noterLAppel(url, attente, methode = 'GET') {
   const source = Object.values(SOURCES).find((s) => s.compte && String(url).startsWith(s.base + '/'));
   if (!source) return attente;
-  const suivi = leSuivi(source);
+  const suivi = leSuivi(source);PARTIE
   try {
     const reponse = await attente;
     if (await sansServeur(reponse, source)) noterEchec(suivi); else { LUEnoterReussite(suivi); }
@@ -212,7 +212,8 @@ globalThis.addEventListener?.('offline', () => pourChacun((suivi) => { const eta
 globalThis.addEventListener?.('online', () => pourChacun((suivi) => suivi.etat.reseau(true, Date.now())));
 globalThis.document?.addEventListener?.('visibilitychange', () => { if (!document.hidden) pourChacun((suivi) => suivi.etat.demander(Date.now())); });
 `.replace('VIDER', () => (envois ? '  await viderLesEnvois();\n' : ''))
-  .replace('LUE', () => (parleHorsLigne(phrases) ? "if (methode === 'GET' && reponse.ok && !String(url).startsWith(source.base + '/auth/')) noterLecture(); " : ''))
+  .replace('LUE', () => (parleHorsLigne(phrases) ? "if (methode === 'GET' && reponse.ok && !String(url).startsWith(source.base + '/auth/')) noterLecture(partie); " : ''))
+  .replace('PARTIE', () => (parleHorsLigne(phrases) ? ' const partie = sessionLue;' : ''))
   .replace('PHRASE', () => (parleHorsLigne(phrases) ? `  noterHorsLigne([...suivis.values()].some((s) => s.etat.affiche), derniereLue);\n${phrases.condition ? "  // Dit par le programme : « si hors ligne ». Une page qui attend le serveur pour s'ouvrir, elle, ne peut encore rien montrer.\n  if (!suivi.sansPage && suivi.avis === null) return;\n" : ''}` : ''))}${parleHorsLigne(phrases) ? DERNIERE_LECTURE_JS : ''}`;
 
 const DERNIERE_LECTURE_JS = String.raw`
@@ -220,7 +221,10 @@ const DERNIERE_LECTURE_JS = String.raw`
 const CLE_LECTURE = 'humalis:derniere-lecture';
 let derniereLue = null;
 try { derniereLue = sessionStorage.getItem(CLE_LECTURE); } catch { /* La mémoire suffit. */ }
-function noterLecture() {
+/** Une lecture partie avant la sortie peut répondre après elle : elle est à la personne d'avant, et ne se note plus. */
+let sessionLue = 0;
+function noterLecture(partie) {
+  if (partie !== sessionLue) return;
   const lue = new Date().toISOString();
   if (derniereLue?.slice(0, 16) === lue.slice(0, 16)) return;
   derniereLue = lue;
@@ -229,6 +233,7 @@ function noterLecture() {
 }
 noterHorsLigne(false, derniereLue);
 globalThis.addEventListener?.('humalis:fin-de-session', () => {
+  sessionLue++;
   derniereLue = null;
   try { sessionStorage.removeItem(CLE_LECTURE); } catch { /* Rien à effacer. */ }
   noterHorsLigne([...suivis.values()].some((s) => s.etat.affiche), null);

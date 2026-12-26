@@ -280,13 +280,18 @@ object HorsLigneHumalis {
         private set
 
     fun suivre() { if (oui != EtatDuServeur.affiche) oui = EtatDuServeur.affiche }
-    fun lue() {
+    /** Une lecture partie avant la sortie peut répondre après elle : elle est à la personne d'avant, et ne se note plus. */
+    @Volatile var session = 0
+        private set
+    fun lue(partie: Int) {
+        if (partie != session) return
         val instant = maintenant()
         if (derniereLecture?.take(16) == instant.take(16)) return
         derniereLecture = instant
         Memoire.ecrire(CLE, instant)
     }
     fun oublier() {
+        session++
         derniereLecture = null
         Memoire.ecrire(CLE, null)
     }
@@ -301,7 +306,7 @@ export function serveurKotlinAvecEtat(code: string, phrases: PhrasesHorsLigne): 
   const c = (t: string, a: string, b: string) => changer(t, a, b, 'Serveur.kt');
   let t = c(code, '    private suspend fun essayer(adresse: String, methode: String, corps: String?, entetes: Map<String, String>, source: SourceHumalis?): Reponse {\n', `    private suspend fun essayer(adresse: String, methode: String, corps: String?, entetes: Map<String, String>, source: SourceHumalis?): Reponse {
         val etat = EtatDuServeur.de(source) ?: return essayerSeul(adresse, methode, corps, entetes, source, false)
-        return etat.suivre(methode == "GET", { relaisMuet(it, source) }) { essayerSeul(adresse, methode, corps, entetes, source, true) }${parleHorsLigne(phrases) ? '.also { if (methode == "GET" && it.code in 200..299 && !adresse.endsWith("/auth/me")) HorsLigneHumalis.lue() }' : ''}
+${parleHorsLigne(phrases) ? '        val partie = HorsLigneHumalis.session\n' : ''}        return etat.suivre(methode == "GET", { relaisMuet(it, source) }) { essayerSeul(adresse, methode, corps, entetes, source, true) }${parleHorsLigne(phrases) ? '.also { if (methode == "GET" && it.code in 200..299 && !adresse.endsWith("/auth/me")) HorsLigneHumalis.lue(partie) }' : ''}
     }
 
     /** Un relais répond à la place du serveur : il n'est pas là. Un 503 avec une phrase vient bien de lui. */

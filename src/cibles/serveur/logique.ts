@@ -394,6 +394,9 @@ function envoyerActiviteApple(jeton: string, nom: string): Promise<number> {
   return envoyerAPNs(jeton, 'liveactivity', { aps: { timestamp: maintenant, event: 'update', 'content-state': { maj: maintenant } }, activite: nom });
 }
 
+/** Le service dit que cet appareil-là ne recevra plus rien (application retirée, autre projet) : on l'oublie. */
+const APPAREIL_PERDU = 410;
+
 function envoyerAPNs(jeton: string, genre: 'alert' | 'liveactivity', corps: object): Promise<number> {
   return new Promise((ok, echec) => {
     const autorisation = jetonAPNs();
@@ -409,14 +412,18 @@ function envoyerAPNs(jeton: string, genre: 'alert' | 'liveactivity', corps: obje
     let statut = 0;
     requete.on('response', (entetes) => { statut = Number(entetes[':status']); });
     requete.on('error', echec);
-    requete.on('end', () => { client.close(); ok(statut); });
-    requete.resume();
+    let recu = '';
+    requete.setEncoding('utf8');
+    requete.on('data', (morceau: string) => { if (recu.length < 4096) recu += morceau; });
+    // 400 : cet appareil est perdu seulement si Apple le dit de LUI. Un mauvais sujet donne aussi 400, pour tout le monde.
+    requete.on('end', () => { client.close(); ok(statut === 400 && /"(BadDeviceToken|DeviceTokenNotForTopic)"/.test(recu) ? APPAREIL_PERDU : statut); });
     requete.end(JSON.stringify(corps));
   });
 }
 
-/** Le jeton d'un téléphone Android donné par Firebase Cloud Messaging. */
+/** Un téléphone Android chez Firebase : l'identifiant de l'installation (22 signes), ou l'ancien jeton d'une application pas encore mise à jour. */
 const JETON_ANDROID = /^[A-Za-z0-9_:-]{20,4096}$/;
+const INSTALLATION_ANDROID = /^[A-Za-z0-9_-]{22}$/;
 
 let jetonFirebase: { valeur: string; jusqua: number } | undefined;
 /** Le compte de service de Firebase (HUMALIS_FCM_COMPTE : son fichier JSON, tel quel ou en base 64). */
@@ -473,8 +480,14 @@ async function envoyerFCM(jeton: string, contenu: object): Promise<number> {
   const reponse = await fetch(hote + '/v1/projects/' + encodeURIComponent(compte.project_id) + '/messages:send', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + (await accesFirebase(compte)), 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { token: jeton, ...contenu, android: { priority: 'high' } } }),
+    body: JSON.stringify({ message: { ...(INSTALLATION_ANDROID.test(jeton) ? { fid: jeton } : { token: jeton }), ...contenu, android: { priority: 'high' } } }),
   });
+  if (reponse.ok) return reponse.status;
+  // Un 404 ou un 400 sans ce code est un mauvais réglage ou un message refusé : il ne doit pas effacer les téléphones de tout le monde.
+  const recu = (await reponse.json().catch(() => null)) as { error?: { details?: { errorCode?: unknown }[] } } | null;
+  const code = Array.isArray(recu?.error?.details) ? recu.error.details.map((d) => d?.errorCode).find((c) => typeof c === 'string') : undefined;
+  if (code === 'UNREGISTERED' || code === 'SENDER_ID_MISMATCH') return APPAREIL_PERDU;
+  console.error('Firebase a refusé une notification : ' + reponse.status + (code ? ' ' + String(code) : ''));
   return reponse.status;
 }
 
@@ -518,13 +531,12 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
     try {
       if (appareil.genre === 'apple') {
         const statut = await envoyerApple(String(appareil.cle), n, String(appareil.compte));
-        if (statut === 410 || statut === 400) await appareils.supprimer(appareil.id);
+        if (statut === APPAREIL_PERDU) await appareils.supprimer(appareil.id);
         return;
       }
       if (appareil.genre === 'android') {
-        // Un jeton que Firebase ne connaît plus (application retirée) : on l'oublie.
         const statut = await envoyerAndroid(String(appareil.cle), n, String(appareil.compte));
-        if (statut === 404 || statut === 400) await appareils.supprimer(appareil.id);
+        if (statut === APPAREIL_PERDU) await appareils.supprimer(appareil.id);
         return;
       }
       const { HUMALIS_VAPID_PUBLIQUE: publique, HUMALIS_VAPID_PRIVEE: privee, HUMALIS_VAPID_SUJET: sujet } = process.env;
@@ -564,10 +576,10 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
         if (a.genre === 'activite' && a.nom === nom) {
           const statut = await envoyerActiviteApple(String(a.cle), nom);
           // L'activité est terminée sur l'iPhone : son jeton ne sert plus.
-          if (statut === 410 || statut === 400) await appareils.supprimer(a.id);
+          if (statut === APPAREIL_PERDU) await appareils.supprimer(a.id);
         } else if (a.genre === 'android') {
           const statut = await envoyerActiviteAndroid(String(a.cle), nom);
-          if (statut === 404 || statut === 400) await appareils.supprimer(a.id);
+          if (statut === APPAREIL_PERDU) await appareils.supprimer(a.id);
         }
       } catch (erreur) {
         console.error('Une activité en direct n\'a pas été mise à jour :', erreur instanceof Error ? erreur.message : erreur);

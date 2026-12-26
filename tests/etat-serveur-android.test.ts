@@ -94,8 +94,9 @@ describe.skipIf('raison' in jvm)('sur Android', () => {
     val p = Page(); p.charger(); val lue = h.derniereLecture; ecrit("lu à la minute : " + (lue?.take(16) == maintenant().take(16)))
     demander("couper"); attendre(2100); p.charger(); while (!h.oui) attendre(50); attendre(300)
     ecrit("hors ligne : " + h.oui + ", " + avis()); ecrit("la dernière lecture reste : " + (h.derniereLecture == lue))
-    demander("rallumer"); while (h.oui) attendre(50); ecrit("de retour : " + !h.oui)
-    Session.seDeconnecter(); ecrit("sortie : " + (h.derniereLecture ?: "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'android'));
+    // La page se relit au retour, lentement : la réponse arrive après la sortie, et ne doit rien réécrire.
+    demander("lent"); demander("rallumer"); while (h.oui) attendre(50); ecrit("de retour : " + !h.oui); attendre(200)
+    Session.seDeconnecter(); attendre(3500); ecrit("sortie : " + (h.derniereLecture ?: "rien"))`, {}, pourLaCible(compiler(atelierHorsLigne(s.base)).application!, 'android'));
     expect(lues).toEqual(['en ligne', 'lu à la minute : true', 'hors ligne : true, 0 avis', 'la dernière lecture reste : true', 'de retour : true', 'sortie : rien']);
   }, 240_000);
 });
