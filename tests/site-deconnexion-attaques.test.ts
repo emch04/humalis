@@ -65,6 +65,7 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
   const entrer = async (p: any, qui: string) => { await p.goto(`${base}/entree`); await p.getByLabel('Adresse').fill(`${qui}@essai.test`); await p.getByRole('textbox', { name: 'Mot de passe' }).fill('x'); await toucher(p, 'Entrer'); };
   const chez = (p: any, qui: string) => jusqua(async () => (await texte(p)).includes(`secret de ${qui}`));
   const dehors = (p: any) => jusqua(async () => (await texte(p)).includes('Entrée'));
+  const dehors2 = async (p: any) => (await texte(p)).includes('Entrée');
   const ouvrir = async () => { const c = await navigateur.newContext(); return { c, p: await c.newPage() }; };
 
   it('S2 : sortie sans réseau : personne n’est connecté, même après un rechargement ; la session se ferme dès que le serveur répond', async () => {
@@ -236,6 +237,22 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     await toucher(p, 'Relire');
     await pause(900);
     expect(await texte(p)).toContain('Chez moi');
+    await c.close();
+  }, 60_000);
+
+  it.each([
+    ['une erreur 500', { status: 500, contentType: 'application/json', body: '{"message":"Panne"}' }],
+    ['la page d’un portail Wi-Fi', { status: 200, contentType: 'text/html', body: '<html>Bienvenue sur le Wi-Fi</html>' }],
+  ])('à l’ouverture, %s à la place du compte : la personne connectée n’est pas prise pour sortie', async (_nom, reponse) => {
+    const { c, p } = await ouvrir();
+    await entrer(p, 'a');
+    expect(await chez(p, 'a')).toBe(true);
+    let pannes = 2;
+    await p.route('**/api/auth/me', (q: any) => (pannes-- > 0 ? q.fulfill(reponse) : q.continue()));
+    await p.goto(`${base}/`);
+    await pause(700);
+    expect(await dehors2(p)).toBe(false);
+    expect(await chez(p, 'a')).toBe(true);
     await c.close();
   }, 60_000);
 });

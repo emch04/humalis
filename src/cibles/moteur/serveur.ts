@@ -73,7 +73,7 @@ function sessionTexte(base: string, source: SourceRI | undefined, renouveler: bo
     .replaceAll('DIT_ETAPE', securite ? ', etapeCode: true' : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
-    .replace('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
+    .replaceAll('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
     .replace('MESSAGE_EXPIRATION', renouveler ? 'erreur instanceof SessionFinie && erreur.expiree && !erreur.dejaDite' : 'false')
     .replace('TRACER_SESSION', renouveler ? 'true' : 'false')
     .replace('CHANGER_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
@@ -861,6 +861,17 @@ globalThis.document?.addEventListener?.('visibilitychange', () => {
 });
 globalThis.addEventListener?.('online', () => { if (sortieEnAttente() && connexions === 0) void relireSession(); });
 
+/** Une erreur du serveur, ou la page d'un portail Wi-Fi à sa place, ne dit pas qui est là : la question se repose, au lieu de prendre la personne pour sortie. */
+async function avecPatience(demander, sansFin) {
+  for (let essai = 0; ; essai++) {
+    const reponse = await demander();
+    const muet = reponse.status >= 500 || (reponse.ok && /\bhtml\b/i.test(reponse.headers?.get?.('content-type') ?? ''));
+    if (!muet || (essai >= 3 && !sansFin)) return reponse;
+    if (essai === 1) dire(REESSAYER(), 'erreur');
+    await new Promise((fin) => setTimeout(fin, [300, 1000, 3000, 8000][Math.min(essai, 3)]));
+  }
+}
+
 /** « doux » : la page est déjà montrée, une coupure n'en chasse personne. « recue » : un autre onglet l'a dit, il n'est pas prévenu à son tour. */
 export async function relireSession({ doux = false, recue = false, sortie = false } = {}) {
   const ici = personne.v?.id ?? null, avant = ici ?? compteVu, connue = pret.v;
@@ -869,7 +880,7 @@ export async function relireSession({ doux = false, recue = false, sortie = fals
   if (!sortieEnAttente() || (!sortie && connexions === 0 && await finirLaSortie())) {
     try {
       const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
-      const reponse = await LIRE_SESSION;
+      const reponse = await (doux ? LIRE_SESSION : avecPatience(() => LIRE_SESSION, false));
       if (doux && reponse.status >= 500) return;
       const corps = reponse.ok ? await reponse.json() : null;
       lue = corps?.data?.id !== undefined ? corps.data : null;

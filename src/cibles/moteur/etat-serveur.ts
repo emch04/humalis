@@ -19,6 +19,8 @@ export function appelsAvecEtat(code: string, source: string): string {
   let t = changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }), options.method);');
   // Une page réservée s'ouvre sans le serveur : elle l'attend, au lieu de croire la personne partie.
   t = changer(t, 'relireSession({ doux = false,', 'relireSession({ attendre = false, doux = false,');
+  // Et elle l'attend sans fin : le message dit pourquoi.
+  t = changer(t, ', false));\n', ', attendre));\n');
   return changer(t, "      const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });", `      const demander = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });\n      const lancer = attendre ? () => jusquAuServeur(SOURCES[${JSON.stringify(source)}], demander) : demander;`);
 }
 
