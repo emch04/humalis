@@ -440,7 +440,12 @@ enum Coffre {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "humalis", kSecAttrAccount as String: cle]
     }
 
+    /** Ce que le trousseau refuse de garder (appareil jamais déverrouillé, accès refusé) : en mémoire seulement, le temps que l'application vive. Sinon « se connecter » ne ferait rien, sans un mot. */
+    nonisolated(unsafe) private static var refusees: [String: Data] = [:]
+    private static let verrou = NSLock()
+
     static func lire(_ cle: String) -> Data? {
+        if let refusee = verrou.withLock({ refusees[cle] }) { return refusee }
         var q = requete(cle)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -452,12 +457,14 @@ enum Coffre {
     static func ecrire(_ cle: String, _ donnees: Data) {
         let q = requete(cle)
         // « ThisDeviceOnly » : la session et les secrets ne partent ni dans une sauvegarde ni vers un autre appareil.
-        if SecItemUpdate(q as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary) == errSecItemNotFound {
+        var statut = SecItemUpdate(q as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
+        if statut == errSecItemNotFound {
             var ajout = q
             ajout[kSecValueData as String] = donnees
             ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(ajout as CFDictionary, nil)
+            statut = SecItemAdd(ajout as CFDictionary, nil)
         }
+        verrou.withLock { refusees[cle] = statut == errSecSuccess ? nil : donnees }
     }
 
     /** Ce qui remplace une valeur que le système refuse de supprimer : elle ne se lit plus, nulle part. */
@@ -465,6 +472,7 @@ enum Coffre {
 
     /** macOS peut refuser de supprimer une entrée qu'une construction signée autrement a créée, et la laisser réécrire : la valeur est alors écrasée. */
     static func effacer(_ cle: String) {
+        verrou.withLock { refusees[cle] = nil }
         let q = requete(cle) as CFDictionary
         let statut = SecItemDelete(q)
         guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
