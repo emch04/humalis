@@ -379,6 +379,8 @@ setInterval(() => {
 
 function ecouter(cle: string, req: Request, res: Response, moi: Moi): void {
   direct.ecouter(cle, req, res);
+  // Refusée : la personne n'est pas présente pour autant.
+  if (res.statusCode !== 200) return;
   connexions.set(moi.id, (connexions.get(moi.id) ?? 0) + 1);
   void marquerPresent(moi.id).catch(() => undefined);
   req.on('close', () => {
