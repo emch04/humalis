@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { BASES } from './aide-bases.js';
 import { jouer } from './aide-serveur-produit.js';
 
 /**
@@ -49,18 +50,18 @@ const SCENARIO = (stockages: string[]) => String.raw`
 import http from 'node:http';
 import { createMemoryUsersStore } from '@astratra/saas-kit';
 import { hashPassword } from '@astratra/security';
+import { creerServeur } from './dist/src/serveur.js';
+import { creerStockageMemoire } from './dist/src/humalis/stockage.js';
+import { creerMagasinJetons } from './dist/src/humalis/comptes.js';
 const MDP = 'Motdepasse-2026!', r = {};
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
-process.env.HUMALIS_DIRECT_MAX = '120';
 process.env.HUMALIS_ADRESSE_SITE = 'https://carnet.exemple.cd';
-const { creerServeur } = await import('./dist/src/serveur.js');
-const { creerStockageMemoire } = await import('./dist/src/humalis/stockage.js');
-const { creerMagasinJetons } = await import('./dist/src/humalis/comptes.js');
 console.warn = () => {}; console.error = () => {};
 const courriels = [], emails = { pret: () => true, envoyer: async (m) => { courriels.push(m); return true; } };
 const usersStore = createMemoryUsersStore();
 for (const [email, role] of [['kevin@exemple.cd', 'utilisateur'], ['ben@exemple.cd', 'utilisateur'], ['chef@exemple.cd', 'admin']]) await usersStore.create({ email, role, passwordHash: await hashPassword(MDP) });
-const app = creerServeur({ jwtSecret: 'secret-de-test-assez-long-pour-les-sessions', usersStore, stockages: { ${stockages.map((s) => `${s}: creerStockageMemoire()`).join(', ')} }, emails, jetons: creerMagasinJetons(null) });
+const stockages = { ${stockages.map((s) => `${s}: creerStockageMemoire()`).join(', ')} };
+const app = creerServeur({ jwtSecret: 'secret-de-test-assez-long-pour-les-sessions', usersStore, stockages, emails, jetons: creerMagasinJetons(null) });
 const serveur = (app.listen ? app : app.app).listen(0, '127.0.0.1');
 await new Promise((ok) => serveur.once('listening', ok));
 const port = serveur.address().port, base = 'http://127.0.0.1:' + port, MOBILE = { 'x-humalis-mobile': '1' };
@@ -109,9 +110,13 @@ console.log(JSON.stringify(r));
 process.exit(0);
 `;
 
-describe('chemins de côté, sur un vrai serveur produit', () => {
+describe.each(BASES)('chemins de côté, sur un vrai serveur produit %s', (_nom, base) => {
   let r: ReturnType<typeof jouer>;
-  beforeAll(() => { r = jouer(SOURCE, 'attaques-direct', SCENARIO, 'memoire'); }, 240_000);
+  beforeAll(() => {
+    // Lu au démarrage du serveur produit : peu de places, pour les remplir vite.
+    process.env.HUMALIS_DIRECT_MAX = '120';
+    try { r = jouer(SOURCE, 'attaques-direct', SCENARIO, base); } finally { delete process.env.HUMALIS_DIRECT_MAX; }
+  }, 240_000);
 
   it('une seule personne ne prend pas toutes les places du temps réel ; fermées, elles se rendent', () => {
     expect(r.placesDUnCompte!.corps.ouvertes).toBeLessThanOrEqual(40);
