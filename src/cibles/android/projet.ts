@@ -274,6 +274,8 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
+    e.ligne('/** Le début de chaque plage de hauteur (« max-height »), de la plus haute à la plus basse. */');
+    e.ligne(`val hauteurs = doubleArrayOf(${css.debutsDesHauteurs('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val orientation = ${css.aDuPortrait}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne(`const val floute = ${css.floute}`);
@@ -730,11 +732,11 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       const ouvrirOnglet = (rang: string) => `ouvrirOngletHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), ${rang})`;
       if (onglets.length) e.ligne(`RetourEntreOngletsHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), actuelle)`);
       if (onglets.length && ecransDessines) {
-        // Une application dessinée : la barre flotte sur ses pages, au téléphone. Plus large, la page a sa propre navigation.
+        // Une application dessinée : la barre flotte sur ses pages, au téléphone, même tourné. Sur une tablette, la page a sa propre navigation.
         e.ligne(`val routesDesOnglets = listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})`);
         e.ligne('val rangOnglet = routesDesOnglets.indexOf(actuelle)');
         if (!application.barreSurOngletsSeulement) e.ligne('var dernierOnglet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }\n        if (rangOnglet >= 0) dernierOnglet = rangOnglet');
-        e.ligne(`val barreVisible = ${application.barreSurOngletsSeulement ? 'rangOnglet >= 0 && ' : ''}androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700 && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0`);
+        e.ligne(`val barreVisible = ${application.barreSurOngletsSeulement ? 'rangOnglet >= 0 && ' : ''}androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp < 700 || it.smallestScreenWidthDp < 600 } && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0`);
         e.ligne('val pageSousLaBarre = rememberPageSousLaBarre()');
         e.ligne('Scaffold { marges ->');
       } else if (onglets.length) {

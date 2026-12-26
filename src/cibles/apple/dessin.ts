@@ -314,7 +314,10 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
         let debut = PlagesDessinees.debuts.lastIndex { $0 <= taille.width } ?? 0
         // « (orientation: portrait) » : au moins aussi haut que large.
         let plage = PlagesDessinees.orientation ? debut * 2 + (taille.height >= taille.width ? 1 : 0) : debut
-        return PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
+        let suite = PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
+        // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
+        let rang = PlagesDessinees.hauteurs.firstIndex { $0 <= taille.height } ?? 0
+        return rang * PlagesDessinees.debuts.count * (PlagesDessinees.orientation ? 2 : 1) * (PlagesDessinees.sombre ? 2 : 1) + suite
     }
 }
 

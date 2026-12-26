@@ -7,7 +7,7 @@ fun WidgetDessine(page: () -> StyleDessine, contenu: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val marge = with(d) { 16.dp.roundToPx() }
         val (l, h) = max(0, constraints.maxWidth - 2 * marge) to max(0, constraints.maxHeight - 2 * marge)
-        Dessin.Regler(l / d.density.toDouble(), h >= l)
+        Dessin.Regler(l / d.density.toDouble(), h / d.density.toDouble())
         val style = page()
         val rayon = with(d) { rayonDesWidgets(LocalView.current.context, density).toDp() }
         CompositionLocalProvider(LocalContexteDessin provides ContexteDessin(d.density.toDouble(), l.toDouble(), h.toDouble()), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null) {

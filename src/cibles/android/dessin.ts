@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -507,12 +508,16 @@ internal fun ProportionDessinee(hauteurPour: (Double) -> Double, cles: List<Any?
 
 object Dessin {
     private val variante = mutableIntStateOf(0)
-    /** La place de la page, en points : sa largeur et son sens choisissent les règles de « @media ». */
+    /** La place de la page, en points : sa largeur, sa hauteur et son sens choisissent les règles de « @media ». */
     @Composable
-    internal fun Regler(largeur: Double, debout: Boolean) {
+    internal fun Regler(largeur: Double, hauteur: Double) {
         val debut = max(0, StylesDessines.plages.indexOfLast { it <= largeur })
-        val plage = if (StylesDessines.orientation) debut * 2 + (if (debout) 1 else 0) else debut
-        val v = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
+        // « (orientation: portrait) » : au moins aussi haut que large.
+        val plage = if (StylesDessines.orientation) debut * 2 + (if (hauteur >= largeur) 1 else 0) else debut
+        val suite = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
+        // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
+        val rang = max(0, StylesDessines.hauteurs.indexOfFirst { it <= hauteur })
+        val v = rang * StylesDessines.plages.size * (if (StylesDessines.orientation) 2 else 1) * (if (StylesDessines.sombre) 2 else 1) + suite
         if (variante.intValue != v) variante.intValue = v
     }
     /** Un widget se dessine hors de la page : la façon de la voir lui est rendue ensuite. */
@@ -1311,6 +1316,32 @@ internal val LocalPleinEcran = compositionLocalOf { false }
 /** Ce que la barre d'onglets de l'application couvre en bas de la page, au-dessus des boutons du système. */
 internal val LocalBarreOnglets = compositionLocalOf { 0.dp }
 
+/** Ce que le système prend à gauche et à droite, en pixels. */
+private val LocalCotesDeLEcran = compositionLocalOf { 0 to 0 }
+
+/** Un téléphone tourné : ses trois boutons ou son encoche prennent un côté. La page tient entre eux ; son fond, lui, va jusqu'aux bords. */
+@Composable
+private fun cotesDeLEcran(plein: Boolean): Pair<Int, Int> {
+    if (!plein) return 0 to 0
+    val d = LocalDensity.current
+    val sens = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val barres = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val (gauche, droite) = barres.getLeft(d, sens) to barres.getRight(d, sens)
+    val ouverture = barresALOuverture(gauche > 0 || droite > 0 || barres.getTop(d) > 0 || barres.getBottom(d) > 0)
+    return max(gauche, ouverture.left) to max(droite, ouverture.right)
+}
+
+/** Le voile d'une fenêtre couvre aussi les côtés que la page laisse au système. */
+@Composable
+private fun Modifier.jusquAuxCotes(): Modifier {
+    val (gauche, droite) = LocalCotesDeLEcran.current
+    if (gauche + droite == 0) return this
+    return layout { m, c ->
+        val p = m.measure(Constraints.fixed(c.maxWidth + gauche + droite, c.maxHeight))
+        layout(c.maxWidth, c.maxHeight) { p.place(-gauche, 0) }
+    }
+}
+
 /** L'échelle, la place visible, et ce que le système couvre. */
 @Composable
 private fun contexteDeLEcran(largeur: Int, hauteur: Int, plein: Boolean): ContexteDessin {
@@ -1349,7 +1380,8 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
     val plein = LocalPleinEcran.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val d = LocalDensity.current
-        val l = constraints.maxWidth
+        val (gauche, droite) = cotesDeLEcran(plein)
+        val l = max(0, constraints.maxWidth - gauche - droite)
         val ecran = contexteDeLEcran(l, constraints.maxHeight, plein)
         // Dans la place que l'application laisse à ses pages, la barre de navigation est déjà dessous.
         val clavier = max(0, WindowInsets.ime.getBottom(d) - if (plein) 0 else WindowInsets.navigationBars.getBottom(d))
@@ -1357,8 +1389,7 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val haut = entier(bords.depart)
         val h = entier(bords.hauteur)
         val x = ecran.copy(vueH = bords.hauteur, surHaut = bords.haut, surBas = bords.bas)
-        // « (orientation: portrait) » : au moins aussi haut que large.
-        Dessin.Regler(l / d.density.toDouble(), constraints.maxHeight >= l)
+        Dessin.Regler(l / d.density.toDouble(), constraints.maxHeight / d.density.toDouble())
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
@@ -1368,11 +1399,11 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(0, haut, l, h).quitterLaSaisie(h).garderLImage(derriere)) {
+                Box(Modifier.placeDessin(gauche, haut, l, h).quitterLaSaisie(h).garderLImage(derriere)) {
                     RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
-            CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(0, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
+            CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(gauche, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
         }
     }
 }
@@ -1442,11 +1473,13 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
     val plein = remember { object : PopupPositionProvider { override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero } }
     Popup(plein, fermer, PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = false, clippingEnabled = false, usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().then(auToucherDesCouches())) {
-            val x = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, true)
+            val (gauche, droite) = cotesDeLEcran(true)
+            val l = max(0, constraints.maxWidth - gauche - droite)
+            val x = contexteDeLEcran(l, constraints.maxHeight, true)
             // Une fenêtre va d'un bord à l'autre de l'écran, ou jusqu'au clavier ouvert.
             val bords = bordsDePage(x.vueH, x.surHaut, x.surBas, WindowInsets.ime.getBottom(LocalDensity.current).toDouble(), true, true)
-            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
-                Box(Modifier.placeDessin(0, 0, constraints.maxWidth, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
+            CompositionLocalProvider(LocalContexteDessin provides x.copy(vueH = bords.hauteur, surBas = bords.bas), LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null, LocalCotesDeLEcran provides (gauche to droite)) {
+                Box(Modifier.placeDessin(gauche, 0, l, entier(bords.hauteur)).quitterLaSaisie(entier(bords.hauteur))) { contenu() }
             }
         }
     }
@@ -1461,7 +1494,7 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
     val x = LocalContexteDessin.current
     val dehors = remember { MutableInteractionSource() }
     val voile = partie("voile")
-    RacineDessinee(remember(voile) { voile.avec("d" to "block", "ma" to null, "pa" to null, "fo" to (voile.j.opt("fo") ?: org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]"))) }, Modifier.fillMaxSize().clickable(dehors, null) { if (!obligatoire) fermer() }.clearAndSetSemantics { }) {}
+    RacineDessinee(remember(voile) { voile.avec("d" to "block", "ma" to null, "pa" to null, "fo" to (voile.j.opt("fo") ?: org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]"))) }, Modifier.jusquAuxCotes().fillMaxSize().clickable(dehors, null) { if (!obligatoire) fermer() }.clearAndSetSemantics { }) {}
     // Plus haute que l'écran (une tablette couchée, un grand texte, le clavier ouvert), elle défile, comme sur le site.
     val defilement = rememberScrollState()
     val partir by rememberUpdatedState(fermer)
@@ -1499,7 +1532,7 @@ fun ConfirmationDessinee() {
     val s = StylesDessines::systeme
     val poser: (String) -> StyleDessine = { partie -> when (partie) { "voile" -> StyleDessine.lire("{\"d\":\"block\"}"); else -> StyleDessine.racine } }
     CoucheDessinee({ q.reponse.complete(false) }) {
-        RacineDessinee(remember { poser("voile").avec("fo" to org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]")) }, Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { q.reponse.complete(false) }.clearAndSetSemantics { }) {}
+        RacineDessinee(remember { poser("voile").avec("fo" to org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]")) }, Modifier.jusquAuxCotes().fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { q.reponse.complete(false) }.clearAndSetSemantics { }) {}
         RacineDessinee(remember { StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\"}") }, Modifier.fillMaxSize()) {
             val question = s("question")
             BoiteDessinee(remember(question) { question.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "tx" to null, "ty" to null, "ma" to null) }, Modifier.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = q.question }) {
@@ -1520,11 +1553,13 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
     val s = StylesDessines::systeme
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Sous la barre d'état, comme une page qui ne passe pas dessous.
-        val ecran = contexteDeLEcran(constraints.maxWidth, constraints.maxHeight, LocalPleinEcran.current)
+        val (gauche, droite) = cotesDeLEcran(LocalPleinEcran.current)
+        val l = max(0, constraints.maxWidth - gauche - droite)
+        val ecran = contexteDeLEcran(l, constraints.maxHeight, LocalPleinEcran.current)
         val haut = entier(ecran.surHaut)
         val x = ecran.copy(vueH = ecran.vueH - haut, surHaut = 0.0)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides memoireDesEcritures(), LocalNoeudDessin provides null, LocalPageDessinee provides null, LocalDerriere provides null) {
-            RacineDessinee(StyleDessine.racine, Modifier.placeDessin(0, haut, constraints.maxWidth, constraints.maxHeight - haut)) {
+            RacineDessinee(StyleDessine.racine, Modifier.placeDessin(gauche, haut, l, constraints.maxHeight - haut)) {
                 BoiteDessinee(s("messages")) {
                     for (m in Messages.enCours.toList()) key(m) {
                         if (!m.persistant) LaunchedEffect(m) { kotlinx.coroutines.delay(m.duree); Messages.enCours.remove(m) }
