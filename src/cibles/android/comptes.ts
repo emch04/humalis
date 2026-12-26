@@ -300,7 +300,10 @@ ${donnees.activites ? `        // « mettre a jour activite » du serveur : l'ac
             portee.launch { Activites.actualiser(applicationContext, nom) }
             return
         }
-` : ''}${donnees.boutons ? `        // Une notification avec des boutons arrive en message de données : l'application la construit.
+` : ''}        // Celle d'un autre compte (sorti sans réseau : le serveur ne le sait pas encore) ne se montre pas à la personne présente.
+        val compte = message.data["compte"]
+        if (compte != null && compte != Session.compteGarde) return
+${donnees.boutons ? `        // Une notification avec des boutons arrive en message de données : l'application la construit.
         if (message.data["humalis"] == "notification") {
             val boutons = (lireJson(message.data["boutons"] ?: "[]") as? List<*>)?.map { texte(it) } ?: emptyList()
             NotificationsHumalis.montrer(applicationContext, message.data["titre"] ?: "", message.data["texte"] ?: "", boutons, message.data)

@@ -203,6 +203,17 @@ describe('Android : ce que la personne a coupé, et ce qu’une tuile change', (
   });
 });
 
+describe('Android : une notification est pour quelqu’un', () => {
+  it('celle d’une personne sortie sans réseau ne se montre pas à la suivante', () => {
+    const service = produire(NOTIFIE).get(`${CODE}/Notifications.kt`)!.split('override fun onMessageReceived')[1]!;
+    const garde = service.indexOf('if (compte != null && compte != Session.compteGarde) return');
+    expect(service).toContain('val compte = message.data["compte"]');
+    expect(garde).toBeGreaterThan(0);
+    // Avant tout ce qui montre, boutons compris.
+    expect(service.indexOf('NotificationsHumalis.montrer')).toBeGreaterThan(garde);
+  });
+});
+
 describe('Android : le mode sombre du soir n’efface pas ce que la personne écrit', () => {
   const f = produire('page "accueil" :\n    champ texte "Nom"\n');
   it('le thème, la taille du texte et la densité changent sans refaire l’écran', () => {
