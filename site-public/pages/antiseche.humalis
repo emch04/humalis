@@ -586,9 +586,9 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Une tuile, des raccourcis sur l'icône, un clavier" en anglais "A tile, icon shortcuts, a keyboard" avec style "aide-besoin"
                     code humalis :
                         raccourcis de l'icone :
-                            raccourci "Mon compte" vers "accueil" avec icone "user"
+                            raccourci "Mon compte" vers "accueil" avec icone "utilisateur"
 
-                        tuile "Pointer" avec icone "clock" :
+                        tuile "Pointer" avec icone "horloge" :
                             afficher "Pointé"
 
                         clavier "Réponses rapides" :
@@ -604,7 +604,7 @@ page "antiseche" a l'adresse "/antiseche" :
 
                         lancer au demarrage de l'ordinateur avec discret
 
-                        page "rapide" dans la barre du systeme avec icone "clock" :
+                        page "rapide" dans la barre du systeme avec icone "horloge" :
                             titre "Rapide"
                 bloc avec style "aide-entree" :
                     texte "Une page pour la montre ou la télévision" en anglais "A page for the watch or the TV" avec style "aide-besoin"

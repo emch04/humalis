@@ -638,9 +638,9 @@ page "accueil" :
 ### Une tuile, des raccourcis sur l'icône, un clavier | A tile, icon shortcuts, a keyboard
 ```humalis racine
 raccourcis de l'icone :
-    raccourci "Mon compte" vers "accueil" avec icone "user"
+    raccourci "Mon compte" vers "accueil" avec icone "utilisateur"
 
-tuile "Pointer" avec icone "clock" :
+tuile "Pointer" avec icone "horloge" :
     afficher "Pointé"
 
 clavier "Réponses rapides" :
@@ -657,7 +657,7 @@ menu clic droit "Envoyer" pour les fichiers ".jpg" et ".png" :
 
 lancer au demarrage de l'ordinateur avec discret
 
-page "rapide" dans la barre du systeme avec icone "clock" :
+page "rapide" dans la barre du systeme avec icone "horloge" :
     titre "Rapide"
 ```
 
