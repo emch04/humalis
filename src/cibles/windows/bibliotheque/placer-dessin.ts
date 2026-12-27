@@ -808,13 +808,17 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         // Une rangée au-delà de grid-template-rows : grid-auto-rows, en boucle.
         PisteDessin Piste(int k) => k < definies.Length ? definies[k] : s.Ra is { Length: > 0 } ra ? ra[(k - definies.Length) % ra.Length] : rien;
         double LargeurCase(CaseGrille c) => largeurs.Skip(c.C).Take(c.Nc).Sum() + (c.Nc - 1) * ecartC;
-        TailleDessin TailleItem(CaseGrille c, double lc)
+        // La largeur bornée compte dans la hauteur : un texte arrêté à la moitié de sa case prend plus de lignes. « place » : ce que visent les pourcentages.
+        TailleDessin TailleItem(CaseGrille c, double lc, double place)
         {
-            var fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? Math.Max(0, lc) : c.T?.La?.En(lc, x);
+            var fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? Math.Max(0, lc) : c.T?.La?.En(place, x);
             var fh = c.T?.Ha?.En(null, x);
-            if ((c.T?.Js ?? s.Ji ?? (sub[c.Rang].Remplace ? "s" : "x")) == "x" || fw is not null) return sub[c.Rang].Mesurer(fw ?? Math.Max(0, lc), fh);
+            double Large(double v) => c.T is null ? v : Borner(v, c.T.Lm, c.T.LM, place);
+            if (fw is not null) return sub[c.Rang].Mesurer(fw, fh);
+            if ((c.T?.Js ?? s.Ji ?? (sub[c.Rang].Remplace ? "s" : "x")) == "x") return sub[c.Rang].Mesurer(Large(Math.Max(0, lc)), fh);
             var t = sub[c.Rang].Mesurer(null, fh);
-            return t.L > lc ? sub[c.Rang].Mesurer(lc, fh) : t;
+            var voulue = Large(Math.Min(t.L, lc));
+            return voulue != t.L ? sub[c.Rang].Mesurer(voulue, fh) : t;
         }
         // La hauteur du contenu d'une rangée ; « au moins » : rien pour ce qui défile ou se coupe.
         double HauteurContenu(int k, bool auMoins) => cases.Where(c => c.L == k && c.Nl == 1).Select(c =>
@@ -822,7 +826,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var m = Marges(c.T, w);
             if (auMoins && c.T?.Hm?.En(null, x) is { } mini) return mini + m[0] + m[2];
             if (auMoins && c.T is ({ Coupe: true } or { Defile: true } or { DefileCote: true })) return m[0] + m[2];
-            return TailleItem(c, Math.Max(0, LargeurCase(c) - m[1] - m[3])).H + m[0] + m[2];
+            return TailleItem(c, Math.Max(0, LargeurCase(c) - m[1] - m[3]), LargeurCase(c)).H + m[0] + m[2];
         }).DefaultIfEmpty(0).Max();
         for (var k = 0; k < hauteurs.Length; k++)
         {

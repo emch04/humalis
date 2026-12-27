@@ -637,18 +637,22 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         // Une rangée au-delà de grid-template-rows : grid-auto-rows, en boucle.
         fun piste(k: Int): PisteDessin = definies.getOrNull(k) ?: s.ra?.takeIf { it.isNotEmpty() }?.let { it[(k - definies.size) % it.size] } ?: rien
         fun largeurCase(c: Case) = (c.c until c.c + c.nc).sumOf { largeurs[it] } + (c.nc - 1) * ecartC
-        fun tailleItem(c: Case, lc: Double): TailleDessin {
-            val fw = c.t?.la?.en(lc, x)
+        // La largeur bornée compte dans la hauteur : un texte arrêté à la moitié de sa case prend plus de lignes. « case » : ce que visent les pourcentages.
+        fun tailleItem(c: Case, lc: Double, case: Double): TailleDessin {
+            val fw = c.t?.la?.en(case, x)
             val fh = c.t?.ha?.en(null, x)
-            if ((c.t?.js ?: s.ji ?: if (sub[c.rang].remplace) "s" else "x") == "x" || fw != null) return sub[c.rang].mesurer(fw ?: max(0.0, lc), fh)
+            fun large(v: Double) = if (c.t == null) v else borner(v, c.t.lm, c.t.lM, case)
+            if (fw != null) return sub[c.rang].mesurer(fw, fh)
+            if ((c.t?.js ?: s.ji ?: if (sub[c.rang].remplace) "s" else "x") == "x") return sub[c.rang].mesurer(large(max(0.0, lc)), fh)
             val t = sub[c.rang].mesurer(null, fh)
-            return if (t.l > lc) sub[c.rang].mesurer(lc, fh) else t
+            val voulue = large(min(t.l, lc))
+            return if (voulue != t.l) sub[c.rang].mesurer(voulue, fh) else t
         }
         // La hauteur du contenu d'une rangée ; « au moins » : rien pour ce qui défile ou se coupe.
         fun hauteurContenu(k: Int, auMoins: Boolean): Double = cases.filter { it.l == k && it.nl == 1 }.maxOfOrNull { c ->
             val m = marges(c.t, w)
             val mini = if (auMoins) c.t?.hm?.en(null, x) else null
-            (mini ?: if (auMoins && c.t?.retient == true) 0.0 else tailleItem(c, max(0.0, largeurCase(c) - m[1] - m[3])).h) + m[0] + m[2]
+            (mini ?: if (auMoins && c.t?.retient == true) 0.0 else tailleItem(c, max(0.0, largeurCase(c) - m[1] - m[3]), largeurCase(c)).h) + m[0] + m[2]
         } ?: 0.0
         for (k in hauteurs.indices) {
             val p = piste(k)

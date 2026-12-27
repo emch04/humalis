@@ -1206,15 +1206,15 @@ struct LayoutBoiteHumalis: Layout {
         var hauteurs = [CGFloat](repeating: 0, count: max(nl, definies.count))
         func largeurCase(_ c: Case) -> CGFloat { largeurs[c.c..<(c.c + c.nc)].reduce(0, +) + CGFloat(c.nc - 1) * ecartC }
         let ai = s.ai ?? "x"
-        func tailleItem(_ c: Case, _ lc: CGFloat) -> CGSize {
-            let j = c.t?.js ?? s.ji ?? "x"
-            let fw = c.t?.la?.en(lc, x)
-            if j == "x" || fw != nil {
-                return sub[c.i].sizeThatFits(ProposedViewSize(width: fw ?? max(0, lc), height: c.t?.ha?.en(nil, x)))
-            }
-            var t = sub[c.i].sizeThatFits(ProposedViewSize(width: nil, height: c.t?.ha?.en(nil, x)))
-            if t.width > lc { t = sub[c.i].sizeThatFits(ProposedViewSize(width: lc, height: c.t?.ha?.en(nil, x))) }
-            return t
+        // La largeur bornée compte dans la hauteur : un texte arrêté à la moitié de sa case prend plus de lignes. « place » : ce que visent les pourcentages.
+        func tailleItem(_ c: Case, _ lc: CGFloat, _ place: CGFloat) -> CGSize {
+            let fh = c.t?.ha?.en(nil, x)
+            func large(_ v: CGFloat) -> CGFloat { borne(v, c.t?.lm, c.t?.lM, place) }
+            if let fw = c.t?.la?.en(place, x) { return sub[c.i].sizeThatFits(ProposedViewSize(width: fw, height: fh)) }
+            if (c.t?.js ?? s.ji ?? "x") == "x" { return sub[c.i].sizeThatFits(ProposedViewSize(width: large(max(0, lc)), height: fh)) }
+            let t = sub[c.i].sizeThatFits(ProposedViewSize(width: nil, height: fh))
+            let voulue = large(min(t.width, lc))
+            return voulue != t.width ? sub[c.i].sizeThatFits(ProposedViewSize(width: voulue, height: fh)) : t
         }
         for k in hauteurs.indices {
             let p = piste(k) ?? PisteHumalis()
@@ -1222,7 +1222,7 @@ struct LayoutBoiteHumalis: Layout {
             if p.fr != nil && h != nil { continue }
             hauteurs[k] = cases.filter { $0.l == k && $0.nl == 1 }.map { c in
                 let m = marges(c.t, w)
-                return tailleItem(c, largeurCase(c)).height + m[0] + m[2]
+                return tailleItem(c, max(0, largeurCase(c) - m[1] - m[3]), largeurCase(c)).height + m[0] + m[2]
             }.max() ?? 0
         }
         let ecartsL = CGFloat(max(0, hauteurs.count - 1)) * ecartL
@@ -1260,6 +1260,8 @@ struct LayoutBoiteHumalis: Layout {
                 tw = t.width
                 if sansStyle && aS == "x" { th = t.height }
             }
+            // Une largeur bornée s'applique aussi à un élément étiré : il reste alors au début de sa case.
+            if fw == nil { tw = borne(tw, c.t?.lm, c.t?.lM, lc) }
             if aS != "x" && fh == nil { th = sub[c.i].sizeThatFits(ProposedViewSize(width: tw, height: nil)).height }
             var ox = px + m[3], oy = py + m[0]
             let jx = sansStyle && jS == "x" ? (s.ta ?? "s") : jS
