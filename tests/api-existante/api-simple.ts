@@ -71,7 +71,8 @@ export function jouerCs(application: Application, programme: string): string[] {
 /** Le même programme, lancé sans retenir l'essai : une API de l'essai lui-même peut lui répondre. Rend les lignes qui commencent par « § ». */
 /** « commandes » : une ligne « §§couper » fait l'action de ce nom, puis rend la main au programme (une ligne sur son entrée). */
 export async function lancerCs(application: Application, programme: string, ajouts: Record<string, string> = {}, commandes: Record<string, () => unknown> = {}): Promise<string[]> {
-  const dossier = preparerCs(application, programme, ajouts);
+  // Un seul fil, comme celui de l'écran dans l'application : deux réponses n'y écrivent jamais dans la même liste en même temps.
+  const dossier = preparerCs(application, `await new FilUnique();\n${programme}`, ajouts);
   try {
     return await new Promise((ok, rate) => {
       const p = spawn(DOTNET, ARGUMENTS_CS, { cwd: dossier, env: ENV_CS });
@@ -108,6 +109,17 @@ public static class Configuration { public static string Serveur = "http://127.0
 public static class Coffre { static readonly Dictionary<string, string> d = new(); public static string? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, string v) => d[c] = v; public static void Effacer(string c) => d.Remove(c); }
 public static class Messages { public static readonly List<string> Dits = new(); static readonly HashSet<string> restent = new(); public static bool EstMontre(string t, string g) => restent.Contains(t); public static void Retirer(string t, string g) => restent.Remove(t); public static void Afficher(string t, string g = "info", bool persistant = false) { Dits.Add(t); if (persistant) restent.Add(t); Console.WriteLine("message : " + t); } }
 public static class UI { public static void PasserDevant() { } public static Task OuvrirExterne(string u) => Task.CompletedTask; public static void Lancer(Func<Task> f) => _ = f(); }
+/// <summary>« await new FilUnique() » : la suite du programme, et tout ce qu'elle attend, revient toujours sur ce fil.</summary>
+public sealed class FilUnique : System.Threading.SynchronizationContext, System.Runtime.CompilerServices.INotifyCompletion
+{
+    readonly System.Collections.Concurrent.BlockingCollection<(System.Threading.SendOrPostCallback fait, object? etat)> file = new();
+    public FilUnique() => new System.Threading.Thread(() => { SetSynchronizationContext(this); foreach (var (fait, etat) in file.GetConsumingEnumerable()) fait(etat); }) { IsBackground = true }.Start();
+    public override void Post(System.Threading.SendOrPostCallback fait, object? etat) => file.Add((fait, etat));
+    public FilUnique GetAwaiter() => this;
+    public bool IsCompleted => false;
+    public void OnCompleted(Action suite) => Post(_ => suite(), null);
+    public void GetResult() { }
+}
 public static class Routeur { public static object? Page = "accueil"; }
 public static class Memoire { static readonly Dictionary<string, object?> v = new(); public static object? Lire(string c) => v.GetValueOrDefault(c); public static void Ecrire(string c, object? x) => v[c] = x; public static string Dossier = System.IO.Path.Combine(Environment.CurrentDirectory, "donnees"); }
 public interface ISuspendre { void Suspendre(); void Reprendre(); }

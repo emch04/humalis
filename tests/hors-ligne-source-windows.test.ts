@@ -37,13 +37,13 @@ foreach (var c in V.L(V.LireJson(${JSON.stringify(JSON.stringify(cas))})))
     expect(await jouer(`
 await OuvrirCompte("ada");
 var p = new Page(); await p.Charger(); Dire(p.Vue);
-Demander("couper");
+await Demander("couper");
 Dire(await p.Changer("Un")); Dire(await p.Changer("Lin")); await p.LireAvis("a1"); await p.Retirer("a2");
 Dire(p.Vue); Dire(string.Join("|", Messages.Dits.FindAll(m => m.StartsWith("Pas de réseau"))));
 var q = new Page(); await q.Charger(); Dire("rouverte : " + q.Vue);
 EnvoisDesSources.OublierPourEssai();
 var r = new Page(); await r.Charger(); Dire("mémoire vide : " + r.Vue);
-Demander("rallumer");
+await EnvoisDesSources.AuRepos(); await Demander("rallumer");
 await EnvoisDesSources.Reessayer();
 var t = new Page(); await t.Charger(); await Attendre(300); Dire("au retour : " + t.Vue + ", vues " + string.Join(">", System.Linq.Enumerable.Distinct(t.vues)));
 Dire("il reste " + EnvoisDesSources.Attendent);`)).toEqual([
@@ -58,13 +58,13 @@ Dire("il reste " + EnvoisDesSources.Attendent);`)).toEqual([
     const lues = await jouer(`
 await OuvrirCompte("ada");
 var p = new Page(); await p.Charger();
-Demander("perdre"); await p.LireAvis("a1"); await EnvoisDesSources.Reessayer(); await Attendre(200); Dire(p.Vue);
-Demander("refuser"); Dire(await p.Changer("Mauvais")); await Attendre(300); Dire(p.Vue);
-Demander("relais"); Dire(await p.Changer("Lin")); Dire("il reste " + EnvoisDesSources.Attendent); await EnvoisDesSources.Reessayer(); Dire("il reste " + EnvoisDesSources.Attendent);
-Demander("portail"); Dire(await p.Changer("Lin")); Dire("il reste " + EnvoisDesSources.Attendent); await EnvoisDesSources.Reessayer(); Dire("il reste " + EnvoisDesSources.Attendent);
-Demander("couper"); Dire(await p.Changer("Refusé")); var q = new Page(); await q.Charger(); Dire(q.Vue); Demander("rallumerEtRefuser");
+await Demander("perdre"); await p.LireAvis("a1"); await EnvoisDesSources.Reessayer(); await Attendre(200); Dire(p.Vue);
+await Demander("refuser"); Dire(await p.Changer("Mauvais")); await Attendre(300); Dire(p.Vue);
+await Demander("relais"); Dire(await p.Changer("Lin")); Dire("il reste " + EnvoisDesSources.Attendent); await EnvoisDesSources.Reessayer(); Dire("il reste " + EnvoisDesSources.Attendent);
+await Demander("portail"); Dire(await p.Changer("Lin")); Dire("il reste " + EnvoisDesSources.Attendent); await EnvoisDesSources.Reessayer(); Dire("il reste " + EnvoisDesSources.Attendent);
+await Demander("couper"); Dire(await p.Changer("Refusé")); var q = new Page(); await q.Charger(); Dire(q.Vue); await Demander("rallumerEtRefuser");
 await EnvoisDesSources.Reessayer(); await Attendre(400); Dire(q.Vue); Dire(string.Join("|", Messages.Dits.FindAll(m => m.StartsWith("Un envoi"))));
-Demander("cinqCents"); Dire(await p.Changer("Erreur")); await Attendre(300); Dire("il reste " + EnvoisDesSources.Attendent);`, {
+await Demander("cinqCents"); Dire(await p.Changer("Erreur")); await Attendre(300); Dire("il reste " + EnvoisDesSources.Attendent);`, {
       perdre: () => { s.suite.perdre = 1; }, refuser: () => { s.suite.refuser = [[422, { message: 'Ce nom est interdit' }]]; }, relais: () => { s.suite.refuser = [[502, 'Bad Gateway']]; }, portail: () => { s.suite.refuser = [[200, '<!DOCTYPE html><html><title>Wi-Fi</title></html>']]; },
       rallumerEtRefuser: async () => { s.suite.refuser = [[403, { message: 'Tu n’as plus ce droit.' }]]; await s.rallumer(); }, cinqCents: () => { s.suite.refuser = [[500, {}]]; },
     });
@@ -82,20 +82,20 @@ Demander("cinqCents"); Dire(await p.Changer("Erreur")); await Attendre(300); Dir
     const lues = await jouer(`
 await OuvrirCompte("ada");
 var p = new Page(); await p.Charger();
-Demander("couper"); Dire(await p.Changer("Lin"));
+await Demander("couper"); Dire(await p.Changer("Lin"));
 await Session.SeDeconnecter(); Dire("sorti, il reste " + EnvoisDesSources.Attendent);
-Demander("rallumer");
+await Demander("rallumer");
 await OuvrirCompte("bob"); await EnvoisDesSources.Reessayer();
 var q = new Page(); await q.Charger(); Dire("bob voit " + q.Vue);
-Demander("rienDAda");
+await Demander("rienDAda");
 await Session.SeDeconnecter(); await OuvrirCompte("ada"); await EnvoisDesSources.Reessayer();
 var r = new Page(); await r.Charger(); Dire("ada revient : " + r.Vue);
-Demander("couper"); await r.Changer("Zoé"); Demander("perimer"); Demander("rallumer");
+await Demander("couper"); await r.Changer("Zoé"); await Demander("perimer"); await Demander("rallumer");
 await EnvoisDesSources.Reessayer(); Dire("jeton renouvelé, il reste " + EnvoisDesSources.Attendent);
-Demander("couper"); await r.Changer("Eve");
+await Demander("couper"); await r.Changer("Eve");
 var f = System.IO.Directory.GetFiles(System.IO.Path.Combine(Memoire.Dossier, "envois"))[0];
 var o = System.IO.File.ReadAllBytes(f); Dire("lisible : " + System.Text.Encoding.Latin1.GetString(o).Contains("Eve")); o[o.Length / 2] ^= 1; System.IO.File.WriteAllBytes(f, o);
-EnvoisDesSources.OublierPourEssai(); Demander("rallumer"); await EnvoisDesSources.Reessayer(); Dire("file retouchée, il reste " + EnvoisDesSources.Attendent);
+EnvoisDesSources.OublierPourEssai(); await Demander("rallumer"); await EnvoisDesSources.Reessayer(); Dire("file retouchée, il reste " + EnvoisDesSources.Attendent);
 foreach (var (m, a) in new[] { ("DELETE", "compte"), ("POST", "avis/a1/lue/../../cles"), ("POST", "avis/../lue"), ("PATCH", "//ailleurs/profil"), ("POST", "avis/a1?x=/lue") }) EnvoisDesSources.AjouterPourEssai(m, a);
 await EnvoisDesSources.Reessayer(); Dire("hors de la liste blanche, il reste " + EnvoisDesSources.Attendent);`, {
       rienDAda: () => { expect(envois()).toEqual([]); }, perimer: () => { s.perimes.add('ada'); },
@@ -113,12 +113,12 @@ await OuvrirCompte("ada");
 _ = EnvoisDesSources.Demarrer();
 var p = new Page(); await p.Charger();
 foreach (var a in new[] { "avis/%2e%2e", "avis/%2E.", "avis/.%2e", "avis/.\\t.", "avis/A%2F..%2F..%2Fcompte", "avis/a%2f..", "avis/%00", "avis/%20..", "avis/a#b" }) EnvoisDesSources.AjouterPourEssai("DELETE", a);
-await EnvoisDesSources.Reessayer(); Dire("déguisées, il reste " + EnvoisDesSources.Attendent); Demander("rien");
-Demander("couper"); await p.Changer("Lin"); EnvoisDesSources.AvancerPourEssai(31536000000.0); Demander("rallumer");
+await EnvoisDesSources.Reessayer(); Dire("déguisées, il reste " + EnvoisDesSources.Attendent); await Demander("rien");
+await Demander("couper"); await p.Changer("Lin"); EnvoisDesSources.AvancerPourEssai(31536000000.0); await Demander("rallumer");
 await EnvoisDesSources.Reessayer(); Dire("heure juste, il reste " + EnvoisDesSources.Attendent);
-Demander("ailleurs"); EnvoisDesSources.AvancerPourEssai(31536000000.0); var q = new Page(); await q.Charger(); await Attendre(200); Dire("relue : " + q.Vue);
+await Demander("ailleurs"); EnvoisDesSources.AvancerPourEssai(31536000000.0); var q = new Page(); await q.Charger(); await Attendre(200); Dire("relue : " + q.Vue);
 int Gardes() => System.IO.Directory.GetFiles(System.IO.Path.Combine(Memoire.Dossier, "envois")).Length;
-Demander("couper"); await q.Changer("Secret"); Dire("gardés " + Gardes()); Demander("rallumer");
+await Demander("couper"); await q.Changer("Secret"); Dire("gardés " + Gardes()); await Demander("rallumer");
 await Session.SupprimerMonCompte(null); Dire("compte supprimé, gardés " + Gardes());`, {
       rien: () => { expect(envois()).toEqual([]); }, ailleurs: () => { s.compte('ada').nom = 'Ailleurs'; },
     });

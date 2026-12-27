@@ -2,6 +2,8 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import type { Application } from '../src/ri/types.js';
 
 const POUR_ESSAI = `    public static int Attendent => LaFile(Compte).Count;
+    /// <summary>L'essai commencé pendant la coupure a fini : le suivant trouvera le serveur.</summary>
+    public static async Task AuRepos() { while (depart is { } enCours) await enCours; }
     public static void OublierPourEssai() { lectures.Clear(); connus.Clear(); }
     /// <summary>L'heure de l'ordinateur avançait d'autant quand la file a été écrite.</summary>
     public static void AvancerPourEssai(double ms)
@@ -21,7 +23,8 @@ export const fichiersCs = (application: Application, retoucher: (code: string) =
 export const PAGE_CS = String.raw`
 void Dire(string t) => Console.WriteLine("§" + t);
 System.Threading.Tasks.Task Attendre(int ms) => System.Threading.Tasks.Task.Delay(ms);
-void Demander(string quoi) { Console.WriteLine("§§" + quoi); Console.ReadLine(); }
+/// Sans bloquer le fil de la page : dans l'application, les réponses continuent d'arriver pendant ce temps.
+System.Threading.Tasks.Task Demander(string quoi) { Console.WriteLine("§§" + quoi); return System.Threading.Tasks.Task.Run(Console.ReadLine); }
 async System.Threading.Tasks.Task OuvrirCompte(string x) => await Session.Ouvrir(V.FicheDe(("token", "jeton-" + x), ("refreshToken", "suite-" + x)));
 `;
 export const CLASSE_CS = String.raw`
