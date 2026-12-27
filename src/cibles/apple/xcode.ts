@@ -641,7 +641,7 @@ export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'ma
  * (HTTPS, Keychain) : TestFlight ne repose donc pas la question du chiffrement à chaque envoi.
  * `http://` reste permis sur le réseau local, seulement pour essayer contre un serveur de cet ordinateur.
  */
-export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; camera?: boolean; micro?: boolean; dictee?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
+export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; /** « parler en direct partout » : l'appel continue quand l'application passe derrière. */ voixPartout?: boolean; camera?: boolean; micro?: boolean; dictee?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
   const schemas = [...(usages.liens ? [{ nom: usages.liens.identifiant, schema: usages.liens.schema }] : []), ...(usages.schemaInterne ? [{ nom: `${usages.schemaInterne}.formes`, schema: usages.schemaInterne }] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -685,12 +685,17 @@ export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Part
 	<array>
 		<string>fetch</string>${usages.reunion ? `
 		<string>audio</string>
-		<string>voip</string>` : ''}
+		<string>voip</string>` : usages.voixPartout ? `
+		<string>audio</string>` : ''}
 	</array>` : usages.reunion ? `
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>voip</string>
+	</array>` : usages.voixPartout ? `
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
 	</array>` : ''}${serveurLocal ? `
 	<key>NSAppTransportSecurity</key>
 	<dict>

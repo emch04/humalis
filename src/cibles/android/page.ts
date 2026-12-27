@@ -551,7 +551,7 @@ export class GenerateurPage implements HoteActions {
       e.ligne('val vieHumalis = vieDePageHumalis()');
       e.ligne('val portee = vieHumalis.portee');
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
-      if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
+      if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocherAvecLaPage() } }');
       // Une réponse reçue peu à peu aussi : la connexion se ferme.
       if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) {
         e.ligne('val suites = garder { ReponsesOuvertesHumalis().also { s -> s.devant = { vieHumalis.devant() }; vieHumalis.aLaFin { s.arreter() } } }');

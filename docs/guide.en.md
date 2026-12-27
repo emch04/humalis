@@ -9331,13 +9331,62 @@ page "assistant" :
 - `avec conversation = c.id` adds a value when opening, to resume a conversation:
   `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`.
 - The microphone is requested at that moment, never before. One conversation is open at a time, and
-  leaving the page ends it.
+  leaving the page ends it. To keep it going, write `partout` (below).
 - The person's sign-in (`session astratra`) or a `jeton public` (public token) goes with the
   connection, never in the address.
 - The API speaks the `@astratra/live` protocol; it chooses the voice and the model.
 - It is the same on the web, the desktop, iPhone, iPad, Mac, Android and Windows. The browser or the
   system removes the speaker's echo; where it cannot, the microphone waits until the AI has
   finished, and `couper la parole` is there to interrupt it.
+
+**Keep the call going on other pages, and write during the call.** With `partout` (everywhere), leaving the page no longer
+hangs up: people move around the app, switch to another one, and the conversation goes on.
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+variable appel = rien avec partagee
+
+activite en direct "appel" :
+    titre "Assistant"
+    texte "Call in progress"
+
+page "assistant" :
+    titre "Assistant"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct partout avec "assistant/direct" de la source "api" dans appel
+    lien "Orders" vers "commandes"
+
+page "commandes" :
+    titre "Orders"
+    si appel n'est pas rien :
+        si appel.etat n'est pas "fini" :
+            champ "Message"
+            bouton "Envoyer"
+            quand l'utilisateur clique sur "Envoyer" :
+                ecrire champ "Message" pendant l'appel
+                vider champ "Message"
+            bouton "Raccrocher"
+            quand l'utilisateur clique sur "Raccrocher" :
+                raccrocher
+```
+
+| Sentence | What it does |
+|---|---|
+| `parler en direct partout avec … dans appel` | the conversation follows the person; `appel` is a variable at the top of the file, `avec partagee` |
+| `ecrire champ "Message" pendant l'appel` | sends a text (2,000 characters at most) as if it had been spoken: the AI answers out loud. Before the call opens or after it ends, nothing is sent |
+
+- `raccrocher`, `couper micro`, `activer micro`, `couper la parole` and `si micro est coupe` then work on every page.
+- The conversation ends when the person hangs up or signs out, when the API ends it (silence, limit, quota), and on the web when
+  they close or reload the site.
+- **Outside the app.** On iPhone and iPad, the sound goes on in the background. An `activite en direct` named after the variable
+  (`"appel"`) appears by itself on the lock screen and in the Dynamic Island, and goes away with the call. On Android, an "Ongoing call" notification stays visible with a
+  button to hang up: the system requires it to keep the microphone open. Closing the app hangs up.
 
 ### Reading an answer as it arrives
 

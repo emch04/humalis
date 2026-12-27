@@ -55,6 +55,7 @@ object CalculsVoixHumalis {
     const val MESSAGE_MAX = 256 * 1024
     const val ATTENTE_MAX = 300.0
     const val TEXTE_MAX = 4000
+    const val ECRIT_MAX = 2000
     const val OUVERTURE_MAX = 20000L
     const val SEUIL_INTERRUPTION = 0.35
 
@@ -112,14 +113,20 @@ object ConversationHumalis {
     var microCoupe by mutableStateOf(false)
         internal set
     private var enCours: EchangeHumalis? = null
+    /** « partout » : quitter la page ne termine pas la conversation. */
+    private var suitLaPersonne = false
     val active: Boolean get() = enCours?.fini == false
 
-    fun parler(source: SourceHumalis, adresse: String, parametres: List<Pair<String, String>>, surEtat: (Any?) -> Unit) {
+    /** « partout » : ce qui garde le micro quand l'application n'est plus à l'écran (AppelPartout.kt). */
+    fun parler(source: SourceHumalis, adresse: String, parametres: List<Pair<String, String>>, partout: ServiceAppelHumalis? = null, surEtat: (Any?) -> Unit) {
         if (active) return
+        suitLaPersonne = partout != null
         microCoupe = false
-        enCours = EchangeHumalis(source, adresse, parametres, surEtat).also { it.demarrer() }
+        enCours = EchangeHumalis(source, adresse, parametres, surEtat, partout).also { it.demarrer() }
     }
     fun raccrocher() { enCours?.terminer("raccroche") }
+    fun raccrocherAvecLaPage() { if (!suitLaPersonne) raccrocher() }
+    fun ecrire(texte: String) { enCours?.ecrire(texte) }
     fun couperMicro() { enCours?.micro(true) }
     fun activerMicro() { enCours?.micro(false) }
     fun couperParole() { enCours?.couperParole() }
@@ -138,7 +145,13 @@ object ConversationHumalis {
     }
 }
 
-private class EchangeHumalis(private val source: SourceHumalis, private val adresse: String, private val parametres: List<Pair<String, String>>, private val surEtat: (Any?) -> Unit) {
+/** Ce qui garde un appel hors de l'écran. */
+interface ServiceAppelHumalis {
+    suspend fun commencer()
+    fun finir()
+}
+
+private class EchangeHumalis(private val source: SourceHumalis, private val adresse: String, private val parametres: List<Pair<String, String>>, private val surEtat: (Any?) -> Unit, private val service: ServiceAppelHumalis?) {
     private companion object {
         // Une redirection n'est jamais suivie : elle porterait la session ailleurs.
         val client: OkHttpClient by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).pingInterval(20, TimeUnit.SECONDS).build() }
@@ -181,6 +194,8 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         principal.launch {
             if (!permission(Manifest.permission.RECORD_AUDIO)) return@launch terminer("micro refuse")
             if (fini) return@launch
+            service?.commencer()
+            if (fini) return@launch service?.finir() ?: Unit
             if (!son.demarrer { sons -> principal.launch { surMicro(sons) } }) return@launch terminer("indisponible")
             ouvrir()
         }
@@ -201,6 +216,8 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
             return
         }
         if (son.perdu) return terminer("indisponible")
+        // La conversation est celle d'une personne : elle ne survit pas à sa connexion.
+        if (partie != null && Session.jeton == null) return terminer("raccroche")
         if (etat == "ecoute" || etat == "parle") etat = voix()
         niveau = ((if (etat == "parle") son.niveauVoix() else if (muet) 0.0 else niveauMicro) * 100).roundToInt() / 100.0
         niveauMicro *= 0.6
@@ -332,6 +349,20 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         publier()
     }
 
+    /** « ecrire … pendant l'appel » : comme si c'était dit. Rien ne part avant l'ouverture, ni après la fin. */
+    fun ecrire(texte: String) {
+        val mots = texte.trim().take(CalculsVoixHumalis.ECRIT_MAX)
+        if (mots.isEmpty() || !prete || fini) return
+        envoyer("type" to "text", "text" to mots)
+        ignorer = false
+        nouvelEntendu = true
+        nouveauDit = true
+        entendu = CalculsVoixHumalis.finDuTexte(mots)
+        dit = ""
+        if (etat == "ecoute") etat = "reflechit"
+        publier()
+    }
+
     fun terminer(pourquoi: String) {
         if (fini) return
         fin = pourquoi
@@ -339,6 +370,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         niveau = 0.0
         tic?.cancel()
         son.arreter()
+        service?.finir()
         socket?.let {
             it.send("{\"type\":\"end\"}")
             it.close(1000, null)
@@ -545,6 +577,94 @@ object SonsHumalis {
             finir(lecteur)
             android.util.Log.w("Humalis", "le son « " + source + " » est introuvable dans l'application.")
         }
+    }
+}
+`;
+
+/**
+ * « parler en direct partout » : Android ne laisse le micro ouvert hors de l'écran qu'à un service au premier plan, avec sa
+ * notification. Elle rouvre l'application, et son bouton raccroche. Fermer l'application de la liste termine l'appel.
+ */
+export const APPEL_PARTOUT_KT = String.raw`// Produit par Humalis : un appel qui continue quand l'application n'est plus à l'écran (« parler en direct partout »).
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+
+object AppelPartoutHumalis : ServiceAppelHumalis {
+    /** Le service en marche ; il n'est arrêté qu'une fois sa notification posée, comme Android l'exige. */
+    internal var enMarche: AppelEnCoursHumalis? = null
+
+    override suspend fun commencer() {
+        // Sans la permission, l'appel continue quand même : la notification ne se voit simplement pas.
+        if (Build.VERSION.SDK_INT >= 33) permission(Manifest.permission.POST_NOTIFICATIONS)
+        // L'application vient de passer derrière : Android refuse, et l'appel vaut tant que l'écran est là.
+        try { ContextCompat.startForegroundService(Appli.contexte, Intent(Appli.contexte, AppelEnCoursHumalis::class.java)) } catch (_: IllegalStateException) { }
+    }
+
+    override fun finir() { enMarche?.stopSelf() }
+}
+
+class AppelEnCoursHumalis : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) startForeground(NUMERO, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(NUMERO, notification())
+        } catch (_: RuntimeException) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        AppelPartoutHumalis.enMarche = this
+        if (intent?.action == RACCROCHER) ConversationHumalis.raccrocher()
+        if (!ConversationHumalis.active) stopSelf()
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        ConversationHumalis.raccrocher()
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        if (AppelPartoutHumalis.enMarche === this) AppelPartoutHumalis.enMarche = null
+        super.onDestroy()
+    }
+
+    private fun notification(): Notification {
+        val francais = Configuration.LANGUE_ENVOYEE.startsWith("fr")
+        if (Build.VERSION.SDK_INT >= 26) {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(NotificationChannel(CANAL, if (francais) "Appel en cours" else "Ongoing call", NotificationManager.IMPORTANCE_LOW))
+        }
+        val ouvrir = PendingIntent.getActivity(this, NUMERO, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val finir = PendingIntent.getService(this, NUMERO, Intent(this, AppelEnCoursHumalis::class.java).setAction(RACCROCHER), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, CANAL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(if (francais) "Appel en cours" else "Ongoing call")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setUsesChronometer(true)
+            .setContentIntent(ouvrir)
+            .addAction(0, if (francais) "Raccrocher" else "Hang up", finir)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private companion object {
+        const val CANAL = "humalis_appel"
+        const val NUMERO = 7431
+        const val RACCROCHER = "humalis.RACCROCHER"
     }
 }
 `;

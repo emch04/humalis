@@ -187,7 +187,11 @@ export interface Application {
 
 /** Une phrase de conversation en direct, de son ou de fil. `parler` porte la source, l'adresse, les valeurs et la variable qui suit l'appel. */
 export type ActionVoixRI =
-  | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
+  | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string; partout?: true;
+      /** « activite en direct "appel" », du nom de la variable d'un appel « partout » : elle dure ce que dure l'appel. */
+      activite?: string }
+  /** « ecrire champ "Message" pendant l'appel » : l'IA répond à voix haute. */
+  | { type: 'voix'; operation: 'ecrire'; texte: Valeur }
   | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
   /** « arreter la dictee » ; `attendre` : la suite attend que le micro soit rendu (src/ri/micro.ts). */
   | { type: 'voix'; operation: 'arreterDictee'; attendre?: true }

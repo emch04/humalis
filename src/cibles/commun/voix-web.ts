@@ -4,11 +4,11 @@
  *
  * Le protocole est celui de `@astratra/live` : des messages JSON dans une WebSocket, le micro en PCM 16 bits à 16 kHz
  * (`audio`), la voix reçue en PCM 16 bits à 24 kHz. Le serveur choisit l'IA : rien ici ne la nomme.
- * Une seule conversation à la fois, qui finit quand la page se ferme.
+ * Une seule conversation à la fois, qui finit quand la page se ferme ; « partout », quand le site se ferme.
  */
 import type { ActionVoixRI, MorceauAdresseRI, Valeur } from '../../ri/types.js';
 
-export const NOMS_DIRECT = ['parlerEnDirect', 'raccrocherDirect', 'couperMicroDirect', 'activerMicroDirect', 'couperParoleDirect', 'microDirectCoupe', 'finirAvecLaPage', 'conversationOuverte'];
+export const NOMS_DIRECT = ['parlerEnDirect', 'raccrocherDirect', 'couperMicroDirect', 'activerMicroDirect', 'couperParoleDirect', 'ecrireDirect', 'microDirectCoupe', 'finirAvecLaPage', 'conversationOuverte'];
 export const NOMS_SONS = ['jouerSonSuivi', 'suivreUnSon', 'arreterLesSons', 'unSonJoue', 'filRemonte', 'allerEnBasDuFil', 'signalerFil'];
 
 const contient = (objet: unknown, motif: RegExp) => motif.test(JSON.stringify(objet) ?? '');
@@ -29,6 +29,7 @@ const VOIX_HZ = 24000;
 const MESSAGE_MAX = 256 * 1024;
 const ATTENTE_MAX = 300;
 const TEXTE_MAX = 4000;
+const ECRIT_MAX = 2000;
 const OUVERTURE_MAX = 20000;
 const TIC = 100;
 /**
@@ -260,17 +261,29 @@ export function converser({ ouvrir, moteur, surEtat, surMicroCoupe = () => {}, h
       ignorer = true;
       publier({ etat: 'ecoute' });
     },
+    /** « ecrire … pendant l'appel » : comme si c'était dit. Rien ne part avant l'ouverture, ni après la fin. */
+    ecrire(texte) {
+      const mots = String(texte ?? '').trim().slice(0, ECRIT_MAX);
+      if (mots === '' || !prete || etat.fin !== '') return;
+      envoyer({ type: 'text', text: mots });
+      ignorer = false;
+      nouvelEntendu = nouveauDit = true;
+      publier({ entendu: finDuTexte(mots), dit: '', ...(etat.etat === 'ecoute' ? { etat: 'reflechit' } : {}) });
+    },
   };
 }
 
 let enCours = null;
+/** « partout » : quitter la page ne termine pas la conversation. */
+let suitLaPersonne = false;
 const coupe = signal(false);
 export const microDirectCoupe = () => coupe.v;
 /** Une conversation tient le micro. */
 export const conversationOuverte = () => enCours !== null && !enCours.fini;
 /** « parler en direct avec … dans appel » : surEtat reçoit la fiche à chaque changement. */
-export function parlerEnDirect(source, adresse, parametres, surEtat) {
+export function parlerEnDirect(source, adresse, parametres, surEtat, partout = false) {
   if (enCours && !enCours.fini) return;
+  suitLaPersonne = partout;
   coupe.v = false;
   const audio = moteurAudio();
   const demarrer = audio.demarrer.bind(audio);
@@ -289,9 +302,12 @@ export const raccrocherDirect = () => { enCours?.raccrocher(); };
 export const couperMicroDirect = () => { enCours?.micro(true); };
 export const activerMicroDirect = () => { enCours?.micro(false); };
 export const couperParoleDirect = () => { enCours?.couperParole(); };
+export const ecrireDirect = (texte) => { enCours?.ecrire(texte); };
 /** La page (ou le composant) qui parle en direct se ferme : la conversation finit, le micro s'éteint. */
-export const finirAvecLaPage = () => nettoyer(raccrocherDirect);
+export const finirAvecLaPage = () => nettoyer(() => { if (!suitLaPersonne) raccrocherDirect(); });
 globalThis.addEventListener?.('pagehide', raccrocherDirect);
+// La conversation est celle d'une personne : elle ne survit pas à sa connexion.
+globalThis.addEventListener?.('humalis:deconnexion', raccrocherDirect);
 `;
 
 export const SONS_JS = String.raw`// Produit par Humalis : les sons en cours, et les fils que la personne a remontés.
@@ -361,7 +377,9 @@ export function ouvertureEnDirect(nom, adresse, parametres) {
 export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse: (a: { adresse: string; morceaux?: MorceauAdresseRI[] }) => string, variable: (nom: string) => string): string {
   switch (a.operation) {
     case 'parler':
-      return `parlerEnDirect(${JSON.stringify(a.source)}, ${adresse(a)}, { ${a.parametres.map((p) => `${JSON.stringify(p.cle)}: ${x(p.valeur)}`).join(', ')} }, (fiche) => { ${variable(a.variable)} = fiche; });`;
+      return `parlerEnDirect(${JSON.stringify(a.source)}, ${adresse(a)}, { ${a.parametres.map((p) => `${JSON.stringify(p.cle)}: ${x(p.valeur)}`).join(', ')} }, (fiche) => { ${variable(a.variable)} = fiche; }${a.partout ? ', true' : ''});`;
+    case 'ecrire':
+      return `ecrireDirect(${x(a.texte)});`;
     // « dicter » : le champ et l'attente dépendent de la page (moteur/page.ts).
     case 'dicter':
       return '';

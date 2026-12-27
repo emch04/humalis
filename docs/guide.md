@@ -9415,13 +9415,62 @@ page "assistant" :
 - `avec conversation = c.id` ajoute une valeur à l'ouverture, pour reprendre une conversation :
   `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`.
 - Le micro est demandé à ce moment, jamais avant. Une seule conversation est ouverte à la fois, et
-  quitter la page la termine.
+  quitter la page la termine. Pour qu'elle continue, écris `partout` (plus bas).
 - La connexion de la personne (`session astratra`) ou un `jeton public` part avec la connexion,
   jamais dans l'adresse.
 - L'API parle le protocole de `@astratra/live` ; elle choisit la voix et le modèle.
 - C'est pareil sur le web, le bureau, iPhone, iPad, Mac, Android et Windows. L'écho du haut-parleur
   est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que
   l'IA ait fini, et `couper la parole` reste là pour l'interrompre.
+
+**Continuer l'appel sur les autres pages, et écrire pendant l'appel.** Avec `partout`, quitter la page ne raccroche plus :
+la personne se promène dans l'application, passe à une autre, et la conversation continue.
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+variable appel = rien avec partagee
+
+activite en direct "appel" :
+    titre "Assistant"
+    texte "Appel en cours"
+
+page "assistant" :
+    titre "Assistant"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct partout avec "assistant/direct" de la source "api" dans appel
+    lien "Commandes" vers "commandes"
+
+page "commandes" :
+    titre "Commandes"
+    si appel n'est pas rien :
+        si appel.etat n'est pas "fini" :
+            champ "Message"
+            bouton "Envoyer"
+            quand l'utilisateur clique sur "Envoyer" :
+                ecrire champ "Message" pendant l'appel
+                vider champ "Message"
+            bouton "Raccrocher"
+            quand l'utilisateur clique sur "Raccrocher" :
+                raccrocher
+```
+
+| Phrase | Ce qu'elle donne |
+|---|---|
+| `parler en direct partout avec … dans appel` | la conversation suit la personne ; `appel` est une variable du haut du fichier, `avec partagee` |
+| `ecrire champ "Message" pendant l'appel` | envoie un texte (2 000 caractères au plus) comme s'il était dit : l'IA répond à voix haute. Avant l'ouverture ou après la fin, rien ne part |
+
+- `raccrocher`, `couper micro`, `activer micro`, `couper la parole` et `si micro est coupe` marchent alors sur toutes les pages.
+- La conversation finit quand la personne raccroche ou se déconnecte, quand l'API la termine (silence, limite, quota), et sur
+  le web quand elle ferme ou recharge le site.
+- **Hors de l'application.** Sur iPhone et iPad, le son continue en arrière-plan. Une `activite en direct` qui porte le nom de la
+  variable (`"appel"`) s'affiche toute seule sur l'écran verrouillé et dans l'îlot dynamique, et disparaît avec l'appel. Sur Android, une notification « Appel en cours » reste
+  affichée, avec un bouton pour raccrocher : le système l'exige pour laisser le micro ouvert. Fermer l'application raccroche.
 
 ### Lire une réponse peu à peu
 

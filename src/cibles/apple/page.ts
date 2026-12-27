@@ -1044,7 +1044,7 @@ export class GenerateurPage implements HotePage {
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
       const quittee = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...planificateursDuDepart(code).map((nom) => `${nom}.annuler()`), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\b/.test(code) ? ['suites.arreter()'] : [])];
       // Le micro et la caméra s'arrêtent dès que la page est couverte ; le reste attend son retour.
-      const couverte = [...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
+      const couverte = [...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocherAvecLaPage()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
       const fins = [...(couverte.length ? [`couverte: { ${couverte.join('; ')} }`] : []), ...(quittee.length ? [`quittee: { ${quittee.join('; ')} }`] : [])];
       if (fins.length > 0) e.ligne(`.finHumalis(${fins.join(', ')})`);
     });

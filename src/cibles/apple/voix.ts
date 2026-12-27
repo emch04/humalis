@@ -16,6 +16,7 @@ enum CalculsVoixHumalis {
     static let messageMax = 256 * 1024
     static let attenteMax = 300.0
     static let texteMax = 4000
+    static let ecritMax = 2000
     static let ouvertureMax = 20.0
     static let seuilInterruption = 0.35
 
@@ -108,14 +109,19 @@ struct MicroRefuseHumalis: Error {}
     static let commune = ConversationHumalis()
     fileprivate(set) var microCoupe = false
     @ObservationIgnored private var enCours: EchangeHumalis?
+    /** « partout » : couvrir ou quitter la page ne termine pas la conversation. */
+    @ObservationIgnored private var suitLaPersonne = false
     var active: Bool { enCours.map { !$0.fini } ?? false }
 
-    func parler(_ source: SourceHumalis, _ adresse: String, _ parametres: [(String, String)], moteur: MoteurVoixHumalis? = nil, surEtat: @escaping @MainActor (ValeurHumalis) -> Void) {
+    func parler(_ source: SourceHumalis, _ adresse: String, _ parametres: [(String, String)], partout: Bool = false, activite: (debut: @MainActor () -> Void, fin: @MainActor () -> Void)? = nil, moteur: MoteurVoixHumalis? = nil, surEtat: @escaping @MainActor (ValeurHumalis) -> Void) {
         if active { return }
+        suitLaPersonne = partout
         microCoupe = false
-        enCours = EchangeHumalis(source: source, adresse: adresse, parametres: parametres, moteur: moteur ?? SonDirectHumalis(), surEtat: surEtat)
+        enCours = EchangeHumalis(source: source, adresse: adresse, parametres: parametres, moteur: moteur ?? SonDirectHumalis(), activite: activite, surEtat: surEtat)
     }
     func raccrocher() { enCours?.terminer("raccroche") }
+    func raccrocherAvecLaPage() { if !suitLaPersonne { raccrocher() } }
+    func ecrire(_ texte: String) { enCours?.ecrire(texte) }
     func couperMicro() { enCours?.micro(coupe: true) }
     func activerMicro() { enCours?.micro(coupe: false) }
     func couperParole() { enCours?.couperParole() }
@@ -127,6 +133,8 @@ struct MicroRefuseHumalis: Error {}
     private let parametres: [(String, String)]
     private let moteur: MoteurVoixHumalis
     private let surEtat: @MainActor (ValeurHumalis) -> Void
+    /** L'activité en direct (écran verrouillé, îlot dynamique) commence quand l'appel est ouvert, et finit avec lui. */
+    private var activite: (debut: @MainActor () -> Void, fin: @MainActor () -> Void)?
     private var etat = "connexion", entendu = "", dit = "", niveau = 0.0, fin = ""
     private var publie: [String: ValeurHumalis] = [:]
     private var tache: URLSessionWebSocketTask?
@@ -139,11 +147,12 @@ struct MicroRefuseHumalis: Error {}
     private var tic: Task<Void, Never>?
     var fini: Bool { fin != "" }
 
-    init(source: SourceHumalis, adresse: String, parametres: [(String, String)], moteur: MoteurVoixHumalis, surEtat: @escaping @MainActor (ValeurHumalis) -> Void) {
+    init(source: SourceHumalis, adresse: String, parametres: [(String, String)], moteur: MoteurVoixHumalis, activite: (debut: @MainActor () -> Void, fin: @MainActor () -> Void)? = nil, surEtat: @escaping @MainActor (ValeurHumalis) -> Void) {
         self.source = source
         self.adresse = adresse
         self.parametres = parametres
         self.moteur = moteur
+        self.activite = activite
         self.surEtat = surEtat
         moteur.quandPerdu = { [weak self] in self?.terminer("indisponible") }
         publier()
@@ -183,12 +192,15 @@ struct MicroRefuseHumalis: Error {}
             if tache != nil, ouverteA.map({ Self.maintenant() - $0 > CalculsVoixHumalis.ouvertureMax }) ?? false { terminer("indisponible") }
             return
         }
+        // La conversation est celle d'une personne : elle ne survit pas à sa connexion.
+        if partie != nil, Session.commun.jeton == nil { return terminer("raccroche") }
         if etat == "ecoute" || etat == "parle" { etat = voix() }
         niveau = ((etat == "parle" ? moteur.niveauVoix : muet ? 0 : niveauMicro) * 100).rounded() / 100
         niveauMicro *= 0.6
         publier()
     }
     private var ouverteA: Double?
+    private var commencee = false
 
     /** L'hôte est toujours celui de la source ; un jeton ne va jamais dans l'adresse. */
     static func adresse(_ source: SourceHumalis, _ adresse: String, _ parametres: [(String, String)]) throws -> URL {
@@ -276,6 +288,7 @@ struct MicroRefuseHumalis: Error {}
         func texte(_ cle: String) -> String { if case .texte(let t)? = champs[cle] { return t } else { return "" } }
         switch texte("type") {
         case "ready":
+            if !prete, !commencee { commencee = true; activite?.debut() }
             prete = true
             if muet { envoyer(["type": "mute"]) }
             etat = voix()
@@ -329,6 +342,20 @@ struct MicroRefuseHumalis: Error {}
         publier()
     }
 
+    /** « ecrire … pendant l'appel » : comme si c'était dit. Rien ne part avant l'ouverture, ni après la fin. */
+    func ecrire(_ texte: String) {
+        let mots = String(texte.trimmingCharacters(in: .whitespacesAndNewlines).prefix(CalculsVoixHumalis.ecritMax))
+        if mots.isEmpty || !prete || fini { return }
+        envoyer(["type": "text", "text": mots])
+        ignorer = false
+        nouvelEntendu = true
+        nouveauDit = true
+        entendu = CalculsVoixHumalis.finDuTexte(mots)
+        dit = ""
+        if etat == "ecoute" { etat = "reflechit" }
+        publier()
+    }
+
     func terminer(_ pourquoi: String) {
         if fini { return }
         fin = pourquoi
@@ -336,6 +363,8 @@ struct MicroRefuseHumalis: Error {}
         niveau = 0
         tic?.cancel()
         moteur.arreter()
+        if commencee { activite?.fin() }
+        activite = nil
         if let t = tache {
             tache = nil
             t.send(.string("{\"type\":\"end\"}")) { _ in t.cancel(with: .normalClosure, reason: nil) }

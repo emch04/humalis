@@ -118,9 +118,12 @@ export class EcrivainActions {
             const cible = this.variable(a.variable);
             if (!cible) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
             const valeurs = a.parametres.map((p) => `${chaineKotlin(p.cle)} to ${p.valeur.type === 'texte' ? this.v.t(p.valeur) : `parametre(${this.v.x(p.valeur)})`}`);
-            e.ligne(`ConversationHumalis.parler(Sources.${nomKotlin(a.source)}, ${this.adresse(a)}, ${valeurs.length ? `listOf(${valeurs.join(', ')})` : 'emptyList()'}) { fiche -> ${cible} = fiche }`);
+            e.ligne(`ConversationHumalis.parler(Sources.${nomKotlin(a.source)}, ${this.adresse(a)}, ${valeurs.length ? `listOf(${valeurs.join(', ')})` : 'emptyList()'}${a.partout ? ', partout = AppelPartoutHumalis' : ''}) { fiche -> ${cible} = fiche }`);
             return;
           }
+          case 'ecrire':
+            e.ligne(`ConversationHumalis.ecrire(${this.v.t(a.texte)})`);
+            return;
           // « dicter dans champ "Message" » (Dictee.kt) : la suite de l'événement attend la fin de la dictée.
           case 'dicter': {
             const cible = a.champ !== undefined ? this.v.portee.champs.get(a.champ)?.variable : this.variable(a.variable!);

@@ -27,6 +27,7 @@ public static class CalculsVoixHumalis
     public const int MessageMax = 256 * 1024;
     public const double AttenteMax = 300;
     public const int TexteMax = 4000;
+    public const int EcritMax = 2000;
     public const int OuvertureMax = 20000;
     public const double SeuilInterruption = 0.35;
 
@@ -117,14 +118,16 @@ public static class ConversationHumalis
     public static readonly Signal MicroCoupe = new(false);
     public static Func<IMoteurVoixHumalis> Moteur = () => new SonDirectHumalis();
     private static EchangeHumalis? enCours;
+    private static bool suitLaPersonne;
 
-    /// <summary>La conversation finit avec la page qui l'a ouverte.</summary>
+    /// <summary>La conversation finit avec la page qui l'a ouverte, sauf « partout ».</summary>
     public static readonly IDisposable DeLaPage = new Fermeture();
-    private sealed class Fermeture : IDisposable { public void Dispose() => Raccrocher(); }
+    private sealed class Fermeture : IDisposable { public void Dispose() { if (!suitLaPersonne) Raccrocher(); } }
 
-    public static void Parler(Source source, string adresse, (string cle, object? valeur)[] parametres, Action<object?> surEtat)
+    public static void Parler(Source source, string adresse, (string cle, object? valeur)[] parametres, Action<object?> surEtat, bool partout = false)
     {
         if (enCours is { Fini: false }) return;
+        suitLaPersonne = partout;
         MicroCoupe.Ecrire(false);
         enCours = new EchangeHumalis(source, adresse, parametres, surEtat, Moteur());
         _ = enCours.Demarrer();
@@ -136,6 +139,7 @@ public static class ConversationHumalis
     public static void CouperMicro() => enCours?.Micro(true);
     public static void ActiverMicro() => enCours?.Micro(false);
     public static void CouperParole() => enCours?.CouperParole();
+    public static void Ecrire(string texte) => enCours?.EcrirePendant(texte);
 
     /// <summary>L'hôte est toujours celui de la source ; un jeton ne va jamais dans l'adresse.</summary>
     public static Uri? Adresse(Source source, string adresse, IEnumerable<(string cle, object? valeur)> parametres)
@@ -227,6 +231,8 @@ internal sealed class EchangeHumalis
             if (Fini) return;
             if (son.Perdu) { Terminer("indisponible"); return; }
             if (!prete) continue;
+            // La conversation est celle d'une personne : elle ne survit pas à sa connexion.
+            if (partie is not null && Session.Jeton is null) { Terminer("raccroche"); return; }
             if (etat is "ecoute" or "parle") etat = Voix();
             niveau = Math.Round(etat == "parle" ? son.NiveauVoix : muet ? 0 : niveauMicro, 2);
             niveauMicro *= 0.6;
@@ -415,6 +421,21 @@ internal sealed class EchangeHumalis
         son.Vider();
         ignorer = true;
         etat = "ecoute";
+        Publier();
+    }
+
+    /// <summary>« ecrire … pendant l'appel » : comme si c'était dit. Rien ne part avant l'ouverture, ni après la fin.</summary>
+    public void EcrirePendant(string texte)
+    {
+        var mots = texte.Trim();
+        if (mots.Length > CalculsVoixHumalis.EcritMax) mots = mots[..CalculsVoixHumalis.EcritMax];
+        if (mots == "" || !prete || Fini) return;
+        Envoyer(("type", "text"), ("text", mots));
+        ignorer = false;
+        nouvelEntendu = nouveauDit = true;
+        entendu = CalculsVoixHumalis.FinDuTexte(mots);
+        dit = "";
+        if (etat == "ecoute") etat = "reflechit";
         Publier();
     }
 

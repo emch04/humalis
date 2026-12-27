@@ -7,6 +7,7 @@
  *
  * Dans une page :
  *     parler en direct avec "assistant/direct" de la source "api" dans appel [avec conversation = c.id]
+ *     parler en direct partout avec …      ecrire champ "Message" pendant l'appel
  *     raccrocher      couper micro      activer micro      couper la parole      si micro est coupe :
  *     si un son joue :      arreter le son
  *     si "fil" est remonte :      aller en bas de "fil"
@@ -23,7 +24,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import { estLeMot } from './parser.js';
 import { LANGUES, langueDuMot } from '../i18n/langues.js';
 
-export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil' | 'arreterEnregistrement' | 'arreterReponse' | 'dicter' | 'arreterDictee';
+export type OperationVoix = 'parler' | 'ecrire' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil' | 'arreterEnregistrement' | 'arreterReponse' | 'dicter' | 'arreterDictee';
 
 export interface ActionVoix {
   type: 'ActionVoix';
@@ -34,6 +35,10 @@ export interface ActionVoix {
   morceaux?: MorceauAdresse[];
   parametres?: { cle: string; valeur: Expression }[];
   variable?: string;
+  /** « parler en direct partout » : quitter la page, ou l'application, ne termine pas la conversation. */
+  partout?: true;
+  /** « ecrire champ "Message" pendant l'appel ». */
+  texte?: Expression;
   /** « dicter dans champ "Message" » (ou `variable`), « en anglais », « sinon en ligne ». */
   champ?: Expression;
   langue?: string;
@@ -78,6 +83,8 @@ interface Outils {
 function analyserParler(flux: FluxTokens, outils: Outils): ActionVoix {
   const { ligne } = flux.actuel();
   for (let i = 0; i < 3; i++) flux.avancer();
+  const partout = estLeMot(flux.actuel(), 'partout');
+  if (partout) flux.avancer();
   if (!estAvec(flux)) throw new ErreurSyntaxique(`il manque la route de la conversation : ${EXEMPLE}`, ligne);
   flux.avancer();
   const { adresse, morceaux } = outils.adresse(flux, `la route de la conversation entre guillemets : ${EXEMPLE}`);
@@ -104,7 +111,21 @@ function analyserParler(flux: FluxTokens, outils: Outils): ActionVoix {
     }
   }
   if (variable === undefined) throw new ErreurSyntaxique(`il manque « dans » et la variable qui suit l'appel : ${EXEMPLE}`, ligne);
-  return { type: 'ActionVoix', operation: 'parler', source, adresse, ...(morceaux ? { morceaux } : {}), parametres, variable, ligne };
+  return { type: 'ActionVoix', operation: 'parler', source, adresse, ...(morceaux ? { morceaux } : {}), parametres, variable, ...(partout ? { partout } : {}), ligne };
+}
+
+/** « ecrire … pendant l'appel » : la ligne finit par ces mots (« ecrire … dans le fichier "…" » garde les siens). */
+function analyserEcrire(flux: FluxTokens, outils: Outils): ActionVoix | undefined {
+  if (!estLeMot(flux.actuel(), 'ecrire')) return undefined;
+  let fin = 1;
+  while (!finDeLigne(flux.regarder(fin))) fin++;
+  if (fin < 4 || !estLeMot(flux.regarder(fin - 2), 'pendant') || !estLeMot(flux.regarder(fin - 1), 'appel')) return undefined;
+  const { ligne } = flux.avancer();
+  const texte = outils.expression(flux);
+  if (!suite(flux, 'pendant', 'appel')) throw new ErreurSyntaxique('on écrit : ecrire champ "Message" pendant l\'appel', ligne);
+  flux.avancer();
+  flux.avancer();
+  return { type: 'ActionVoix', operation: 'ecrire', texte, ligne };
 }
 
 const DICTER = 'dicter dans champ "Message"';
@@ -143,11 +164,12 @@ const PHRASES_ENTRE_PERSONNES = [['appeler', 'en'], ['decrocher'], ['refuser', '
 
 /**
  * « raccrocher », « couper micro »… servent aux deux sortes d'appel. Dans la page (ou le composant) qui parle en
- * direct, ils visent la conversation. Ailleurs, l'appel entre personnes ; et la conversation encore dans un fichier
+ * direct, ils visent la conversation ; dans toutes les pages, si elle s'ouvre « partout ». Ailleurs, l'appel entre personnes ; et la conversation encore dans un fichier
  * qui n'a ni appel, ni réunion, ni serveur (le composant d'une page, rangé à part).
  */
 function viseLaConversation(flux: FluxTokens): boolean {
   if (flux.contient(['parler', 'en', 'direct'], 'bloc')) return true;
+  if (flux.contient(['parler', 'en', 'direct', 'partout'], 'tout') && !PHRASES_ENTRE_PERSONNES.some((mots) => flux.contient(mots, 'bloc'))) return true;
   if (PHRASES_ENTRE_PERSONNES.some((mots) => flux.contient(mots, 'tout'))) return false;
   return flux.contient(['parler', 'en', 'direct'], 'tout') || !flux.contient(['serveur', '""'], 'tout');
 }
@@ -162,6 +184,8 @@ const GESTES: [string[], OperationVoix][] = [
 export function analyserActionVoix(flux: FluxTokens, outils: Outils, deLaPersonne: boolean): ActionVoix | undefined {
   const { ligne } = flux.actuel();
   if (suite(flux, 'parler', 'en', 'direct')) return analyserParler(flux, outils);
+  const ecrite = analyserEcrire(flux, outils);
+  if (ecrite) return ecrite;
   if (estLeMot(flux.actuel(), 'dicter') && ['en', 'dans', 'champ'].some((m) => estLeMot(flux.regarder(1), m))) return analyserDictee(flux, outils);
   const seule = (operation: OperationVoix, ...mots: string[]): ActionVoix | undefined => {
     if (!suite(flux, ...mots) || !finDeLigne(flux.regarder(mots.length))) return undefined;

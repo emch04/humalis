@@ -134,6 +134,32 @@ describe('la conversation, côté web', () => {
     expect(s.joues).toHaveLength(2);
   });
 
+  it('écrire pendant l\'appel : le texte part, il s\'affiche, et la réponse se joue même après « couper la parole »', async () => {
+    const s = await prete();
+    s.recevoir({ type: 'said', text: 'Je parle' });
+    s.recevoir({ type: 'audio', data: son(1, 2) });
+    s.conversation.couperParole();
+    s.conversation.ecrire('  Et le serveur ?  ');
+    expect(s.socket!.envoyes.at(-1)).toEqual({ type: 'text', text: 'Et le serveur ?' });
+    expect(s.fiche).toMatchObject({ etat: 'reflechit', entendu: 'Et le serveur ?', dit: '' });
+    s.recevoir({ type: 'audio', data: son(3, 4) });
+    expect(s.joues).toHaveLength(2);
+    s.recevoir({ type: 'heard', text: 'Merci' });
+    expect(s.fiche.entendu).toBe('Merci');
+    const n = s.socket!.envoyes.length;
+    for (const vide of ['', '   ', null, undefined]) s.conversation.ecrire(vide);
+    expect(s.socket!.envoyes).toHaveLength(n);
+    s.conversation.ecrire('a'.repeat(5000));
+    expect(s.socket!.envoyes.at(-1).text).toHaveLength(2000);
+    s.conversation.raccrocher();
+    s.conversation.ecrire('trop tard');
+    expect(s.socket!.envoyes.at(-1)).toEqual({ type: 'end' });
+    const tot = scene();
+    await tot.conversation.pret;
+    tot.conversation.ecrire('trop tôt');
+    expect(tot.socket!.envoyes).toEqual([]);
+  });
+
   it('chaque fin a sa raison, et le micro s\'éteint toujours', async () => {
     const fin = async (code: number, raison?: string, avant = true) => {
       const s = scene();

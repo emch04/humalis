@@ -214,7 +214,7 @@ ${avec.iaGguf ? `
 ` : ''}`;
 }
 
-export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { etatReseau?: boolean; photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
+export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { etatReseau?: boolean; appelPartout?: boolean; photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
   const permissions = [...new Set([
     ...(reseau ? ['android.permission.INTERNET'] : []),
     ...(besoins.etatReseau ? ['android.permission.ACCESS_NETWORK_STATE'] : []),
@@ -225,6 +225,8 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
     ...(besoins.camera ? ['android.permission.CAMERA'] : []),
     // Les réunions : la sortie du son (haut-parleur, écouteurs) se règle pendant l'appel.
     ...(besoins.audio ? ['android.permission.MODIFY_AUDIO_SETTINGS'] : []),
+    // « parler en direct partout » : le micro reste ouvert hors de l'écran.
+    ...(besoins.appelPartout ? ['android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MICROPHONE', 'android.permission.POST_NOTIFICATIONS'] : []),
     ...(formes?.permissions ?? []),
   ])];
   const service = besoins.notifications
@@ -313,7 +315,11 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
         <provider
             android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="\${applicationId}.onnxruntime_telemetry_initializer"
-            tools:node="remove" />` : ''}${fournisseur}${service}${formes?.application ?? ''}
+            tools:node="remove" />` : ''}${fournisseur}${service}${besoins.appelPartout ? `
+        <service
+            android:name=".AppelEnCoursHumalis"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />` : ''}${formes?.application ?? ''}
     </application>
 </manifest>
 `;

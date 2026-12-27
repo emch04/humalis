@@ -59,6 +59,24 @@ const SANS = `page "accueil" :
     quand l'utilisateur clique sur "Son" :
         jouer le son "ding.mp3"
 `;
+const PARTOUT = `source "api" :
+    adresse "https://api.exemple.org/v1"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+variable appel = rien avec partagee
+
+page "accueil" :
+    titre "Assistant"
+    champ "Message"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct partout avec "assistant/direct" de la source "api" dans appel
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        ecrire champ "Message" pendant l'appel
+`;
 type Generer = (a: never, o: never) => { fichiers: Map<string, unknown>; diagnostics: { gravite: string; message: string }[] };
 const projet = (generer: unknown, source: string) => {
   const r = (generer as Generer)(compiler(source).application as never, { nom: 'Essai', source: 'essai.humalis' } as never);
@@ -76,7 +94,7 @@ describe('parler en direct : le code produit pour les applications', () => {
     expect(p.fichier('AndroidManifest.xml')).toContain('android.permission.MODIFY_AUDIO_SETTINGS');
     expect(p.fichier('app/build.gradle.kts')).toContain('com.squareup.okhttp3:okhttp');
     expect(p.tout).toContain('ConversationHumalis.parler(Sources.api, "assistant/direct", listOf("conversation" to "c1")) { fiche -> appel = fiche }');
-    expect(p.tout).toContain('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
+    expect(p.tout).toContain('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocherAvecLaPage() } }');
     expect(p.tout).toMatch(/depuisLeBas = true, suiviPar = FilsHumalis\.fil\("[^"]+"\)/);
     expect(p.fichier('/Jeux.kt')).toContain('if (SONS_SUIVIS) return SonsHumalis.jouer(');
     const sans = projet(genererProjetAndroid, SANS);
@@ -105,11 +123,40 @@ describe('parler en direct : le code produit pour les applications', () => {
     expect(p.fichier('Humalis/Voix.swift')).toContain('final class ConversationHumalis');
     expect(p.fichier('Humalis/Sons.swift')).toContain('SonsHumalis');
     expect(p.tout).toContain('NSMicrophoneUsageDescription');
-    expect(p.tout).toContain('ConversationHumalis.commune.raccrocher()');
+    expect(p.tout).toContain('ConversationHumalis.commune.raccrocherAvecLaPage()');
     expect(p.tout).toContain('suiviPar: FilsHumalis.communs.fil(');
+    expect(p.tout).not.toContain('UIBackgroundModes');
     const sans = projet(genererProjetApple, SANS);
     expect(sans.fichier('Humalis/Voix.swift')).toBeUndefined();
     expect(sans.tout).not.toContain('NSMicrophoneUsageDescription');
+  });
+});
+
+describe('parler en direct partout : ce que chaque application demande au système', () => {
+  it('Android : un service au premier plan pour le micro, sa notification, et rien sans « partout »', () => {
+    const p = projet(genererProjetAndroid, PARTOUT);
+    expect(p.tout).toContain('emptyList(), partout = AppelPartoutHumalis) { fiche -> ');
+    expect(p.tout).toMatch(/ConversationHumalis\.ecrire\(/);
+    expect(p.fichier('/AppelPartout.kt')).toContain('FOREGROUND_SERVICE_TYPE_MICROPHONE');
+    const m = p.fichier('AndroidManifest.xml')!;
+    for (const x of ['FOREGROUND_SERVICE"', 'FOREGROUND_SERVICE_MICROPHONE"', 'POST_NOTIFICATIONS"', 'android:name=".AppelEnCoursHumalis"', 'android:foregroundServiceType="microphone"']) expect(m).toContain(x);
+    const sans = projet(genererProjetAndroid, PROGRAMME);
+    expect(sans.fichier('/AppelPartout.kt')).toBeUndefined();
+    expect(sans.fichier('AndroidManifest.xml')).not.toMatch(/FOREGROUND_SERVICE|AppelEnCours/);
+  });
+  it('iPhone : le son en arrière-plan ; Windows : la page ne raccroche pas', () => {
+    const p = projet(genererProjetApple, PARTOUT);
+    expect(p.tout).toContain(', partout: true) { fiche in');
+    expect(p.tout).toMatch(/UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>\s*<\/array>/);
+    expect(p.tout).toContain('ConversationHumalis.commune.ecrire(');
+    expect(p.tout).not.toContain('ActivitesHumalis.commencer("appel"');
+    // L'activité en direct du nom de la variable : elle suit l'appel, et ne reste pas après une application arrêtée.
+    const avec = projet(genererProjetApple, `activite en direct "appel" :\n    titre "Assistant"\n    texte "Appel en cours"\n\n${PARTOUT}`);
+    expect(avec.tout).toContain('partout: true, activite: (debut: { Task { await ActivitesHumalis.commencer("appel", discret: true) } }, fin: { Task { await ActivitesHumalis.terminer("appel") } })) { fiche in');
+    expect(avec.tout).toMatch(/\.task \{ await ActivitesHumalis\.terminer\("appel"\)/);
+    const w = projet(genererProjetWindows, PARTOUT);
+    expect(w.tout).toContain(', partout: true);');
+    expect(w.tout).toContain('ConversationHumalis.Ecrire(V.T(');
   });
 });
 
@@ -150,6 +197,8 @@ const ATTENDU = [
   '§ quota : fini quota',
   '§ coupure : fini reseau',
   '§ jeton : ecoute, renouvelé 1',
+  '§ partout : ecoute, reflechit [Et les serveurs ?]',
+  '§ sans connexion : fini raccroche',
   '§ étrangères : aucune aucune aucune',
   '§ paroles : 199 entière, …mot0024 à fin, 316',
 ];
@@ -174,14 +223,16 @@ function verifier(r: Awaited<ReturnType<typeof jouer>>): void {
   expect(r.lignes).toEqual(ATTENDU);
   const c = r.s.conversations;
   // Le refus du micro et les adresses étrangères n'ouvrent aucune connexion.
-  expect(c.map((x) => new URL(x.url, 'http://x').searchParams.get('conversation'))).toEqual(['complete', 'demesure', 'abime', 'silence', 'quota', 'coupure', 'jeton', 'jeton']);
+  expect(c.map((x) => new URL(x.url, 'http://x').searchParams.get('conversation'))).toEqual(['complete', 'demesure', 'abime', 'silence', 'quota', 'coupure', 'jeton', 'jeton', 'partout']);
   for (const x of c) {
     expect(x.url).not.toMatch(/jeton-secret/);
     expect(x.url).toContain('lang=fr');
     expect(x.entetes.authorization).toMatch(/^Bearer jeton-secret-\d$/);
   }
-  expect(c.at(-2)!.entetes.authorization).toBe('Bearer jeton-secret-1');
-  expect(c.at(-1)!.entetes.authorization).toBe('Bearer jeton-secret-2');
+  expect(c.at(-3)!.entetes.authorization).toBe('Bearer jeton-secret-1');
+  // La page quittée n'a rien fermé, et l'écrit est parti une fois ; ni le vide, ni ce qui vient après la fin.
+  expect(c.at(-1)!.recus.filter((m) => m.type === 'text')).toEqual([{ type: 'text', text: 'Et les serveurs ?' }]);
+  expect(c.at(-2)!.entetes.authorization).toBe('Bearer jeton-secret-2');
   // Le micro coupé n'envoie plus rien ; la conversation se termine par « end ».
   const types = c[0]!.recus.map((m) => m.type);
   expect(types.slice(types.indexOf('mute'))).toEqual(['mute', 'end']);
@@ -270,7 +321,8 @@ public static class V
 public static class Session
 {
     public static int Renouvellements;
-    public static string? Jeton => "jeton-secret-" + (Renouvellements + 1);
+    public static bool Absente;
+    public static string? Jeton => Absente ? null : "jeton-secret-" + (Renouvellements + 1);
     public static Task<string?> JetonNeuf(string? parti) { Renouvellements++; return Task.FromResult(Jeton); }
 }
 `;
@@ -372,6 +424,21 @@ public static class Programme
         Console.WriteLine("§ jeton : " + Lu("etat") + ", renouvelé " + Session.Renouvellements);
         ConversationHumalis.Raccrocher();
         await Task.Delay(100);
+        ConversationHumalis.Parler(source, "assistant/direct", new (string, object?)[] { ("conversation", "partout") }, f => appel = f, partout: true);
+        await Jusqua(() => Lu("etat") == "ecoute");
+        ConversationHumalis.DeLaPage.Dispose();
+        await Task.Delay(150);
+        var apres = Lu("etat");
+        ConversationHumalis.Ecrire("  ");
+        ConversationHumalis.Ecrire(" Et les serveurs ? ");
+        Console.WriteLine("§ partout : " + apres + ", " + Lu("etat") + " [" + Lu("entendu") + "]");
+        await Task.Delay(100);
+        Session.Absente = true;
+        await Fini();
+        ConversationHumalis.Ecrire("trop tard");
+        Session.Absente = false;
+        Console.WriteLine("§ sans connexion : " + Lu("etat") + " " + Lu("fin"));
+        await Task.Delay(100);
         string A(string adresse) => ConversationHumalis.Adresse(source, adresse, Array.Empty<(string, object?)>()) is { } u && u.Host != "127.0.0.1" ? u.ToString() : "aucune";
         Console.WriteLine("§ étrangères : " + A("https://ailleurs.exemple/x") + " " + A("//ailleurs.exemple/x") + " " + A("@ailleurs.exemple/x"));
 
@@ -409,7 +476,8 @@ enum Configuration { static let langueEnvoyee = "fr" }
 @MainActor final class Session {
     static let commun = Session()
     var renouvellements = 0
-    var jeton: String? { "jeton-secret-\(renouvellements + 1)" }
+    var absente = false
+    var jeton: String? { absente ? nil : "jeton-secret-\(renouvellements + 1)" }
     func jetonNeuf(_ parti: String?) async -> String? { renouvellements += 1; return jeton }
 }
 @MainActor final class Serveur { static let commun = Serveur(); let sessionReseau = URLSession(configuration: .ephemeral) }
@@ -480,6 +548,23 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     ouvrir("jeton"); await jusqua { lu("etat") == "ecoute" }
     print("§ jeton : \(lu("etat")), renouvelé \(Session.commun.renouvellements)")
     c.raccrocher()
+    await pause(100)
+    var vie: [String] = []
+    c.parler(source, "assistant/direct", [("conversation", "partout")], partout: true, activite: (debut: { vie.append("debut") }, fin: { vie.append("fin") }), moteur: FauxSon()) { f in if case .fiche(let x) = f { Recu.appel = x } }
+    await jusqua { lu("etat") == "ecoute" }
+    c.raccrocherAvecLaPage()
+    await pause(150)
+    let apres = lu("etat")
+    c.ecrire("  ")
+    c.ecrire(" Et les serveurs ? ")
+    print("§ partout : \(apres), \(lu("etat")) [\(lu("entendu"))]")
+    await pause(100)
+    Session.commun.absente = true
+    await jusqua { lu("etat") == "fini" }
+    c.ecrire("trop tard")
+    Session.commun.absente = false
+    print("§ sans connexion : \(lu("etat")) \(lu("fin"))")
+    if vie != ["debut", "fin"] { print("§ activité : \(vie)") }
     await pause(100)
     func a(_ adresse: String) -> String { ((try? EchangeHumalis.adresse(source, adresse, [])).flatMap { $0.host == "127.0.0.1" ? nil : $0.absoluteString }) ?? "aucune" }
     print("§ étrangères : \(a("https://ailleurs.exemple/x")) \(a("//ailleurs.exemple/x")) \(a("@ailleurs.exemple/x"))")

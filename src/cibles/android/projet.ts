@@ -81,7 +81,7 @@ import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SY
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
-import { avecSonsSuivisKotlin, SONS_KT, VOIX_KT } from './voix.js';
+import { APPEL_PARTOUT_KT, avecSonsSuivisKotlin, SONS_KT, VOIX_KT } from './voix.js';
 import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
@@ -1605,6 +1605,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Parler en direct avec une IA (Voix.kt) : par OkHttp, comme les salons.
   const enDirect = /\bConversationHumalis\b/.test(codePages);
   if (enDirect) ecrireCode('Voix.kt', kotlin(paquet, VOIX_KT));
+  // « partout » : le service qui garde l'appel hors de l'écran.
+  const appelPartout = /\bAppelPartoutHumalis\b/.test(codePages);
+  if (appelPartout) ecrireCode('AppelPartout.kt', kotlin(paquet, APPEL_PARTOUT_KT));
   if (sonsSuivis) ecrireCode('Sons.kt', kotlin(paquet, SONS_KT));
   const avecAppareil = besoins.photo || besoins.position || besoins.identite || besoins.vibration || enDirect || /\bSignatureHumalis\(/.test(codePages);
   if (avecAppareil) ecrireCode('Appareil.kt', kotlin(paquet, APPAREIL_KT));
@@ -1933,7 +1936,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('app/regles-r8.pro', reglesR8({ matrices: utiliseMatrices(application), google: Boolean(connexions.google), iaOnnx: avecIaOnnx, iaGguf: avecIaGguf }));
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...(application.misesAJourMagasin ? DEPENDANCES_MISES_A_JOUR : []), ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
   const acces = accesDesComposants(application, 'android');
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(application.preparations?.length ? { etatReseau: true } : {}), ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(application.preparations?.length ? { etatReseau: true } : {}), ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ...(appelPartout ? { appelPartout } : {}), ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

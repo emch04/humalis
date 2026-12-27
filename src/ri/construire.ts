@@ -341,6 +341,7 @@ export function construireRepresentation(
   if (application.site?.version) {
     for (const serveur of application.serveurs) serveur.version = application.site.version;
   }
+  relierLesAppels(application);
   // Les fonctions qu'un noyau de la carte graphique appelle : chaque cible les traduit avec lui (gpu.ts).
   attacherFonctionsGpu(application);
   for (const serveur of application.serveurs) {
@@ -727,6 +728,19 @@ function aLireMisEnForme(valeur: Valeur): Valeur {
   if (valeur.type !== 'texte') return valeur;
   const parties = (liste: typeof valeur.parties): typeof valeur.parties => liste.map((p) => ('texte' in p ? { texte: p.code ? `\`${p.texte}\`` : p.texte } : p));
   return { ...valeur, parties: parties(valeur.parties), ...(valeur.versions ? { versions: valeur.versions.map((v) => ({ ...v, parties: parties(v.parties) })) } : {}) };
+}
+
+/** « activite en direct "appel" » du nom de la variable d'un appel « partout » : elle s'affiche avec lui, et disparaît avec lui. */
+function relierLesAppels(application: Application): void {
+  const activites = new Set((application.formes?.activites ?? []).map((a) => a.nom));
+  if (!activites.size) return;
+  const voir = (noeud: unknown): void => {
+    if (noeud === null || typeof noeud !== 'object') return;
+    const n = noeud as Extract<Action, { type: 'voix' }>;
+    if (n.type === 'voix' && n.operation === 'parler' && n.partout && activites.has(n.variable)) n.activite = n.variable;
+    Object.values(noeud).forEach(voir);
+  };
+  voir([application.ecrans, application.composants, application.disposition]);
 }
 
 class Construction {
@@ -1264,7 +1278,10 @@ class Construction {
             actions.push({
               type: 'voix', operation: 'parler', source: instruction.source!, adresse: instruction.adresse!, ...this.morceauxAdresse(instruction),
               parametres: (instruction.parametres ?? []).map((p) => ({ cle: p.cle, valeur: this.valeur(p.valeur) })), variable: instruction.variable!,
+              ...(instruction.partout ? { partout: true as const } : {}),
             });
+          } else if (instruction.operation === 'ecrire') {
+            actions.push({ type: 'voix', operation: 'ecrire', texte: this.valeur(instruction.texte!) });
           } else if (instruction.operation === 'basDuFil') actions.push({ type: 'voix', operation: 'basDuFil', fil: instruction.bloc ?? '' });
           else if (instruction.operation === 'dicter') {
             const champ = instruction.champ ? this.valeur(instruction.champ) : undefined;

@@ -138,6 +138,41 @@ describe('parler en direct : ce que le langage refuse', () => {
   });
 });
 
+describe('parler en direct partout, écrire pendant l\'appel', () => {
+  const PARTOUT = 'parler en direct partout avec "assistant/direct" de la source "api" dans appel';
+  const partagee = (...page: string[]) => lignes(...SOURCE_API, '', 'variable appel = rien avec partagee', '', ...page);
+
+  it('« partout » se lit, et l\'appel sans ce mot ne change pas', () => {
+    const texte = ecran(partagee('page "a" :', ...clic(PARTOUT + ' avec langue = "fr"')));
+    expect(texte).toContain('"operation":"parler","source":"api"');
+    expect(texte).toContain('"partout":true');
+    expect(ecran(programme(...PAGE))).not.toContain('partout');
+  });
+  it('demande une variable partagée : une page fermée ne suivrait plus l\'appel', () => {
+    expect(erreurs(programme('page "a" :', '    variable appel = rien', ...clic(PARTOUT))).join()).toContain('variable appel = rien avec partagee');
+  });
+  it('les gestes d\'une autre page visent l\'appel, même dans une application avec un serveur', () => {
+    const source = lignes('serveur "s" :', '    roles client', '', ...SOURCE_API.map((l) => l.replace('    session astratra', '    cache 1 minute')), '', 'variable appel = rien avec partagee', '',
+      'page "a" :', ...clic(PARTOUT), '', 'page "b" :', '    si appel n\'est pas rien :', '        texte appel.etat', ...clic('raccrocher'));
+    const { application, diagnostics } = compiler(source);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(JSON.stringify(application!.ecrans[1])).toContain('"type":"voix","operation":"raccrocher"');
+  });
+  it('« ecrire … pendant l\'appel » : un champ, un texte, une variable', () => {
+    const texte = ecran(partagee('page "a" :', '    champ "Message"', ...clic(PARTOUT, 'ecrire champ "Message" pendant l\'appel', 'ecrire "Bonjour {1 + 1}" pendant l\'appel')));
+    expect(texte.match(/"type":"voix","operation":"ecrire","texte":/g)).toHaveLength(2);
+  });
+  it('n\'est pas prise pour l\'écriture d\'un fichier, et l\'inverse', () => {
+    expect(ecran(partagee('page "a" :', '    champ "Message"', ...clic(PARTOUT, 'ecrire champ "Message" pendant l\'appel')))).not.toContain('Fichier');
+    expect(erreurs(partagee('page "a" :', ...clic('ecrire "x" pendant'))).length).toBeGreaterThan(0);
+  });
+  it('refuse d\'écrire sans conversation dans le programme, une liste, hors d\'un événement', () => {
+    expect(erreurs(lignes('page "a" :', ...clic('ecrire "x" pendant l\'appel'))).join()).toContain('parler en direct avec');
+    expect(erreurs(partagee('page "a" :', '    variable l = ["a"]', ...clic(PARTOUT, 'ecrire l pendant l\'appel'))).join()).toContain('un texte');
+    expect(erreurs(partagee('page "a" :', ...clic(PARTOUT), '    ecrire "x" pendant l\'appel')).join()).toContain('ecrire … pendant');
+  });
+});
+
 describe('arreter le son, revenir en bas d\'un fil', () => {
   it('« si un son joue », « si aucun son … » par la négation, « arreter le son »', () => {
     const texte = ecran(lignes('page "a" :', '    si un son joue :', '        texte "Lecture"', '    si non un son joue :', '        texte "Silence"', ...clic('arreter le son')));

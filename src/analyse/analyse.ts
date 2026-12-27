@@ -6790,6 +6790,10 @@ class AnalysePage {
     if (action.operation === 'dicter') return this.dictee(action, contexte);
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
+      if (action.operation === 'ecrire') {
+        const type = this.typeDe(action.texte!);
+        if (estConnu(type) && !['texte', 'nombre', 'sorte'].includes(type.genre)) this.erreur(`« ecrire … pendant l'appel » envoie un texte, et ${decrire(action.texte!)} est ${decrireType(type)}.`, action.ligne);
+      }
       return;
     }
     // Le micro ne s'ouvre jamais seul : il faut un geste, et les navigateurs l'exigent aussi.
@@ -6807,6 +6811,9 @@ class AnalysePage {
     verifierParler(action, this.liens.sources, (m, l) => this.erreur(m, l));
     const symbole = this.variable(action.variable!, action.ligne);
     if (!symbole) return;
+    if (action.partout && !this.liens.partagees?.has(action.variable!)) {
+      this.erreur(`« parler en direct partout » continue sur les autres pages, et « ${action.variable} » finit avec celle-ci : écrivez en haut du fichier variable ${action.variable} = rien avec partagee.`, action.ligne);
+    }
     if (!estConnu(symbole.type)) {
       symbole.type = TYPE_APPEL_DIRECT;
       if (symbole.origine) this.resultat.types.set(symbole.origine, TYPE_APPEL_DIRECT);
@@ -6938,7 +6945,7 @@ const TYPE_FIDELITE: TypeValeur = {
 };
 
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
-  parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
+  parler: 'parler en direct', ecrire: 'ecrire … pendant l\'appel', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
   couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
   arreterReponse: 'arreter la reponse', dicter: 'dicter', arreterDictee: 'arreter la dictee',
 };

@@ -469,10 +469,11 @@ struct WidgetDessineHumalis<Contenu: View>: View {
     /** Le dernier jeton de chaque activité, pour que le serveur l'oublie à la fin. */
     private static var jetons: [String: String] = [:]
 ` : ''}
-    static func commencer(_ nom: String) async {
+    /** « discret » : refusée dans les réglages, elle ne s'affiche pas, sans message (un appel n'en dépend pas). */
+    static func commencer(_ nom: String, discret: Bool = false) async {
         #if ${siActivites}
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            Messages.commun.afficher("Les activités en direct sont désactivées dans les réglages de l'appareil.", .avertissement)
+            if !discret { Messages.commun.afficher("Les activités en direct sont désactivées dans les réglages de l'appareil.", .avertissement) }
             return
         }
         if Activity<ActiviteHumalis>.activities.contains(where: { $0.attributes.nom == nom && $0.activityState == .active }) { return }
@@ -487,7 +488,7 @@ struct WidgetDessineHumalis<Contenu: View>: View {
                 }
             }` : `_ = try Activity.request(attributes: ActiviteHumalis(nom: nom, titre: titre(nom)), content: .init(state: .init(), staleDate: nil))`}
         } catch {
-            Messages.commun.afficher("L'activité en direct n'a pas pu commencer.", .erreur)
+            if !discret { Messages.commun.afficher("L'activité en direct n'a pas pu commencer.", .erreur) }
         }
         #endif
     }

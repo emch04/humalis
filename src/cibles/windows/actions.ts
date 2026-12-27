@@ -129,9 +129,12 @@ export class EcrivainActions {
             const ecrit = this.affecter(lieu, a.variable, 'fiche');
             if (!ecrit) return;
             const valeurs = a.parametres.map((p) => `(${chaineCs(p.cle)}, ${this.x.expr(p.valeur)})`);
-            e.ligne(`ConversationHumalis.Parler(${sourceCs(a.source)}, ${this.adresse(a)}, new (string, object?)[] { ${valeurs.join(', ')} }, fiche => ${ecrit.replace(/;$/, '')});`);
+            e.ligne(`ConversationHumalis.Parler(${sourceCs(a.source)}, ${this.adresse(a)}, new (string, object?)[] { ${valeurs.join(', ')} }, fiche => ${ecrit.replace(/;$/, '')}${a.partout ? ', partout: true' : ''});`);
             return;
           }
+          case 'ecrire':
+            e.ligne(`ConversationHumalis.Ecrire(V.T(${this.x.expr(a.texte)}));`);
+            return;
           // « dicter dans champ "Message" » (Humalis/Dictee.cs) : la suite de l'événement attend la fin de la dictée.
           case 'dicter': {
             if (!this.hote.dansUnePage) return this.hote.refuser('« dicter » dans une fonction');

@@ -23,19 +23,32 @@ const PROGRAMME = (port: number) => [
   '', 'page "ailleurs" :', '    texte "Une autre page"',
 ].join('\n');
 
+/** « partout » : l'appel suit la personne de page en page. */
+const PARTOUT = (port: number) => [
+  'source "api" :', `    adresse "http://127.0.0.1:${port}/v1"`, '    route "assistant/direct" :', '        parler en direct', '',
+  'variable appel = rien avec partagee', '',
+  'page "accueil" :', '    bouton "En direct"', '    quand l\'utilisateur clique sur "En direct" :', '        parler en direct partout avec "assistant/direct" de la source "api" dans appel',
+  '    lien "Ailleurs" vers "ailleurs"', '    si appel n\'est pas rien :', '        texte "[accueil {appel.etat}]"', '',
+  'page "ailleurs" :', '    texte "Une autre page"', '    champ "Message"',
+  '    bouton "Envoyer"', '    quand l\'utilisateur clique sur "Envoyer" :', '        ecrire champ "Message" pendant l\'appel', '        vider champ "Message"',
+  '    bouton "Raccrocher"', '    quand l\'utilisateur clique sur "Raccrocher" :', '        raccrocher',
+  '    lien "Retour" vers "accueil"', '    si appel n\'est pas rien :', '        texte "[ailleurs {appel.etat}]"', '        texte "[entendu {appel.entendu}]"', '        texte "[fin {appel.fin}]"',
+].join('\n');
+
 describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
   const moteur = process.env.HUMALIS_MOTEUR_ESSAI ?? 'chromium';
-  let serveur: ServeurDirect, site: Site, nav: any;
+  let serveur: ServeurDirect, site: Site, sitePartout: Site, nav: any;
   let accueil: (c: Conversation) => void = (c) => c.envoyer({ type: 'ready' });
   beforeAll(async () => {
     serveur = await serveurDirect((c) => accueil(c));
     site = await servir(await construireWeb(`voix-direct-${moteur}`, projetWeb(PROGRAMME(serveur.port))), { entetes: false });
+    sitePartout = await servir(await construireWeb(`voix-partout-${moteur}`, projetWeb(PARTOUT(serveur.port))), { entetes: false });
     const p = playwright() as any;
     nav = await p[moteur].launch(moteur === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : moteur === 'firefox' ? { firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true } } : {});
   }, 180_000);
-  afterAll(async () => { await nav?.close(); await site?.fermer(); await serveur?.arreter(); });
+  afterAll(async () => { await nav?.close(); await site?.fermer(); await sitePartout?.fermer(); await serveur?.arreter(); });
 
-  const ouvrir = async (options: { refus?: boolean } = {}) => {
+  const ouvrir = async (options: { refus?: boolean; partout?: boolean } = {}) => {
     const page = await (await nav.newContext({ viewport: { width: 500, height: 700 } })).newPage();
     const fautes: string[] = [];
     page.on('pageerror', (e: Error) => fautes.push(e.message));
@@ -44,7 +57,7 @@ describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
       MediaDevices.prototype.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); void c.resume(); o.connect(d); o.start(); return d.stream; };
     });
     if (options.refus) await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = async () => { throw new DOMException('non', 'NotAllowedError'); }; });
-    await page.goto(site.url);
+    await page.goto(options.partout ? sitePartout.url : site.url);
     const avant = serveur.conversations.length;
     // La page est déjà dessinée avant que ses gestes soient branchés, on attend un peu.
     const vivante = async () => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(300); };
@@ -113,6 +126,49 @@ describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
     expect(s.fautes).toEqual([]);
     await s.page.close();
   }, 30_000);
+
+  it('« partout » : l’appel continue sur une autre page, on y écrit, on y raccroche', async () => {
+    const s = await ouvrir({ partout: true });
+    await s.clic('En direct');
+    await s.lit('[accueil ecoute]');
+    const c = s.nouvelles()[0]!;
+    await s.page.getByRole('link', { name: 'Ailleurs' }).click();
+    await s.lit('[ailleurs ecoute]');
+    const n = c.recus.filter((m) => m.type === 'audio').length;
+    await s.attendre(() => c.recus.filter((m) => m.type === 'audio').length > n + 5);
+    expect(c.close).toBeUndefined();
+    await s.page.getByRole('textbox', { name: 'Message' }).fill('Et les serveurs ?');
+    await s.clic('Envoyer');
+    await s.attendre(() => c.recus.some((m) => m.type === 'text' && m.text === 'Et les serveurs ?'));
+    await s.lit('[entendu Et les serveurs ?]');
+    await s.page.getByRole('link', { name: 'Retour' }).click();
+    await s.lit('[accueil reflechit]');
+    c.envoyer({ type: 'audio', data: sonPur(0.4) });
+    await s.lit('[accueil parle]');
+    await s.clic('En direct');
+    await s.page.waitForTimeout(300);
+    expect(s.nouvelles()).toHaveLength(1);
+    await s.page.getByRole('link', { name: 'Ailleurs' }).click();
+    await s.clic('Raccrocher');
+    await s.lit('[fin raccroche]');
+    await s.attendre(() => c.close === 1000);
+    expect(s.fautes).toEqual([]);
+    await s.page.close();
+  }, 40_000);
+
+  it('« partout » finit quand même avec la connexion de la personne, et quand le site se ferme', async () => {
+    const s = await ouvrir({ partout: true });
+    await s.clic('En direct');
+    await s.lit('[accueil ecoute]');
+    await s.page.evaluate(() => { globalThis.dispatchEvent(new CustomEvent('humalis:deconnexion')); });
+    await s.attendre(() => s.nouvelles()[0]!.close === 1000);
+    await s.clic('En direct');
+    await s.attendre(() => s.nouvelles().length === 2);
+    await s.lit('[accueil ecoute]');
+    await s.page.goto('about:blank');
+    await s.attendre(() => s.nouvelles()[1]!.close !== undefined);
+    await s.page.close();
+  }, 40_000);
 
   it('dit pourquoi elle finit : silence, quota, coupure, refus du serveur', async () => {
     const cas: [string, (c: Conversation) => void][] = [

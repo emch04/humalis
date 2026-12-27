@@ -841,11 +841,14 @@ export class EcrivainActions {
           return lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`;
         };
         const fiche: Expr = { code: 'fiche', type: { genre: 'inconnu' }, opt: false };
-        e.bloc(`ConversationHumalis.commune.parler(Sources.${nomSwift(a.source)}, ${this.adresse(a)}, [${a.parametres.map((p) => `(${chaineSwift(p.cle)}, ${parametre(p.valeur)})`).join(', ')}]) { fiche in`, () => {
+        e.bloc(`ConversationHumalis.commune.parler(Sources.${nomSwift(a.source)}, ${this.adresse(a)}, [${a.parametres.map((p) => `(${chaineSwift(p.cle)}, ${parametre(p.valeur)})`).join(', ')}]${a.partout ? ', partout: true' : ''}${a.activite ? `, activite: (debut: { Task { await ActivitesHumalis.commencer(${chaineSwift(a.activite)}, discret: true) } }, fin: { Task { await ActivitesHumalis.terminer(${chaineSwift(a.activite)}) } })` : ''}) { fiche in`, () => {
           e.ligne(`${cible.code} = ${this.v.vers(fiche, cible.type)}`);
         });
         return;
       }
+      case 'ecrire':
+        e.ligne(`ConversationHumalis.commune.ecrire(${this.v.texte(a.texte)})`);
+        return;
       case 'arreterDictee':
         e.ligne(a.attendre ? 'await DicteeHumalis.commune.finir()' : 'DicteeHumalis.commune.arreter()');
         return;
