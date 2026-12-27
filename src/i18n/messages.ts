@@ -457,7 +457,8 @@ export function traduireMessages(code: string, codes: string[], options: { impor
   // Chaque message traduit est d'abord mis de côté (une marque), pour ne pas être traduit deux fois.
   const traduits: string[] = [];
   const marque = (texte: string) => `\u0000${traduits.push(texte) - 1}\u0000`;
-  let resultat = code;
+  // Le HTML d'une page est une chaîne (gabarit('…')) : une expression n'y a pas sa place, et ses textes sont déjà suivis par la page.
+  let resultat = code.replace(/\bgabarit\('(?:[^'\\]|\\.)*'\)/g, (lu) => marque(lu));
   for (const message of MESSAGES) {
     const gabarit = message.fr.includes('${');
     const traduit = marque(enCode(message, codes, gabarit));
