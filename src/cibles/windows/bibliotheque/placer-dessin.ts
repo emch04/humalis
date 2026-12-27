@@ -514,6 +514,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 if (colonne && cx is null && croise is { } large && AxeC(mesure) > large - mc) mesure = Mesurer(i, null, AuContenu(i, t, large - mc));
                 depart = AxeP(mesure);
             }
+            // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
+            depart = Math.Max(depart, Autour(t, colonne, colonne ? croise : principal));
             // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
             if (t?.Fb is not null && principal is not null && reglee is null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? (sub[i].Remplace && !etire ? null : Moins(croise, mc)));
             var dansSesBornes = Borner(Math.Max(depart, plancher ?? 0), colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);

@@ -365,12 +365,13 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val etire = (t?.alignSelf ?: aligne) == "x" && (if (colonne) t?.la else t?.ha) == null && !(colonne && t?.lk != null) && !auto(t, if (colonne) 3 else 0) && !auto(t, if (colonne) 1 else 2)
             val fb = t?.fb
             val b = fb?.en(principal, x)
-            val depart = if (fb != null && b != null && !(fb.c == 0.0 && principal == null)) b else fixeP ?: run {
+            // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
+            val depart = max(autour(t, colonne, if (colonne) croise else principal), if (fb != null && b != null && !(fb.c == 0.0 && principal == null)) b else fixeP ?: run {
                 val cx = fixeC ?: if (colonne && etire) moins(croise, mc) else null
                 var mesure = mesurer(i, null, cx)
                 if (colonne && cx == null && croise != null && axeC(mesure) > croise - mc) mesure = mesurer(i, null, auContenu(i, t, croise - mc))
                 axeP(mesure)
-            }
+            })
             // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
             val plancher = if (fb != null && principal != null) plancher(i, t, colonne, fixeP, fixeC ?: if (sub[i].remplace && !etire) null else moins(croise, mc)) else null
             val base = borner(max(depart, plancher ?: 0.0), if (colonne) t?.hm else t?.lm, if (colonne) t?.hM else t?.lM, principal)

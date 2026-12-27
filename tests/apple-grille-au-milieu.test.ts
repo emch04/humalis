@@ -30,6 +30,9 @@ const CAS: Record<string, { css: string; cases: number; /** Des boîtes dans la 
   // La pilule d'un appel en cours, posée en haut entre deux marges « auto ».
   '« width: max-content » tenue des deux côtés : au milieu': { css: 'position:relative;align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){position:absolute;left:0;right:0;top:20px;width:max-content;height:auto;margin:0 auto;display:flex}.zz{color:red', cases: 2, dedans: 1 },
   '« width: fit-content » dans une case étirée': { css: 'align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){width:fit-content;height:auto;margin:0;display:flex;justify-self:end}.zz{color:red', cases: 2, dedans: 1 },
+  // Le nom d'une clé (parti de zéro, avec une marge intérieure), puis sa valeur sur toute la largeur.
+  'une rangée : une boîte partie de zéro garde sa ligne': { css: 'display:flex;flex-wrap:wrap;align-content:flex-start}.g>.k:nth-child(1){flex:1 1 0;min-width:0;padding-right:12px;overflow:hidden}.g>.k:nth-child(2){flex:1 0 100%}.zz{color:red', cases: 3 },
+  'une rangée : la part de deux boîtes, dont une avec une marge intérieure': { css: 'display:flex}.g>.k:nth-child(1){flex:1;padding:0 20px}.g>.k:nth-child(2){flex:1}.zz{color:red', cases: 2 },
   'colonnes fixes à droite': { css: 'grid-template-columns:20px 20px;justify-content:end;place-items:center', cases: 2 },
 };
 const css = (c: { css: string }) => `.g{display:grid;width:100px;height:50px;${c.css}}.k{width:10px;height:10px}`;

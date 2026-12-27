@@ -760,6 +760,14 @@ struct LayoutBoiteHumalis: Layout {
         let cote = s.d == "flex" && s.col != true && s.wr != true
         return horiz + (cote ? lus.reduce(0, +) + CGFloat(max(0, lus.count - 1)) * (s.gc ?? 0) * x.z : lus.max() ?? 0)
     }
+    /** L'espace intérieur et les bords d'un élément, en hauteur ou en largeur : sa taille ne descend jamais dessous. */
+    private func autour(_ t: StyleHumalis?, _ vertical: Bool, _ largeur: CGFloat?) -> CGFloat {
+        guard let t else { return 0 }
+        return (vertical ? [0, 2] : [1, 3]).reduce(CGFloat(0)) { somme, c in
+            somme + max(0, t.pm.flatMap { $0[c]?.en(largeur, x) } ?? (t.pa?[c] ?? 0) * x.z) + t.bordsEp[c] * x.z
+        }
+    }
+
     /** Le plus long mot d'un élément ; rien s'il défile ou se coupe ; toute sa ligne s'il ne passe pas à la ligne. */
     private func auMoins(_ v: LayoutSubview, _ t: StyleHumalis?) -> CGFloat {
         if t?.oh == true || t?.sc == true || t?.sx == true { return 0 }
@@ -950,6 +958,8 @@ struct LayoutBoiteHumalis: Layout {
                 // Un cheveu de plus que la largeur mesurée : proposée au centième près, iOS passe parfois le dernier mot à la ligne.
                 base = axeP(mesure) + (colonne ? 0 : 0.05)
             }
+            // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
+            base = max(base, autour(t, colonne, colonne ? croise : principal))
             let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
             var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
             // « largeur reglable » : elle laisse aux voisins leur largeur minimale.
