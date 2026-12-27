@@ -135,7 +135,8 @@ struct MicroRefuseHumalis: Error {}
     private let surEtat: @MainActor (ValeurHumalis) -> Void
     /** L'activité en direct (écran verrouillé, îlot dynamique) commence quand l'appel est ouvert, et finit avec lui. */
     private var activite: (debut: @MainActor () -> Void, fin: @MainActor () -> Void)?
-    private var etat = "connexion", entendu = "", dit = "", niveau = 0.0, fin = ""
+    private var etat = "connexion", entendu = "", dit = "", niveau = 0.0, duree = 0.0, fin = ""
+    private var depuis: Double?
     private var publie: [String: ValeurHumalis] = [:]
     private var tache: URLSessionWebSocketTask?
     private var prete = false, muet = false, ignorer = false, renouvelee = false
@@ -178,11 +179,14 @@ struct MicroRefuseHumalis: Error {}
     private static func maintenant() -> Double { ProcessInfo.processInfo.systemUptime }
 
     private func publier() {
-        let fiche: [String: ValeurHumalis] = ["etat": .texte(etat), "entendu": .texte(entendu), "dit": .texte(dit), "niveau": .nombre(niveau), "fin": .texte(fin)]
+        let fiche: [String: ValeurHumalis] = ["etat": .texte(etat), "entendu": .texte(entendu), "dit": .texte(dit), "niveau": .nombre(niveau), "duree": .nombre(duree), "fin": .texte(fin)]
         if fiche == publie { return }
         publie = fiche
         surEtat(.fiche(fiche))
     }
+
+    /** Les secondes entières depuis l'ouverture. */
+    private func compter() { if let depuis { duree = (Self.maintenant() - depuis).rounded(.down) } }
 
     private func voix() -> String { moteur.parle ? "parle" : "ecoute" }
 
@@ -197,6 +201,7 @@ struct MicroRefuseHumalis: Error {}
         if etat == "ecoute" || etat == "parle" { etat = voix() }
         niveau = ((etat == "parle" ? moteur.niveauVoix : muet ? 0 : niveauMicro) * 100).rounded() / 100
         niveauMicro *= 0.6
+        compter()
         publier()
     }
     private var ouverteA: Double?
@@ -290,6 +295,7 @@ struct MicroRefuseHumalis: Error {}
         case "ready":
             if !prete, !commencee { commencee = true; activite?.debut() }
             prete = true
+            if depuis == nil { depuis = Self.maintenant() }
             if muet { envoyer(["type": "mute"]) }
             etat = voix()
         case "audio":
@@ -361,6 +367,7 @@ struct MicroRefuseHumalis: Error {}
         fin = pourquoi
         etat = "fini"
         niveau = 0
+        compter()
         tic?.cancel()
         moteur.arreter()
         if commencee { activite?.fin() }

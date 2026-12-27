@@ -9381,6 +9381,7 @@ page "assistant" :
             texte "Je t'écoute."
         si appel.etat est "reflechit" :
             texte "Je cherche…"
+        texte "{appel.duree} s"
         texte appel.entendu
         texte appel.dit
         si appel.etat est "parle" :
@@ -9409,6 +9410,7 @@ page "assistant" :
 | `appel.etat` | `"connexion"`, `"ecoute"`, `"reflechit"`, `"parle"` ou `"fini"` |
 | `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire : au plus les 320 derniers caractères, coupés sur un mot |
 | `appel.niveau` | la force de la voix qui parle, de 0 à 1 : de quoi animer un rond |
+| `appel.duree` | le temps de l'appel, en secondes entières, depuis son ouverture : 0 avant, puis il s'arrête à la fin. Il continue quand la personne change de page |
 | `appel.fin` | pourquoi c'est fini : `"raccroche"`, `"silence"`, `"limite"`, `"quota"`, `"micro refuse"`, `"indisponible"` ou `"reseau"` |
 | `couper la parole` | l'IA se tait, la conversation continue |
 | `raccrocher`, `couper micro`, `activer micro`, `si micro est coupe` | les mêmes que pour un appel entre personnes |

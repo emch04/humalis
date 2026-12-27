@@ -28,11 +28,11 @@ const PARTOUT = (port: number) => [
   'source "api" :', `    adresse "http://127.0.0.1:${port}/v1"`, '    route "assistant/direct" :', '        parler en direct', '',
   'variable appel = rien avec partagee', '',
   'page "accueil" :', '    bouton "En direct"', '    quand l\'utilisateur clique sur "En direct" :', '        parler en direct partout avec "assistant/direct" de la source "api" dans appel',
-  '    lien "Ailleurs" vers "ailleurs"', '    si appel n\'est pas rien :', '        texte "[accueil {appel.etat}]"', '',
+  '    lien "Ailleurs" vers "ailleurs"', '    si appel n\'est pas rien :', '        texte "[accueil {appel.etat}]"', '        texte "[duree {appel.duree}]"', '',
   'page "ailleurs" :', '    texte "Une autre page"', '    champ "Message"',
   '    bouton "Envoyer"', '    quand l\'utilisateur clique sur "Envoyer" :', '        ecrire champ "Message" pendant l\'appel', '        vider champ "Message"',
   '    bouton "Raccrocher"', '    quand l\'utilisateur clique sur "Raccrocher" :', '        raccrocher',
-  '    lien "Retour" vers "accueil"', '    si appel n\'est pas rien :', '        texte "[ailleurs {appel.etat}]"', '        texte "[entendu {appel.entendu}]"', '        texte "[fin {appel.fin}]"',
+  '    lien "Retour" vers "accueil"', '    si appel n\'est pas rien :', '        texte "[ailleurs {appel.etat}]"', '        texte "[duree {appel.duree}]"', '        texte "[entendu {appel.entendu}]"', '        texte "[fin {appel.fin}]"',
 ].join('\n');
 
 describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
@@ -134,6 +134,8 @@ describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
     const c = s.nouvelles()[0]!;
     await s.page.getByRole('link', { name: 'Ailleurs' }).click();
     await s.lit('[ailleurs ecoute]');
+    // Le temps de l'appel suit la personne : la page quittée ne l'arrête pas.
+    await s.lit('[duree 2]');
     const n = c.recus.filter((m) => m.type === 'audio').length;
     await s.attendre(() => c.recus.filter((m) => m.type === 'audio').length > n + 5);
     expect(c.close).toBeUndefined();

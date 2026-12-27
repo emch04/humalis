@@ -68,7 +68,7 @@ const son = (...v: number[]) => { const b = Buffer.alloc(v.length * 2); v.forEac
 describe('la conversation, côté web', () => {
   it('passe de la connexion à l\'écoute, puis à la voix, et range ce qui est entendu et dit', async () => {
     const s = scene();
-    expect(s.fiche).toEqual({ etat: 'connexion', entendu: '', dit: '', niveau: 0, fin: '' });
+    expect(s.fiche).toEqual({ etat: 'connexion', entendu: '', dit: '', niveau: 0, duree: 0, fin: '' });
     await s.conversation.pret;
     s.recevoir({ type: 'ready' });
     expect(s.fiche.etat).toBe('ecoute');
@@ -86,6 +86,33 @@ describe('la conversation, côté web', () => {
     s.recevoir({ type: 'turn' });
     s.recevoir({ type: 'said', text: 'Autre' });
     expect(s.fiche.dit).toBe('Autre');
+  });
+
+  it('compte les secondes depuis l\'ouverture, même en changeant de voix, et les garde à la fin', async () => {
+    const s = scene();
+    await s.conversation.pret;
+    s.temps.t = 4000;
+    s.temps.tic();
+    expect(s.fiche.duree).toBe(0);
+    s.recevoir({ type: 'ready' });
+    s.temps.t = 4900;
+    s.temps.tic();
+    expect(s.fiche.duree).toBe(0);
+    s.temps.t = 5000;
+    s.temps.tic();
+    expect(s.fiche.duree).toBe(1);
+    s.recevoir({ type: 'switching' });
+    s.temps.t = 66_500;
+    s.temps.tic();
+    expect(s.fiche).toMatchObject({ etat: 'connexion', duree: 62 });
+    // Le serveur redit « ready » après un changement de voix : le compte ne repart pas.
+    s.recevoir({ type: 'ready' });
+    s.temps.t = 70_000;
+    s.conversation.raccrocher();
+    expect(s.fiche).toMatchObject({ etat: 'fini', duree: 66 });
+    s.temps.t = 90_000;
+    s.temps.tic();
+    expect(s.fiche.duree).toBe(66);
   });
 
   it('envoie le micro en PCM 16 kHz, seulement une fois prête', async () => {

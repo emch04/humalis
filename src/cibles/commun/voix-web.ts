@@ -160,9 +160,12 @@ export function moteurAudio() {
 
 /** Une conversation : le micro d'abord (refusé, rien ne part), puis la connexion. */
 export function converser({ ouvrir, moteur, surEtat, surMicroCoupe = () => {}, horloge = globalThis, maintenant = () => performance.now() }) {
-  let etat = { etat: 'connexion', entendu: '', dit: '', niveau: 0, fin: '' };
+  let etat = { etat: 'connexion', entendu: '', dit: '', niveau: 0, duree: 0, fin: '' };
   let socket = null, prete = false, raison = '', muet = false, ignorer = false, finParole = -Infinity;
   let entendu = '', dit = '', nouvelEntendu = true, nouveauDit = true;
+  // Le temps se lit sur l'horloge, sans compter les tours : un onglet caché en saute.
+  let ouverteA = null;
+  const duree = () => (ouverteA === null ? 0 : Math.floor((maintenant() - ouverteA) / 1000));
   const publier = (change) => {
     if (Object.keys(change).every((cle) => etat[cle] === change[cle])) return;
     etat = { ...etat, ...change };
@@ -181,14 +184,14 @@ export function converser({ ouvrir, moteur, surEtat, surMicroCoupe = () => {}, h
       try { if (s.readyState === 1) s.send(JSON.stringify({ type: 'end' })); s.close(1000); } catch { /* Déjà fermée. */ }
     }
     void moteur.arreter();
-    publier({ etat: 'fini', niveau: 0, fin });
+    publier({ etat: 'fini', niveau: 0, duree: duree(), fin });
   };
   const tic = horloge.setInterval(() => {
     if (!prete || etat.fin !== '') return;
     const niveaux = moteur.niveaux();
     const change = etat.etat === 'ecoute' || etat.etat === 'parle' ? { etat: voix() } : {};
     const parle = (change.etat ?? etat.etat) === 'parle';
-    publier({ ...change, niveau: Math.round((parle ? niveaux.voix : muet ? 0 : niveaux.micro) * 100) / 100 });
+    publier({ ...change, duree: duree(), niveau: Math.round((parle ? niveaux.voix : muet ? 0 : niveaux.micro) * 100) / 100 });
   }, TIC);
   const limite = horloge.setTimeout(() => { if (!prete) terminer(finDeLaConversation(0, '', false)); }, OUVERTURE_MAX);
   const surMicro = (sons, frequence) => {
@@ -206,7 +209,7 @@ export function converser({ ouvrir, moteur, surEtat, surMicroCoupe = () => {}, h
     if (m === null || typeof m !== 'object') return;
     const texte = typeof m.text === 'string' ? m.text : '';
     switch (m.type) {
-      case 'ready': prete = true; if (muet) envoyer({ type: 'mute' }); publier({ etat: voix() }); break;
+      case 'ready': prete = true; ouverteA ??= maintenant(); if (muet) envoyer({ type: 'mute' }); publier({ etat: voix() }); break;
       case 'audio': {
         const sons = ignorer || !prete ? null : enSons(m.data);
         if (sons) { moteur.jouer(sons, VOIX_HZ); publier({ etat: 'parle' }); }

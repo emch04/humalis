@@ -207,6 +207,7 @@ const ATTENDU = [
   '§ jeton : ecoute, renouvelé 1',
   '§ partout : ecoute, reflechit [Et les serveurs ?]',
   '§ sans connexion : fini raccroche',
+  '§ durée : 0 à l’ouverture, 1 après une seconde, 1 gardée',
   '§ étrangères : aucune aucune aucune',
   '§ paroles : 199 entière, …mot0024 à fin, 316',
 ];
@@ -439,13 +440,18 @@ public static class Programme
         var apres = Lu("etat");
         ConversationHumalis.Ecrire("  ");
         ConversationHumalis.Ecrire(" Et les serveurs ? ");
+        var debut = Lu("duree");
         Console.WriteLine("§ partout : " + apres + ", " + Lu("etat") + " [" + Lu("entendu") + "]");
         await Task.Delay(100);
+        await Jusqua(() => Lu("duree") == "1");
+        var seconde = Lu("duree");
         Session.Absente = true;
         await Fini();
         ConversationHumalis.Ecrire("trop tard");
         Session.Absente = false;
         Console.WriteLine("§ sans connexion : " + Lu("etat") + " " + Lu("fin"));
+        await Task.Delay(1200);
+        Console.WriteLine("§ durée : " + debut + " à l’ouverture, " + seconde + " après une seconde, " + Lu("duree") + " gardée");
         await Task.Delay(100);
         string A(string adresse) => ConversationHumalis.Adresse(source, adresse, Array.Empty<(string, object?)>()) is { } u && u.Host != "127.0.0.1" ? u.ToString() : "aucune";
         Console.WriteLine("§ étrangères : " + A("https://ailleurs.exemple/x") + " " + A("//ailleurs.exemple/x") + " " + A("@ailleurs.exemple/x"));
@@ -565,13 +571,18 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     let apres = lu("etat")
     c.ecrire("  ")
     c.ecrire(" Et les serveurs ? ")
+    let debut = lu("duree")
     print("§ partout : \(apres), \(lu("etat")) [\(lu("entendu"))]")
     await pause(100)
+    await jusqua { lu("duree") == "1.0" }
+    let seconde = lu("duree")
     Session.commun.absente = true
     await jusqua { lu("etat") == "fini" }
     c.ecrire("trop tard")
     Session.commun.absente = false
     print("§ sans connexion : \(lu("etat")) \(lu("fin"))")
+    await pause(1200)
+    print("§ durée : \(debut) à l’ouverture, \(seconde) après une seconde, \(lu("duree")) gardée".replacingOccurrences(of: ".0", with: ""))
     if vie != ["debut", "fin"] { print("§ activité : \(vie)") }
     await pause(100)
     func a(_ adresse: String) -> String { ((try? EchangeHumalis.adresse(source, adresse, [])).flatMap { $0.host == "127.0.0.1" ? nil : $0.absoluteString }) ?? "aucune" }

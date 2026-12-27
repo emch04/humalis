@@ -29,6 +29,8 @@ const PAGE = [
   '    si appel n\'est pas rien :',
   '        texte appel.etat',
   '        texte "{appel.entendu} {appel.dit} {appel.fin}"',
+  '        si appel.duree est superieur a 60 :',
+  '            texte "{appel.duree} secondes"',
   '        si appel.niveau est superieur a 0,5 :',
   '            texte "fort"',
   '    si micro est coupe :',

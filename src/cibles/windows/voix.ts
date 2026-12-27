@@ -175,7 +175,8 @@ internal sealed class EchangeHumalis
     private readonly SemaphoreSlim envois = new(1, 1);
 
     private string etat = "connexion", entendu = "", dit = "", fin = "", raison = "";
-    private double niveau, niveauMicro;
+    private double niveau, niveauMicro, duree;
+    private long? depuis;
     private string publiee = "";
     private ClientWebSocket? socket;
     private bool prete, muet, ignorer, renouvelee;
@@ -202,10 +203,10 @@ internal sealed class EchangeHumalis
 
     private void Publier()
     {
-        var cle = string.Join("\u0001", etat, entendu, dit, niveau.ToString(System.Globalization.CultureInfo.InvariantCulture), fin);
+        var cle = string.Join("\u0001", etat, entendu, dit, niveau.ToString(System.Globalization.CultureInfo.InvariantCulture), duree.ToString(System.Globalization.CultureInfo.InvariantCulture), fin);
         if (cle == publiee) return;
         publiee = cle;
-        surEtat(V.FicheDe(("etat", etat), ("entendu", entendu), ("dit", dit), ("niveau", niveau), ("fin", fin)));
+        surEtat(V.FicheDe(("etat", etat), ("entendu", entendu), ("dit", dit), ("niveau", niveau), ("duree", duree), ("fin", fin)));
     }
 
     public async Task Demarrer()
@@ -220,6 +221,9 @@ internal sealed class EchangeHumalis
         _ = Battre();
         await Ouvrir();
     }
+
+    /// <summary>Les secondes entières depuis l'ouverture.</summary>
+    private void Compter() { if (depuis is { } d) duree = Math.Floor((Environment.TickCount64 - d) / 1000.0); }
 
     private string Voix() => son.Parle ? "parle" : "ecoute";
 
@@ -236,6 +240,7 @@ internal sealed class EchangeHumalis
             if (etat is "ecoute" or "parle") etat = Voix();
             niveau = Math.Round(etat == "parle" ? son.NiveauVoix : muet ? 0 : niveauMicro, 2);
             niveauMicro *= 0.6;
+            Compter();
             Publier();
         }
     }
@@ -351,6 +356,7 @@ internal sealed class EchangeHumalis
         {
             case "ready":
                 prete = true;
+                depuis ??= Environment.TickCount64;
                 if (muet) Envoyer(("type", "mute"));
                 etat = Voix();
                 break;
@@ -445,6 +451,7 @@ internal sealed class EchangeHumalis
         fin = pourquoi;
         etat = "fini";
         niveau = 0;
+        Compter();
         son.Arreter();
         _ = Fermer(socket);
         socket = null;

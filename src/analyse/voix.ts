@@ -20,6 +20,7 @@ export const TYPE_APPEL_DIRECT: TypeValeur = {
     { nom: 'entendu', type: TEXTE },
     { nom: 'dit', type: TEXTE },
     { nom: 'niveau', type: { genre: 'nombre' } },
+    { nom: 'duree', type: { genre: 'nombre' } },
     { nom: 'fin', type: TEXTE },
   ],
 };

@@ -2732,7 +2732,7 @@ page "conversation" :
 ## Une conversation à voix haute avec une IA
 
 La route se déclare avec `parler en direct` ; un geste ouvre la conversation, et la variable la suit :
-`etat`, `entendu`, `dit`, `niveau` et `fin`. Le micro n'est demandé qu'à ce moment, et quitter la page
+`etat`, `entendu`, `dit`, `niveau`, `duree` (en secondes) et `fin`. Le micro n'est demandé qu'à ce moment, et quitter la page
 termine la conversation. Un son lancé par `jouer le son` se suit aussi, avec `si un son joue :`.
 
 ```humalis

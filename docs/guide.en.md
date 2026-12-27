@@ -9297,6 +9297,7 @@ page "assistant" :
             texte "I'm listening."
         si appel.etat est "reflechit" :
             texte "Looking it up…"
+        texte "{appel.duree} s"
         texte appel.entendu
         texte appel.dit
         si appel.etat est "parle" :
@@ -9325,6 +9326,7 @@ page "assistant" :
 | `appel.etat` (state) | `"connexion"` (connecting), `"ecoute"` (listening), `"reflechit"` (thinking), `"parle"` (speaking) or `"fini"` (over) |
 | `appel.entendu`, `appel.dit` | what the person, then the AI, just said: at most the last 320 characters, cut on a word |
 | `appel.niveau` (level) | how loud the current voice is, from 0 to 1: enough to animate a circle |
+| `appel.duree` (duration) | how long the call has lasted, in whole seconds, since it opened: 0 before, then it stops at the end. It keeps counting when the person changes page |
 | `appel.fin` (end) | why it is over: `"raccroche"` (hung up), `"silence"`, `"limite"` (time limit), `"quota"`, `"micro refuse"` (microphone denied), `"indisponible"` (unavailable) or `"reseau"` (network) |
 | `couper la parole` | the AI stops talking, the conversation goes on |
 | `raccrocher`, `couper micro`, `activer micro`, `si micro est coupe` | the same as for a call between people |

@@ -162,6 +162,8 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
     private var entendu = ""
     private var dit = ""
     private var niveau = 0.0
+    private var duree = 0.0
+    private var depuis = 0L
     private var fin = ""
     private var publiee: Map<String, Any?>? = null
     private var socket: WebSocket? = null
@@ -183,7 +185,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
     private fun maintenant() = SystemClock.elapsedRealtime()
 
     private fun publier() {
-        val fiche = mapOf<String, Any?>("etat" to etat, "entendu" to entendu, "dit" to dit, "niveau" to niveau, "fin" to fin)
+        val fiche = mapOf<String, Any?>("etat" to etat, "entendu" to entendu, "dit" to dit, "niveau" to niveau, "duree" to duree, "fin" to fin)
         if (fiche == publiee) return
         publiee = fiche
         surEtat(fiche)
@@ -207,6 +209,9 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         }
     }
 
+    /** Les secondes entières depuis l'ouverture. */
+    private fun compter() { if (depuis != 0L) duree = ((maintenant() - depuis) / 1000).toDouble() }
+
     private fun voix() = if (son.parle) "parle" else "ecoute"
 
     private fun battre() {
@@ -221,6 +226,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         if (etat == "ecoute" || etat == "parle") etat = voix()
         niveau = ((if (etat == "parle") son.niveauVoix() else if (muet) 0.0 else niveauMicro) * 100).roundToInt() / 100.0
         niveauMicro *= 0.6
+        compter()
         publier()
     }
 
@@ -290,6 +296,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         when (lu("type")) {
             "ready" -> {
                 prete = true
+                if (depuis == 0L) depuis = maintenant()
                 if (muet) envoyer("type" to "mute")
                 etat = voix()
             }
@@ -368,6 +375,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         fin = pourquoi
         etat = "fini"
         niveau = 0.0
+        compter()
         tic?.cancel()
         son.arreter()
         service?.finir()

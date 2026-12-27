@@ -6818,7 +6818,7 @@ class AnalysePage {
       symbole.type = TYPE_APPEL_DIRECT;
       if (symbole.origine) this.resultat.types.set(symbole.origine, TYPE_APPEL_DIRECT);
     } else if (!compatibles(symbole.type, TYPE_APPEL_DIRECT)) {
-      this.erreur(`« ${action.variable} » est ${decrireType(symbole.type)} ; elle suit l'appel (etat, entendu, dit, niveau, fin). Déclarez variable ${action.variable} = rien.`, action.ligne);
+      this.erreur(`« ${action.variable} » est ${decrireType(symbole.type)} ; elle suit l'appel (etat, entendu, dit, niveau, duree, fin). Déclarez variable ${action.variable} = rien.`, action.ligne);
     }
   }
 
