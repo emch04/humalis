@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rapportJson } from '../src/analyse/json';
@@ -26,6 +26,68 @@ beforeAll(() => {
 const humalis = (...args: string[]) => spawnSync(process.execPath, [join(construite, 'cli.js'), ...args], { encoding: 'utf8' });
 const BON = 'page "accueil" :\n    titre "Accueil"\n';
 const SERVEUR = (lignes: string) => `serveur "boutique" :\n${lignes}    donnee note :\n        texte : texte\n    route "notes" :\n        tout le monde peut lire note\n        seul admin peut modifier note\n\npage "accueil" :\n    titre "Accueil"\n`;
+
+describe('la traduction en direct', () => {
+  const evenements = (f: string) => readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, any>);
+  const PAGES = 'utiliser fichier "./direct-b.humalis"\n\npage "accueil" :\n    variable total = 0\n    bouton "Ajouter"\n    quand l\'utilisateur clique sur "Ajouter" :\n        changer total par total + 1\n';
+
+  it('chaque page s’annonce avec la ligne Humalis de son code, dans l’ordre, et le projet reste le même', () => {
+    fichier('direct-b.humalis', 'page "seconde" :\n    bouton "Aller"\n    quand l\'utilisateur clique sur "Aller" :\n        rediriger vers "accueil"\n');
+    const principal = fichier('direct-a.humalis', PAGES), direct = join(dossier, 'direct.jsonl');
+    const avec = humalis('compile', principal, '--cible', 'apple', '--sortie', join(dossier, 'direct-avec'), '--direct', direct);
+    expect(avec.status, avec.stderr).toBe(0);
+    const e = evenements(direct);
+    expect([e[0]!.etape, e.at(-1)!.etape]).toEqual(['debut', 'fini']);
+    expect(e[0]!.pages).toEqual(['accueil', 'seconde']);
+    expect(e[0]!.sources.map((s: { nom: string }) => s.nom)).toEqual(['direct-a.humalis', 'direct-b.humalis']);
+    const fichiers = e.filter((x) => x.etape === 'fichier');
+    expect(fichiers.map((f) => f.fichier)).toEqual(['Pages/PageAccueil.swift', 'Pages/PageSeconde.swift']);
+    // La ligne du code qui ajoute vient de la ligne 7 du premier fichier ; l'autre, de la ligne 4 du second.
+    const [accueil, seconde] = fichiers as [Record<string, any>, Record<string, any>];
+    const lignes = accueil.code.split('\n') as string[];
+    expect(accueil.lignes).toHaveLength(lignes.length);
+    expect(accueil.lignes[lignes.findIndex((l) => /total.*\+/.test(l))]).toBe(7);
+    expect(seconde.lignes).toContain(1_000_004);
+    expect(e.every((x, i) => i === 0 || x.ms >= e[i - 1]!.ms)).toBe(true);
+    const sans = humalis('compile', principal, '--cible', 'apple', '--sortie', join(dossier, 'direct-sans'));
+    expect(sans.status, sans.stderr).toBe(0);
+    const page = (d: string) => readFileSync(join(dossier, d, readdirSync(join(dossier, d)).find((f) => existsSync(join(dossier, d, f, 'Pages')))!, 'Pages/PageAccueil.swift'), 'utf8');
+    expect(page('direct-avec')).toBe(page('direct-sans'));
+  });
+
+  it('un brouillon retiré ne s’annonce pas : ce qui est annoncé est ce qui est écrit', () => {
+    fichier('direct.css', '.tuile { color: #112233 }\n');
+    const legende = 'composant "Legende" :\n    parametre nom\n    texte nom avec style "tuile"\n\n', dessinee = 'page "accueil" dessinee pour 1440 par 900 :\n    titre "Accueil"\n    Legende avec nom "Une"\n';
+    // Appelée par une page dessinée seulement, puis aussi par une page ordinaire : là, la vue ordinaire reste.
+    for (const [nom, suite, gardee] of [['seule', '', false], ['deux', '\npage "fiche" :\n    titre "Fiche"\n    Legende avec nom "Deux"\n', true]] as const) {
+      const principal = fichier(`direct-${nom}.humalis`, `utiliser style "./direct.css"\n\n${legende}${dessinee}${suite}`), direct = join(dossier, `${nom}.jsonl`), sortie = join(dossier, `sortie-${nom}`);
+      const r = humalis('compile', principal, '--cible', 'apple', '--sortie', sortie, '--direct', direct);
+      expect(r.status, r.stderr).toBe(0);
+      const app = join(sortie, readdirSync(sortie).find((f) => existsSync(join(sortie, f, 'Pages')))!);
+      const ecrits = ['Composants', 'Pages'].filter((d) => existsSync(join(app, d))).flatMap((d) => readdirSync(join(app, d)).map((f) => `${d}/${f}`)).sort();
+      expect(evenements(direct).filter((e) => e.etape === 'fichier').map((e) => e.fichier).sort()).toEqual(ecrits);
+      expect(ecrits.includes('Composants/ComposantLegende.swift')).toBe(gardee);
+    }
+  });
+
+  it('« --direct » sans fichier se dit, et rien n’est écrit', () => {
+    const principal = fichier('direct-d.humalis', BON), sortie = join(dossier, 'direct-d');
+    for (const suite of [['--direct'], ['--direct', '--mesurer']]) {
+      const r = humalis('compile', principal, '--cible', 'apple', '--sortie', sortie, ...suite);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('--direct attend un fichier');
+    }
+    expect(existsSync(sortie)).toBe(false);
+  });
+
+  it('un fichier qui n’est pas un direct n’est pas remplacé', () => {
+    const principal = fichier('direct-c.humalis', BON), notes = fichier('notes.txt', 'mes notes');
+    const r = humalis('compile', principal, '--cible', 'apple', '--sortie', join(dossier, 'direct-c'), '--direct', notes);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("n'a pas été remplacé");
+    expect(readFileSync(notes, 'utf8')).toBe('mes notes');
+  });
+});
 
 describe('le rapport JSON', () => {
   it('un programme juste : ok, aucun diagnostic, code de sortie 0, rien d’autre sur la sortie standard', () => {

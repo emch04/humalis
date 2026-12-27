@@ -34,7 +34,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { humalisAuDessus } from './fichier-au-dessus.js';
 import { peserCommande } from './outils/poids/commande.js';
@@ -49,6 +49,7 @@ function reglageVerification(): ReglageVerification | undefined {
   return reglageVerificationLu.valeur;
 }
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
+import { decrire, suivreLaTraduction } from './cibles/direct.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
 import { appliquerExigence, resumerQualite } from './analyse/diagnosticsQualite.js';
@@ -165,7 +166,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures] [--mesurer]
   humalis compile <fichier.humalis> --cible web --statique --sortie <dossier> [--adresse https://…]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--lire-serveur https://…]
-  humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer]
+  humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer] [--direct <fichier>]
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
   humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
@@ -687,7 +688,11 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'serveur') return compileServeur(application, chemin, sortie, resultat.textesSources, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
   if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'));
-  if (cible === 'apple') return compileApple(application, chemin, sortie, arguments_);
+  if (arguments_.includes('--direct') && (option(arguments_, 'direct') ?? '--').startsWith('--')) {
+    console.error('--direct attend un fichier : « --direct traduction.jsonl ».');
+    return 2;
+  }
+  if (cible === 'apple') return avecLeDirect(option(arguments_, 'direct'), cible, application, resultat.textesSources, () => compileApple(application, chemin, sortie, arguments_));
   if (cible === 'android') return compileAndroid(application, chemin, sortie, arguments_);
   if (cible === 'windows') return compileWindows(application, chemin, sortie, arguments_);
 
@@ -700,6 +705,30 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   return compileMoteur(application, chemin, sortie, option(arguments_, 'adresse'), option(arguments_, 'diagnostics-port'), option(arguments_, 'lire-serveur'));
+}
+
+/**
+ * « --direct <fichier> » : la traduction s'écrit dans ce fichier au fur et à mesure, une ligne JSON par fichier de code produit, pour
+ * qui veut la montrer pendant qu'elle se fait. Les textes Humalis y sont aussi : le fichier se rejoue seul, plus tard.
+ */
+function avecLeDirect(vers: string | undefined, cible: string, application: Application, textes: string[] | undefined, compiler: () => number): number {
+  if (vers === undefined) return compiler();
+  const debut = `{"etape":"debut","cible":`;
+  if (existsSync(vers) && (!statSync(vers).isFile() || (statSync(vers).size > 0 && !readFileSync(vers, 'utf8').startsWith(debut)))) {
+    console.error(`« ${vers} » existe déjà et n'est pas un direct de Humalis : il n'a pas été remplacé. Donnez un autre fichier à --direct.`);
+    return 2;
+  }
+  const depart = performance.now();
+  const dire = (evenement: object) => appendFileSync(vers, `${JSON.stringify({ ...evenement, ms: Math.round(performance.now() - depart) })}\n`);
+  writeFileSync(vers, '');
+  dire({ etape: 'debut', cible, pages: application.ecrans.map((e) => e.nom), composants: application.composants.length, sources: fichiersDuProjet.map((nom, i) => ({ nom, texte: textes?.[i] ?? '' })) });
+  suivreLaTraduction((fichier, contenu) => dire(decrire(fichier, contenu)));
+  let code = 1;
+  try { code = compiler(); } finally {
+    suivreLaTraduction(undefined);
+    dire({ etape: code === 0 ? 'fini' : 'echec' });
+  }
+  return code;
 }
 
 /**

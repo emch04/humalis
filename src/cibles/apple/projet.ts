@@ -18,6 +18,7 @@ import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { avecRefusDits } from '../../ri/refus.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
+import { annoncer, sansAnnoncer } from '../direct.js';
 import { partDesWidgets } from './part-des-widgets.js';
 import { PAQUET_VISION_APPLE, paquetVisionApple, visionSwift } from './vision.js';
 import { OPTIM_SWIFT, PAQUET_OPTIM_APPLE, paquetOptimApple } from './optim.js';
@@ -1525,7 +1526,7 @@ function produireProjetApple(complete: Application, options: OptionsApple): { fi
   const sansDessin = { ...application, ecrans: application.ecrans.map(({ dessin: _d, ...e }) => e) };
   for (let connus = -1; connus !== riens.connus.size;) {
     connus = riens.connus.size;
-    ecrireProjetApple(avecRiens(sansDessin, riens), options, riens);
+    sansAnnoncer(() => ecrireProjetApple(avecRiens(sansDessin, riens), options, riens));
   }
   for (;;) {
     const connus = riens.connus.size;
@@ -1664,8 +1665,13 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   if (css.total > 0) fichiers.set('CSS-SUR-APPLE.md', css.rapport());
   const dossier = nom;
   const policeDuTheme = application.theme?.polices.find((p) => p.role === 'texte')?.nom;
-  const ecrire = (chemin: string, contenu: string) =>
-    fichiers.set(`${dossier}/${chemin}`, policeDuTheme && chemin.endsWith('.swift') && !chemin.startsWith('Natif/') ? avecPoliceDuTheme(contenu, policeDuTheme) : contenu);
+  // La vue ordinaire d'un composant peut être retirée à la fin (pages dessinées) : elle ne s'annonce que si elle reste.
+  const peutEtreRetires = new Set(cssExact ? application.composants.map((c) => `Composants/${nomComposant(c.nom)}.swift`) : []);
+  const ecrire = (chemin: string, contenu: string) => {
+    const code = policeDuTheme && chemin.endsWith('.swift') && !chemin.startsWith('Natif/') ? avecPoliceDuTheme(contenu, policeDuTheme) : contenu;
+    fichiers.set(`${dossier}/${chemin}`, code);
+    if (/^(?:Pages|Composants)\/.*\.swift$|^Humalis\/Fonctions\.swift$/.test(chemin) && !peutEtreRetires.has(chemin)) annoncer(chemin, code);
+  };
 
   for (const f of fichiersSwift) ecrire(`Natif/Styles/${f.nom}`, f.contenu);
   // Page dessinée : un composant à état a une vue par dessin ; deux appels qui donnent le même code partagent la même.
@@ -1824,6 +1830,10 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
         retires = true;
       }
     }
+  }
+  for (const chemin of peutEtreRetires) {
+    const code = fichiers.get(`${dossier}/${chemin}`);
+    if (typeof code === 'string') annoncer(chemin, code);
   }
   // Ce que les feuilles demandent et que le dessin ne reprend pas : dit, avec la raison, jamais passé sous silence.
   if (cssExact && cssExact.nonRepris.size > 0) {
