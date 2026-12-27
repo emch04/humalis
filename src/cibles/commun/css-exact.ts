@@ -34,6 +34,7 @@ export interface StyleJ {
   d?: string; ix?: boolean; col?: boolean; wr?: boolean; jc?: string; ai?: string; ji?: string; ac?: string; as?: string; js?: string;
   gl?: number; gc?: number; co?: Piste[]; ro?: Piste[]; gcs?: number; gce?: number; grs?: number; gre?: number;
   pa?: [number, number, number, number]; /** Les côtés de `pa` qui suivent l'écran (« clamp(16px, 2vw, 28px) ») : leur mesure ; `pa` garde une valeur proche. */ pm?: (Mesure | null)[]; ma?: [Marge, Marge, Marge, Marge];
+  /** Apple : elle coupe, ou porte un verre, dans une partie des cas seulement (memeForme). */ cs?: true; vs?: true;
   /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */ lk?: 'm' | 'f';
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
   /** « position: relative » : les éléments « absolute » qu'il contient, même loin, se mesurent sur lui. */
@@ -1693,13 +1694,32 @@ export class CssExact {
     return new Map([...lues[0]!.keys()].map((cle) => [cle, choisir(lues.map((l) => l.get(cle)!))]));
   }
 
+  /**
+   * Apple : une boîte qui coupe (« overflow: hidden ») ou porte un verre dans un cas et pas dans l'autre le dit dans tous. Sa vue garde alors
+   * la même forme, et son contenu son état : sans cela, tourner le téléphone effaçait le texte en cours.
+   */
+  private memeForme(codes: string[]): string[] {
+    if (this.courant.os === 'android' || this.courant.os === 'windows' || !codes.every((c) => /^StylesDessines\.s\d+$/.test(c))) return codes;
+    const lus = new Map([...new Set(codes)].map((c) => { const json = this.jsonDuStyle(c); return [c, { json, coupe: /"(oh|sc|sx)":true/.test(json), verre: /"lg":/.test(json) }]; }));
+    const change = (quoi: 'coupe' | 'verre'): boolean => new Set([...lus.values()].map((l) => l[quoi])).size > 1;
+    const [cs, vs] = [change('coupe'), change('verre')];
+    if (!cs && !vs) return codes;
+    return codes.map((c) => this.ref({ ...(JSON.parse(lus.get(c)!.json) as StyleJ), ...(cs ? { cs: true } : {}), ...(vs ? { vs: true } : {}) }));
+  }
+  private readonly jsons = new Map<string, string>();
+  private jsonDuStyle(code: string): string {
+    if (this.jsons.size < this.styles.size) for (const [json, nom] of this.styles) this.jsons.set(nom, json);
+    return this.jsons.get(code) ?? '{}';
+  }
+
   /** Le code Swift d'un style déjà connu, ou tout juste enregistré. */
   /**
    * Le style d'un élément selon la largeur de l'écran et le mode sombre. Au-delà de quatre façons de voir la page, le choix a un
    * nom dans la table des styles : écrit à chaque élément, il ferait des fichiers énormes que Swift mettrait longtemps à lire.
    */
-  private choixDeVariante(codes: string[]): string {
-    if (codes.every((c) => c === codes[0])) return codes[0]!;
+  private choixDeVariante(donnes: string[]): string {
+    if (donnes.every((c) => c === donnes[0])) return donnes[0]!;
+    const codes = this.memeForme(donnes);
     if (codes.length <= 4) return `varianteHumalis(${codes.join(', ')})`;
     // Dans une liste, le style dépend aussi de la place de la ligne : un choix nommé par place.
     if (codes.some((c) => c.startsWith('rangHumalis('))) {

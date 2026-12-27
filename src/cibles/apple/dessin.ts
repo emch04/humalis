@@ -120,6 +120,8 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
     var lk: String?
+    /** Elle coupe (ou porte un verre) dans un « @media » seulement : sa vue garde la même forme dans tous les cas. */
+    var cs: Bool?, vs: Bool?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
     var re: Bool?, ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
@@ -130,7 +132,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -185,6 +187,8 @@ struct StyleHumalis: Codable, Hashable {
     var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
     var ma: [MargeHumalis]? { get { stockage.v.ma } set { ecrire { $0.ma = newValue } } }
     var lk: String? { stockage.v.lk }
+    var cs: Bool { stockage.v.cs == true }
+    var vs: Bool { stockage.v.vs == true }
     var la: MesureHumalis? { get { stockage.v.la } set { ecrire { $0.la = newValue } } }
     var ha: MesureHumalis? { get { stockage.v.ha } set { ecrire { $0.ha = newValue } } }
     var lm: MesureHumalis? { get { stockage.v.lm } set { ecrire { $0.lm = newValue } } }
@@ -1805,9 +1809,13 @@ private func coteHumalis(_ i: Int, _ r: CGRect, _ e: [CGFloat]) -> Path {
 /** « -apple-visual-effect: -apple-system-glass-material » : le Liquid Glass du système, dans les coins du CSS. Avant la version 26, rien. */
 private struct VerreHumalis: ViewModifier {
     let sorte: Int?
+    /** Le verre n'est là que dans un « @media » : sans lui, un verre qui ne montre rien garde la même forme de vue. */
+    let stable: Bool
     let forme: UnevenRoundedRectangle
     func body(content: Content) -> some View {
-        if let sorte, #available(iOS 26.0, macOS 26.0, *) {
+        if stable, #available(iOS 26.0, macOS 26.0, *) {
+            content.glassEffect(sorte == nil ? .identity : sorte == 1 ? .regular.interactive() : .regular, in: forme)
+        } else if let sorte, #available(iOS 26.0, macOS 26.0, *) {
             content.glassEffect(sorte == 1 ? .regular.interactive() : .regular, in: forme)
         } else {
             content
@@ -2168,9 +2176,9 @@ struct BoiteHumalis<Contenu: View>: View {
     private var boite: some View {
         corps
             // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
-            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
+            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, stable: s.cs, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
             .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
-            .modifier(VerreHumalis(sorte: s.lg, forme: forme))
+            .modifier(VerreHumalis(sorte: s.lg, stable: s.vs, forme: forme))
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
@@ -2544,10 +2552,20 @@ struct ColleHumalis: ViewModifier {
 /** « overflow: hidden » : un masque coupe le dessin seul ; « clipShape » changeait aussi ce qui reçoit les touchers. */
 private struct CoupeHumalis: ViewModifier {
     let actif: Bool
+    /** Elle ne coupe pas toujours (« @media ») : le masque reste, vide quand il ne coupe rien. Sans lui, un téléphone tourné effaçait le texte en cours. */
+    let stable: Bool
     let forme: UnevenRoundedRectangle
     let coins: [CGFloat], bords: [CGFloat]
     func body(content: Content) -> some View {
-        if !actif { content }
+        if stable {
+            content.mask {
+                if !actif { Rectangle().padding(-2000) }
+                else if bords.contains(where: { $0 > 0 }) { AnneauHumalis(coins: coins, bords: bords, dedansSeul: true) }
+                else { forme }
+            }
+            .transformPreference(CleOrnementsTouches.self) { if actif { $0 = [] } }
+        }
+        else if !actif { content }
         // Une boîte bordée coupe au dedans de sa bordure, arrondi compris : une image ronde y reste ronde, sans passer sur la bordure.
         else if bords.contains(where: { $0 > 0 }) { content.mask { AnneauHumalis(coins: coins, bords: bords, dedansSeul: true) }.transformPreference(CleOrnementsTouches.self) { $0 = [] } }
         else { content.mask { forme }.transformPreference(CleOrnementsTouches.self) { $0 = [] } }
