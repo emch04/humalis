@@ -1,6 +1,7 @@
+import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { formaterSource } from '../../../src/outils/formatage.js';
-import { lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics } from './diagnostics.js';
+import { lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics, type DiagnosticHumalis } from './diagnostics.js';
 import { lireProjet, type Lecteur } from './langage/projet.js';
 import { indexer } from './langage/portees.js';
 import { survoler } from './langage/survol.js';
@@ -9,6 +10,7 @@ import { definir } from './langage/definition.js';
 import { symbolesDuDocument, type GenreSymboleDocument, type SymboleDocument } from './langage/symboles.js';
 import { encoderJetons, jetonsSemantiques, MODIFICATEURS_JETONS, TYPES_JETONS } from './langage/semantique.js';
 import { activerDebogage } from './debogage.js';
+import { VerificationAPart } from './verification-a-part.js';
 
 const LANGAGE = 'humalis';
 /** Court délai après la frappe : assez bref pour sembler instantané (< 0,5 s). */
@@ -75,10 +77,21 @@ export function activate(contexte: vscode.ExtensionContext): void {
   const collection = vscode.languages.createDiagnosticCollection(LANGAGE);
   const minuteries = new Map<string, ReturnType<typeof setTimeout>>();
   const verification = verifierAvec(lire);
+  const aPart = new VerificationAPart(join(__dirname, 'fil-de-verification.js'), ({ source, chemin }) => versDiagnostics(source, verification, chemin));
+  contexte.subscriptions.push({ dispose: () => aPart.fermer() });
 
   function verifier(document: vscode.TextDocument): void {
     if (document.languageId !== LANGAGE) return;
-    const diagnostics = versDiagnostics(document.getText(), verification, cheminDe(document)).map((d) => {
+    const { version } = document;
+    const ouverts = new Map(vscode.workspace.textDocuments.filter((d) => d.languageId === LANGAGE && d.uri.scheme === 'file').map((d) => [d.uri.fsPath, d.getText()]));
+    aPart.demander(document.uri.toString(), { source: document.getText(), chemin: cheminDe(document), ouverts }, (trouves) => {
+      // Fermé, ou changé depuis : une autre vérification suit.
+      if (!document.isClosed && document.version === version) montrer(document, trouves);
+    });
+  }
+
+  function montrer(document: vscode.TextDocument, trouves: readonly DiagnosticHumalis[]): void {
+    const diagnostics = trouves.map((d) => {
       const indexLigne = Math.min(d.ligne - 1, document.lineCount - 1);
       const ligne = document.lineAt(Math.max(indexLigne, 0));
       const debut =
@@ -132,6 +145,7 @@ export function activate(contexte: vscode.ExtensionContext): void {
       const minuterie = minuteries.get(document.uri.toString());
       if (minuterie) clearTimeout(minuterie);
       minuteries.delete(document.uri.toString());
+      aPart.oublier(document.uri.toString());
     }),
     { dispose: () => minuteries.forEach((m) => clearTimeout(m)) },
 

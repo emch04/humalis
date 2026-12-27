@@ -1,5 +1,6 @@
 **
 !dist/extension.js
+!dist/fil-de-verification.js
 !dist/serveur-lsp.js
 !syntaxes/humalis.tmLanguage.json
 !snippets/humalis.json

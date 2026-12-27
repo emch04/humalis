@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
+import type { Diagnostic } from '../../../src/analyse/erreurs.js';
 import { compilerProjet } from '../../../src/fichiers.js';
 import { principalQuiUtilise, type Lister } from './langage/projet.js';
 
@@ -36,6 +37,24 @@ export const listerSurLeDisque: Lister = (dossier) => {
 };
 
 /**
+ * Le dernier projet vérifié, avec tout ce qu'il a lu : passer d'une page à l'autre, ou en rouvrir une, ne refait rien tant
+ * qu'aucun de ses fichiers n'a changé (un fichier absent compte aussi : il peut apparaître).
+ */
+let dernier: { racine: string; lectures: Map<string, string | undefined>; diagnostics: Diagnostic[] } | undefined;
+
+function diagnosticsDuProjet(racine: string, lire: (chemin: string) => string | undefined): Diagnostic[] {
+  if (dernier?.racine === racine && [...dernier.lectures].every(([chemin, texte]) => lire(chemin) === texte)) return dernier.diagnostics;
+  const lectures = new Map<string, string | undefined>();
+  const { diagnostics } = compilerProjet(racine, (chemin) => {
+    const texte = lire(chemin);
+    lectures.set(chemin, texte);
+    return texte;
+  });
+  dernier = { racine, lectures, diagnostics };
+  return diagnostics;
+}
+
+/**
  * Le compilateur renvoie toutes les erreurs (lexer, parser, analyse) et les
  * avertissements, déjà sans le préfixe « Ligne n : ». Avec le chemin du
  * document, il lit aussi les fichiers que celui-ci utilise (par `lire`) ;
@@ -48,11 +67,13 @@ export const verifierAvec = (lire: (chemin: string) => string | undefined, liste
   if (racine !== undefined && chemin !== undefined) {
     const lireAvecLeDocument = (c: string) => (c === chemin ? source : lire(c));
     const ici = relative(dirname(racine), chemin).split(sep).join('/');
-    return compilerProjet(racine, lireAvecLeDocument).diagnostics
+    return diagnosticsDuProjet(racine, lireAvecLeDocument)
       .filter((d) => d.fichier === ici)
       .map(({ ligne, colonne, message, gravite }) => (colonne === undefined ? { ligne, message, gravite } : { ligne, colonne, message, gravite }));
   }
-  return compilerProjet(chemin, chemin === undefined ? () => undefined : lire, source).diagnostics.map(
+  // Le fichier principal lui-même : le même projet que pour ses pages, donc la même mémoire.
+  const brutes = chemin === undefined ? compilerProjet(undefined, () => undefined, source).diagnostics : diagnosticsDuProjet(chemin, (c) => (c === chemin ? source : lire(c)));
+  return brutes.map(
     ({ ligne, colonne, message, gravite, fichier }) =>
       fichier !== undefined
         ? { ligne: 1, message: `dans ${fichier}, ligne ${ligne} : ${message}`, gravite }

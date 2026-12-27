@@ -37,6 +37,27 @@ const CARACTERES_RELUS_MAX = 2_000_000;
  * comme celle du curseur pendant une complétion.
  */
 export function lireDocument(source: string, aVider: readonly number[] = []): DocumentLu {
+  if (aVider.length > 0) return lireVraiment(source, aVider);
+  const gardee = lus.get(source);
+  // Le dernier servi passe à la fin : les plus anciens partent les premiers.
+  if (gardee) { lus.delete(source); lus.set(source, gardee); return gardee; }
+  const doc = lireVraiment(source, aVider);
+  lus.set(source, doc);
+  caracteresGardes += source.length;
+  for (const ancien of lus.keys()) {
+    if (caracteresGardes <= CARACTERES_GARDES_MAX || ancien === source) break;
+    lus.delete(ancien);
+    caracteresGardes -= ancien.length;
+  }
+  return doc;
+}
+
+/** Les documents déjà lus, par leur texte : ouvrir une page relit tout son projet, dont presque rien n'a changé. */
+const lus = new Map<string, DocumentLu>();
+const CARACTERES_GARDES_MAX = 8_000_000;
+let caracteresGardes = 0;
+
+function lireVraiment(source: string, aVider: readonly number[]): DocumentLu {
   const lignes = source.split('\n');
   const lignesVidees = new Set(aVider);
   let relus = 0;
