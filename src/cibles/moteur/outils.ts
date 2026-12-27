@@ -363,7 +363,8 @@ function memoriserSecret(cle, variable) {
   coffre
     .lire(cle)
     .then((gardee) => {
-      if (gardee === null || changee) return;
+      // « null » : effacé quand la personne est partie, ou rien de gardé.
+      if (gardee === null || gardee === 'null' || changee) return;
       connue = gardee;
       variable.v = JSON.parse(gardee);
     })
@@ -503,7 +504,7 @@ export function navigationJs(routes: RouteMoteur[], options: { partages: boolean
     ...(options.minuteries ? ['minuteriesDeCouche'] : []),
     ...(options.raccourcis ? ['ecouterRaccourcis'] : []),
     ...(options.planifie ? ['arreterMinuteries'] : []),
-    ...(options.adressesRecues ? ['afficherMessage'] : []),
+    'afficherMessage',
     ...(options.langues ? ['relireLangue'] : []),
   ];
   return `// Produit par Humalis : ouvrir une page, changer de page sans recharger.
@@ -745,13 +746,16 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     if (jeton !== numero) return;
     const { couches, options } = registre.get(adresse);
     if (refuse(options)) return aller(refuse(options), { remplacer, garde: cible.pathname + cible.search });
-    if (historique) {
-      retenirPosition(cleEntree, positionDefilement());
-      cleEntree = Date.now();
-      pousser(cible.href, remplacer, garde ? { apres: garde } : {});
-    }
-    cheminOuvert = cible.pathname.replace(/\\/+$/, '') || '/';
     const echanger = () => {
+      // La transition attend un instant avant d'appeler : la personne a pu repartir. L'adresse change ici, avec la page, jamais
+      // avant : sinon la page qui s'ouvre lirait les filtres d'une autre.
+      if (jeton !== numero) return;
+      if (historique) {
+        retenirPosition(cleEntree, positionDefilement());
+        cleEntree = Date.now();
+        pousser(cible.href, remplacer, garde ? { apres: garde } : {});
+      }
+      cheminOuvert = cible.pathname.replace(/\\/+$/, '') || '/';
       let commun = 0;
       while (commun < actives.length && commun < couches.length - 1 && actives[commun].id === empreinte(couches[commun], trouve.parametres)) commun++;
       for (let i = actives.length - 1; i >= commun; i--) actives[i].arreter();
@@ -780,14 +784,26 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     };
     // Une transition douce quand le navigateur sait la faire, jamais si la personne a demandé moins d'animations.
     if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      await document.startViewTransition(echanger).updateCallbackDone;
+      const transition = document.startViewTransition(echanger);
+      // Coupée par la suivante, elle rejette ses promesses : ce n'est pas une panne. L'échange, lui, reste attendu.
+      transition.ready.catch(() => {});
+      transition.finished.catch(() => {});
+      await transition.updateCallbackDone;
     } else echanger();
+    if (jeton !== numero) return;
     preparerVisibles(800);
   } catch (erreur) {
+    if (jeton !== numero) return;
+    // Le site ne répond pas : la page ouverte reste, au lieu de l'erreur du navigateur. S'il répond, c'est qu'il a changé : on la charge.
+    if (await siteMuet(cible.href)) {
+      if (jeton === numero) afficherMessage("Le serveur n'a pas répondu. Réessayez dans un instant.", 'erreur', () => aller(cible.href, { historique, remplacer, garde }));
+      return;
+    }
     console.error(erreur);
     location.assign(cible.href);
   }
 }
+const siteMuet = async (adresse) => navigator.onLine === false || fetch(adresse, { method: 'HEAD', cache: 'no-store' }).then(() => false, () => true);
 
 function preparerLien(lien) {
   if (!lien) return undefined;

@@ -141,7 +141,7 @@ function viderLesEnvois(neuf) {
  */
 export async function envoyerPlusTard({ source, methode, adresse, id, corps, ecran, lever }) {
   const refuser = (raison) => {
-    if (lever) { derniereRaison = raison; echecs++; throw new Error(raison); }
+    if (lever) { noterRefus(undefined, raison, null); throw new Error(raison); }
     dire(raison, 'erreur');
     return false;
   };

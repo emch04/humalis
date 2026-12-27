@@ -52,6 +52,39 @@ describe('à la fin de la session, rien de privé ne reste', () => {
     expect(cs).toContain('static Partage() { Session.SessionFermee += OublierDonneesDuServeur; }');
     expect(cs).toMatch(/OublierDonneesDuServeur\(\)\s*\{\s*profil\.Ecrire\(\(object\?\)null\);\s*projets\.Ecrire/);
   });
+  it('« memorisee en secret » part avec la personne ; un choix « memorisee » reste', () => {
+    const app = () => compiler(programme(
+      'source "s" :', '>adresse "https://api.exemple.org"', '>session astratra', '',
+      'variable cle_perso = "" avec partagee et memorisee en secret', 'variable theme_choisi = "clair" avec partagee et memorisee', '',
+      'page "accueil" reservee a connecte sinon vers "entree" :', '>titre "T"', '>texte cle_perso', '>texte theme_choisi', '>champ mot de passe "Clé"', '>bouton "Garder"', '>quand l\'utilisateur clique sur "Garder" :', '>>changer cle_perso par champ "Clé"', '>>changer theme_choisi par "sombre"', '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter', '',
+      'page "entree" :', '>titre "Entrée"',
+    ));
+    expect(app().diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const corps = (code: string, debut: RegExp) => debut.exec(code)?.[1] ?? 'ABSENT';
+    const produits = [
+      corps(tout(genererProjetApple(app().application as never, options).fichiers, /Partage\.swift$/), /func oublierLaPersonne\(\) \{([\s\S]*?)\n  \}/),
+      corps(tout(genererProjetAndroid(app().application as never, options).fichiers, /Partage\.kt$/), /fun oublierLaPersonne\(\) \{([\s\S]*?)\n {2,4}\}/),
+      corps(tout(genererProjetWindows(app().application as never, options).fichiers, /Partage\.cs$/), /void OublierLaPersonne\(\)\s*\{([\s\S]*?)\n {4,8}\}/),
+    ];
+    for (const code of produits) { expect(code).toMatch(/clePerso/); expect(code).not.toMatch(/themeChoisi/); }
+  });
+  it('un secret gardé par une page (sans « partagee ») part du coffre avec la personne, même sa page fermée', () => {
+    const app = (...debut: string[]) => compiler(programme(
+      ...debut, 'page "accueil" :', '>titre "T"', '>lien "Coffre" vers "coffre"', '',
+      'page "coffre" :', '>variable jeton_perso = "" avec memorisee en secret', '>variable vue = "liste" avec memorisee', '>titre "Coffre"', '>texte jeton_perso', '>texte vue', '>champ mot de passe "Jeton"', '>bouton "Garder"', '>quand l\'utilisateur clique sur "Garder" :', '>>changer jeton_perso par champ "Jeton"', '>>changer vue par "carte"',
+    )).application as never;
+    const compte = ['source "s" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
+    const swift = (a: never) => tout(genererProjetApple(a, options).fichiers, /\.swift$/), kotlin = (a: never) => tout(genererProjetAndroid(a, options).fichiers, /\.kt$/), cs = (a: never) => tout(genererProjetWindows(a, options).fichiers, /\.cs$/);
+    const effaces = [/for secret in \[([^\]]*)\] \{ Coffre\.effacer\(secret\) \}/, /for \(secret in listOf\(([^)]*)\)\) Coffre\.effacer\(secret\)/, /foreach \(var secret in new\[\] \{ ([^}]*) \}\) Coffre\.Ecrire\(secret, "null"\);/];
+    [swift, kotlin, cs].forEach((produire, i) => {
+      const code = produire(app(...compte)), cles = effaces[i]!.exec(code)?.[1] ?? '';
+      expect(cles).toMatch(/^"[^"]*jeton_?perso"$/i);
+      // La clé effacée est bien celle où la page garde son secret.
+      expect(code.split(cles).length - 1).toBeGreaterThanOrEqual(2);
+      // Sans compte, personne ne part : rien n'est écrit de plus.
+      expect(produire(app())).not.toMatch(effaces[i]!);
+    });
+  });
   it('une application sans requête qui remplit une variable partagée n’écrit rien de plus', () => {
     const sans = compiler(programme('variable theme_choisi = "clair" avec partagee', '', 'page "accueil" :', '>titre "T"'));
     expect(tout(genererProjetMoteur(sans.application!, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' }), /partages\.js$/)).not.toContain('fin-de-session');

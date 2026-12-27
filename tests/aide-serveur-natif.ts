@@ -73,7 +73,7 @@ enum Coffre {
 extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.View { self } }
 func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
 struct FichierChoisi: Codable, Hashable, Sendable { var nom = "a.png"; var taille = 1.0; var type = "image"; var apercu: String? = nil; var mime = "image/png"; var url: URL }
-enum Route: Sendable {}
+enum Route: Hashable, Sendable {}
 @MainActor final class Routeur { static let commun = Routeur(); var chemin: [Route] = []; func remplacerPourConnexion(_ s: Route, puis: Route) {} }
 `);
     writeFileSync(join(dossier, 'main.swift'), `import Foundation\n${programme}\nexit(0)\n`);

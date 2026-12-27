@@ -5378,7 +5378,8 @@ A shared variable filled by a request (`envoyer requete … dans profil`) goes
 back to its starting value when the session ends: sign-out, expiry, account
 deletion or a change of account, in memory as on the device. Nothing private
 stays on the sign-in screen. The other shared variables (a draft, a search) start
-over then too, except those written `memorisee`: a chosen theme stays. Signing in
+over then too, except those written `memorisee`: a chosen theme stays. A `memorisee en secret`
+value leaves with the person: their secret does not wait for the next one. Signing in
 clears nothing: what a visitor chose before entering is still there afterwards.
 
 ### Keeping a value for next time
@@ -10665,12 +10666,12 @@ activite en direct "livraison" :
     texte "Arriving in 10 minutes"
 
 raccourcis de l'icone :
-    raccourci "My account" vers "compte" avec icone "user"
+    raccourci "My account" vers "compte" avec icone "utilisateur"
 
 commande vocale "My balance" :
     dire "Your balance is {solde} €"
 
-tuile "Clock in" avec icone "clock" :
+tuile "Clock in" avec icone "horloge" :
     afficher "Clocked in"
 
 clavier "Quick replies" :

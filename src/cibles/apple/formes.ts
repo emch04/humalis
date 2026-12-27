@@ -777,8 +777,14 @@ struct CommandesVocalesHumalis: AppShortcutsProvider {
 
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. */
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+${c.notifications ? `        #if HUMALIS_SANS_FENETRE
         repondre([.banner, .sound, .badge])
-    }
+        #else
+        // Celle d'un autre compte (sorti sans réseau : le serveur ne le sait pas encore) ne se montre pas à la personne présente.
+        let suite = SuiteDePresentationHumalis(dire: repondre), compte = compteDeLaNotificationHumalis(notification.request.content.userInfo)
+        Task { @MainActor in suite.dire(LienDeNotification.commun.estPourIci(compte) ? [.banner, .sound, .badge] : []) }
+        #endif
+` : '        repondre([.banner, .sound, .badge])\n'}    }
 
     /** Un bouton touché dans une notification : son « quand l'utilisateur touche … », sans ouvrir l'application. */
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse, withCompletionHandler finir: @escaping () -> Void) {
@@ -876,7 +882,8 @@ struct EtiquetteBarreHumalis: View {
     var body: some View {
         let n = nombre()
         HStack(spacing: 4) {
-            Image(systemName: icone)
+            // La barre du Mac ne lit que la description de l'image : sans elle, VoiceOver dit le nom du symbole au lieu de celui de la page.
+            Image(nsImage: NSImage(systemSymbolName: icone, accessibilityDescription: titre) ?? NSImage())
             if n > 0 { Text(verbatim: formaterNombre(n)).monospacedDigit() }
         }
         .accessibilityLabel(n > 0 ? titre + ", " + formaterNombre(n) : titre)${residente ? `

@@ -237,11 +237,11 @@ describe('serveur du moteur', () => {
     sansEssai.sources[0].essais = 0;
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(reponse({}, 429)).mockResolvedValueOnce(reponse({}, 429)));
     const { serveur } = await charger(serveurJs({ application: sansEssai, session: false, sessionDuServeur: false }));
-    serveur.taire(true);
-    expect(await serveur.lire('api/produits', [], { source: 'boutique' })).toEqual([]);
+    const temoin = { tait: true };
+    expect(await serveur.lire('api/produits', [], { source: 'boutique', temoin })).toEqual([]);
     expect(serveur.raison()).toBe('Trop de demandes en peu de temps. Patientez un moment, puis réessayez.');
     expect(messages).toEqual([]);
-    serveur.taire(false);
+    expect(temoin).toEqual({ tait: true, refuse: true, raison: serveur.raison(), statut: 429 });
     await serveur.lire('api/produits', [], { source: 'boutique' });
     expect(messages).toEqual([['Trop de demandes en peu de temps. Patientez un moment, puis réessayez.', 'erreur', undefined]]);
   });

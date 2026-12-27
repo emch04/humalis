@@ -30,7 +30,9 @@ export const avecClesDeLApi = (application: Application) => sourceDeSession(appl
 /** « se connecter avec google par … » (ou apple) d'une API existante : elle peut répondre l'étape du code, comme à un mot de passe. */
 export const avecEtapeDeLApi = (application: Application) => sourceDeSession(application) !== undefined && /"type":"connexion(Google|Apple)"/.test(JSON.stringify([application.ecrans, application.composants]));
 export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
-export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification);
+/** La fenêtre de la double authentification peut s'ouvrir : celle du serveur du programme, ou celle d'une API existante qu'une page propose. */
+export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification) ||
+  /"quoi":"doubleAuthentification"/.test(JSON.stringify([application.ecrans, application.composants, application.disposition]));
 export const avecLocalesSynchro = (application: Application) => application.partages.some((p) => p.locale?.synchronisee !== undefined);
 
 /** src/humalis/donnees-locales.js */
@@ -667,6 +669,17 @@ function dessinerQr(cadre, texte) {
   document.head.append(script);
 }
 
+/**
+ * Les noms d'un défi WebAuthn, comme le navigateur les attend. Décrit par une donnée du programme, le défi arrive avec les noms du
+ * programme (« rpid ») : inconnus du navigateur, le domaine, les clés permises et la vérification de la personne seraient ignorés.
+ */
+const NOMS_DU_DEFI = new Map(['challenge', 'rpId', 'allowCredentials', 'userVerification', 'timeout', 'extensions', 'hints', 'id', 'type', 'transports'].map((nom) => [nom.toLowerCase(), nom]));
+function nomsDuDefi(valeur) {
+  if (Array.isArray(valeur)) return valeur.map(nomsDuDefi);
+  if (valeur === null || typeof valeur !== 'object') return valeur;
+  return Object.fromEntries(Object.entries(valeur).filter(([, v]) => v !== null && v !== undefined).map(([nom, v]) => [NOMS_DU_DEFI.get(nom.toLowerCase()) ?? nom, nomsDuDefi(v)]));
+}
+
 /** o : { base, credentials, entetes(), relire(), dire(message, genre), existante, raison(corps) } ; « existante » : une API faite avec les packs, pas un serveur Humalis. */
 export function creerCompteSecurise(o) {
   async function appeler(chemin, corps, methode = 'POST') {
@@ -1043,7 +1056,8 @@ export function creerCompteSecurise(o) {
    * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
    * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie. Faux après un refus dit ; dans « essayer », l'erreur part.
    */
-  async function signerDefi(options, dansUnEssai) {
+  async function signerDefi(recues, dansUnEssai) {
+    const options = nomsDuDefi(recues);
     if (!options || typeof options.challenge !== 'string' || options.challenge === '') return refuser('Ce défi ne se signe pas : il lui manque « challenge ».', dansUnEssai);
     if (!natif() && !(globalThis.PublicKeyCredential && globalThis.navigator?.credentials)) return refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai);
     try {

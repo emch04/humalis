@@ -6,7 +6,7 @@ import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
-import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { experiencesNavigateurJs } from '../commun/experiences-js.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
 import { MONDE_JS } from '../../robotique/monde-js.js';
@@ -300,8 +300,9 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
 
   const routes: { chemin: string; fichier: string }[] = [];
   const entrees: [string, string][] = [];
-  // Un envoi « hors ligne » vers une API à session appartient à un compte : la page doit savoir lequel.
-  let session = application.envoisGardes !== undefined && application.sources.some((s) => s.session);
+  // Un envoi « hors ligne » et les pages gardées d'une API à session appartiennent à un compte : la page doit savoir lequel, même si
+  // aucune page de ce programme ne connecte personne (le même site peut avoir ouvert la session ailleurs).
+  let session = (application.envoisGardes !== undefined || application.pagesGardees !== undefined) && application.sources.some((s) => s.session);
   let serveur = false;
   const scriptsEcrits = new Set<string>();
   const ecrireCouche = (id: string, g: GenerateurMoteur): string => {
@@ -427,7 +428,7 @@ document.querySelector('main a').textContent = ${traduit("Revenir à l'accueil")
 document.title = ${traduit('Page introuvable')};
 `);
     }
-    fichiers.set('404.html', pageHtml('Page introuvable', "Cette page n'existe pas.", feuilles, codes ? '/src/routes/introuvable.js' : undefined, '<h1>Page introuvable</h1>\n<p>Cette page n\'existe pas.</p>\n<a href="/">Revenir à l\'accueil</a>', { bascule: false, langue }, []));
+    fichiers.set('404.html', pageHtml('Page introuvable', "Cette page n'existe pas.", feuilles, codes ? '/src/routes/introuvable.js' : undefined, '<div class="humalis-introuvable">\n<h1>Page introuvable</h1>\n<p>Cette page n\'existe pas.</p>\n<a href="/">Revenir à l\'accueil</a>\n</div>', { bascule: false, langue }, []));
     entrees.push(['introuvable', '404.html']);
   }
 
@@ -490,6 +491,9 @@ document.title = ${traduit('Page introuvable')};
   const parleAuServeur = [...fichiers.entries()].some(([n, c]) => n.endsWith('.js') && /from '[^']*serveur\.js'/.test(c));
   const sessionDuServeur = session && application.serveurs.length > 0 && !application.sources.some((x) => x.session);
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));
+  // Sans variable partagée, les secrets des pages partent du coffre avec la personne d'ici.
+  const oubli = application.partages.length ? '' : oublierLesSecretsJs(application, contexte.cle);
+  if (oubli && fichiers.has('src/humalis/serveur.js')) fichiers.set('src/humalis/serveur.js', fichiers.get('src/humalis/serveur.js') + '\n' + oubli);
   if ([...fichiers.values()].some((c) => /\blisteDeplacable\(/.test(c))) fichiers.set('src/humalis/deplacement.js', DEPLACEMENT_JS);
   if ([...fichiers.values()].some((c) => /\bchoixFichier\(/.test(c))) fichiers.set('src/humalis/fichier.js', CHOIX_FICHIER_JS);
   // Les tableaux de données : le moteur (tableaux.js), les fichiers lus, et DuckDB-WASM quand ses extensions sont fournies.
@@ -761,6 +765,12 @@ document.title = ${traduit('Page introuvable')};
   return fichiers;
 }
 
+/** Les secrets des pages (bureau) partent du coffre avec la personne, même quand leur page n'est pas ouverte. */
+function oublierLesSecretsJs(application: Application, racine: string): string {
+  const cles = secretsDesPages(application).map((s) => chaine(`${racine}:${simplifier(s.ecran)}:${simplifier(s.nom)}`));
+  return cles.length ? `globalThis.addEventListener?.('humalis:fin-de-session', ({ detail }) => { if (detail?.partie) for (const cle of [${cles.join(', ')}]) void globalThis.window?.humalisCoffre?.ecrire(cle, 'null').catch(() => undefined); });\n` : '';
+}
+
 function partagesJs(application: Application, contexte: ContexteMoteur): string {
   const g = new GenerateurMoteur(ecranVide('partages'), contexte, '', []);
   // « memorisee en secret » : dans le coffre de l'ordinateur (bureau), jamais dans le stockage du navigateur.
@@ -782,7 +792,7 @@ ${suivies.length ? "import { REPOS } from './serveur.js';\n" : ''}
 import { lirePartage, garderPartage, lireMemoire, garderMemoire${secretes.length ? ', memoriserSecret' : ''}${locales.length ? ', afficherMessage' : ''} } from './outils.js';
 ${locales.length ? "import { creerDonneeLocale } from './donnees-locales.js';\n" : ''}${synchro ? "import { reseauLocal, utilisateur } from './serveur.js';\n" : ''}
 ${lignes.join('\n')}
-${privees.length || personnelles.length ? `// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.
+${oublierLesSecretsJs(application, contexte.cle)}${privees.length || personnelles.length ? `// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.
 globalThis.addEventListener?.('humalis:fin-de-session', (${personnelles.length ? 'evenement' : ''}) => {
 ${privees.map((p) => `  ${nomJs(p.nom)}.v = ${g.expression(p.initiale)};\n`).join('')}${personnelles.length ? `  // Quelqu'un est parti (ce n'est pas un visiteur qui arrive) : ce qu'il avait rempli aussi.
   if (evenement.detail?.partie) {

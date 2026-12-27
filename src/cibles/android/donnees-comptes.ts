@@ -1580,11 +1580,21 @@ private suspend fun signer(options: String, annulee: String): String {
     return lue.authenticationResponseJson
 }
 
+private val NOMS_WEBAUTHN = listOf("rpId", "allowCredentials", "userVerification")
+
+/** Les noms d'un défi WebAuthn : décrit par une donnée du programme, il arrive avec les noms du programme (« rpid »). */
+private fun nomsDuDefi(valeur: Any?): Any? = when (valeur) {
+    is Map<*, *> -> valeur.entries.associate { (nom, v) -> (NOMS_WEBAUTHN.find { it.equals(nom.toString(), ignoreCase = true) } ?: nom.toString()) to nomsDuDefi(v) }
+    is List<*> -> valeur.map { nomsDuDefi(it) }
+    else -> valeur
+}
+
 /**
  * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
  * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie.
  */
-suspend fun signerDefi(options: Any?): Any? {
+suspend fun signerDefi(recues: Any?): Any? {
+    val options = nomsDuDefi(recues)
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
     if (texte(champ(options, "challenge")).isEmpty()) throw ErreurHumalis("Ce défi ne se signe pas : il lui manque « challenge ».")
     if (!proposerVerrouillage(VERROUILLAGE_POUR_CLE)) throw ErreurHumalis("La signature a été annulée.")

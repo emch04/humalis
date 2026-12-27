@@ -5379,7 +5379,8 @@ reprend sa valeur de départ à la fin de la session : déconnexion, expiration,
 suppression ou changement de compte, en mémoire comme sur l'appareil. Rien de
 privé ne reste sur l'écran de connexion. Les autres variables partagées (un
 brouillon, une recherche) repartent alors de zéro aussi, sauf celles écrites
-`memorisee` : un thème choisi reste. Se connecter n'efface rien : ce qu'un
+`memorisee` : un thème choisi reste. `memorisee en secret` part avec la personne :
+son secret n'attend pas la suivante. Se connecter n'efface rien : ce qu'un
 visiteur a choisi avant d'entrer est encore là après.
 
 ### Garder une valeur au retour
@@ -10782,12 +10783,12 @@ activite en direct "livraison" :
     texte "Arrivée dans 10 minutes"
 
 raccourcis de l'icone :
-    raccourci "Mon compte" vers "compte" avec icone "user"
+    raccourci "Mon compte" vers "compte" avec icone "utilisateur"
 
 commande vocale "Mon solde" :
     dire "Votre solde est de {solde} €"
 
-tuile "Pointer" avec icone "clock" :
+tuile "Pointer" avec icone "horloge" :
     afficher "Pointé"
 
 clavier "Réponses rapides" :

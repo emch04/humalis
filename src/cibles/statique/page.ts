@@ -1188,7 +1188,7 @@ ${prise}${code}}
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
           // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
-          const suivi = action.mode === 'envoyer' && !this.essaiEnCours ? this.suivreEnvoi(e) : undefined;
+          const suivi = this.essaiEnCours ?? (action.mode === 'envoyer' ? this.suivreEnvoi(e) : undefined);
           const reglages = [
             ...(action.verificationHumaine && action.mode === 'envoyer' ? ["entetes: { 'x-human-token': jetonVerificationHumaine() }"] : []),
             ...(suivi ? [`temoin: ${suivi}`] : []),
@@ -1209,13 +1209,13 @@ ${prise}${code}}
           else e.ligne(`${appel}${verification ? `, undefined${verification}` : ''});`);
           // Un envoi refusé arrête la soumission d'un formulaire : ses champs restent remplis.
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».
-          if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
+          if (this.essaiEnCours) e.ligne(`if (${this.essaiEnCours}.refuse) return ${this.essaiEnCours}.raison;`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
         case 'suppression':
         case 'modification': {
-          const suivi = this.essaiEnCours ? undefined : this.suivreEnvoi(e);
+          const suivi = this.essaiEnCours ?? this.suivreEnvoi(e);
           const options = suivi ? `, { temoin: ${suivi} }` : '';
           const appel =
             action.type === 'suppression'
@@ -1224,7 +1224,7 @@ ${prise}${code}}
                   .map((c) => (camel(c.champ) === x(c.valeur) ? x(c.valeur) : `${camel(c.champ)}: ${x(c.valeur)}`))
                   .join(', ')} }${options});`;
           e.ligne(appel);
-          if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
+          if (this.essaiEnCours) e.ligne(`if (${this.essaiEnCours}.refuse) return ${this.essaiEnCours}.raison;`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
@@ -1260,7 +1260,7 @@ ${prise}${code}}
           }
           // « essayer : … si erreur : … », comme sur le web : le bloc est une fonction qui rend la raison d'un échec.
           const n = ++this.essaisEcrits;
-          const echecs = `echecsEssai${n > 1 ? n : ''}`;
+          const essai = `temoinEssai${n > 1 ? n : ''}`;
           const raison = `raisonEssai${n > 1 ? n : ''}`;
           const requetes = contientAppelServeur(action.corps);
           // « erreur.statut » : écrit seulement si « si erreur » le lit.
@@ -1286,9 +1286,8 @@ ${prise}${code}}
             break;
           }
           if (requetes) {
-            e.ligne(`const ${echecs} = serveur.echecs();`);
-            // Le message automatique se tait : c'est « si erreur » qui parle.
-            e.ligne('serveur.taire(true);');
+            // Ce que ses demandes y notent si elles sont refusées ; leur message se tait : c'est « si erreur » qui parle.
+            e.ligne(`const ${essai} = { tait: true };`);
           }
           e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
           e.ligne('try {');
@@ -1296,7 +1295,7 @@ ${prise}${code}}
             e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
               const avant = this.essaiEnCours;
               const dansEssaiAvant = this.dansUnEssai;
-              if (requetes) this.essaiEnCours = echecs;
+              if (requetes) this.essaiEnCours = essai;
               this.dansUnEssai = true;
               this.ecrireActions(e, action.corps, locales, modifiees);
               this.essaiEnCours = avant;
@@ -1308,7 +1307,7 @@ ${prise}${code}}
           e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
           if (requetes) {
             e.ligne('} finally {');
-            e.indenter(() => e.ligne('serveur.taire(false);'));
+            e.indenter(() => e.ligne(`${essai}.tait = false;`));
           }
           e.ligne('}');
           if (action.siErreur.length || this.formulaireEnCours) {
@@ -1316,7 +1315,7 @@ ${prise}${code}}
               if (this.formulaireEnCours) e.ligne('$garder = true;');
               e.ligne(`const raison = ${raison};`);
               // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
-              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? ${essai}.statut ?? null : ${statut}` : statut};`);
               this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modifiees);
             });
           }
@@ -1459,7 +1458,7 @@ ${prise}${code}}
     e.bloc(`${arretent ? `const $ensemble${n} = ` : ''}await Promise.all([`, () => {
       for (const ligne of branches.texte().trimEnd().split('\n')) e.ligne(ligne);
     }, ']);');
-    if (essai) e.ligne(`if (serveur.echecs() > ${essai}) return serveur.raison();`);
+    if (essai) e.ligne(`if (${essai}.refuse) return ${essai}.raison;`);
     else if (arretent) e.ligne(`if ($ensemble${n}.includes(true)) ${arret}`);
   }
 

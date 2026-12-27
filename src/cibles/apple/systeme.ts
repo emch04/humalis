@@ -107,6 +107,15 @@ struct PileMessagesHumalis: View {
         case .erreur: return Couleurs.rouge
         }
     }
+    /** L'encre qui se lit sur ce fond : noire sur les couleurs claires du mode sombre, comme sur le site. */
+    private func encre(_ genre: GenreMessage) -> Color {
+        switch genre {
+        case .info: return Couleurs.encreBleu
+        case .reussite: return Couleurs.encreVert
+        case .avertissement: return Couleurs.encreOrange
+        case .erreur: return Couleurs.encreRouge
+        }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -124,7 +133,7 @@ struct PileMessagesHumalis: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Fermer")
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(encre(message.genre))
                 .padding(12)
                 .background(couleur(message.genre), in: RoundedRectangle(cornerRadius: 10))
                 .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
@@ -431,7 +440,12 @@ enum Coffre {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "humalis", kSecAttrAccount as String: cle]
     }
 
+    /** Ce que le trousseau refuse de garder (appareil jamais déverrouillé, accès refusé) : en mémoire seulement, le temps que l'application vive. Sinon « se connecter » ne ferait rien, sans un mot. */
+    nonisolated(unsafe) private static var refusees: [String: Data] = [:]
+    private static let verrou = NSLock()
+
     static func lire(_ cle: String) -> Data? {
+        if let refusee = verrou.withLock({ refusees[cle] }) { return refusee }
         var q = requete(cle)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -443,12 +457,14 @@ enum Coffre {
     static func ecrire(_ cle: String, _ donnees: Data) {
         let q = requete(cle)
         // « ThisDeviceOnly » : la session et les secrets ne partent ni dans une sauvegarde ni vers un autre appareil.
-        if SecItemUpdate(q as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary) == errSecItemNotFound {
+        var statut = SecItemUpdate(q as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
+        if statut == errSecItemNotFound {
             var ajout = q
             ajout[kSecValueData as String] = donnees
             ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(ajout as CFDictionary, nil)
+            statut = SecItemAdd(ajout as CFDictionary, nil)
         }
+        verrou.withLock { refusees[cle] = statut == errSecSuccess ? nil : donnees }
     }
 
     /** Ce qui remplace une valeur que le système refuse de supprimer : elle ne se lit plus, nulle part. */
@@ -456,6 +472,7 @@ enum Coffre {
 
     /** macOS peut refuser de supprimer une entrée qu'une construction signée autrement a créée, et la laisser réécrire : la valeur est alors écrasée. */
     static func effacer(_ cle: String) {
+        verrou.withLock { refusees[cle] = nil }
         let q = requete(cle) as CFDictionary
         let statut = SecItemDelete(q)
         guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
@@ -587,6 +604,42 @@ private struct PlaceAgrandieHumalis: Layout {
     }
 
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
+}
+
+#if os(iOS)
+/** Le thème choisi se pose sur la fenêtre, avant sa première image. */
+private struct ThemeDeLaFenetreHumalis: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+    final class Vue: UIView {
+        var style = UIUserInterfaceStyle.unspecified { didSet { window?.overrideUserInterfaceStyle = style } }
+        override func willMove(toWindow fenetre: UIWindow?) {
+            super.willMove(toWindow: fenetre)
+            fenetre?.overrideUserInterfaceStyle = style
+        }
+    }
+    func makeUIView(context: Context) -> Vue {
+        let vue = Vue()
+        vue.isUserInteractionEnabled = false
+        vue.isAccessibilityElement = false
+        vue.style = style
+        return vue
+    }
+    func updateUIView(_ vue: Vue, context: Context) { if vue.style != style { vue.style = style } }
+}
+#endif
+
+extension View {
+    /**
+     * Le thème de toute l'application. Sur iPhone et iPad, « preferredColorScheme » fixerait aussi la couleur de l'heure et de la batterie :
+     * en clair, noires même sur une image noire. Posé sur la fenêtre, le système les accorde à ce qu'il y a dessous.
+     */
+    @ViewBuilder func themeHumalis(_ schema: ColorScheme?) -> some View {
+        #if os(iOS)
+        background(ThemeDeLaFenetreHumalis(style: schema == .light ? .light : schema == .dark ? .dark : .unspecified).frame(width: 0, height: 0))
+        #else
+        preferredColorScheme(schema)
+        #endif
+    }
 }
 
 /** Les fichiers de passage de cette application, et d'elle seule : sur Mac, le dossier temporaire est commun à tous les programmes. */
@@ -2336,7 +2389,8 @@ struct GardeHumalis<Contenu: View>: View {
         Group {
             if !Session.commun.pret { ProgressView() }
             else if autorise { contenu() }
-            else { Color.clear.task { Routeur.commun.remplacerPourConnexion(sinon, puis: ici) } }
+            // Sur Mac, la page de départ reste vivante sous les autres : la porte se rejoue quand un lien ou un retour y ramène.
+            else { Color.clear.task(id: Routeur.commun.chemin) { Routeur.commun.remplacerPourConnexion(sinon, puis: ici) } }
         }
         .task { await Session.commun.attendre() }
     }
@@ -2782,7 +2836,13 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
     /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. « nonisolated » : la classe est
      *  aussi le délégué de l'application (fil principal), et Swift 6 refuse la réponse isolée à une demande qui ne l'est pas. */
     nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: @escaping (UNNotificationPresentationOptions) -> Void) {
+        #if HUMALIS_SANS_FENETRE
         repondre([.banner, .sound, .badge])
+        #else
+        // Celle d'un autre compte (sorti sans réseau : le serveur ne le sait pas encore) ne se montre pas à la personne présente.
+        let suite = SuiteDePresentationHumalis(dire: repondre), compte = compteDeLaNotificationHumalis(notification.request.content.userInfo)
+        Task { @MainActor in suite.dire(LienDeNotification.commun.estPourIci(compte) ? [.banner, .sound, .badge] : []) }
+        #endif
     }
 
     #if !HUMALIS_SANS_FENETRE
@@ -2801,6 +2861,8 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
 /** Ce que le système attend une fois la réponse traitée. UIKit n'accepte cet appel que sur le fil principal : une méthode « async » le
  *  ferait d'un autre fil, et l'application touchée en arrière-plan se fermerait. */
 private struct FinDeReponseHumalis: @unchecked Sendable { let dire: () -> Void }
+/** Ce que le système attend avant de montrer une notification. */
+struct SuiteDePresentationHumalis: @unchecked Sendable { let dire: (UNNotificationPresentationOptions) -> Void }
 #endif
 `;
 

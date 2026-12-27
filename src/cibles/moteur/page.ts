@@ -216,6 +216,10 @@ export class GenerateurMoteur extends GenerateurPage {
     const g = this.ecran.gestionnaires.filter((x) => x.declencheur === 'chargement');
     return g.length > 0 && g.every((x) => x.relisible);
   }
+  /** Le chargement envoie quelque chose : coupé avant son premier envoi, il se refait au retour du serveur (src/ri/lectures-gardees.ts). */
+  private get chargementReprenable(): boolean {
+    return !this.chargementRelisible && this.ecran.gestionnaires.some((x) => x.declencheur === 'chargement' && x.reprenable) && contientRequete(this.chargements);
+  }
   /** Les noms qui ne sont pas des boîtes ici : les paramètres et les variables locales d'une fonction. */
   declare private horsBoites?: Set<string>;
   private gabarits: { nom: string; html: string }[] = [];
@@ -507,11 +511,16 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   protected override suivreEnvoi(e: Ecrivain): string | undefined {
-    return this.essai || this.optimiste ? undefined : super.suivreEnvoi(e);
+    return this.temoin ?? super.suivreEnvoi(e);
+  }
+
+  /** L'objet que « serveur » remplit si la demande est refusée : celui du « essayer » en cours, sinon celui de « optimiste ». */
+  private get temoin(): string | undefined {
+    return this.essai ?? this.optimiste?.temoin;
   }
 
   /** Ce qu'il faut pour réécrire une variable après un échec (« optimiste ») ; annulé après la première requête. */
-  private optimiste?: { avant: string; echecs: string; variables: string[] };
+  private optimiste?: { avant: string; temoin: string; variables: string[] };
   private essai?: string;
   private dansEssai = false;
   private compteurs = { chargeurs: 0, essais: 0, optimistes: 0, signatures: 0 };
@@ -566,16 +575,18 @@ export class GenerateurMoteur extends GenerateurPage {
   /** Après un appel au serveur : un échec arrête « essayer » ; un envoi refusé, la suite de l'événement. */
   private apresAppel(e: Ecrivain, envoi: boolean, suivi?: string): void {
     const opt = this.optimiste;
-    if (this.essai) e.ligne(`if (serveur.echecs() > ${this.essai}) return serveur.raison();`);
-    else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
-    if (opt) {
-      e.bloc(`if (serveur.echecs() > ${opt.echecs}) {`, () => {
+    // « optimiste » dans « essayer » : l'écran revient en arrière avant que « si erreur » ne parle.
+    if (this.essai && opt) e.bloc(`if (${this.essai}.refuse) {`, () => { for (const nom of opt.variables) e.ligne(`${this.lu(nom)} = ${opt.avant}.${camel(nom)};`); });
+    if (this.essai) e.ligne(`if (${this.essai}.refuse) return ${this.essai}.raison;`);
+    else if (suivi && !opt) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
+    if (opt && !this.essai) {
+      e.bloc(`if (${opt.temoin}.refuse) {`, () => {
         for (const nom of opt.variables) e.ligne(`${this.lu(nom)} = ${opt.avant}.${camel(nom)};`);
         e.ligne(`afficherMessage("L'action n'a pas été prise en compte : on a remis les choses comme avant.", 'erreur');`);
         e.ligne('return;');
       });
-      this.optimiste = undefined;
     }
+    this.optimiste = undefined;
   }
 
   /**
@@ -642,11 +653,11 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'optimiste': {
         const n = ++this.compteurs.optimistes;
         const avant = `$avant${n}`;
-        const echecs = `$echecsOptimiste${n}`;
+        const temoin = `$optimiste${n}`;
         e.ligne(`const ${avant} = structuredClone({ ${action.variables.map((nom) => `${camel(nom)}: ${this.lu(nom)}`).join(', ')} });`);
-        e.ligne(`const ${echecs} = serveur.echecs();`);
         this.ecrireActions(e, action.corps, locales, modif);
-        this.optimiste = { avant, echecs, variables: action.variables };
+        if (!this.essai) e.ligne(`const ${temoin} = {};`);
+        this.optimiste = { avant, temoin, variables: action.variables };
         return true;
       }
       case 'photoEcran': {
@@ -698,7 +709,7 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.verificationHumaine && action.source === undefined && action.mode === 'envoyer') {
           options.push("entetes: { 'x-human-token': jetonVerificationHumaine() }");
         }
-        const suivi = action.mode === 'envoyer' ? this.suivreEnvoi(e) : undefined;
+        const suivi = action.mode === 'envoyer' ? this.suivreEnvoi(e) : this.temoin;
         if (suivi) options.push(`temoin: ${suivi}`);
         if (options.length > 0) args.push(...(action.resultat === undefined ? ['undefined'] : []), `{ ${options.join(', ')} }`);
         if (action.resultat !== undefined) {
@@ -1018,7 +1029,7 @@ export class GenerateurMoteur extends GenerateurPage {
           return true;
         }
         const n = ++this.compteurs.essais;
-        const echecs = `$echecsEssai${n}`;
+        const essai = `$essai${n}`;
         const raison = `$raison${n}`;
         // « erreur.statut » : écrit seulement si « si erreur » le lit.
         const avecStatut = litLeStatut(action.siErreur), statut = `$statut${n}`;
@@ -1042,15 +1053,15 @@ export class GenerateurMoteur extends GenerateurPage {
           return true;
         }
         if (requetes) {
-          e.ligne(`const ${echecs} = serveur.echecs();`);
-          e.ligne('serveur.taire(true);');
+          // Ce que ses demandes y notent si elles sont refusées ; leur message se tait, « si erreur » parle.
+          e.ligne(`const ${essai} = { tait: true };`);
         }
         e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
         e.ligne('try {');
         e.indenter(() => e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
           const avant = this.essai;
           const dansAvant = this.dansEssai;
-          if (requetes) this.essai = echecs;
+          if (requetes) this.essai = essai;
           this.dansEssai = true;
           this.ecrireActions(e, action.corps, locales, modif);
           this.essai = avant;
@@ -1061,7 +1072,7 @@ export class GenerateurMoteur extends GenerateurPage {
         e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
         if (requetes) {
           e.ligne('} finally {');
-          e.indenter(() => e.ligne('serveur.taire(false);'));
+          e.indenter(() => e.ligne(`${essai}.tait = false;`));
         }
         e.ligne('}');
         if (action.siErreur.length || this.formulaireEnCours) {
@@ -1069,7 +1080,7 @@ export class GenerateurMoteur extends GenerateurPage {
             if (this.formulaireEnCours) e.ligne('$garder = true;');
             e.ligne(`const raison = ${raison};`);
             // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
-            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? ${essai}.statut ?? null : ${statut}` : statut};`);
             this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
         }
@@ -1238,7 +1249,7 @@ export class GenerateurMoteur extends GenerateurPage {
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));
-        options.push('auChargement');
+        options.push(this.chargementReprenable ? 'auChargement: chargementRepris(auChargement)' : 'auChargement');
         if (this.chargementRelisible) corps.ligne('relireApresRefus(auChargement);');
       }
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
@@ -1343,7 +1354,8 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
           corps.bloc('const auChargement = async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '};');
           corps.ligne('relireApresRefus(auChargement);');
           corps.ligne('executer(auChargement);');
-        } else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
+        } else if (this.chargementReprenable) corps.bloc('executer(chargementRepris(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '}));');
+        else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
       }
     });
     const arbre = this.groupe(this.ecran.vue, null);
@@ -2089,7 +2101,7 @@ const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule',
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde', 'adresseDansLaLangue'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
+const NOMS_SERVEUR = ['chargementRepris', 'serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

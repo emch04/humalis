@@ -11,7 +11,7 @@ import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
 import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
-import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
+import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, REPRENDRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
 import { parleHorsLigne, phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisGardesJs, sourcesAvecEnvois } from './envois-gardes.js';
 
@@ -62,7 +62,7 @@ ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
 ${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
-${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? etatServeurJs(envois, phrases) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
+${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${envois || etat ? RELIRE_JS : ''}${etat ? REPRENDRE_JS : ''}${etat ? etatServeurJs(envois, phrases) : ''}${envois ? (etat ? envoisAvecEtat(envoisGardesJs(application)) : envoisGardesJs(application)) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
   return etat ? appelsAvecEtat(code, sourceSession!.nom) : code;
 }
 
@@ -73,7 +73,7 @@ function sessionTexte(base: string, source: SourceRI | undefined, renouveler: bo
     .replaceAll('DIT_ETAPE', securite ? ', etapeCode: true' : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
-    .replace('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
+    .replaceAll('LIRE_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
     .replace('MESSAGE_EXPIRATION', renouveler ? 'erreur instanceof SessionFinie && erreur.expiree && !erreur.dejaDite' : 'false')
     .replace('TRACER_SESSION', renouveler ? 'true' : 'false')
     .replace('CHANGER_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
@@ -293,23 +293,32 @@ async function lireEnCommun(adresse, url, options) {
 /** Un 401 d'une source « session astratra » : la session est-elle finie, ou l'API refuse-t-elle autre chose ? */
 const REFUS_SESSION = String.raw`
 const relectures = new Map();
-/** La session de cette API est-elle toujours ouverte ? Une seule lecture pour des refus arrivés ensemble ; une coupure ne le prouve pas. */
+/** La session de cette API est-elle toujours ouverte ? Une seule lecture pour des refus arrivés ensemble ; null : une coupure ou une panne ne le dit pas. */
 function sessionOuverte(source) {
   if (!relectures.has(source.base)) relectures.set(source.base, (async () => {
     const controle = new AbortController();
     const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
     try {
       const reponse = await fetch(source.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal });
+      if (reponse.status >= 500 || reponse.status === 429) return null;
       return reponse.ok && ((await reponse.json())?.data?.id ?? null) !== null;
-    } catch { return false; }
+    } catch { return null; }
     finally { clearTimeout(minuteur); relectures.delete(source.base); }
   })());
   return relectures.get(source.base);
 }
 /** Session toujours ouverte : l'API refuse autre chose (un mot de passe actuel faux), et sa phrase le dit. */
 async function messageDu401(erreur, source) {
-  return source.compte && erreur.message !== '' && await sessionOuverte(source) ? erreur.message : 'Connectez-vous pour continuer.';
+  if (source.compte && (erreur.message !== '' || sessionDuSite?.ouverte())) {
+    const ouverte = await sessionOuverte(source);
+    if (ouverte && erreur.message !== '') return erreur.message;
+    // Fermée ailleurs (« se déconnecter partout », mot de passe changé, délai passé) : la page réservée ramène à la connexion.
+    if (ouverte === false) await sessionDuSite?.finie();
+  }
+  return 'Connectez-vous pour continuer.';
 }
+/** La personne connectée à ce site, quand sa session est celle d'une source : { ouverte(), finie() }. */
+let sessionDuSite = null;
 `;
 
 const SOURCES = String.raw`
@@ -460,10 +469,11 @@ async function appelerSource(adresse, options, actuelle, appel) {
   } catch (erreur) {
     if (fins !== finsDeSession) return depassee(appel, actuelle);
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
-    if (appel.temoin) appel.temoin.refuse = true;
+    // Ce refus a appris que la session est finie : c'est dit une fois, pour toutes les demandes.
+    if (fins !== finsDeSession) return depassee(appel, actuelle);
+    noterRefus(appel.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
-    if (!appel.silencieux) dire(message, 'erreur', appel.relancer);
+    if (!appel.silencieux) dire(message, 'erreur', appel.relancer, appel.temoin);
     // Refusée par le serveur, la réponse montrée s'en va ; sur une coupure, elle reste à l'écran avec le message.
     if (erreur instanceof ErreurSource && erreur.code < 500 && erreur.code !== 429) { dernieresReponses.delete(cle); return actuelle; }
     return montree;
@@ -519,9 +529,9 @@ async function telechargerDeLaSource(adresse, nom, options) {
     }
   } catch (erreur) {
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
-    if (options.temoin) options.temoin.refuse = true;
-    if (!options.silencieux) dire(message, 'erreur');
+    if (fins !== finsDeSession) return depassee(options, false);
+    noterRefus(options.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
+    if (!options.silencieux) dire(message, 'erreur', undefined, options.temoin);
     return false;
   }
 }
@@ -624,10 +634,19 @@ async function avecSession(lancer) {
 
 function serveurTexte(sources: boolean, renouveler: boolean, suites = false): string {
   return String.raw`
-let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0, silence = 0;
+let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0;
 /** Une réponse refusée : sa raison, et son statut pour « erreur.statut ». */
 const refusDuServeur = (message, statut) => Object.assign(new Error(message), { statut });
-function dire(message, genre, relancer) { if (silence === 0) afficherMessage(message, genre, relancer); }
+/**
+ * Un refus se note chez celui qui attend cette réponse-là (« essayer », « optimiste », la suite d'un événement), avec sa raison et son
+ * statut : deux demandes en route en même temps ne se prêtent pas leurs échecs.
+ */
+function noterRefus(temoin, raison, statut) {
+  echecs++; derniereRaison = raison; dernierStatut = statut;
+  if (temoin) Object.assign(temoin, { refuse: true, raison, statut });
+}
+/** Dans « essayer », le message de ses demandes se tait : c'est « si erreur » qui parle. Celui des autres se dit. */
+function dire(message, genre, relancer, temoin) { if (!temoin?.tait) afficherMessage(message, genre, relancer); }
 async function reduireImage(fichier) {
   const image = await createImageBitmap(fichier);
   const echelle = Math.min(1, 480 / Math.max(image.width, image.height));
@@ -680,11 +699,11 @@ async function appeler(adresse, options, actuelle, temoin) {
     return valeur;
   } catch (erreur) {
     if (fins !== finsDeSession && !(erreur?.statut === 401)) return depassee({ temoin }, actuelle);
-    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
+    const raison = raisonDe(erreur);
     // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
-    if (temoin) temoin.refuse = true;
+    noterRefus(temoin, raison, erreur?.statut ?? null);
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return actuelle;
-    dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
+    dire(raison === PAS_DE_REPONSE ? REESSAYER() : raison, 'erreur', undefined, temoin);
     return actuelle;
   }
 }
@@ -707,20 +726,19 @@ async function telecharger(adresse, id, options) {
     document.body.append(lien); lien.click(); lien.remove();
     setTimeout(() => URL.revokeObjectURL(adresseFichier), 10000);
   } catch (erreur) {
-    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
-    if (options?.temoin) options.temoin.refuse = true;
+    const raison = raisonDe(erreur);
+    noterRefus(options?.temoin, raison, erreur?.statut ?? null);
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return;
-    dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
+    dire(raison === PAS_DE_REPONSE ? REESSAYER() : raison, 'erreur', undefined, options?.temoin);
   }
 }
 export const serveur = {
   raison: () => derniereRaison,
   statut: () => dernierStatut,
   echecs: () => echecs,
-  taire: (oui) => { silence += oui ? 1 : -1; },
-  lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle),
+  lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle, options?.temoin),
   // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
-  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
+  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle, options?.temoin)),
   envoyer: async (adresse, donnees, actuelle, options) => {
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
@@ -843,6 +861,17 @@ globalThis.document?.addEventListener?.('visibilitychange', () => {
 });
 globalThis.addEventListener?.('online', () => { if (sortieEnAttente() && connexions === 0) void relireSession(); });
 
+/** Une erreur du serveur, ou la page d'un portail Wi-Fi à sa place, ne dit pas qui est là : la question se repose, au lieu de prendre la personne pour sortie. */
+async function avecPatience(demander, sansFin) {
+  for (let essai = 0; ; essai++) {
+    const reponse = await demander();
+    const muet = reponse.status >= 500 || (reponse.ok && /\bhtml\b/i.test(reponse.headers?.get?.('content-type') ?? ''));
+    if (!muet || (essai >= 3 && !sansFin)) return reponse;
+    if (essai === 1) dire(REESSAYER(), 'erreur');
+    await new Promise((fin) => setTimeout(fin, [300, 1000, 3000, 8000][Math.min(essai, 3)]));
+  }
+}
+
 /** « doux » : la page est déjà montrée, une coupure n'en chasse personne. « recue » : un autre onglet l'a dit, il n'est pas prévenu à son tour. */
 export async function relireSession({ doux = false, recue = false, sortie = false } = {}) {
   const ici = personne.v?.id ?? null, avant = ici ?? compteVu, connue = pret.v;
@@ -851,7 +880,7 @@ export async function relireSession({ doux = false, recue = false, sortie = fals
   if (!sortieEnAttente() || (!sortie && connexions === 0 && await finirLaSortie())) {
     try {
       const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
-      const reponse = await LIRE_SESSION;
+      const reponse = await (doux ? LIRE_SESSION : avecPatience(() => LIRE_SESSION, false));
       if (doux && reponse.status >= 500) return;
       const corps = reponse.ok ? await reponse.json() : null;
       lue = corps?.data?.id !== undefined ? corps.data : null;
@@ -1536,12 +1565,12 @@ async function messageDuFichier(erreur, source) {
 export async function televerser(choisi, adresse, options, actuelle) {
   const fichiers = Array.isArray(choisi) ? choisi : choisi ? [choisi] : [];
   // Rien n'est parti : la suite de l'événement s'arrête, et « essayer » passe à « si erreur ».
-  const refuser = (message, statut = null) => { echecs++; derniereRaison = message; dernierStatut = statut; if (options.temoin) options.temoin.refuse = true; };
+  const refuser = (message, statut = null) => noterRefus(options.temoin, message, statut);
   const source = options.source === undefined ? SERVEUR_PROPRE : SOURCES[options.source];
   if (fichiers.length === 0) {
     const message = "Choisissez d'abord un fichier.";
     refuser(message);
-    if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
+    if (!options.silencieux) (options.message ?? dire)(message, 'erreur', undefined, options.temoin);
     options.suivi?.({ statut: 'erreur', message });
     return actuelle;
   }
@@ -1571,7 +1600,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     const message = await messageDuFichier(erreur, source);
     refuser(message, erreur.code > 0 ? erreur.code : null);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
-    if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
+    if (!options.silencieux) (options.message ?? dire)(message, 'erreur', undefined, options.temoin);
     return actuelle;
   }
 }

@@ -148,7 +148,7 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>>afficher erreur "{raison}"',
     );
     const fichiers = moteur(source);
-    expect(fichiers.get('src/couches/p.js')).toContain('return serveur.raison();');
+    expect(fichiers.get('src/couches/p.js')).toContain('return $essai1.raison;');
     const serveur = fichiers.get('src/humalis/serveur.js')!;
     expect(serveur).toContain("corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.'");
     expect(serveur).toContain('raison: () => derniereRaison,');

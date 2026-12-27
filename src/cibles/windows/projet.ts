@@ -5,7 +5,7 @@ import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
-import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur } from '../commun/partages-serveur.js';
+import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { CODE_DESSINE_CS, MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { experiencesCs } from '../commun/experiences-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -1332,6 +1332,11 @@ internal static class InitTexturesKtx2Humalis
   // Avec les lignes Humalis (compile), le C# sans ligne Humalis est caché au débogueur, comme le reste du code produit (lignes-humalis.ts).
   if ([...fichiers.values()].some(aDesReperes)) {
     for (const [chemin, contenu] of fichiers) if (chemin.endsWith('.cs') && !aDesReperes(contenu)) fichiers.set(chemin, `#line hidden\n${contenu}`);
+  }
+  // Les secrets des pages partent avec la personne, même quand leur page n'est pas ouverte.
+  const secrets = secretsDesPages(application).map((s) => chaineCs(`${s.ecran}.${s.nom}`));
+  if (secrets.length) for (const [nom, contenu] of fichiers) {
+    if (typeof contenu === 'string' && nom.endsWith('.cs')) fichiers.set(nom, contenu.replace('        PersonnePartie?.Invoke();\n', () => `        PersonnePartie?.Invoke();\n        foreach (var secret in new[] { ${secrets.join(', ')} }) Coffre.Ecrire(secret, "null");\n`));
   }
   return { fichiers, diagnostics, moteurs };
 }

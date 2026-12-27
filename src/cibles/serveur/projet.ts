@@ -4209,8 +4209,14 @@ import type pg from 'pg';
 const CANAL = 'humalis_direct';
 const MAXIMUM = Number(process.env.HUMALIS_DIRECT_MAX ?? 10000);
 const TAMPON = 64 * 1024;
+/** Personne ne prend les places des autres : trente écoutes par compte ; sans compte, un dixième des places par adresse. */
+const PAR_COMPTE = 30;
+const PAR_ADRESSE = Math.max(1, Math.floor(MAXIMUM / 10));
+/** Une écoute finit au bout d'une heure : la page en rouvre une, et ses droits sont vérifiés de nouveau. */
+const DUREE = 60 * 60 * 1000;
 
 const ecoutes = new Map<string, Set<Response>>();
+const parPersonne = new Map<string, number>();
 let total = 0;
 let pool: pg.Pool | null = null;
 const enAttente = new Set<string>();
@@ -4301,14 +4307,30 @@ export const direct = {
       res.status(503).end();
       return;
     }
+    const compte = (req as unknown as { user?: { id?: unknown } }).user?.id;
+    const personne = compte === undefined || compte === null ? 'adresse ' + String(req.ip ?? '') : 'compte ' + String(compte);
+    const dejaOuvertes = parPersonne.get(personne) ?? 0;
+    if (dejaOuvertes >= (personne.startsWith('compte ') ? PAR_COMPTE : PAR_ADRESSE)) {
+      res.status(429).set('Retry-After', '60').end();
+      return;
+    }
+    parPersonne.set(personne, dejaOuvertes + 1);
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
     res.write(': ouvert\n\n');
+    const fin = setTimeout(() => res.end(), DUREE);
+    fin.unref();
     const liste = ecoutes.get(cle) ?? new Set<Response>();
     ecoutes.set(cle, liste);
     liste.add(res);
     total++;
     req.on('close', () => {
-      if (liste.delete(res)) total--;
+      clearTimeout(fin);
+      if (liste.delete(res)) {
+        total--;
+        const restent = (parPersonne.get(personne) ?? 1) - 1;
+        if (restent > 0) parPersonne.set(personne, restent);
+        else parPersonne.delete(personne);
+      }
       // Une clé par groupe : sans cela, chaque groupe déjà écouté laisserait une liste vide.
       if (liste.size === 0 && ecoutes.get(cle) === liste) ecoutes.delete(cle);
     });

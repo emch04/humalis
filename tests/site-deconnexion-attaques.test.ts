@@ -17,6 +17,7 @@ const SOURCE = () => programme(
   'page "accueil" reservee a connecte sinon vers "entree" :', '>titre "Chez moi"', '>quand la page se charge :', '>>envoyer requete vers "secret" de la source "s" dans fiche_lue',
   '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"',
   '>bouton "Noter"', '>quand l\'utilisateur clique sur "Noter" :', '>>changer brouillon par "a moi"', '>>changer allure par "sombre"',
+  '>bouton "Relire"', '>quand l\'utilisateur clique sur "Relire" :', '>>envoyer requete vers "secret" de la source "s" dans fiche_lue',
   '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter', '>>rediriger vers "entree"', '',
   'page "libre" :', '>titre "Libre"', '>quand la page se charge :', '>>envoyer requete vers "secret" de la source "s" dans fiche_lue', '>si fiche_lue est different de rien :', '>>texte fiche_lue.nom', '',
   'page "entree" :', '>titre "Entrée"', '>texte "Brouillon [{brouillon}] formule [{formule}] allure [{allure}]"', '>champ email "Adresse"', '>champ mot de passe "Mot de passe"',
@@ -64,6 +65,7 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
   const entrer = async (p: any, qui: string) => { await p.goto(`${base}/entree`); await p.getByLabel('Adresse').fill(`${qui}@essai.test`); await p.getByRole('textbox', { name: 'Mot de passe' }).fill('x'); await toucher(p, 'Entrer'); };
   const chez = (p: any, qui: string) => jusqua(async () => (await texte(p)).includes(`secret de ${qui}`));
   const dehors = (p: any) => jusqua(async () => (await texte(p)).includes('Entrée'));
+  const dehors2 = async (p: any) => (await texte(p)).includes('Entrée');
   const ouvrir = async () => { const c = await navigateur.newContext(); return { c, p: await c.newPage() }; };
 
   it('S2 : sortie sans réseau : personne n’est connecté, même après un rechargement ; la session se ferme dès que le serveur répond', async () => {
@@ -206,6 +208,51 @@ describe.skipIf(SANS_NAVIGATEUR)('deux personnes sur le même navigateur', () =>
     await p.goto(`${base}/`);
     expect(await dehors(p)).toBe(true);
     expect(await jusqua(async () => { const g = await garde(p); return !g.includes('a moi') && !g.includes('secret de a'); }, 3000)).toBe(true);
+    await c.close();
+  }, 60_000);
+
+  it('session fermée depuis un autre appareil : la première demande refusée ramène à la connexion, le dit une fois, et rien d’A ne reste', async () => {
+    const { c, p } = await ouvrir();
+    await entrer(p, 'a');
+    expect(await chez(p, 'a')).toBe(true);
+    sessions.clear();
+    await toucher(p, 'Relire');
+    expect(await dehors(p)).toBe(true);
+    expect(await texte(p) + await garde(p)).not.toContain('secret de a');
+    expect(await p.locator('.humalis-message').allInnerTexts()).toEqual([expect.stringMatching(/session a expiré/)]);
+    // De retour, la même personne retrouve sa page.
+    await p.getByLabel('Adresse').fill('a@essai.test');
+    await p.getByRole('textbox', { name: 'Mot de passe' }).fill('x');
+    await toucher(p, 'Entrer');
+    expect(await chez(p, 'a')).toBe(true);
+    await c.close();
+  }, 60_000);
+
+  it('un serveur en panne au même moment ne chasse personne', async () => {
+    const { c, p } = await ouvrir();
+    await entrer(p, 'a');
+    expect(await chez(p, 'a')).toBe(true);
+    await p.route('**/api/secret', (q: any) => q.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"non"}' }));
+    await p.route('**/api/auth/me', (q: any) => q.fulfill({ status: 503, body: 'non' }));
+    await toucher(p, 'Relire');
+    await pause(900);
+    expect(await texte(p)).toContain('Chez moi');
+    await c.close();
+  }, 60_000);
+
+  it.each([
+    ['une erreur 500', { status: 500, contentType: 'application/json', body: '{"message":"Panne"}' }],
+    ['la page d’un portail Wi-Fi', { status: 200, contentType: 'text/html', body: '<html>Bienvenue sur le Wi-Fi</html>' }],
+  ])('à l’ouverture, %s à la place du compte : la personne connectée n’est pas prise pour sortie', async (_nom, reponse) => {
+    const { c, p } = await ouvrir();
+    await entrer(p, 'a');
+    expect(await chez(p, 'a')).toBe(true);
+    let pannes = 2;
+    await p.route('**/api/auth/me', (q: any) => (pannes-- > 0 ? q.fulfill(reponse) : q.continue()));
+    await p.goto(`${base}/`);
+    await pause(700);
+    expect(await dehors2(p)).toBe(false);
+    expect(await chez(p, 'a')).toBe(true);
     await c.close();
   }, 60_000);
 });

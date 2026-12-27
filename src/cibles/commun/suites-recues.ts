@@ -105,9 +105,8 @@ async function recevoirDeLaSource(adresse, donnees, surFiche, options) {
     if (duBloc) throw erreur;
     if (suite.arretee) return;
     const message = commencee && !(erreur instanceof ReponseIllisible) ? ${JSON.stringify(SUITE_INTERROMPUE)} : await messageDeLErreur(erreur, source);
-    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
-    if (options.temoin) options.temoin.refuse = true;
-    dire(message, 'erreur');
+    noterRefus(options.temoin, message, erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null);
+    dire(message, 'erreur', undefined, options.temoin);
   } finally {
     clearTimeout(minuteur);
     suites.delete(suite); options.page?.delete(suite);

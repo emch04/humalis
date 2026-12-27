@@ -19,6 +19,8 @@ export function appelsAvecEtat(code: string, source: string): string {
   let t = changer(code, 'return globalThis.fetch(url, { ...options, headers: entetes });', 'return noterLAppel(url, globalThis.fetch(url, { ...options, headers: entetes }), options.method);');
   // Une page réservée s'ouvre sans le serveur : elle l'attend, au lieu de croire la personne partie.
   t = changer(t, 'relireSession({ doux = false,', 'relireSession({ attendre = false, doux = false,');
+  // Et elle l'attend sans fin : le message dit pourquoi.
+  t = changer(t, ', false));\n', ', attendre));\n');
   return changer(t, "      const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });", `      const demander = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });\n      const lancer = attendre ? () => jusquAuServeur(SOURCES[${JSON.stringify(source)}], demander) : demander;`);
 }
 
@@ -33,10 +35,11 @@ export function sourcesAvecEtat(code: string, envois: boolean): string {
       // Ce que l'onglet connaît déjà vaut mieux qu'un échec, et ce n'en est pas un.
       const connue = dernieresReponses.get(cle);
       direHorsLigne(leSuivi(source), lues.get(cle) ?? null);
+      if (connue === undefined) lecturesCoupees++;
       if (connue !== undefined) { appel.suivi?.(REPOS); return ${envois ? `avecRetouches(${connue}, appel, cle, Infinity)` : connue}; }
     }
     const message = await messageDeLErreur(erreur, source);`);
-  t = changer(t, "if (!appel.silencieux) dire(message, 'erreur', appel.relancer);", "if (!appel.silencieux && !(lecture && erreur instanceof ServeurCoupe)) dire(message, 'erreur', appel.relancer);");
+  t = changer(t, "if (!appel.silencieux) dire(message, 'erreur', appel.relancer, appel.temoin);", "if (!appel.silencieux && !(lecture && erreur instanceof ServeurCoupe)) dire(message, 'erreur', appel.relancer, appel.temoin);");
   t = changer(t, '  dernieresReponses.set(cle, valeur);', '  dernieresReponses.set(cle, valeur); lues.set(cle, Date.now());');
   return changer(t, 'const dernieresReponses = new Map();', "const dernieresReponses = new Map();\n/** L'heure de chacune, pour dire de quand datent les données. */\nconst lues = new Map();");
 }
@@ -58,6 +61,22 @@ function relireApres() {
   setTimeout(() => { relectureDemandee = false; for (const relire of [...aRelire]) void relire(); }, 0);
 }
 export function relireApresRefus(relire) { aRelire.add(relire); nettoyer(() => aRelire.delete(relire)); }
+`;
+
+/** Un chargement qui envoie quelque chose ne se rejoue pas tel quel ; coupé avant son premier envoi, il n'a encore rien fait. */
+export const REPRENDRE_JS = String.raw`
+const aReprendre = new Set();
+let lecturesCoupees = 0, envoisTentes = 0;
+export function chargementRepris(charger) {
+  const refaire = async () => {
+    aReprendre.delete(refaire);
+    const coupees = lecturesCoupees, envois = envoisTentes, rendu = await charger();
+    if (lecturesCoupees !== coupees && envoisTentes === envois) aReprendre.add(refaire);
+    return rendu;
+  };
+  nettoyer(() => aReprendre.delete(refaire));
+  return refaire;
+}
 `;
 
 export const etatServeurJs = (envois: boolean, phrases: PhrasesHorsLigne): string => `${REGLE_ETAT_JS}${String.raw`
@@ -82,6 +101,7 @@ async function sansServeur(reponse, source) {
 }
 /** Un appel de cette page vers une API suivie : a-t-elle répondu ? Un refus est une réponse. */
 async function noterLAppel(url, attente, methode = 'GET') {
+  if (methode !== 'GET') envoisTentes++;
   const source = Object.values(SOURCES).find((s) => s.compte && String(url).startsWith(s.base + '/'));
   if (!source) return attente;
   const suivi = leSuivi(source);PARTIE
@@ -114,7 +134,7 @@ VIDER  if (suivi.etat.horsLigne) return;
   const attendent = [...suivi.revenus];
   suivi.revenus.clear();
   for (const reprendre of attendent) reprendre();
-  if (etait) relireApres();
+  if (etait) { relireApres(); setTimeout(() => { for (const refaire of [...aReprendre]) void refaire(); }, 0); }
   const ouvertures = [...suivi.retours];
   suivi.retours.clear();
   for (const reprendre of ouvertures) reprendre();

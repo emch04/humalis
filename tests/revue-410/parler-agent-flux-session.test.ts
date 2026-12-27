@@ -273,8 +273,8 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
 extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.View { self } }
 func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
 struct FichierChoisi: Sendable { let nom: String; let taille: Double; let type: String; let apercu: String?; let mime: String; let url: URL }
-enum Route: Sendable {}
-@MainActor final class Routeur { static let commun = Routeur(); func remplacerPourConnexion(_ s: Route, puis: Route) {} }
+enum Route: Hashable, Sendable {}
+@MainActor final class Routeur { static let commun = Routeur(); var chemin: [Route] = []; func remplacerPourConnexion(_ s: Route, puis: Route) {} }
 final class IaAppareil: @unchecked Sendable {
     static let commun = IaAppareil()
     @MainActor func ouvrirConversationAgent(_ nom: String, systeme: String, historique: [MessageAgent], decisionJson: String, grammaire: String, nomAgent: String) async throws -> ConversationAgentHumalis {

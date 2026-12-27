@@ -229,10 +229,22 @@ func convertirHumalis<A: Encodable, B: Decodable>(_ valeur: A, sinon: B) -> B {
     ValeurHumalis(valeur).converti(sinon: sinon)
 }
 
+/** Une liste dont un élément est abîmé (rien, une autre forme) : les bons restent, au lieu de tout perdre pour un seul. */
+private struct BonOuRienHumalis<E: Decodable>: Decodable {
+    let bon: E?
+    init(from decodeur: Decoder) throws { bon = try? E(from: decodeur) }
+}
+private protocol ListeLueHumalis { static func lesBons(_ decodeur: Decoder) -> Self? }
+extension Array: ListeLueHumalis where Element: Decodable {
+    fileprivate static func lesBons(_ decodeur: Decoder) -> [Element]? { (try? [BonOuRienHumalis<Element>](from: decodeur))?.compactMap(\.bon) }
+}
+
 extension KeyedDecodingContainer {
     /** Un champ absent ou d'une autre forme prend sa valeur vide : une réponse incomplète n'arrête pas l'application. */
     func lire<T: Decodable>(_ cle: Key, _ sinon: T) -> T {
-        (try? decodeIfPresent(T.self, forKey: cle)) ?? sinon
+        if let lue = try? decodeIfPresent(T.self, forKey: cle) { return lue }
+        if let liste = T.self as? any ListeLueHumalis.Type, let decodeur = try? superDecoder(forKey: cle), let bons = liste.lesBons(decodeur) as? T { return bons }
+        return sinon
     }
 
     /** Un identifiant : un texte, ou un nombre que l'on écrit en texte. */

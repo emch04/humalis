@@ -367,6 +367,16 @@ describe('la capture d’une page', () => {
     expect(piles[1]).toEqual([{ fichier: 'ma boutique.humalis', fonction: '', ligne: 9, app: true }]);
   });
 
+  it('l’avertissement « ResizeObserver » du navigateur n’est pas une panne de l’application ; une vraie erreur du même nom, si', async () => {
+    const { fenetre, appels, jeter } = await page(IMBRIQUE + DIRECT + REQUETE);
+    fenetre.onerror('ResizeObserver loop completed with undelivered notifications.', 'https://site.fr/curie', 0, 0);
+    fenetre.onerror('ResizeObserver loop limit exceeded', 'https://site.fr/curie', 0, 0);
+    await attendre();
+    expect(appels).toEqual([]);
+    await jeter(PILE_CHROME, 'ResizeObserver loop completed with undelivered notifications.');
+    expect(appels).toHaveLength(1);
+  });
+
   it('sur une adresse sans HTTPS, l’identifiant unique marche encore', async () => {
     const { jeter } = await page(IMBRIQUE + DIRECT + REQUETE, { crypto: { getRandomValues: (t: Uint8Array) => crypto.getRandomValues(t) } });
     expect((await jeter(PILE_CHROME)).evenements[0].id).toMatch(UUID);

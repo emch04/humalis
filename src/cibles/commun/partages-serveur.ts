@@ -13,11 +13,21 @@ export const aUneConnexion = (application: Application): boolean =>
 /**
  * Les autres variables partagées, celles que la personne a remplies en se servant de l'application (un brouillon, une recherche, une
  * pièce jointe) : quand quelqu'un s'en va vraiment, elles repartent de zéro aussi. « memorisee » dit qu'une valeur reste sur l'appareil :
- * elle reste. Une connexion n'en efface aucune : la formule choisie avant d'entrer est encore là après.
+ * elle reste. « memorisee en secret » part avec la personne : un secret n'est pas pour la suivante. Une connexion n'en efface aucune : la
+ * formule choisie avant d'entrer est encore là après.
  */
 export function partagesDeLaPersonne(application: Application): Set<string> {
   const duServeur = partagesDuServeur(application);
-  return new Set(application.partages.filter((p) => !p.locale && !p.memorisee && !p.horsLigne && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
+  return new Set(application.partages.filter((p) => !p.locale && (!p.memorisee || p.secret) && !p.horsLigne && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
+}
+
+/**
+ * Les secrets gardés par une page ou un composant (« memorisee en secret », sans « partagee ») : ils sont à la personne connectée, et partent
+ * du coffre de l'appareil avec elle.
+ */
+export function secretsDesPages(application: Application): { ecran: string; nom: string }[] {
+  if (!aUneConnexion(application)) return [];
+  return [...application.ecrans, ...application.composants].flatMap((e) => e.etat.filter((v) => v.memorisee && v.secret).map((v) => ({ ecran: e.nom, nom: v.nom })));
 }
 
 export function partagesDuServeur(application: Application): Set<string> {
