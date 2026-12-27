@@ -13,7 +13,7 @@ const TETES_HORS_TABLE = [
 ];
 
 /** Des tournures que la table range mot à mot (sans leurs mots de liaison, comme elle). */
-const TOURNURES_HORS_TABLE = ['tout monde', 'parler agent', 'demander ia', 'sinon serveur', 'lever main', 'suppression compte'];
+const TOURNURES_HORS_TABLE = ['tout monde', 'parler agent', 'demander ia', 'sinon serveur', 'lever main', 'suppression compte', 'aller en bas', 'centrale inertielle', 'ses membres'];
 
 const liaisons = new Set(VOCABULAIRE.filter((e) => e.categorie === 'liaison').map((e) => e.mot));
 const formes = VOCABULAIRE.filter((e) => e.categorie !== 'liaison').flatMap((e) => [e.mot, ...e.variantes].map((mot) => ({ mot, entree: e })));

@@ -27,6 +27,8 @@ function programmes(): [string, string][] {
 const NOMS_DES_EXEMPLES = new Set(['name', 'atelier']);
 /** « voyant sur la broche 2 » : le début de la ligne est le nom de l'appareil branché. */
 const BRANCHEMENT = /^\s*[\p{L}_][\p{L}\d_]*\s+sur\s+(?:la\s+broche|le\s+bus)\b/u;
+/** « directeur et enseignant peuvent lire eleve » : la ligne commence par des rôles que l'auteur a nommés. */
+const ROLES = /^\s*[\p{L}_][\p{L}\d_]*(?:\s+et\s+[\p{L}_][\p{L}\d_]*)*\s+(?:peut|peuvent)\b/u;
 const simple = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 describe('grammaire : chaque phrase du langage est coloriée', () => {
@@ -38,7 +40,7 @@ describe('grammaire : chaque phrase du langage est coloriée', () => {
         const ligne = texte[i]!;
         // Un nom qu'on règle, qu'on appelle ou qu'on déclare n'est pas un mot du langage : « total = 3 », « panier.ajouter », « prix : nombre ».
         if (/^\s*[\p{L}_][\p{L}\d_]*\s*(?:=|\+=|-=|\(|\.|\[|:\s*[^\s#])/u.test(ligne)) return;
-        if (BRANCHEMENT.test(ligne)) return;
+        if (BRANCHEMENT.test(ligne) || ROLES.test(ligne)) return;
         const premier = /^\s*([\p{L}_][\p{L}\d_]*)/u.exec(ligne); if (!premier) return;
         const debut = premier[0].length - premier[1]!.length; let place = 0;
         const jeton = jetons.find((j) => { const ici = place <= debut && debut < place + j.texte.length; place += j.texte.length; return ici; })!;

@@ -17,4 +17,14 @@ describe('le fichier principal d’un projet', () => {
     expect(['/p/a.humalis', '/p/b.humalis', undefined]).toContain(principal);
     expect(lectures).toBeLessThan(50);
   });
+
+  // Une extension en retard sur le langage : le fichier principal a trop de lignes inconnues, ses pages restent dans son projet.
+  it('se trouve même quand il ne se lit pas', () => {
+    const inconnues = Array.from({ length: 400 }, (_, k) => `zorglub ${k} partout`).join('\n');
+    const fichiers = new Map([
+      ['/p/principal.humalis', `utiliser fichier "./pages/a.humalis"\n${inconnues}\n`],
+      ['/p/pages/a.humalis', 'page "a" :\n    titre "A"\n'],
+    ]);
+    expect(principalQuiUtilise('/p/pages/a.humalis', (c) => fichiers.get(c), (d) => (d === '/p' ? ['principal.humalis'] : ['a.humalis']))).toBe('/p/principal.humalis');
+  });
 });

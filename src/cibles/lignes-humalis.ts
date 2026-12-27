@@ -580,7 +580,8 @@ export function appliquerLignesHumalis(fichiers: Map<string, string>, options: O
   const tablesKotlin: { fichier: string; chemin: string; plages: [number, number, number, number][] }[] = [];
   // Une application Apple qui capture ses erreurs suit la dernière ligne Humalis commencée.
   const captureSwift = [...fichiers.keys()].find((c) => c.endsWith('.swift') && fichiers.get(c)!.includes('enum HumalisLignes'));
-  const suivreSwift = captureSwift !== undefined;
+  // Une extension (les widgets) est un programme à part, sans cette capture : ses fichiers n'ont que leurs lignes.
+  const suivreSwift = (chemin: string) => captureSwift !== undefined && chemin.split('/')[0] === captureSwift.split('/')[0];
   const indexKotlin = new Map<string, number>();
   for (const [chemin, brut] of fichiers) {
     // Le module Vite des lignes apprend ici où sont les fichiers Humalis ; « noter » apprend son lieu.
@@ -616,7 +617,7 @@ export function appliquerLignesHumalis(fichiers: Map<string, string>, options: O
       // Un chemin relatif au dossier du projet Xcode (là où Xcode compile) : le chemin du disque de l'auteur (son nom,
       // ses dossiers) ne part plus dans les fichiers Swift, ni donc dans un dépôt public (revue).
       const relatif = (f: string) => depuis('', versSource(f));
-      resultat.set(chemin, versSwift(lu, options.fichiers, relatif, suivreSwift));
+      resultat.set(chemin, versSwift(lu, options.fichiers, relatif, suivreSwift(chemin)));
     } else if (langage === 'c') {
       // Le programme C à la racine du dossier produit, compilé de là (Makefile) : un chemin relatif à ce dossier.
       // Le micrologiciel (main/programme.c) est compilé ailleurs par ESP-IDF : il reste sans directive.

@@ -27,13 +27,22 @@ export const principal = (projet: Projet) => projet.fichiers[0];
 /** Les fichiers d'un dossier ; aucun s'il est illisible. */
 export type Lister = (dossier: string) => string[];
 
+/**
+ * Les fichiers qu'un document utilise. Quand trop de ses lignes ne se lisent pas (écrites pour une version plus récente de Humalis),
+ * ses « utiliser fichier » se lisent quand même : sans eux, chaque page serait vérifiée seule et rien n'y serait connu.
+ */
+function utilisesPar(doc: DocumentLu): string[] {
+  if (doc.programme) return doc.programme.fichiersHumalis.map((u) => u.chemin);
+  return doc.lignes.flatMap((l) => /^utiliser fichier "([^"]+)"/.exec(l)?.[1] ?? []);
+}
+
 /** Ajoute à la liste les fichiers utilisés, de proche en proche, chacun une seule fois. */
 function suivre(fichiers: FichierProjet[], vus: Set<string>, lire: Lecteur): void {
   for (let k = 0; k < fichiers.length; k++) {
     const { chemin: ici, doc } = fichiers[k];
     if (ici === undefined) continue;
-    for (const utilise of doc.programme?.fichiersHumalis ?? []) {
-      const cible = resolve(dirname(ici), utilise.chemin);
+    for (const utilise of utilisesPar(doc)) {
+      const cible = resolve(dirname(ici), utilise);
       if (vus.has(cible)) continue;
       vus.add(cible);
       let texte: string | undefined;
@@ -78,7 +87,7 @@ class Utilisations {
     } catch {
       texte = undefined;
     }
-    const liste = texte === undefined ? undefined : (lireDocument(texte).programme?.fichiersHumalis ?? []).map((u) => resolve(dirname(chemin), u.chemin));
+    const liste = texte === undefined ? undefined : utilisesPar(lireDocument(texte)).map((u) => resolve(dirname(chemin), u));
     this.directs.set(chemin, liste);
     return liste;
   }
