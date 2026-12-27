@@ -277,12 +277,26 @@ console.log('RESULTAT_EXEMPLE:' + JSON.stringify(r));
 process.exit(0);
 `;
 
-/** Le fuseau Etc/GMT±N où il est 7 h maintenant : le veilleur (« tous les jours a 7 h ») tourne pendant le scénario. */
-function fuseauDeSeptHeures(): string {
-  let decalage = 7 - new Date().getUTCHours();
+/** Avancer l'horloge du scénario, lu avant lui (« --import ») : toutes ses dates viennent de la même horloge. */
+const HORLOGE = `const avance = Number(process.env.AVANCE_HORLOGE_MS ?? 0);
+const maintenant = () => VraieDate.now() + avance;
+const VraieDate = Date;
+globalThis.Date = new Proxy(VraieDate, {
+  construct: (cible, a, nouveau) => Reflect.construct(cible, a.length === 0 ? [maintenant()] : a, nouveau === globalThis.Date ? cible : nouveau),
+  get: (cible, nom) => (nom === 'now' ? maintenant : Reflect.get(cible, nom)),
+});
+`;
+
+/**
+ * Le fuseau Etc/GMT±N où il est 7 h maintenant : le veilleur (« tous les jours a 7 h ») tourne pendant le scénario.
+ * En fin d'heure, le scénario finirait à 8 h, et le veilleur attendrait le lendemain : son horloge avance de dix minutes.
+ */
+function reglagesDeSeptHeures(maintenant = new Date()): { TZ: string; AVANCE_HORLOGE_MS: string } {
+  const avance = maintenant.getUTCMinutes() >= 55 ? 10 * 60_000 : 0;
+  let decalage = 7 - new Date(maintenant.getTime() + avance).getUTCHours();
   if (decalage > 14) decalage -= 24;
   if (decalage < -12) decalage += 24;
-  return decalage >= 0 ? `Etc/GMT-${decalage}` : `Etc/GMT+${-decalage}`;
+  return { TZ: decalage >= 0 ? `Etc/GMT-${decalage}` : `Etc/GMT+${-decalage}`, AVANCE_HORLOGE_MS: String(avance) };
 }
 
 describe('le serveur produit de la boutique, construit et lancé (faux service d’IA, vrai client MCP)', () => {
@@ -298,11 +312,12 @@ describe('le serveur produit de la boutique, construit et lancé (faux service d
     }
     installerSiBesoin(dossier);
     execFileSync('npx', ['tsc'], { cwd: dossier, stdio: 'pipe' });
+    writeFileSync(join(dossier, 'horloge.mjs'), HORLOGE);
     writeFileSync(join(dossier, 'scenario-exemple.mjs'), SCENARIO);
   }, 300_000);
 
   it('conseiller, accord du gérant, veilleur du matin et client MCP', () => {
-    const sortie = execFileSync(process.execPath, ['scenario-exemple.mjs'], { cwd: dossier, env: { ...process.env, TZ: fuseauDeSeptHeures() }, encoding: 'utf8', timeout: 150_000 });
+    const sortie = execFileSync(process.execPath, ['--import', './horloge.mjs', 'scenario-exemple.mjs'], { cwd: dossier, env: { ...process.env, ...reglagesDeSeptHeures() }, encoding: 'utf8', timeout: 150_000 });
     const ligne = sortie.split('\n').find((l) => l.startsWith('RESULTAT_EXEMPLE:'));
     expect(ligne, sortie).toBeDefined();
     const r = JSON.parse(ligne!.slice('RESULTAT_EXEMPLE:'.length));
