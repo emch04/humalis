@@ -2234,6 +2234,8 @@ export const CODES: Record<string, string> = {
   "voix-jeton-adresse": "HUM-3714",
   "voix-jeton-secret": "HUM-3715",
   "voix-jeton-place": "HUM-3716",
+  "voix-partout-page": "HUM-4253",
+  "voix-ecrire-texte": "HUM-4254",
   "enregistrement-video-sans-fenetre": "HUM-3733",
   "enregistrement-sans-geste": "HUM-3734",
   "dictee-langue": "HUM-3778",
