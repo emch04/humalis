@@ -1164,6 +1164,7 @@ public static class CleAcces
 /** Humalis/CompteSecurise.cs */
 export const COMPTE_SECURISE_CS = String.raw`// Produit par Humalis : l'écran du code à six chiffres, son activation, et les clés d'accès.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
