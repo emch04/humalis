@@ -1862,7 +1862,8 @@ private struct DecorHumalis: View {
                     // « background-size » et « background-position » donnés : l'icône à sa taille, à sa place (« 0 50% / 22px 22px »).
                     GeometryReader { g in
                         let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
-                        IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                        // L'élément change de place dans une boîte qui coupe (un menu qui se replie) : le système gardait le morceau visible d'avant.
+                        IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY).id([s.to, s.ri, s.bo, s.le])
                     }
                     .clipShape(forme())
                 } else {

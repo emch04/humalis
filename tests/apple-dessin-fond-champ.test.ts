@@ -33,6 +33,11 @@ describe('le fond SVG d’un champ dessiné garde sa taille et sa place', () => 
   const dessin = String(fichiers.get('Essai/Humalis/Dessin.swift'));
   const styles = [...dessin.matchAll(/static let s\d+ = StyleHumalis\.lire\(#"(.*?)"#\)/g)].map((m) => JSON.parse(m[1]!) as Record<string, any>);
 
+  // Vu dans une vraie application Mac seulement : un logo qui change de place dans une boîte « overflow: hidden » (un menu qui se
+  // replie) restait coupé au morceau visible d'avant. Une petite fenêtre d'essai ne le montre pas ; la règle est gardée ici.
+  it('l’icône se redessine quand son élément change de place', () => {
+    expect(dessin).toMatch(/IconeTraceeHumalis\(icone: icone\)\.frame\(.*\)\.position\(.*\)\.id\(\[s\.to, s\.ri, s\.bo, s\.le\]\)/);
+  });
   it('la taille et la place sont écrites avec l’icône, aussi après « background-image »', () => {
     expect(c.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const avecIcone = styles.filter((s) => s.fi !== undefined);
