@@ -27,6 +27,9 @@ const CAS: Record<string, { css: string; cases: number; /** Des boîtes dans la 
   'la hauteur d’une rangée est celle de l’élément à sa largeur bornée': { css: 'justify-items:end;align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){display:flex;flex-wrap:wrap;width:auto;height:auto;max-width:50%}.zz{color:red', cases: 2, dedans: 2 },
   'la même, étirée': { css: 'align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){display:flex;flex-wrap:wrap;width:auto;height:auto;max-width:50%}.zz{color:red', cases: 2, dedans: 2 },
   'une largeur minimale en pourcentage': { css: 'justify-items:end;align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){display:flex;flex-wrap:wrap;width:auto;height:auto;min-width:60%}.zz{color:red', cases: 2, dedans: 1 },
+  // La pilule d'un appel en cours, posée en haut entre deux marges « auto ».
+  '« width: max-content » tenue des deux côtés : au milieu': { css: 'position:relative;align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){position:absolute;left:0;right:0;top:20px;width:max-content;height:auto;margin:0 auto;display:flex}.zz{color:red', cases: 2, dedans: 1 },
+  '« width: fit-content » dans une case étirée': { css: 'align-content:start}.z{width:40px;height:10px}.g>.k:nth-child(1){width:fit-content;height:auto;margin:0;display:flex;justify-self:end}.zz{color:red', cases: 2, dedans: 1 },
   'colonnes fixes à droite': { css: 'grid-template-columns:20px 20px;justify-content:end;place-items:center', cases: 2 },
 };
 const css = (c: { css: string }) => `.g{display:grid;width:100px;height:50px;${c.css}}.k{width:10px;height:10px}`;

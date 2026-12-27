@@ -34,6 +34,7 @@ export interface StyleJ {
   d?: string; ix?: boolean; col?: boolean; wr?: boolean; jc?: string; ai?: string; ji?: string; ac?: string; as?: string; js?: string;
   gl?: number; gc?: number; co?: Piste[]; ro?: Piste[]; gcs?: number; gce?: number; grs?: number; gre?: number;
   pa?: [number, number, number, number]; /** Les côtés de `pa` qui suivent l'écran (« clamp(16px, 2vw, 28px) ») : leur mesure ; `pa` garde une valeur proche. */ pm?: (Mesure | null)[]; ma?: [Marge, Marge, Marge, Marge];
+  /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */ lk?: 'm' | 'f';
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
   /** « position: relative » : les éléments « absolute » qu'il contient, même loin, se mesurent sur lui. */
   re?: boolean;
@@ -347,7 +348,7 @@ div,section,header,footer,main,aside,nav,form,fieldset,legend,h1,h2,h3,h4,h5,h6,
 h1{font-size:2em;font-weight:700;margin:.67em 0} h2{font-size:1.5em;font-weight:700;margin:.83em 0} h3{font-size:1.17em;font-weight:700;margin:1em 0}
 h4{font-weight:700;margin:1.33em 0} h5{font-size:.83em;font-weight:700;margin:1.67em 0} h6{font-size:.67em;font-weight:700;margin:2.33em 0}
 p{margin:1em 0} ul,ol{margin:1em 0;padding-left:40px}
-input,textarea,select{font-size:13.333px;font-weight:400;padding:1px 2px;border:2px solid #767676;background:#ffffff;color:#000000}
+input,textarea,select{font-size:13.333px;font-weight:400;text-align:start;padding:1px 2px;border:2px solid #767676;background:#ffffff;color:#000000}
 textarea{padding:2px}
 select{padding:0;border-radius:4px}
 button,select{box-sizing:border-box}
@@ -3298,6 +3299,7 @@ export class CssExact {
         case 'box-sizing': boiteAuBord = v === 'border-box'; break;
         case 'width': case 'height': {
           const [taille, mini, maxi] = p === 'width' ? (['la', 'lm', 'lM'] as const) : (['ha', 'hm', 'hM'] as const);
+          if (p === 'width') { if (v === 'max-content') s.lk = 'm'; else if (v === 'fit-content') s.lk = 'f'; else delete s.lk; }
           if (v === 'auto' || v.endsWith('content')) { delete s[taille]; break; }
           // « min(760px, 100%) » : 100 %, au plus 760 ; « max(200px, 50%) » : 50 %, au moins 200.
           const borne = /^(min|max)\((.*)\)$/is.exec(v);

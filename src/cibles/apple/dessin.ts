@@ -118,6 +118,8 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
     var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
+    /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
+    var lk: String?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
     var re: Bool?, ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
@@ -128,7 +130,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -182,6 +184,7 @@ struct StyleHumalis: Codable, Hashable {
     var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
     var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
     var ma: [MargeHumalis]? { get { stockage.v.ma } set { ecrire { $0.ma = newValue } } }
+    var lk: String? { stockage.v.lk }
     var la: MesureHumalis? { get { stockage.v.la } set { ecrire { $0.la = newValue } } }
     var ha: MesureHumalis? { get { stockage.v.ha } set { ecrire { $0.ha = newValue } } }
     var lm: MesureHumalis? { get { stockage.v.lm } set { ecrire { $0.lm = newValue } } }
@@ -895,8 +898,9 @@ struct LayoutBoiteHumalis: Layout {
             viderLigne()
             let m = marges(t, w)
             let dispo = w.map { max(0, $0 - m[1] - m[3]) }
-            let cw = t?.la?.en(w, x) ?? dispo
-            let taille = sub[i].sizeThatFits(ProposedViewSize(width: cw, height: t?.ha?.en(h, x)))
+            let cw = t?.la?.en(w, x) ?? (t?.lk == nil ? dispo : nil)
+            var taille = sub[i].sizeThatFits(ProposedViewSize(width: cw, height: t?.ha?.en(h, x)))
+            if t?.lk == "f", let dispo, taille.width > dispo { taille = sub[i].sizeThatFits(ProposedViewSize(width: dispo, height: t?.ha?.en(h, x))) }
             var ox = m[3]
             if let w, let ma = t?.ma, ma[3].auto {
                 let reste = w - taille.width - m[1]
@@ -935,7 +939,7 @@ struct LayoutBoiteHumalis: Layout {
             let fixeP = colonne ? t?.ha?.en(h, x) : t?.la?.en(w, x)
             // « width: 100%; max-width: 646px » : la taille en travers reste dans ses bornes, l'alignement la place ensuite.
             let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(h, x)).map { borneC($0, t) }
-            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && !autoC(t).0 && !autoC(t).1
+            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && !(colonne && t?.lk != nil) && !autoC(t).0 && !autoC(t).1
             var base: CGFloat
             if let b = t?.fb?.en(principal, x), !(t?.fb?.c == 0 && principal == nil) { base = b }
             else if let fixeP { base = fixeP }
@@ -1211,7 +1215,7 @@ struct LayoutBoiteHumalis: Layout {
             let fh = c.t?.ha?.en(nil, x)
             func large(_ v: CGFloat) -> CGFloat { borne(v, c.t?.lm, c.t?.lM, place) }
             if let fw = c.t?.la?.en(place, x) { return sub[c.i].sizeThatFits(ProposedViewSize(width: fw, height: fh)) }
-            if (c.t?.js ?? s.ji ?? "x") == "x" { return sub[c.i].sizeThatFits(ProposedViewSize(width: large(max(0, lc)), height: fh)) }
+            if (c.t?.js ?? s.ji ?? "x") == "x" && c.t?.lk == nil { return sub[c.i].sizeThatFits(ProposedViewSize(width: large(max(0, lc)), height: fh)) }
             let t = sub[c.i].sizeThatFits(ProposedViewSize(width: nil, height: fh))
             let voulue = large(min(t.width, lc))
             return voulue != t.width ? sub[c.i].sizeThatFits(ProposedViewSize(width: voulue, height: fh)) : t
@@ -1248,7 +1252,7 @@ struct LayoutBoiteHumalis: Layout {
             let hc = hauteurs[c.l..<(c.l + c.nl)].reduce(0, +) + CGFloat(c.nl - 1) * ecartL
             let m = marges(c.t, lc)
             let px = dx + position(largeurs, ecartC, c.c), py = dy + position(hauteurs, ecartL, c.l)
-            let jS = c.t?.js ?? s.ji ?? "x", aS = c.t?.as_ ?? ai
+            let jS = (c.t?.js ?? s.ji ?? "x") == "x" && c.t?.lk != nil ? "s" : c.t?.js ?? s.ji ?? "x", aS = c.t?.as_ ?? ai
             let dispoL = max(0, lc - m[1] - m[3]), dispoH = max(0, hc - m[0] - m[2])
             let fw = c.t?.la?.en(lc, x), fh = c.t?.ha?.en(hc, x)
             var tw = fw ?? dispoL, th = fh ?? dispoH
@@ -1309,9 +1313,9 @@ struct LayoutBoiteHumalis: Layout {
             var tw = t.la?.en(bw, x), th = t.ha?.en(bh, x)
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
             let auto = { (c: Int) in t.ma?[c].auto == true }
-            let centreL = tw != nil && g != nil && d != nil && auto(3) && auto(1)
+            let centreL = (tw != nil || t.lk != nil) && g != nil && d != nil && auto(3) && auto(1)
             let centreH = th != nil && hh != nil && b != nil && auto(0) && auto(2)
-            if tw == nil, let g, let d { tw = max(0, bw - g - d - m[1] - m[3]) }
+            if tw == nil, t.lk == nil, let g, let d { tw = max(0, bw - g - d - m[1] - m[3]) }
             if th == nil, let hh, let b { th = max(0, bh - hh - b - m[0] - m[2]) }
             if let v = tw { tw = borne(v, t.lm, t.lM, bw) }
             if let v = th { th = borne(v, t.hm, t.hM, bh) }
@@ -1320,6 +1324,8 @@ struct LayoutBoiteHumalis: Layout {
             if tw == nil {
                 let reste = max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3])
                 if mesure.width > reste { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
+                let bornee = borne(mesure.width, t.lm, t.lM, bw)
+                if bornee != mesure.width { mesure = sub[i].sizeThatFits(ProposedViewSize(width: bornee, height: th)) }
             }
             let w = tw ?? ceil(mesure.width - 0.001), h = th ?? mesure.height
             let seule = placeSeule(t, sub, flot, i, dedans, m, CGSize(width: w, height: h), CGRect(x: bd[3], y: bd[0], width: taille.width - bd[1] - bd[3], height: taille.height - bd[0] - bd[2]))

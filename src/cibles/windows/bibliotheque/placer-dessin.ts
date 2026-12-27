@@ -130,6 +130,8 @@ public sealed partial class StyleDessine
     public double[] Interieur(double? largeur, ContexteDessin x) => Enumerable.Range(0, 4).Select(i => Pm?[i]?.En(largeur, x) is { } m ? Math.Max(0, m) : (Pa?[i] ?? 0) * x.Z).ToArray();
     /// <summary>Les quatre marges ; null : « auto ».</summary>
     public MesureDessin?[]? Ma;
+    /// <summary>« width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas.</summary>
+    public string? Lk;
     public MesureDessin? La, Ha, Lm, Hm, LM, HM, To, Ri, Bo, Le, Fb, Tx, Ty, Sk;
     public double? Fg, Fs, Rt;
     /// <summary>L'épaisseur des quatre bords.</summary>
@@ -170,7 +172,7 @@ public sealed partial class StyleDessine
             Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
             Pm = j.TryGetProperty("pm", out var pm) ? pm.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
             Ma = j.TryGetProperty("ma", out var ma) ? ma.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
-            La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
+            Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
         };
@@ -442,7 +444,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 continue;
             }
             ViderLigne();
-            var pris = sub[i].Mesurer(t.La?.En(w, x) ?? (sub[i].Remplace ? null : Moins(w, m[1] + m[3])), fh);
+            var pris = sub[i].Mesurer(t.La?.En(w, x) ?? (sub[i].Remplace || t.Lk is not null ? null : Moins(w, m[1] + m[3])), fh);
+            if (t.Lk == "f" && Moins(w, m[1] + m[3]) is { } offerte && pris.L > offerte) pris = sub[i].Mesurer(offerte, fh);
             var ox = m[3];
             if (w is { } la && Auto(t, 3))
             {
@@ -495,7 +498,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var fixeP = colonne ? HauteurDe(t, h) : t?.La?.En(w, x);
             var fixeC = colonne ? t?.La?.En(w, x) : HauteurDe(t, h);
             if (fixeC is { } donnee) fixeC = Borner(donnee, colonne ? t!.Lm : t!.Hm, colonne ? t.LM : t.HM, croise);
-            var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null && !Auto(t, colonne ? 3 : 0) && !Auto(t, colonne ? 1 : 2);
+            var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null && !(colonne && t?.Lk is not null) && !Auto(t, colonne ? 3 : 0) && !Auto(t, colonne ? 1 : 2);
             // « largeur reglable » : la largeur choisie, qui ne grandit ni ne rétrécit.
             var reglee = colonne ? null : LargeurReglee(i, t, w);
             if (reglee is not null) fixeP = reglee;
@@ -815,7 +818,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var fh = c.T?.Ha?.En(null, x);
             double Large(double v) => c.T is null ? v : Borner(v, c.T.Lm, c.T.LM, place);
             if (fw is not null) return sub[c.Rang].Mesurer(fw, fh);
-            if ((c.T?.Js ?? s.Ji ?? (sub[c.Rang].Remplace ? "s" : "x")) == "x") return sub[c.Rang].Mesurer(Large(Math.Max(0, lc)), fh);
+            if ((c.T?.Js ?? s.Ji ?? (sub[c.Rang].Remplace ? "s" : "x")) == "x" && c.T?.Lk is null) return sub[c.Rang].Mesurer(Large(Math.Max(0, lc)), fh);
             var t = sub[c.Rang].Mesurer(null, fh);
             var voulue = Large(Math.Min(t.L, lc));
             return voulue != t.L ? sub[c.Rang].Mesurer(voulue, fh) : t;
@@ -861,6 +864,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             // Une image ne s'étire dans sa case que si le CSS le demande.
             var debut = sub[c.Rang].Remplace ? "s" : "x";
             string enL = c.T?.Js ?? s.Ji ?? debut, enH = c.T?.As ?? s.Ai ?? debut;
+            if (enL == "x" && c.T?.Lk is not null) enL = "s";
             double dispoL = Math.Max(0, lc - m[1] - m[3]), dispoH = Math.Max(0, hc - m[0] - m[2]);
             double? fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? dispoL : c.T?.La?.En(lc, x), fh = c.T?.Ha?.En(hc, x);
             double tw = fw ?? dispoL, th = fh ?? dispoH;
@@ -918,9 +922,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var m = Marges(t, bw);
             double? tw = t.La?.En(bw, x), th = t.Ha?.En(bh, x);
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
-            var centreL = tw is not null && g is not null && d is not null && Auto(t, 3) && Auto(t, 1);
+            var centreL = (tw is not null || t.Lk is not null) && g is not null && d is not null && Auto(t, 3) && Auto(t, 1);
             var centreH = th is not null && haut is not null && bas is not null && Auto(t, 0) && Auto(t, 2);
-            if (tw is null && g is { } g1 && d is { } d1) tw = Math.Max(0, bw - g1 - d1 - m[1] - m[3]);
+            if (tw is null && t.Lk is null && g is { } g1 && d is { } d1) tw = Math.Max(0, bw - g1 - d1 - m[1] - m[3]);
             if (th is null && haut is { } h1 && bas is { } b1) th = Math.Max(0, bh - h1 - b1 - m[0] - m[2]);
             if (tw is { } large) tw = Borner(large, t.Lm, t.LM, bw);
             if (th is { } haute) th = Borner(haute, t.Hm, t.HM, bh);
@@ -930,6 +934,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             {
                 var reste = Math.Max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3]);
                 if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
+                var bornee = Borner(mesure.L, t.Lm, t.LM, bw);
+                if (bornee != mesure.L) mesure = sub[i].Mesurer(bornee, th);
             }
             double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? mesure.H;
             var seule = PlaceSeule(t, flot, i, dedans, m, w, h, new CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]));

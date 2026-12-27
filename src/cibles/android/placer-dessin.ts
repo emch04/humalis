@@ -91,6 +91,8 @@ open class BoiteDuStyle(j: JSONObject) {
     val pm = quatre(j, "pm")
     /** Les quatre marges ; rien : « auto ». */
     val ma = quatre(j, "ma")
+    /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
+    val lk = j.mot("lk")
     val la = MesureDessin.lire(j.opt("la")); val ha = MesureDessin.lire(j.opt("ha"))
     val lm = MesureDessin.lire(j.opt("lm")); val hm = MesureDessin.lire(j.opt("hm"))
     val lM = MesureDessin.lire(j.opt("lM")); val hM = MesureDessin.lire(j.opt("hM"))
@@ -315,7 +317,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
                 continue
             }
             viderLigne()
-            val pris = sub[i].mesurer(t.la?.en(w, x) ?: if (sub[i].remplace) null else moins(w, m[1] + m[3]), fh)
+            var pris = sub[i].mesurer(t.la?.en(w, x) ?: if (sub[i].remplace || t.lk != null) null else moins(w, m[1] + m[3]), fh)
+            if (t.lk == "f") moins(w, m[1] + m[3])?.let { if (pris.l > it) pris = sub[i].mesurer(it, fh) }
             var ox = m[3]
             if (w != null && auto(t, 3)) {
                 val reste = w - pris.l - m[1]
@@ -359,7 +362,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val fixeP = if (colonne) hauteurDe(t, h) else t?.la?.en(w, x)
             var fixeC = if (colonne) t?.la?.en(w, x) else hauteurDe(t, h)
             fixeC?.let { fixeC = borner(it, if (colonne) t?.lm else t?.hm, if (colonne) t?.lM else t?.hM, croise) }
-            val etire = (t?.alignSelf ?: aligne) == "x" && (if (colonne) t?.la else t?.ha) == null && !auto(t, if (colonne) 3 else 0) && !auto(t, if (colonne) 1 else 2)
+            val etire = (t?.alignSelf ?: aligne) == "x" && (if (colonne) t?.la else t?.ha) == null && !(colonne && t?.lk != null) && !auto(t, if (colonne) 3 else 0) && !auto(t, if (colonne) 1 else 2)
             val fb = t?.fb
             val b = fb?.en(principal, x)
             val depart = if (fb != null && b != null && !(fb.c == 0.0 && principal == null)) b else fixeP ?: run {
@@ -643,7 +646,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val fh = c.t?.ha?.en(null, x)
             fun large(v: Double) = if (c.t == null) v else borner(v, c.t.lm, c.t.lM, case)
             if (fw != null) return sub[c.rang].mesurer(fw, fh)
-            if ((c.t?.js ?: s.ji ?: if (sub[c.rang].remplace) "s" else "x") == "x") return sub[c.rang].mesurer(large(max(0.0, lc)), fh)
+            if ((c.t?.js ?: s.ji ?: if (sub[c.rang].remplace) "s" else "x") == "x" && c.t?.lk == null) return sub[c.rang].mesurer(large(max(0.0, lc)), fh)
             val t = sub[c.rang].mesurer(null, fh)
             val voulue = large(min(t.l, lc))
             return if (voulue != t.l) sub[c.rang].mesurer(voulue, fh) else t
@@ -684,7 +687,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val py = dy + (0 until c.l).sumOf { hauteurs[it] } + c.l * ecartL
             // Une image ne s'étire dans sa case que si le CSS le demande.
             val debut = if (sub[c.rang].remplace) "s" else "x"
-            val enL = c.t?.js ?: s.ji ?: debut
+            val enL = (c.t?.js ?: s.ji ?: debut).let { if (it == "x" && c.t?.lk != null) "s" else it }
             val enH = c.t?.alignSelf ?: s.ai ?: debut
             val dispoL = max(0.0, lc - m[1] - m[3])
             val dispoH = max(0.0, hc - m[0] - m[2])
@@ -747,9 +750,9 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             var tw = t.la?.en(bw, x)
             var th = t.ha?.en(bh, x)
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
-            val centreL = tw != null && g != null && d != null && auto(t, 3) && auto(t, 1)
+            val centreL = (tw != null || t.lk != null) && g != null && d != null && auto(t, 3) && auto(t, 1)
             val centreH = th != null && haut != null && bas != null && auto(t, 0) && auto(t, 2)
-            if (tw == null && g != null && d != null) tw = max(0.0, bw - g - d - m[1] - m[3])
+            if (tw == null && t.lk == null && g != null && d != null) tw = max(0.0, bw - g - d - m[1] - m[3])
             if (th == null && haut != null && bas != null) th = max(0.0, bh - haut - bas - m[0] - m[2])
             tw?.let { tw = borner(it, t.lm, t.lM, bw) }
             th?.let { th = borner(it, t.hm, t.hM, bh) }
@@ -758,6 +761,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             if (tw == null) {
                 val reste = max(0.0, bw - (g ?: 0.0) - (d ?: 0.0) - m[1] - m[3])
                 if (mesure.l > reste) mesure = sub[i].mesurer(reste, th)
+                val bornee = borner(mesure.l, t.lm, t.lM, bw)
+                if (bornee != mesure.l) mesure = sub[i].mesurer(bornee, th)
             }
             val w = tw ?: ceil(mesure.l - 0.001)
             val h = th ?: mesure.h
