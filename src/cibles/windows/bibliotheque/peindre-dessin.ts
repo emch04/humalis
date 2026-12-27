@@ -291,7 +291,7 @@ public static class PeintreDessin
     private static BitmapSource? Photo(string nom)
     {
         if (photos.TryGetValue(nom, out var lue)) return lue;
-        try { lue = new BitmapImage(new Uri("pack://application:,,,/Ressources/" + nom)); lue.Freeze(); }
+        try { lue = ImagesHumalis.Ouvrir(new Uri("pack://application:,,,/Ressources/" + nom)); lue.Freeze(); }
         catch (Exception) { lue = null; }
         return photos[nom] = lue;
     }

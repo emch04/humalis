@@ -159,7 +159,9 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
     {
         ScrollViewer? suivie = null;
         void Changee(object s, ScrollChangedEventArgs a) { if (a.OriginalSource == suivie && a.ViewportHeightChange != 0) e.InvalidateMeasure(); }
-        e.Loaded += (_, _) => { if (suivie is not null) suivie.ScrollChanged -= Changee; suivie = Page; if (suivie is not null) suivie.ScrollChanged += Changee; };
+        e.Loaded += (_, _) => { if (suivie is not null) suivie.ScrollChanged -= Changee; suivie = Page; if (suivie is not null) suivie.ScrollChanged += Changee;
+            // La hauteur visible a pu changer entre la première mesure et ici, sans que personne n'écoute encore.
+            e.InvalidateMeasure(); };
         e.Unloaded += (_, _) => { if (suivie is not null) suivie.ScrollChanged -= Changee; suivie = null; };
     }
 
@@ -977,15 +979,7 @@ public static class UI
                 if (chemin.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 {
                     if (AdresseData.Lire(chemin) is not { } lue) { image.Source = null; return; }
-                    var octets = new System.IO.MemoryStream(lue.Octets);
-                    if (lue.Sorte == "image/svg+xml") { image.Source = Svg.Lire(octets); return; }
-                    var photo = new BitmapImage();
-                    photo.BeginInit();
-                    photo.CacheOption = BitmapCacheOption.OnLoad;
-                    photo.StreamSource = octets;
-                    photo.EndInit();
-                    photo.Freeze();
-                    image.Source = photo;
+                    image.Source = lue.Sorte == "image/svg+xml" ? Svg.Lire(new System.IO.MemoryStream(lue.Octets)) : ImagesHumalis.Lire(lue.Octets);
                     return;
                 }
                 var distante = chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal);
@@ -1000,7 +994,8 @@ public static class UI
                     else if (locale) { using var flux = System.IO.File.OpenRead(uri.LocalPath); image.Source = Svg.Lire(flux); }
                     else image.Source = System.Windows.Application.GetResourceStream(uri) is { } ressource ? Svg.Lire(ressource.Stream) : null;
                 }
-                else image.Source = new BitmapImage(uri);
+                else if (distante) ImagesHumalis.Poser(image, uri, telechargeur);
+                else image.Source = ImagesHumalis.Ouvrir(uri);
             }
             catch (Exception) { image.Source = null; }
         });

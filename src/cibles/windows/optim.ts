@@ -7,7 +7,7 @@
  */
 import type { ConditionAffecterRI, ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurAffecterRI, ValeurEmploiDuTempsRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
-import { EMPREINTE_HIGHS, HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, VERSION_HIGHS } from '../commun/optim-natif.js';
+import { EMPREINTE_HIGHS, HUMALIS_OPTIM_C_WINDOWS, HUMALIS_OPTIM_H, VERSION_HIGHS } from '../commun/optim-natif.js';
 import { HUMALIS_ORTOOLS_CLI_CPP, HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, VERSION_ORTOOLS } from '../commun/optim-ortools-natif.js';
 import { chaineCs, cleJson, nomCs } from './noms.js';
 
@@ -71,7 +71,7 @@ export function fichiersOptimWindows(
   fichiers.set(`${dossier}/CMakeLists.txt`, cmakeOptimWindows(options.highs, options.ortools));
   if (options.highs) {
     fichiers.set(`${dossier}/humalis-optim.h`, HUMALIS_OPTIM_H);
-    fichiers.set(`${dossier}/humalis-optim.c`, HUMALIS_OPTIM_C);
+    fichiers.set(`${dossier}/humalis-optim.c`, HUMALIS_OPTIM_C_WINDOWS);
   }
   if (options.ortools) {
     fichiers.set(`${dossier}/humalis-ortools.h`, HUMALIS_ORTOOLS_H);

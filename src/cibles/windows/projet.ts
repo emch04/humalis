@@ -75,6 +75,7 @@ import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
 import { DESSIN_CS, tableDesIconesCs } from './bibliotheque/dessin.js';
 import { PEINDRE_DESSIN_CS } from './bibliotheque/peindre-dessin.js';
+import { LICENCE_LIBWEBP, WEBP_CS } from './bibliotheque/webp.js';
 import { PLACER_DESSIN_CS } from './bibliotheque/placer-dessin.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
@@ -1103,6 +1104,8 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/Direct.cs', DIRECT_CS);
   fichiers.set('Humalis/Svg.cs', SVG_CS);
   fichiers.set('Humalis/AdresseData.cs', ADRESSE_DATA_CS);
+  fichiers.set('Humalis/Webp.cs', WEBP_CS);
+  fichiers.set('LICENCE-LIBWEBP.txt', LICENCE_LIBWEBP);
   fichiers.set('Humalis/Graphique.cs', GRAPHIQUE_CS);
   if (/\bGraphiquesDessines\.Creer\(/.test(codePages)) {
     fichiers.set('Humalis/GeometrieGraphique.cs', GEOMETRIE_GRAPHIQUE_CS);

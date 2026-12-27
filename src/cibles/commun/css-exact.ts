@@ -896,11 +896,10 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
         }
       }
       couches.push({ r: { x, y, ...enPlus, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
-    } else {
-      const mots = parEspaces(couche);
-      const c = mots.map((m) => couleur(m, ctx.courante)).find(Boolean);
-      if (c) couches.push({ c });
     }
+    // « #07080A url(…) cover » : la couleur de la dernière couche se peint sous son image. Une image transparente, lente ou illisible la laisse voir.
+    const c = parEspaces(couche.replace(/(?:url|[a-z-]*gradient)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')).map((m) => couleur(m, ctx.courante)).find(Boolean);
+    if (c && c[3] > 0) couches.push({ c });
   }
   return couches.reverse();
 }

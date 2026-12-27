@@ -69,6 +69,16 @@ describe('Apple, page dessinée : les images du CSS', () => {
     expect(fo[1].l).toBeDefined();
     expect(de('texte_q')[0]!.fo).toEqual([{ im: { n: 'images_fond.webp', h: { c: 100 }, x: { c: 50 }, y: { c: 50 } } }]);
   });
+  it('une couleur écrite avec l’image reste dessous : on la voit tant que l’image manque', () => {
+    const { de } = dessiner('.p{background:url("/images/trait.svg") 0 0/cover no-repeat,#07080A url("/images/fond.webp") 100% 50%/cover no-repeat}.q{background:transparent url(/images/fond.webp) 0 0}.r{background:linear-gradient(90deg,#ff0000,#00ff00),#0000ff}', '>texte "p" avec style "p"', '>texte "q" avec style "q"', '>texte "r" avec style "r"');
+    const p = de('texte_p')[0]!.fo;
+    expect(p.map((f: object) => Object.keys(f)[0])).toEqual(['c', 'im']);
+    expect(p[0].c[3]).toBe(1);
+    expect(de('texte_q')[0]!.fo.map((f: object) => Object.keys(f)[0])).toEqual(['im']);
+    // Le rouge du dégradé n'est pas une couleur de fond.
+    expect(de('texte_r')[0]!.fo[0].c).toEqual([0, 0, 1, 1]);
+    expect(de('texte_r')[0]!.fo).toHaveLength(2);
+  });
   it('un fichier que l’application n’a pas est dit', () => {
     expect(dessiner('.p{background:url("/images/absente.png")}', '>texte "p" avec style "p"').rapport).toContain('/images/absente.png');
   });

@@ -407,13 +407,9 @@ HUMALIS_OPTIM_API void ho_res_detruire(HOResultat *res);
 #endif
 `;
 
-export const HUMALIS_OPTIM_C = `/* Produit par Humalis : enveloppe C mince d'optimisation sur HiGHS ${VERSION_HIGHS} (licence MIT). */
-#if defined(__linux__) && !defined(_XOPEN_SOURCE)
-#define _XOPEN_SOURCE 700  /* realpath et PATH_MAX, absents du C11 strict */
-#endif
+export const HUMALIS_OPTIM_C_WINDOWS = `/* Produit par Humalis : enveloppe C mince d'optimisation sur HiGHS ${VERSION_HIGHS} (licence MIT). */
 #include "humalis-optim.h"
 #include "interfaces/highs_c_api.h"
-#include <limits.h>
 
 #include <ctype.h>
 #include <math.h>
@@ -981,6 +977,13 @@ void ho_res_detruire(HOResultat *res) {
   free(res);
 }
 `;
+
+/** La même enveloppe ailleurs que sous Windows, où realpath et PATH_MAX se demandent en C11 strict (Linux). La DLL de Windows garde la sienne. */
+export const HUMALIS_OPTIM_C = `#if defined(__linux__) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
+#include <limits.h>
+${HUMALIS_OPTIM_C_WINDOWS}`;
 
 // ─── Construction Apple XCFramework & Android NDK de HiGHS 1.16.1 ──
 

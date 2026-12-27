@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { WHISPER_HUMALIS_WIN_CPP, WHISPER_HUMALIS_WIN_H, EMPREINTE_SOURCES_WHISPER } from '../../src/cibles/commun/whisper-natif.ts';
 import { EMPREINTE_SOURCES_OPENCV, HUMALIS_VISION_CPP, HUMALIS_VISION_H } from '../../src/cibles/commun/vision-natif.ts';
-import { EMPREINTE_HIGHS, HUMALIS_OPTIM_C, HUMALIS_OPTIM_H } from '../../src/cibles/commun/optim-natif.ts';
+import { EMPREINTE_HIGHS, HUMALIS_OPTIM_C_WINDOWS, HUMALIS_OPTIM_H } from '../../src/cibles/commun/optim-natif.ts';
 import { HUMALIS_ORTOOLS_CLI_CPP, HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, VERSION_ORTOOLS } from '../../src/cibles/commun/optim-ortools-natif.ts';
 import { EMPREINTE_BOOST, EMPREINTE_SYMENGINE, HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H } from '../../src/cibles/commun/symbolique-natif.ts';
 import { MARQUE_SYMENGINE } from '../../src/cibles/commun/symbolique-meta.ts';
@@ -17,7 +17,7 @@ const lire = (nom) => readFileSync(new URL(nom, import.meta.url), 'utf8').replac
 
 /** Les fichiers de l'enveloppe de chaque moteur, tels que le script les compile. */
 export const ENVELOPPES = {
-  optim: { 'humalis-optim.h': HUMALIS_OPTIM_H, 'humalis-optim.c': HUMALIS_OPTIM_C },
+  optim: { 'humalis-optim.h': HUMALIS_OPTIM_H, 'humalis-optim.c': HUMALIS_OPTIM_C_WINDOWS },
   ortools: { 'humalis-ortools.h': HUMALIS_ORTOOLS_H, 'humalis-ortools.cpp': HUMALIS_ORTOOLS_CPP, 'humalis-ortools-json.cpp': HUMALIS_ORTOOLS_CLI_CPP },
   symbolique: { 'humalis-symbolique.h': HUMALIS_SYMBOLIQUE_H, 'humalis-symbolique.cpp': HUMALIS_SYMBOLIQUE_CPP },
   vision: { 'humalis-vision.h': HUMALIS_VISION_H, 'humalis-vision.cpp': HUMALIS_VISION_CPP },

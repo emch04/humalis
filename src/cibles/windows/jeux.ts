@@ -478,7 +478,11 @@ public static class JeuHumalis
             if (image.CanFreeze && !image.IsDownloading) image.Freeze();
             return images[source] = image;
         }
-        catch (Exception) { return images[source] = null; }
+        catch (Exception)
+        {
+            try { return images[source] = Medias.Adresse(source) is { } ici && (ici.IsFile || ici.Scheme == "pack") ? ImagesHumalis.Ouvrir(ici) : null; }
+            catch (Exception) { return images[source] = null; }
+        }
     }
 
     /// <summary>Un morceau d'une image (une tuile, une case d'une bande), découpé une fois.</summary>

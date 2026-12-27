@@ -238,7 +238,8 @@ public static class GraphiquesDessines
         return Dessin.Boite(boite, Dessin.Zone(() =>
         {
             var g = Gardes().Pour(640, null);
-            if (g.Vide) return new object?[] { Dessin.Texte(boite, () => mots().Aucune) };
+            // Le message a son propre cadre, comme sur le site (« .humalis-graphique-vide »).
+            if (g.Vide) return new object?[] { Dessin.Boite(() => S("vide"), Dessin.Texte(() => S("vide"), () => mots().Aucune)) };
             var elements = new List<object?> { dessin };
             if (g.Legende.Count > 1 && ((Dictionary<string, StyleDessine>)lues.Lire()!).ContainsKey("legende"))
                 elements.Add(Dessin.Boite(() => S("legende-boite"), Dessin.Boite(() => S("legende-liste"), g.Legende.Select(object? (l) => Dessin.Boite(() => S("legende"), Dessin.Boite(() => pastille, Reperer(l, S)), Dessin.Texte(() => S("legende"), () => l.Nom))).ToArray())));

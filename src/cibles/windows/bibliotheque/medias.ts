@@ -116,7 +116,7 @@ public sealed record Marqueur(double Latitude, double Longitude, string Nom, str
 public sealed class CarteHumalis : Grid
 {
     private static readonly HttpClient http = CreerClient();
-    private static readonly Dictionary<string, BitmapImage> cache = new();
+    private static readonly Dictionary<string, BitmapSource> cache = new();
 
     private static HttpClient CreerClient()
     {
@@ -254,13 +254,7 @@ public sealed class CarteHumalis : Grid
         {
             if (!cache.TryGetValue(adresse, out var bitmap))
             {
-                var octets = await http.GetByteArrayAsync(adresse);
-                bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.StreamSource = new MemoryStream(octets);
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.EndInit();
-                bitmap.Freeze();
+                bitmap = ImagesHumalis.Lire(await http.GetByteArrayAsync(adresse));
                 cache[adresse] = bitmap;
             }
             image.Source = bitmap;

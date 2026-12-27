@@ -2561,7 +2561,7 @@ public sealed class Scene3dHumalis : FrameworkElement, IVueARefaire
                 }
                 else
                 {
-                    var image = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+                    var image = new FormatConvertedBitmap(WebpHumalis.Reconnue(b) ? ImagesHumalis.Lire(b) : BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
                     var w = image.PixelWidth; var h = image.PixelHeight;
                     var pixels = new byte[w * h * 4];
                     image.CopyPixels(pixels, w * 4, 0);
