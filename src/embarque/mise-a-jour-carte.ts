@@ -120,6 +120,9 @@ export const HM_MLDSA_C = String.raw`/*
  * mldsa-native ${VERSION_MLDSA_NATIVE} (https://github.com/pq-code-package/mldsa-native), licence Apache-2.0, ISC ou MIT :
  * voir mldsa-native/LICENSE. Seul le C portable est compilé.
  */
+#if !defined(ESP_PLATFORM) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L  /* posix_memalign, absent du C11 strict */
+#endif
 #define MLD_CONFIG_FILE "hm-mldsa-config.h"
 /* mldsa-native garde des fonctions que cette vérification n'appelle pas. */
 #pragma GCC diagnostic ignored "-Wunused-function"

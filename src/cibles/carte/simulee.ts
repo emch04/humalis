@@ -102,7 +102,7 @@ static void hs_temps(char *dans, size_t n, int64_t us) {
     if (p) *p = ',';
     /* les zéros de trop : « 0,500 ms » → « 0,5 ms » */
     char *fin = strstr(dans, " ms");
-    while (fin && fin[-1] == '0') { memmove(fin - 1, fin, strlen(fin) + 1); fin--; }
+    while (fin && fin > dans && fin[-1] == '0') { memmove(fin - 1, fin, strlen(fin) + 1); fin--; }
   }
 }
 
@@ -941,7 +941,8 @@ static void hs_lire_scenario(const char *chemin) {
     hs_ajouter_entree(e, &places);
   }
   fclose(f);
-  qsort(hs_entrees, hs_nombre_entrees, sizeof *hs_entrees, hs_comparer_entrees);
+  /* Un scénario sans entrée n'a pas de tableau : qsort refuse un pointeur nul, même pour zéro élément. */
+  if (hs_nombre_entrees) qsort(hs_entrees, hs_nombre_entrees, sizeof *hs_entrees, hs_comparer_entrees);
 }
 
 void hcs_preparer(const HMicrologiciel *m) {

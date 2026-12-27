@@ -329,7 +329,7 @@ int main(void) {
             join(dirC, 'test_fuzz.c'),
             join(dirC, 'humalis-optim.c'),
             highsNative.bibliotheque,
-            '-lc++',
+            process.platform === 'darwin' ? '-lc++' : '-lstdc++',
             '-lm',
             '-o', join(dirC, 'test_fuzz'),
           ],

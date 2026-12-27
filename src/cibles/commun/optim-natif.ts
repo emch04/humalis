@@ -408,8 +408,12 @@ HUMALIS_OPTIM_API void ho_res_detruire(HOResultat *res);
 `;
 
 export const HUMALIS_OPTIM_C = `/* Produit par Humalis : enveloppe C mince d'optimisation sur HiGHS ${VERSION_HIGHS} (licence MIT). */
+#if defined(__linux__) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700  /* realpath et PATH_MAX, absents du C11 strict */
+#endif
 #include "humalis-optim.h"
 #include "interfaces/highs_c_api.h"
+#include <limits.h>
 
 #include <ctype.h>
 #include <math.h>

@@ -45,7 +45,8 @@ const ARCHIVES_ORTOOLS: Record<string, ArchiveOrTools> = {
   },
   'linux-x64': {
     nomArchive: `or-tools_amd64_ubuntu-24.04_cpp_v${VERSION_ORTOOLS}.tar.gz`,
-    dossierExtrait: `or-tools_amd64_ubuntu-24.04_cpp_v${VERSION_ORTOOLS}`,
+    // L'archive s'appelle « amd64_ubuntu », son dossier « x86_64_Ubuntu ».
+    dossierExtrait: `or-tools_x86_64_Ubuntu-24.04_cpp_v${VERSION_ORTOOLS}`,
     url: `https://github.com/google/or-tools/releases/download/${TAG_ORTOOLS}/or-tools_amd64_ubuntu-24.04_cpp_v${VERSION_ORTOOLS}.tar.gz`,
     sha256: '6f389320672cee00b78aacefb2bde33fef0bb988c3b2735573b9fffd1047fbda',
   },

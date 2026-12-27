@@ -455,6 +455,7 @@ H_SANS_RETOUR static void h_remonter(HEssai *essai, HValeur raison) {
 static HValeur h_texte_objet(const char *octets, size_t n);
 
 H_SANS_RETOUR void h_erreur(const char *format, ...) {
+  if (!format) format = "erreur";
   va_list a;
   va_start(a, format);
   va_list b;
