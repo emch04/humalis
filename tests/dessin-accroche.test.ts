@@ -101,10 +101,10 @@ import AppKit
 func style(_ j: String) -> StyleHumalis { StyleHumalis.lire("{\\"d\\":\\"block\\",\\(j)}") }
 struct Rangee: View {
     @ObservedObject var choix: Choix
-    func onglet(_ i: Int) -> StyleHumalis { style("\\"fo\\":[{\\"c\\":\\(i == choix.rang ? "[0,0,1,1]" : "[1,0,0,1]")}],\\"la\\":{\\"p\\":100},\\"ha\\":{\\"p\\":30},\\"fs\\":0") }
+    func onglet(_ i: Int) -> StyleHumalis { style("\\"fo\\":[{\\"c\\":\\(i == choix.rang ? "[0,0,1,1]" : "[1,0,0,1]")}],\\"la\\":{\\"p\\":100},\\"ha\\":{\\"p\\":30},\\"fs\\":0\\(i == choix.rang ? ",\\"sa\\":\\"c\\"" : "")") }
     var body: some View {
         BoiteHumalis(StyleHumalis.lire("{\\"d\\":\\"flex\\",\\"sx\\":true,\\"sp\\":true}")) {
-            ForEach(0..<10, id: \\.self) { i in BoiteHumalis(onglet(i)) { EmptyView() }.itemHumalis(onglet(i)).modifier(ParOuAccrocherHumalis(par: i == choix.rang ? "c" : nil)) }
+            ForEach(0..<10, id: \\.self) { i in BoiteHumalis(onglet(i)) { EmptyView() }.itemHumalis(onglet(i)).modifier(ParOuAccrocherHumalis(onglet(i))) }
         }.frame(width: choix.large, height: 40)
     }
 }
@@ -173,7 +173,7 @@ describe('les trois cibles', () => {
     // Elle s'ouvre à sa place dès le premier dessin : après la mesure, avant que son contenu soit posé.
     expect(lire(produire(genererProjetAndroid), '/Dessin.kt')).toMatch(/val mesure = rang\.measure\(c\)\s+layout\([^\n]*rangee\.ouvrir\(etat, noeud\.accroches\)[^\n]*mesure\.place\(0, 0\)/);
     // Seuls les éléments que le CSS accroche le disent.
-    expect(lire(produire(genererProjetApple), 'Pages/PageAccueil.swift').match(/ParOuAccrocherHumalis\(par: /g)!.length).toBeGreaterThanOrEqual(2);
+    expect(lire(produire(genererProjetApple), 'Pages/PageAccueil.swift').match(/ParOuAccrocherHumalis\(/g)!.length).toBeGreaterThanOrEqual(2);
     expect(lire(produire(genererProjetApple), 'Humalis/Dessin.swift')).toMatch(/if s\.sp == true \{ DefilementAccrocheHumalis\(/);
     expect(lire(produire(genererProjetWindows), 'Humalis/Dessin.cs')).toMatch(/if \(style\.Accroche\) new AccrocheDessin\(zone, deroule\)\.Suivre\(\)/);
   });

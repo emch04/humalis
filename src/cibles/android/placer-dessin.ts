@@ -195,6 +195,13 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         return PlacesDessin(TailleDessin(w, t), sub.indices.map { PlaceDessin(it, dedans) })
     }
 
+    /** Une zone qui défile de côté : son contenu a la largeur qu'il veut, jamais moins que la zone (une ligne courte la remplit). */
+    fun derouler(largeur: Double?, hauteur: Double?): PlacesDessin {
+        val seul = calculer(null, hauteur)
+        val voulue = max(largeur ?: 0.0, seul.taille.l)
+        return if (voulue > 0) calculer(voulue, hauteur) else seul
+    }
+
     fun calculer(voulueL: Double?, voulueH: Double?, libre: Boolean = false): PlacesDessin {
         if (naturelle != null) return image(voulueL, voulueH, naturelle)
         hauteurMinimale = libre

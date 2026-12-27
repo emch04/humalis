@@ -255,7 +255,7 @@ page "catalogue" :
   it('« envoyer requete » lit le serveur sans bloquer l\'écran, et sait se relire', () => {
     expect(c).toContain('suspend fun auChargement() {');
     // « la dernière requête gagne » : une réponse en retard n'écrase pas la plus récente.
-    expect(c).toContain('Serveur.lire("/api/produits")?.let { if (jetons.estDernier("produits", jeton1)) produits = it }');
+    expect(c).toContain('Serveur.lire("/api/produits")?.let { if (jetons.prendre("produits", jeton1)) produits = it }');
     expect(c).toContain('relances["produits"] = charger');
     expect(c).toContain('LaunchedEffect(toursDePageHumalis()) { auChargement() }');
   });

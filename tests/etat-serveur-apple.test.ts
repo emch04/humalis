@@ -54,7 +54,7 @@ dire("hors ligne entre 3,5 et 6 s : \\(depuis(d) > 3.5 && depuis(d) < 6)"); for 
 d = Date(); let q = Page(); await q.charger(); dire("autre page : " + q.vue + ", tout de suite : \\(depuis(d) < 0.3)")
 dire(await q.changer("Lin")); await demander("neuf"); await demander("rallumer")
 while EtatDuServeur.horsLigne { await attendre(50) }
-await attendre(700); dire(q.vue + ", il reste \\(EnvoisDesSources.commun.attendent), \\(avis())")
+await attendre(700); for _ in 0..<40 where avis() != "0 avis" { await attendre(50) }; dire(q.vue + ", il reste \\(EnvoisDesSources.commun.attendent), \\(avis())")
 await demander("ordre")`, {
       ordre: () => { expect(s.recus.map((r) => r.methode)[0]).toBe('PATCH'); expect(s.recus.filter((r) => r.methode === 'GET' && r.adresse === '/profil')).toHaveLength(2); expect(s.questions.length).toBeLessThanOrEqual(2); },
     });

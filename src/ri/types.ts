@@ -129,7 +129,7 @@ export interface Application {
   /** « vibration legere au toucher » : sur iPhone et Android, chaque toucher se sent sous le doigt. */
   vibrationAuToucher?: { ligne: number };
   /** « pages gardees sur l'appareil » : les pages chargées d'avance (dans l'ordre) et celles dont rien ne reste. */
-  pagesGardees?: { preparer: string[]; jamais: string[]; ligne: number };
+  pagesGardees?: { preparer: string[]; jamais: string[]; relireApres?: number; ligne: number };
   /** Les pages de « preparer », sans écran : leurs seules lectures, sur des copies des variables (src/ri/lectures-gardees.ts). */
   preparations?: { page: string; actions: Action[] }[];
   /** « … hors ligne » vers une source : la forme des fiches, et les seules adresses qui partent de la file (src/ri/envois-gardes.ts). */
@@ -874,6 +874,8 @@ export interface SiteRI {
   descriptionLangues?: TexteEnLangues;
   image?: string;
   logo?: string;
+  /** « logo "./Boutique.icon" sur macos ». */
+  logoMac?: string;
   adresse?: string;
   /** Faux : « indexation non », le site est fermé aux moteurs de recherche. */
   indexation: boolean;
@@ -1378,6 +1380,8 @@ type ActionSeule =
   | { type: 'optimiste'; corps: Action[]; variables: string[] }
   /** « recharger produits » : relance la requête de la variable, sans le cache. */
   | { type: 'recharger'; variable: string }
+  /** « relire la page » : son chargement et celui de ses composants, avec des réponses neuves. */
+  | { type: 'relirePage' }
   | {
       type: 'message';
       genre: 'info' | 'erreur' | 'reussite' | 'avertissement';

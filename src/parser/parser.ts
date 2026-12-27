@@ -3336,6 +3336,13 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'Rechargement', variable: flux.attendreNom('le nom de la variable à recharger').nom, ligne: debut.ligne };
   }
 
+  // « relire la page » ; « relire » seul reste un nom possible.
+  if (estLeMot(flux.actuel(), 'relire') && estLeMot(flux.regarder(1), 'page') && ['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(2).type)) {
+    const debut = flux.avancer();
+    flux.avancer();
+    return { type: 'RelecturePage', ligne: debut.ligne };
+  }
+
   // « essayer : » puis, au même niveau, « si erreur : ».
   if (estLeMot(flux.actuel(), 'essayer') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':') {
     const debut = flux.avancer();

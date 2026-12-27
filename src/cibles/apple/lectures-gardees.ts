@@ -129,6 +129,13 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     /** Un envoi a réussi : ce qui est gardé a pu changer. */
     func envoiReussi() { dernierEnvoi = Date() }
 
+    /** « relire apres … » : le temps pendant lequel ce qui est gardé suffit, sans rien redemander. */
+    static var fraicheur: TimeInterval = 2
+    private var neufDepuis = Date.distantPast
+    /** « relire la page » : ce qui a été lu avant ne suffit plus. */
+    func demanderDuNeuf() { neufDepuis = Date() }
+    fileprivate func fraiche(_ lueA: Date) -> Bool { lueA > neufDepuis && Date().timeIntervalSince(lueA) < Self.fraicheur }
+
     /** Le compte, l'adresse entière et ses filtres ; rien sans personne connectée. */
     private func cle(_ adresse: String, _ id: String?, _ source: SourceHumalis?, _ filtres: [(String, String)], _ dans: String?) -> String? {
         guard let compte = Session.commun.compteConnecte, !compte.isEmpty, let url = Serveur.commun.adresseDeLecture(adresse, id: id, source: source, filtres: filtres) else { return nil }
@@ -388,7 +395,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
             }
             let aVerifier = gardee.lueA < tout.dernierEnvoi
             // Deux composants qui lisent la même chose ensemble ne la demandent qu'une fois.
-            if neuves.contains(cle) || (!aVerifier && Date().timeIntervalSince(gardee.lueA) < 2) {
+            if neuves.contains(cle) || (!aVerifier && tout.fraiche(gardee.lueA)) {
                 neuves.insert(cle)
                 suivi?(EtatRequete())
                 return valeur

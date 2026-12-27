@@ -473,6 +473,9 @@ operator fun <T> State<T>.setValue(thisRef: Any?, prop: kotlin.reflect.KProperty
       writeFileSync(join(dossier, 'AgentsAppareil.kt'), agentsAppareilKt);
       const lectures = [...fichiers.entries()].find(([k]) => k.endsWith('/Lectures.kt'))?.[1] as string | undefined;
       if (lectures) writeFileSync(join(dossier, 'Lectures.kt'), lectures);
+      // Le suivi des demandes vit avec l'interface : la classe seule, sans les écrans qui l'entourent.
+      const jetons = /^class JetonsRequetes \{[\s\S]*?^\}\n/m.exec(lire('Interface.kt'))![0];
+      writeFileSync(join(dossier, 'Jetons.kt'), `package local.humalis.boutique\n\n${jetons}`);
       writeFileSync(join(dossier, 'Essai.kt'), `package local.humalis.boutique
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -595,7 +598,7 @@ fun main(args: Array<String>) = runBlocking {
 `);
       const comp = spawnSync(outils.commande, [
         ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar',
-        'StubsOs.kt', 'StubsNet.kt', 'StubsCompose.kt', 'Valeurs.kt', 'Formats.kt', 'Agents.kt', 'Serveur.kt', 'AgentsAppareil.kt', ...(lectures ? ['Lectures.kt'] : []), 'Essai.kt',
+        'StubsOs.kt', 'StubsNet.kt', 'StubsCompose.kt', 'Valeurs.kt', 'Formats.kt', 'Agents.kt', 'Serveur.kt', 'AgentsAppareil.kt', ...(lectures ? ['Lectures.kt'] : []), 'Jetons.kt', 'Essai.kt',
       ], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
       expect(comp.status, comp.stderr).toBe(0);
 

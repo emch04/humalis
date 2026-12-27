@@ -59,6 +59,8 @@ import { suiteSansEffetVisible } from '../../ri/suites.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
+import { encoderPngRgba } from '../../image/png.js';
+import { carre, logoUtilisable } from '../godot/icones.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
@@ -97,6 +99,7 @@ import { VIBRATION_SWIFT } from './vibration.js';
 import { avecNomsDesSources, envoisSourcesSwift, lecturesSwiftAvecEnvois, serveurSwiftAvecEnvois } from './envois-sources.js';
 import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisSwiftAvecEtat, etatServeurSwift, lecturesSwiftAvecEtat, serveurSwiftAvecEtat } from './etat-serveur.js';
+import { lecturesFraichesSwift, relectureSwift, relitLaPage } from '../commun/relecture.js';
 import { LECTURES_GARDEES_SWIFT, reperesDesPreparations, serveurSwiftAvecLectures } from './lectures-gardees.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
@@ -136,6 +139,8 @@ export interface OptionsApple {
   fichiersStyle?: Map<string, string>;
   medias?: Map<string, InfoMedia>;
   images?: Map<string, string>;
+  /** « logo … sur macos » : les fichiers du document d'Icon Composer, en base 64. */
+  iconeMac?: Map<string, string>;
   /** Pour chaque composant Swift (« sur apple "Carte.swift" ») : son fichier. */
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Les fichiers de police du thème, en base 64. */
@@ -1576,6 +1581,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
+    ...(relitLaPage(application) ? { seRelit: true } : {}),
     css,
     entrees: pagesEntrees(application),
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
@@ -1846,6 +1852,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   ecrire('Humalis/Couleurs.swift', couleursSwift(application.theme));
   ecrire('Humalis/Messages.swift', MESSAGES_SWIFT);
   ecrire('Humalis/Systeme.swift', SYSTEME_SWIFT);
+  if (relitLaPage(application)) ecrire('Humalis/Relecture.swift', relectureSwift(!!application.pagesGardees));
   if (application.vibrationAuToucher) ecrire('Humalis/Vibration.swift', VIBRATION_SWIFT);
   if (avecReunion(application)) ecrire('Humalis/Reunion.swift', REUNION_SWIFT);
   ecrire('Humalis/Minuteries.swift', MINUTERIES_SWIFT);
@@ -1874,7 +1881,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     // « pages gardees » : l'état du serveur, un seul pour toute l'application.
     const codeServeur = avecPageDePortail(application.pagesGardees ? serveurSwiftAvecEtat(avecFile, phrases) : avecFile, 'swift');
     if (application.pagesGardees) {
-      ecrire('Humalis/LecturesGardees.swift', lecturesSwiftAvecEtat(envois ? lecturesSwiftAvecEnvois(LECTURES_GARDEES_SWIFT) : LECTURES_GARDEES_SWIFT, envois, phrases));
+      ecrire('Humalis/LecturesGardees.swift', lecturesFraichesSwift(lecturesSwiftAvecEtat(envois ? lecturesSwiftAvecEnvois(LECTURES_GARDEES_SWIFT) : LECTURES_GARDEES_SWIFT, envois, phrases), application));
       ecrire('Humalis/EtatServeur.swift', etatServeurSwift(envois, phrases));
     }
     if (application.envoisGardes) {
@@ -2110,8 +2117,16 @@ import TexturesHumalis
 
   const logo = application.site?.logo;
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
-  for (const [chemin, contenu] of assets(octetsLogo !== undefined, marqueDe(application.theme))) ecrire(chemin, contenu);
-  if (octetsLogo !== undefined) ecrire('Assets.xcassets/AppIcon.appiconset/icone.png', contenuBinaire(octetsLogo));
+  const logoLu = octetsLogo === undefined ? undefined : logoUtilisable(Buffer.from(octetsLogo, 'base64'));
+  for (const [chemin, contenu] of assets(logoLu ? 'tailles' : octetsLogo !== undefined, marqueDe(application.theme))) ecrire(chemin, contenu);
+  // « logo … sur macos » : le document d'Icon Composer, que le réglage de Xcode donne au Mac seulement.
+  for (const [f, octets] of options.iconeMac ?? []) ecrire(`IconeMac.icon/${f}`, contenuBinaire(octets));
+  if (octetsLogo !== undefined) {
+    const icone = (nom: string, octets: string) => ecrire(`Assets.xcassets/AppIcon.appiconset/${nom}`, contenuBinaire(octets));
+    const image = (cote: number) => encoderPngRgba(carre(logoLu!, cote)).toString('base64');
+    icone('icone.png', !logoLu || (logoLu.largeur === 1024) ? octetsLogo : image(1024));
+    if (logoLu) for (const cote of [16, 32, 64, 128, 256, 512]) icone(`icone-${cote}.png`, image(cote));
+  }
   // « couleur fond … » : l'écran de lancement du système prend le fond des pages, en clair et en sombre (pas d'éclair blanc).
   const lancement = application.ouverture ? styleOuvertureDe('ios') : undefined;
   const fondLancement = lancement?.clair && !lancement.cachee ? { clair: lancement.clair, sombre: lancement.sombre ?? lancement.clair } : application.theme?.page;
@@ -2189,6 +2204,7 @@ import TexturesHumalis
       identifiant: identifiantApp,
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
+      ...(options.iconeMac?.size ? { iconeMac: true } : {}),
       serveurLocal,
       paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(misesAJour ? [PAQUET_SPARKLE] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : []), ...(avecOptimApple ? [{ adresse: '', version: '', produit: PAQUET_OPTIM_APPLE, local: PAQUET_OPTIM_APPLE }] : []), ...(avecSymboliqueApple ? [{ adresse: '', version: '', produit: PAQUET_SYMBOLIQUE_APPLE, local: PAQUET_SYMBOLIQUE_APPLE }] : [])],
       droitsMac,

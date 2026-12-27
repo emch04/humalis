@@ -66,6 +66,9 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         await pause(2100); s.reponses["/l"] = t(["a", "b"])
         p = Page(); await p.ouvrir("montrer"); dire("déjà lue", p.vues); await pause(60); dire("puis le serveur", p.vues)
         await pause(2100); p = Page(); await p.ouvrir("montrer"); await pause(60); dire("réponse pareille", p.vues)
+        LecturesGardees.fraicheur = 60; await pause(2100); let vues = s.demandes.count
+        p = Page(); await p.ouvrir("montrer"); await pause(60); dire("revue dans la durée", "\(p.vues), \(s.demandes.count - vues) demande")
+        LecturesGardees.commun.demanderDuNeuf(); p = Page(); await p.ouvrir("montrer"); await pause(60); dire("page relue", "\(p.vues), \(s.demandes.count - vues) demande"); LecturesGardees.fraicheur = 2
         await pause(2100); s.reponses["/l"] = t(["a", "b", "c"])
         p = Page(); await p.ouvrir("rejouer"); dire("la suite s'en sert", "\(p.combien)"); await pause(80); dire("rejouée une fois", "\(p.combien) en \(p.tours) tours")
         await pause(2100); s.reponses["/l"] = t(["d"])
@@ -126,6 +129,8 @@ describe('les lectures gardées, sur Apple', () => {
         'déjà lue : ["a"]',
         'puis le serveur : ["a", "a+b"]',
         'réponse pareille : ["a+b"]',
+        'revue dans la durée : ["a+b"], 0 demande',
+        'page relue : ["a+b"], 1 demande',
         "la suite s'en sert : 2",
         'rejouée une fois : 3 en 2 tours',
         'la suite attend le serveur : ["a+b+c", "d"]',

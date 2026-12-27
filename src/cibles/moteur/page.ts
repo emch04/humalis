@@ -182,6 +182,10 @@ function html(liste: M[]): string {
 
 /** Ce que le moteur ajoute au contexte du site. */
 export interface ContexteMoteur extends ContexteSite {
+  /** « relire la page » est employée : chaque chargement sait se refaire (src/cibles/commun/relecture.ts). */
+  seRelit?: boolean;
+  /** Avec des réponses gardées : « relire la page » en demande de neuves. */
+  demandeDuNeuf?: boolean;
   /** « un son joue », « arreter le son » : chaque son joué est suivi (humalis/sons.js). */
   sonsSuivis?: boolean;
   /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
@@ -618,6 +622,20 @@ export class GenerateurMoteur extends GenerateurPage {
     }, '}');
   }
 
+  /** « relire la page » : le chargement s'inscrit pour se refaire ; refait, il arrête ses minuteries d'avant. */
+  private chargementQuiSeRefait(corps: Ecrivain, debut: string, fin: string): void {
+    if (!this.moteur.seRelit) { corps.bloc(debut, () => this.avecHors([], () => this.ecrireChargements(corps)), fin); return; }
+    const dedans = new Ecrivain();
+    this.avecHors([], () => this.ecrireChargements(dedans));
+    const ecrit = dedans.texte(), texte = ecrit.replace(/\bplanifier\(/g, 'planifierAuDepart('), minuteries = texte !== ecrit;
+    if (minuteries) corps.ligne('const planifierAuDepart = minuteriesDuChargement();');
+    corps.bloc(debut, () => {
+      if (minuteries) corps.ligne('planifierAuDepart.arreter();');
+      for (const l of texte.trimEnd().split('\n')) corps.ligne(l);
+    }, fin);
+    corps.ligne('seRelire(auChargement);');
+  }
+
   protected override ecrireChargements(e: Ecrivain): void {
     this.auChargement = true;
     try { super.ecrireChargements(e); } finally { this.auChargement = false; }
@@ -773,6 +791,9 @@ export class GenerateurMoteur extends GenerateurPage {
         this.apresAppel(e, true, suivi);
         return true;
       }
+      case 'relirePage':
+        e.ligne(`${this.moteur.demandeDuNeuf ? 'demanderDuNeuf(); ' : ''}await relireLaPage();`);
+        return true;
       case 'recharger':
         e.ligne(`await ${this.relances(action.variable)}.${camel(action.variable)}?.();`);
         return true;
@@ -1248,7 +1269,7 @@ export class GenerateurMoteur extends GenerateurPage {
       }
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
-        corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));
+        this.chargementQuiSeRefait(corps, `${asynchrone}function auChargement() {`, '}');
         options.push(this.chargementReprenable ? 'auChargement: chargementRepris(auChargement)' : 'auChargement');
         if (this.chargementRelisible) corps.ligne('relireApresRefus(auChargement);');
       }
@@ -1351,9 +1372,12 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       if (memoire.length > 0) corps.ligne('relire();');
       if (this.chargements.length > 0) {
         if (this.chargementRelisible) {
-          corps.bloc('const auChargement = async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '};');
+          this.chargementQuiSeRefait(corps, 'const auChargement = async () => {', '};');
           corps.ligne('relireApresRefus(auChargement);');
           corps.ligne('executer(auChargement);');
+        } else if (this.moteur.seRelit) {
+          this.chargementQuiSeRefait(corps, 'const auChargement = async () => {', '};');
+          corps.ligne(this.chargementReprenable ? 'executer(chargementRepris(auChargement));' : 'executer(auChargement);');
         } else if (this.chargementReprenable) corps.bloc('executer(chargementRepris(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '}));');
         else corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
       }
@@ -2097,11 +2121,11 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'groupeDeLigne', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'horsLigne', 'derniereLecture', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
+const NOMS_OUTILS = ['seRelire', 'relireLaPage', 'minuteriesDuChargement', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'horsLigne', 'derniereLecture', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde', 'adresseDansLaLangue'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['chargementRepris', 'serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
+const NOMS_SERVEUR = ['demanderDuNeuf', 'chargementRepris', 'serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES', 'photoEcran', 'envoyerPlusTard', 'relireApresRefus'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

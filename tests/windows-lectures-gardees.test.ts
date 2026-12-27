@@ -56,6 +56,9 @@ var p = new Page(); await p.Ouvrir("montrer"); Dire("première fois", p);
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("a", "b");
 p = new(); await p.Ouvrir("montrer"); Dire("déjà lue", p); await Attendre(() => p.ToString()!.Contains("a+b")); await Task.Delay(80); Dire("puis le serveur", p);
 await Task.Delay(2100); p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("réponse pareille", p);
+LecturesGardees.Fraicheur = TimeSpan.FromMinutes(1); await Task.Delay(2100); var vues = Serveur.Demandes;
+p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("revue dans la durée", $"{p}, {Serveur.Demandes - vues} demande");
+LecturesGardees.DemanderDuNeuf(); p = new(); await p.Ouvrir("montrer"); await Task.Delay(80); Dire("page relue", $"{p}, {Serveur.Demandes - vues} demande"); LecturesGardees.Fraicheur = TimeSpan.FromSeconds(2);
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("a", "b", "c");
 p = new(); await p.Ouvrir("rejouer"); Dire("la suite s'en sert", p.Combien); await Attendre(() => p.Tours == 2); await Task.Delay(100); Dire("rejouée une fois", $"{p.Combien} en {p.Tours} tours");
 await Task.Delay(2100); Serveur.Reponses["/l"] = L("d");
@@ -116,7 +119,7 @@ describe('les lectures gardées, sur Windows', () => {
       const r = spawnSync(dotnet, ['run', '--project', join(d, 'Essai.csproj'), '-v', 'q', '-p:UseSharedCompilation=false', '--', join(d, 'donnees')], { encoding: 'utf8', timeout: 230_000 });
       expect(r.status, (r.stdout + r.stderr).split('\n').filter((l) => /error|xception/.test(l)).slice(0, 8).join('\n')).toBe(0);
       expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
-        'première fois : […, a]', 'déjà lue : [a]', 'puis le serveur : [a, a+b]', 'réponse pareille : [a+b]', "la suite s'en sert : 2", 'rejouée une fois : 3 en 2 tours',
+        'première fois : […, a]', 'déjà lue : [a]', 'puis le serveur : [a, a+b]', 'réponse pareille : [a+b]', 'revue dans la durée : [a+b], 0 demande', 'page relue : [a+b], 1 demande', "la suite s'en sert : 2", 'rejouée une fois : 3 en 2 tours',
         'la suite attend le serveur : [a+b+c, d]', 'après un envoi : [e]', 'après un envoi, serveur lent : [e]', 'hors ligne : [e] repos 1 message', 'un geste hors ligne : e', 'une lecture sans rien de gardé : 1 message, daté : True', 'le serveur revient : 0 message',
         'le serveur revient sans geste : [e, n1+n2] repos, 1 en 1 tours, 0 message', 'et la suite se rejoue : [e, n1+n2] repos, 2 en 2 tours, 0 message',
         'rien de gardé, puis le serveur : […, n1+n2] repos, 0 en 1 tours, 0 message', 'page quittée entre-temps : [e] repos, 1 en 1 tours, 0 message',

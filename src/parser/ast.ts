@@ -1269,6 +1269,8 @@ export interface PagesGardees {
   preparer: { nom: string; ligne: number }[];
   /** Les pages dont rien ne reste sur l'appareil. */
   jamais: { nom: string; ligne: number }[];
+  /** « relire apres 1 minute » : revue avant, une page ne redemande rien au serveur. */
+  relireApres?: { ms: number; ligne: number };
   ligne: number;
 }
 
@@ -1417,6 +1419,7 @@ export type Instruction =
   | PasserAuSuivant
   | Selon
   | Rechargement
+  | RelecturePage
   | Execution
   | Essayer
   | DefinitionFonction
@@ -3048,6 +3051,12 @@ export interface Rechargement {
   ligne: number;
 }
 
+/** « relire la page » : le chargement de la page ouverte se refait, avec des réponses neuves. */
+export interface RelecturePage {
+  type: 'RelecturePage';
+  ligne: number;
+}
+
 /** « produits est en chargement », « est en erreur », « est introuvable » : l'état de la requête d'une variable. */
 export interface EtatRequete {
   type: 'EtatRequete';
@@ -3184,6 +3193,8 @@ export interface Site {
   image?: string;
   /** L'icône du site : un SVG, ou un PNG carré. */
   logo?: string;
+  /** « logo "./Boutique.icon" sur macos » : un document d'Icon Composer, l'icône du Mac en plusieurs versions. */
+  logoMac?: string;
   adresse?: string;
   /** « indexation non » : le site est fermé aux moteurs de recherche. */
   indexation: boolean;
@@ -3196,7 +3207,7 @@ export interface Site {
   /** « nom "Le Fleuve" en anglais "The River" » : le texte avec ses versions, seulement quand il en a. */
   textes?: Partial<Record<'nom' | 'description', LitteralChaine>>;
   /** La ligne de chaque réglage, pour les messages. */
-  lignes: Partial<Record<'nom' | 'description' | 'image' | 'logo' | 'adresse' | 'version' | 'numero', number>>;
+  lignes: Partial<Record<'nom' | 'description' | 'image' | 'logo' | 'logoMac' | 'adresse' | 'version' | 'numero', number>>;
   ligne: number;
 }
 

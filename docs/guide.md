@@ -10480,6 +10480,26 @@ L'adresse est en `https`, sans mot de passe ; elle passe avant celle du bloc
 `site`. Sans l'une ni l'autre, l'application ne se met pas à jour seule : elle
 garde son moteur d'origine, et la commande le dit à la compilation.
 
+#### Le logo du Mac : clair, sombre, verre
+
+macOS montre les icônes en clair, en sombre, en verre ou teintées, selon le réglage de la personne. Un PNG n'a
+qu'une version. `sur macos` donne au Mac un document d'Icon Composer (fourni avec Xcode), qui les a toutes :
+
+```humalis
+site :
+    nom "Le Comptoir"
+    logo "./logo.png"
+    logo "./Comptoir.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi."
+```
+
+- Le premier `logo` reste celui du site, des téléphones et de Windows. Sans la deuxième ligne, le Mac le prend aussi.
+- `Comptoir.icon` est un dossier, à côté du programme : son `icon.json` et ses images.
+- L'application pour Mac doit se construire avec Xcode 26 ou plus récent (`--cible apple`).
+
 #### Sur Mac et Windows, en natif
 
 La même phrase met à jour les applications natives (`--cible apple` pour le Mac,
@@ -10934,6 +10954,7 @@ page "codes" :
 - Après un envoi (une fiche supprimée, un formulaire), la page laisse au serveur le temps de
   répondre avant de montrer ce qu'elle avait gardé.
 - Un bouton qui lit le serveur, et `recharger`, demandent toujours une réponse neuve.
+- `relire apres` donne la durée pendant laquelle une page revue ne demande rien au serveur.
 
 Les lectures sont chiffrées, rangées par compte, et effacées à la déconnexion ou au changement
 de compte. Un droit retiré ou une fiche supprimée efface ce qui était gardé. Une réponse
@@ -10942,6 +10963,38 @@ sont jamais gardées. Il reste au plus 400 lectures et 40 Mo, pendant 30 jours.
 
 La phrase vaut dans les applications iPhone, iPad, Mac, Android et Windows. Sur le site, une page
 montre déjà la dernière réponse connue d'une source, tant que l'onglet est ouvert.
+
+Pour ne pas rappeler le serveur à chaque passage, donne une durée. `relire la page` la force :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil :
+    preparer "commandes"
+    relire apres 30 secondes
+
+page "commandes" :
+    titre "Commandes"
+    variable commandes = []
+    bouton "Actualiser"
+    quand l'utilisateur clique sur "Actualiser" :
+        relire la page
+    quand la page se charge :
+        envoyer requete vers "commandes" de la source "atelier" dans commandes
+    pour chaque c dans commandes :
+        texte c.numero
+```
+
+- La durée est celle que tu veux, d'une seconde à 24 heures : `30 secondes`, `5 minutes`,
+  `1 heure`. Elle vaut pour toutes les pages, sur les applications et sur le site.
+- Revue avant, la page montre ce qu'elle a gardé et ne demande rien. Revue après, elle le montre
+  aussi, et le serveur répond derrière.
+- Après un envoi, la page redemande toujours, même si la durée n'est pas passée.
+- `relire la page` refait le chargement de la page ouverte et de ses composants, avec des réponses
+  neuves ; l'écran garde ce qu'il montre en attendant. Elle s'écrit dans un événement, avec ou
+  sans pages gardées.
 
 Avec `pages gardees sur l'appareil`, l'application s'aperçoit seule que le serveur n'est plus
 atteint, même pendant qu'on s'en sert. Il n'y a rien à écrire :

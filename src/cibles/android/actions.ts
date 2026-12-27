@@ -449,6 +449,9 @@ export class EcrivainActions {
         return;
       case 'requete':
         return this.requete(e, a, c);
+      case 'relirePage':
+        e.ligne('RelectureHumalis.relire()');
+        return;
       case 'recharger':
         e.ligne(`${relancesDe(a.variable)}[${chaineKotlin(a.variable)}]?.invoke()`);
         return;
@@ -928,7 +931,11 @@ export class EcrivainActions {
     const registre = resultat?.startsWith('Partage.') ? 'JetonsRequetes.partages' : 'jetons';
     const jeton = `jeton${++this.jetonsEcrits}`;
     const derniere = `${registre}.estDernier(${chaineKotlin(a.resultat ?? '')}, ${jeton})`;
-    const numeroter = () => e.ligne(`val ${jeton} = ${registre}.nouveau(${chaineKotlin(a.resultat ?? '')})`);
+    // La réponse s'écrit par « prendre » ; ce qu'elle demande : une autre demande qui pose la même question répond aussi bien (JetonsRequetes).
+    const prise = derniere.replace('.estDernier(', '.prendre(');
+    const question = a.mode === 'envoyer' || !resultat ? '' : [a.source !== undefined ? chaineKotlin(a.source) : undefined, this.adresse(a), a.mode === 'lireUn' ? this.v.x(a.donnees[0]) : undefined, ...(a.filtrant ?? []).flatMap((f) => [chaineKotlin(f.cle), this.v.x(f.valeur)])]
+      .flatMap((q) => (q === undefined ? [] : [`, ${q}`])).join('');
+    const numeroter = () => e.ligne(`val ${jeton} = ${registre}.nouveau(${chaineKotlin(a.resultat ?? '')}${question})`);
     if (suivie) options.push(`suivi = { if (${derniere}) ${nomEtatRequete(a.resultat!)} = it }`);
     // La forme de la réponse, pour y poser ce qu'un envoi « hors ligne » a changé à l'écran.
     if (a.pose && a.garde !== 'preparer') options.push(`pose = PoseHumalis(${[formeKotlin(a.pose.forme), ...a.pose.variables.map((v) => `${chaineKotlin(v.repere)} to listOf(${v.chemin.map(chaineKotlin).join(', ')})`)].join(', ')})`);
@@ -967,17 +974,17 @@ export class EcrivainActions {
     const lireGardee = (): void => {
       const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = `${registre}.estDernier(${chaineKotlin(a.resultat!)}, ${jetonGarde})${a.pose ? ' || EnvoisDesSources.relecture' : ''}`;
       const options = fin.replaceAll(derniere, () => dernier);
-      e.ligne(`val ${jetonGarde} = ${registre}.nouveau(${chaineKotlin(a.resultat!)})`);
-      e.ligne(`chargementHumalis.lire(${chaineKotlin(a.garde!)}, ${adresse}${options}${c.essai ? ', essai = true' : ''}) { if (${dernier}) ${resultat} = it }`);
+      e.ligne(`val ${jetonGarde} = ${registre}.nouveau(${chaineKotlin(a.resultat!)}${question})`);
+      e.ligne(`chargementHumalis.lire(${chaineKotlin(a.garde!)}, ${adresse}${options}${c.essai ? ', essai = true' : ''}) { if (${dernier.replace('.estDernier(', '.prendre(')}) ${resultat} = it }`);
     };
     // Une lecture sait se rejouer : « recharger » s'en sert.
     if (a.mode !== 'envoyer' && !c.essai) {
       // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
       e.bloc(`val charger${n}: suspend () -> Unit = charge${n}@{`, () => {
         numeroter();
-        if (!a.suite?.length) return e.ligne(`${appel}?.let { if (${derniere}) ${resultat} = it }`);
+        if (!a.suite?.length) return e.ligne(`${appel}?.let { if (${prise}) ${resultat} = it }`);
         e.ligne(`val lu${n} = ${appel} ?: return@charge${n}`);
-        e.ligne(`if (!${derniere}) return@charge${n}`);
+        e.ligne(`if (!${prise}) return@charge${n}`);
         e.ligne(`${resultat} = lu${n}`);
         this.branche(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined, etiquette: `charge${n}` });
       });
@@ -998,8 +1005,8 @@ export class EcrivainActions {
     numeroter();
     if (c.essai) {
       e.ligne(`val lu${n} = ${appel}`);
-      e.ligne(`if (${derniere}) ${resultat} = lu${n}`);
-    } else this.envoiSuivi(e, `Serveur.appel(${adresse}${fin})`, resultat!, c, suivie, derniere);
+      e.ligne(`if (${prise}) ${resultat} = lu${n}`);
+    } else this.envoiSuivi(e, `Serveur.appel(${adresse}${fin})`, resultat!, c, suivie, prise);
     if (c.essai && a.direct) {
       // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
       e.bloc(`val relire${n}: suspend () -> Unit = {`, () => e.ligne(`Serveur.lire(${adresse}${fin})?.let { ${resultat} = it }`));

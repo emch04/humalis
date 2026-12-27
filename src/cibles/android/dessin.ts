@@ -312,7 +312,7 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
         }
         var w = dans(l ?: allure.la?.en(null, contexte), allure.lm, allure.lM)
         var v = dans(h ?: allure.ha?.en(null, contexte), allure.hm, allure.hM)
-        val dedans = placer().calculer(if (allure.defileCote) null else w, if (allure.defileCote) v else null)
+        val dedans = if (allure.defileCote) placer().derouler(w, v) else placer().calculer(w, null)
         w = w ?: dans(dedans.taille.l, allure.lm, allure.lM)
         v = v ?: dans(dedans.taille.h, allure.hm, allure.hM)
         etendue = dedans.taille

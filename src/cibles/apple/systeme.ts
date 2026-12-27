@@ -386,15 +386,36 @@ extension View {
     static let partages = JetonsRequetes()
     /** Combien de fois quelqu'un est parti d'ici (Session) : une réponse demandée avant ne s'écrit plus après. */
     static var fins = 0
-    private var derniers: [String: (jeton: Int, fins: Int)] = [:]
+    /** Combien d'envois sont partis : une lecture d'avant un envoi ne vaut plus celle d'après. */
+    private static var envois = 0
+    static func unEnvoi() { envois += 1 }
+    private struct Demande { let jeton: Int, fins: Int, envois: Int, question: [String] }
+    private var demandes: [String: [Demande]] = [:]
+    private var ecrites: [String: Int] = [:]
 
-    func nouveau(_ variable: String) -> Int {
-        let jeton = (derniers[variable]?.jeton ?? 0) + 1
-        derniers[variable] = (jeton, Self.fins)
+    /** « question » : ce qui est demandé (source, adresse, filtres). Rien pour un envoi. */
+    func nouveau(_ variable: String, _ question: Any?...) -> Int {
+        let jeton = (demandes[variable]?.last?.jeton ?? 0) + 1
+        demandes[variable, default: []].append(Demande(jeton: jeton, fins: Self.fins, envois: Self.envois, question: question.map { String(describing: $0) }))
+        if demandes[variable]!.count > 8 { demandes[variable]!.removeFirst() }
         return jeton
     }
 
-    func estDernier(_ variable: String, _ jeton: Int) -> Bool { derniers[variable].map { $0 == (jeton, Self.fins) } ?? false }
+    /**
+     * La dernière demande ; ou une autre qui pose la même question au même moment, tant qu'aucune plus récente n'a été écrite : la
+     * vue de la dernière peut disparaître, et sa demande avec elle. Sa réponse à elle vaut autant.
+     */
+    func estDernier(_ variable: String, _ jeton: Int) -> Bool {
+        guard let toutes = demandes[variable], let derniere = toutes.last, let une = toutes.last(where: { $0.jeton == jeton }), une.fins == Self.fins, jeton >= ecrites[variable] ?? 0 else { return false }
+        return une.jeton == derniere.jeton || (!une.question.isEmpty && une.question == derniere.question && une.envois == derniere.envois)
+    }
+
+    /** La réponse va s'écrire : une demande plus ancienne ne la remplace plus. */
+    func prendre(_ variable: String, _ jeton: Int) -> Bool {
+        guard estDernier(variable, jeton) else { return false }
+        ecrites[variable] = jeton
+        return true
+    }
 
     /** Un fichier reçu ou envoyé pour une session finie entre-temps : le geste s'arrête, sans rien montrer. */
     static func verifierEncoreLa(_ depart: Int, _ recu: URL? = nil) throws {
@@ -1090,6 +1111,7 @@ ${ADRESSES_SWIFT.trim()}
     /** Un envoi commencé va au bout, même si la page qui l'a fait est quittée pendant que le serveur répond ; une lecture s'arrête avec elle. */
     private func envoyerRequete(_ requete: URLRequest, source: SourceHumalis?) async throws -> (Data, HTTPURLResponse) {
         if requete.httpMethod == "GET" { return try await envoyerMaintenant(requete, source: source) }
+        JetonsRequetes.unEnvoi()
         return try await Task { try await envoyerMaintenant(requete, source: source) }.value
     }
 

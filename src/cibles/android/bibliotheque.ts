@@ -1733,11 +1733,39 @@ class LignesHumalis {
 
 /** « La dernière requête gagne » : chaque demande reçoit un numéro ; seule la dernière partie écrit la valeur et son état. */
 class JetonsRequetes {
-    /** Le numéro de la dernière demande, et combien de sessions s'étaient finies quand elle est partie : après la sortie d'une personne, sa réponse n'écrit plus rien. */
-    private val derniers = HashMap<String, Pair<Int, Int>>()
-    fun nouveau(variable: String): Int { val n = (derniers[variable]?.first ?: 0) + 1; derniers[variable] = n to Session.fins; return n }
-    fun estDernier(variable: String, jeton: Int): Boolean = derniers[variable] == (jeton to Session.fins)
+    /** « fins » : combien de sessions s'étaient finies à son départ ; après la sortie d'une personne, sa réponse n'écrit plus rien. */
+    private class Demande(val jeton: Int, val fins: Int, val envois: Int, val question: List<String>)
+    private val demandes = HashMap<String, ArrayList<Demande>>()
+    private val ecrites = HashMap<String, Int>()
+
+    /** « question » : ce qui est demandé (source, adresse, filtres). Rien pour un envoi. */
+    fun nouveau(variable: String, vararg question: Any?): Int {
+        val toutes = demandes.getOrPut(variable) { ArrayList() }
+        val n = (toutes.lastOrNull()?.jeton ?: 0) + 1
+        toutes.add(Demande(n, Session.fins, envois.get(), question.map { it.toString() }))
+        if (toutes.size > 8) toutes.removeAt(0)
+        return n
+    }
+
+    /**
+     * La dernière demande ; ou une autre qui pose la même question au même moment, tant qu'aucune plus récente n'a été écrite : la
+     * vue de la dernière peut disparaître, et sa demande avec elle. Sa réponse à elle vaut autant.
+     */
+    fun estDernier(variable: String, jeton: Int): Boolean {
+        val toutes = demandes[variable] ?: return false
+        val une = toutes.lastOrNull { it.jeton == jeton } ?: return false
+        if (une.fins != Session.fins || jeton < (ecrites[variable] ?: 0)) return false
+        val derniere = toutes.last()
+        return une === derniere || (une.question.isNotEmpty() && une.question == derniere.question && une.envois == derniere.envois)
+    }
+
+    /** La réponse va s'écrire : une demande plus ancienne ne la remplace plus. */
+    fun prendre(variable: String, jeton: Int): Boolean = estDernier(variable, jeton).also { if (it) ecrites[variable] = jeton }
+
     companion object {
+        /** Combien d'envois sont partis : une lecture d'avant un envoi ne vaut plus celle d'après. */
+        private val envois = java.util.concurrent.atomic.AtomicInteger()
+        fun unEnvoi() { envois.incrementAndGet() }
         /** Celui des variables partagées : une demande d'un composant rend dépassée celle d'un autre. */
         val partages = JetonsRequetes()
     }
@@ -1988,6 +2016,7 @@ object Serveur {
 
     /** Un appel brut, sans cache, hors du fil de l'écran. */
     private suspend fun lancer(adresse: String, methode: String, corps: String?, entetes: Map<String, String>, delai: Int): Reponse = withContext(Dispatchers.IO) {
+        if (methode != "GET") JetonsRequetes.unEnvoi()
         val connexion = URL(adresse).openConnection() as HttpURLConnection
         try {
             connexion.requestMethod = methode

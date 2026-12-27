@@ -93,6 +93,7 @@ import { CODE_DESSINE_ANDROID, MISE_EN_FORME_ANDROID } from './mise-en-forme.js'
 import { envoisSourcesKotlin, lecturesKotlinAvecEnvois, serveurKotlinAvecEnvois } from './envois-sources.js';
 import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisKotlinAvecEtat, etatServeurKotlin, lecturesKotlinAvecEtat, serveurKotlinAvecEtat } from './etat-serveur.js';
+import { lecturesFraichesKotlin, relectureKotlin, relitLaPage } from '../commun/relecture.js';
 import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './lectures-gardees.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -1261,6 +1262,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     fichiers.set('CSS-SUR-ANDROID.md', css.rapport());
   }
   const app: ContexteAndroid = {
+    ...(relitLaPage(application) ? { seRelit: true } : {}),
     entrees: entreesDuMenu(application),
     css,
     filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
@@ -1611,7 +1613,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
   ecrireCode('Serveur.kt', kotlin(paquet, avecPageDePortail(avecLectures ? serveurKotlinAvecEtat(avecFile, phrases) : avecFile, 'kotlin')));
   if (avecLectures) {
-    ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois, phrases)));
+    ecrireCode('LecturesGardees.kt', kotlin(paquet, lecturesFraichesKotlin(lecturesKotlinAvecEtat(envois ? lecturesKotlinAvecEnvois(LECTURES_GARDEES_KT) : LECTURES_GARDEES_KT, envois, phrases), application)));
     ecrireCode('EtatServeur.kt', kotlin(paquet, etatServeurKotlin(envois, phrases)));
   }
   if (envois) {
@@ -1672,6 +1674,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
   if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
+  if (relitLaPage(application)) ecrireCode('Relecture.kt', kotlin(paquet, relectureKotlin(!!application.pagesGardees)));
   ecrireCode('IntentionRecue.kt', kotlin(paquet, INTENTION_KT));
   ecrireCode('Lectures.kt', kotlin(paquet, LECTURES_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));

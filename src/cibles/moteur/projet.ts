@@ -2,6 +2,8 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { RELECTURE_JS, relitLaPage } from '../commun/relecture.js';
+import { surveille } from './etat-serveur.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
@@ -186,6 +188,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     bibliothequesVoisines.set(adresse, `../externes/${lu.nom}`);
   }
   const contexte: ContexteMoteur = {
+    ...(relitLaPage(application) ? { seRelit: true, ...(surveille(application) && application.pagesGardees?.relireApres ? { demandeDuNeuf: true } : {}) } : {}),
     partages: application.partages,
     ...(bibliothequesVoisines.size ? { bibliothequesVoisines } : {}),
     ...(options.verification ? { verification: options.verification } : {}),
@@ -586,7 +589,7 @@ document.title = ${traduit('Page introuvable')};
       "typeof v === 'object' ? (v[Symbol.for('humalis.formule')] ? String(v) : JSON.stringify(v)) : String(v)",
     );
   }
-  fichiers.set('src/humalis/outils.js', outilsFinal);
+  fichiers.set('src/humalis/outils.js', relitLaPage(application) ? outilsFinal + RELECTURE_JS : outilsFinal);
   fichiers.set(
     'src/humalis/navigation.js',
     `${site.length ? "import './site.js';\n" : ''}${navigationJs(routesDeBase, { partages: application.partages.length > 0, session, langues: application.langues !== undefined, pages: pagesTable, ...besoinsNavigation, ...(languesAdresse.length ? { languesAdresse } : {}) })}`,

@@ -32,7 +32,7 @@ class Boite(j: JSONObject, private val x: ContexteDessin) : ElementDessin {
     override val style = BoiteDuStyle(JSONObject(j.getString("s")))
     val enfants = j.getJSONArray("e").let { l -> (0 until l.length()).map { Boite(l.getJSONObject(it), x) } }
     private var contenant: Double? = null
-    fun placer(l: Double?, h: Double?, libre: Boolean = false) = PlacerDessin(style, x, enfants, contenant).calculer(l, h, libre)
+    fun placer(l: Double?, h: Double?, libre: Boolean = false) = PlacerDessin(style, x, enfants, contenant).let { if (style.defileCote) it.derouler(l ?: style.la?.en(null, x), h) else it.calculer(l, h, libre) }
     override fun mesurer(l: Double?, h: Double?) = placer(l, h).taille
     override fun ligneDeBase(l: Double?, h: Double?) = 0.0
     override fun minimum(hauteur: Boolean, l: Double?) = PlacerDessin(style, x, enfants, contenant).minimum(hauteur, l)

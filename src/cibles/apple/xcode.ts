@@ -42,6 +42,8 @@ export interface OptionsXcode {
   droitsMac?: boolean;
   /** Vrai s'il y a une icône dans les assets. */
   icone?: boolean;
+  /** « logo … sur macos » : l'icône du Mac vient d'un document d'Icon Composer. */
+  iconeMac?: boolean;
   /** Ajoute une cible de tests XCUITest (pour l'essai de bout en bout). */
   essaisUi?: boolean;
   /** Les cibles des formes d'application (widget, partage, clavier, montre, télé, App Clip). */
@@ -143,6 +145,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   const infos = Object.entries(o.infos ?? {}).map(([cle, valeur]) => `INFOPLIST_KEY_${cle} = ${pb(valeur)};`);
   return [
     ...(o.icone ? ['ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;'] : []),
+    ...(o.iconeMac ? ['"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]" = IconeMac;'] : []),
     'ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;',
     `CODE_SIGN_ENTITLEMENTS = ${pb(`${o.nom}/${o.nom}.entitlements`)};`,
     ...(o.droitsMac ? [`"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = ${pb(`${o.nom}/${o.nom}-mac.entitlements`)};`] : []),
@@ -760,7 +763,8 @@ ${donnees.map((d) => `		<dict>
 `);
 
 /** Le catalogue d'images : la couleur d'accent et, s'il y a un logo, l'icône de l'application. */
-export function assets(icone: boolean, accent: { clair: string; sombre: string } | undefined): Map<string, string> {
+/** « tailles » : le Mac reçoit une image à chaque taille ; sans elles (un logo illisible), la grande pour toutes. */
+export function assets(icone: boolean | 'tailles', accent: { clair: string; sombre: string } | undefined): Map<string, string> {
   const fichiers = new Map<string, string>();
   fichiers.set('Assets.xcassets/Contents.json', `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`);
   const composantes = (hex: string) => {
@@ -784,7 +788,7 @@ export function assets(icone: boolean, accent: { clair: string; sombre: string }
     )}\n`,
   );
   if (icone) {
-    const macs = [16, 32, 128, 256, 512].flatMap((taille) => [1, 2].map((echelle) => ({ filename: 'icone.png', idiom: 'mac', scale: `${echelle}x`, size: `${taille}x${taille}` })));
+    const macs = [16, 32, 128, 256, 512].flatMap((taille) => [1, 2].map((echelle) => ({ filename: icone === 'tailles' && taille * echelle < 1024 ? `icone-${taille * echelle}.png` : 'icone.png', idiom: 'mac', scale: `${echelle}x`, size: `${taille}x${taille}` })));
     fichiers.set(
       'Assets.xcassets/AppIcon.appiconset/Contents.json',
       `${JSON.stringify({ images: [{ filename: 'icone.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }, ...macs], info: { author: 'xcode', version: 1 } }, null, 2)}\n`,

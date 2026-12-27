@@ -86,6 +86,7 @@ import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
 import { envoisSourcesCs, lecturesCsAvecEnvois, serveurCsAvecEnvois } from './envois-sources.js';
 import { phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisCsAvecEtat, etatServeurCs, lecturesCsAvecEtat, serveurCsAvecEtat } from './etat-serveur.js';
+import { lecturesFraichesCs, relitLaPage, systemeCsQuiRelit } from '../commun/relecture.js';
 import { LECTURES_GARDEES_CS, preparationsCs, serveurCsAvecLectures } from './lectures-gardees.js';
 import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
@@ -795,6 +796,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   // « si langue est anglais » : la langue choisie par la personne.
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
+    ...(relitLaPage(application) ? { seRelit: true } : {}),
     partages,
     partagesSecrets: new Set(application.partages.filter((p) => p.secret).map((p) => p.nom)),
     ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
@@ -1070,13 +1072,13 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
   fichiers.set('Humalis/BordReglable.cs', BORD_REGLABLE_CS);
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
-  fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
+  fichiers.set('Humalis/Systeme.cs', relitLaPage(application) ? systemeCsQuiRelit(SYSTEME_CS, !!application.pagesGardees) : SYSTEME_CS);
   const codeServeur = application.pagesGardees ? serveurCsAvecLectures(serveurCs(application)) : serveurCs(application);
   const phrases = phrasesHorsLigne(application), envois = application.envoisGardes !== undefined, avecFile = envois ? serveurCsAvecEnvois(codeServeur) : codeServeur;
   // « pages gardees » : l'état du serveur, un seul pour toute l'application.
   fichiers.set('Humalis/Serveur.cs', avecPageDePortail(application.pagesGardees ? serveurCsAvecEtat(avecFile, phrases) : avecFile, 'cs'));
   if (application.pagesGardees) {
-    fichiers.set('Humalis/LecturesGardees.cs', lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois, phrases));
+    fichiers.set('Humalis/LecturesGardees.cs', lecturesFraichesCs(lecturesCsAvecEtat(envois ? lecturesCsAvecEnvois(LECTURES_GARDEES_CS) : LECTURES_GARDEES_CS, envois, phrases), application));
     fichiers.set('Humalis/EtatServeur.cs', etatServeurCs(envois, phrases));
   }
   if (envois) {

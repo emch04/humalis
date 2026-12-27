@@ -10368,6 +10368,26 @@ address is in `https`, without a password; it takes precedence over the one of
 the `site` block. Without either, the application does not update by itself: it
 keeps its original engine, and the command says so when compiling.
 
+#### The Mac logo: light, dark, glass
+
+macOS shows icons light, dark, in glass or tinted, as the person chose. A PNG has only one version. `sur macos`
+(on macOS) gives the Mac an Icon Composer document (it comes with Xcode), which has them all:
+
+```humalis
+site :
+    nom "Le Comptoir"
+    logo "./logo.png"
+    logo "./Comptoir.icon" sur macos
+
+page "accueil" :
+    titre "Welcome"
+    texte "Seasonal cooking in the heart of the city, open Monday to Saturday."
+```
+
+- The first `logo` stays the one of the site, of phones and of Windows. Without the second line, the Mac uses it too.
+- `Comptoir.icon` is a folder next to the program: its `icon.json` and its images.
+- The Mac application has to be built with Xcode 26 or later (`--cible apple`).
+
 #### On Mac and Windows, natively
 
 The same sentence updates native applications (`--cible apple` for the Mac,
@@ -10816,6 +10836,7 @@ page "codes" :
 - After something is sent (a deleted record, a form), the page gives the server time to answer
   before showing what it had kept.
 - A button that reads the server, and `recharger`, always ask for a fresh answer.
+- `relire apres` (read again after) gives how long a revisited page asks the server nothing.
 
 What was read is encrypted, stored per account, and erased on sign-out or when the account
 changes. A withdrawn right or a deleted record erases what was kept. A `Cache-Control: no-store`
@@ -10824,6 +10845,38 @@ reads and 40 MB remain, for 30 days.
 
 The sentence applies to iPhone, iPad, Mac, Android and Windows applications. On the website, a
 page already shows the last known answer of a source while the tab is open.
+
+To avoid calling the server on every visit, give a duration. `relire la page` (read the page
+again) forces it:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil :
+    preparer "commandes"
+    relire apres 30 secondes
+
+page "commandes" :
+    titre "Orders"
+    variable commandes = []
+    bouton "Refresh"
+    quand l'utilisateur clique sur "Refresh" :
+        relire la page
+    quand la page se charge :
+        envoyer requete vers "commandes" de la source "atelier" dans commandes
+    pour chaque c dans commandes :
+        texte c.numero
+```
+
+- The duration is yours, from one second to 24 hours: `30 secondes`, `5 minutes`, `1 heure`. It
+  applies to every page, in the applications and on the website.
+- Revisited before that, the page shows what it kept and asks nothing. Revisited later, it shows
+  it too, and the server answers behind.
+- After something is sent, the page always asks again, even before the duration is over.
+- `relire la page` loads the open page and its components again, with fresh answers; the screen
+  keeps what it shows meanwhile. It is written in an event, with or without kept pages.
 
 With `pages gardees sur l'appareil`, the application notices by itself that the server can no
 longer be reached, even while someone is using it. There is nothing to write:

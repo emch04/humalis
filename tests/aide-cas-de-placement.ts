@@ -55,4 +55,6 @@ export const CAS: Record<string, { css: string; vue: Bloc[] }> = {
   'une grille : « order » change la place des éléments': { css: '.g1{display:grid;grid-template-columns:80px 1fr 60px;width:400px}.a{height:20px}.b{height:20px;order:3}.c{height:20px;order:2}.z{order:-1;height:10px}', vue: [b('g1', b('a'), b('b'), b('c')), b('g1', b('a'), b('b'), b('z'), b('c'))] },
   // Une conversation qui passe sous la saisie posée dessus : la marge négative lui donne la place, la saisie reste en bas.
   'une colonne : ce qui s’étire avec une marge négative passe sous le suivant': { css: '.c{display:flex;flex-direction:column;height:200px;width:300px}.d{flex:1;min-height:0;overflow-y:auto;padding-bottom:100px;margin-bottom:-100px}.s{height:40px}.e{height:120px}.l .d{padding-bottom:180px;margin-bottom:-180px}', vue: [b('c', b('d', b('f')), b('s')), b('c', b('d', b('e'), b('e')), b('s')), b('c l', b('d', b('f')), b('s'))] },
+  // Les lignes d'un correctif dans une zone qui défile de côté : leur fond va jusqu'au bord, même quand le texte est court.
+  'une zone qui défile de côté : une ligne courte la remplit': { css: '.z{overflow-x:auto;width:300px;padding:8px 0}.l{display:flex;min-width:max-content;gap:6px;padding:3px 14px}', vue: [b('z', b('l', b('f')), b('l', b('f'), b('g')))] },
 };

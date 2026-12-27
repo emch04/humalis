@@ -71,6 +71,13 @@ object LecturesGardees {
     /** Un envoi a réussi : ce qui est gardé a pu changer. */
     fun envoiReussi() { dernierEnvoi = System.currentTimeMillis() }
 
+    /** « relire apres … » : le temps pendant lequel ce qui est gardé suffit, sans rien redemander. */
+    var fraicheur = 2000L
+    private var neufDepuis = 0L
+    /** « relire la page » : ce qui a été lu avant ne suffit plus. */
+    fun demanderDuNeuf() { neufDepuis = System.currentTimeMillis() }
+    private fun fraiche(lueA: Long) = lueA > neufDepuis && System.currentTimeMillis() - lueA in 0..fraicheur
+
     private fun dossier() = File(Appli.contexte.noBackupFilesDir, "humalis-lectures")
 
     /** Le compte, l'adresse entière et ses filtres ; rien sans personne connectée. */
@@ -339,7 +346,7 @@ object LecturesGardees {
             }
             val aVerifier = gardee.lueA < dernierEnvoi
             // Deux composants qui lisent la même chose ensemble ne la demandent qu'une fois.
-            if (cle in neuves || (!aVerifier && System.currentTimeMillis() - gardee.lueA in 0..2000)) {
+            if (cle in neuves || (!aVerifier && fraiche(gardee.lueA))) {
                 neuves.add(cle)
                 suivi?.invoke(EtatRequete())
                 poser(gardee.valeur)

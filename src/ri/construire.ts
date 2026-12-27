@@ -235,6 +235,7 @@ export function construireRepresentation(
             ...(programme.site.textes?.description && textesEnLangues(programme.site.textes.description, analyse) ? { descriptionLangues: textesEnLangues(programme.site.textes.description, analyse)! } : {}),
             ...(programme.site.image !== undefined ? { image: programme.site.image } : {}),
             ...(programme.site.logo !== undefined ? { logo: programme.site.logo } : {}),
+            ...(programme.site.logoMac !== undefined ? { logoMac: programme.site.logoMac } : {}),
             ...(programme.site.adresse !== undefined ? { adresse: programme.site.adresse } : {}),
             ...(programme.site.version !== undefined ? { version: programme.site.version } : {}),
             ...(programme.site.numero !== undefined ? { numero: programme.site.numero } : {}),
@@ -267,7 +268,7 @@ export function construireRepresentation(
     ...(programme.misesAJour ? { misesAJour: programme.misesAJour } : {}),
     ...(programme.misesAJourMagasin ? { misesAJourMagasin: programme.misesAJourMagasin } : {}),
     ...(programme.vibrationAuToucher ? { vibrationAuToucher: programme.vibrationAuToucher } : {}),
-    ...(programme.pagesGardees ? { pagesGardees: { preparer: programme.pagesGardees.preparer.map((p) => p.nom), jamais: programme.pagesGardees.jamais.map((p) => p.nom), ligne: programme.pagesGardees.ligne } } : {}),
+    ...(programme.pagesGardees ? { pagesGardees: { preparer: programme.pagesGardees.preparer.map((p) => p.nom), jamais: programme.pagesGardees.jamais.map((p) => p.nom), ...(programme.pagesGardees.relireApres ? { relireApres: programme.pagesGardees.relireApres.ms } : {}), ligne: programme.pagesGardees.ligne } } : {}),
     ...(programme.ongletsApplication?.length ? { ongletsApplication: programme.ongletsApplication } : {}),
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
@@ -1457,6 +1458,10 @@ class Construction {
 
         case 'Rechargement':
           actions.push({ type: 'recharger', variable: instruction.variable });
+          break;
+
+        case 'RelecturePage':
+          actions.push({ type: 'relirePage' });
           break;
 
         case 'EnvoiFichier': {

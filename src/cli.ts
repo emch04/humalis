@@ -1025,6 +1025,39 @@ function lireImagesDuSite(application: Application, chemin: string): Map<string,
   return images;
 }
 
+/**
+ * « logo "./Boutique.icon" sur macos » : le document d'Icon Composer, un dossier. Son « icon.json » et les images qu'il nomme, en
+ * base 64, par leur chemin dans le document. Rien d'autre n'est recopié.
+ */
+function lireIconeDuMac(application: Application, chemin: string): Map<string, string> | undefined | null {
+  const document = application.site?.logoMac?.replace(/\/+$/, '');
+  if (!document) return undefined;
+  const lus = new Map<string, string>();
+  const refuser = (message: string) => { direCommande(`Erreur, ${position(application.site!.ligne)} : ${message}`, 'erreur', message, application.site!.ligne); return null; };
+  const lire = (nom: string): Buffer | string => {
+    const res = resoudreFichierProjet(dirname(chemin), `${document}/${nom}`);
+    if (!res.ok && res.motif === 'absent') return nom === 'icon.json' ? `le document « ${document} » (« logo … sur macos ») est introuvable : un dossier fait par Icon Composer, à côté de ${basename(chemin)}.` : `« ${nom} » est introuvable dans « ${document} » (« logo … sur macos »).`;
+    if (!res.ok) return res.erreur;
+    const octets = readFileSync(res.chemin);
+    lus.set(nom, octets.toString('base64'));
+    return octets;
+  };
+  const decrit = lire('icon.json');
+  if (typeof decrit === 'string') return refuser(decrit);
+  const images = new Set<string>();
+  try {
+    JSON.parse(decrit.toString('utf8'), (cle, valeur) => {
+      if (/^image-name/.test(cle)) for (const v of [valeur].flat()) { const nom = typeof v === 'object' && v ? v.value : v; if (typeof nom === 'string') images.add(nom); }
+      return valeur as unknown;
+    });
+  } catch { return refuser(`« ${document}/icon.json » est illisible : ouvrez le document dans Icon Composer et enregistrez-le.`); }
+  for (const image of images) {
+    const lue = image.includes('/') || image.includes('\\') ? `« ${document}/icon.json » nomme une image hors de son dossier « Assets » : « ${image} ».` : lire(`Assets/${image}`);
+    if (typeof lue === 'string') return refuser(lue);
+  }
+  return lus;
+}
+
 /** Les fichiers de police du thème (police … depuis "…"), cherchés à côté du fichier Humalis, en base 64. */
 function lirePolices(application: Application, chemin: string): Map<string, string> | undefined {
   const polices = new Map<string, string>();
@@ -1453,7 +1486,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (modelesVision === null) return 1;
   const cleMisesAJour = cleDesMisesAJour(application, chemin);
   if (cleMisesAJour === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), ...(cleMisesAJour ? { cleMisesAJour } : {}), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const iconeMac = lireIconeDuMac(application, chemin);
+  if (iconeMac === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), ...(iconeMac ? { iconeMac } : {}), ...(cleMisesAJour ? { cleMisesAJour } : {}), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');

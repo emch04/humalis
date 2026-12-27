@@ -605,6 +605,9 @@ export class EcrivainActions {
       }
       case 'requete':
         return this.requete(e, a, c);
+      case 'relirePage':
+        e.ligne('BlocHumalis.RelireLaPage();');
+        return;
       case 'recharger':
         e.ligne(`await Recharger(${cleEtatCs(a.variable)});`);
         return;

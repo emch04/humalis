@@ -31,6 +31,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     // Les listes, comme outils.js les change : ces quatre-là suffisent aux pages jouées devant un vrai serveur.
     ...(reel ? { egauxHumalis: '(a, b) => JSON.stringify(a) === JSON.stringify(b)', elementHumalis: '(rang, l) => l[rang - 1]', avecElementHumalis: '(l, rang, v) => l.map((x, i) => (i === rang - 1 ? v : x))', retirerPremier: '(l, v) => { const i = l.findIndex((x) => JSON.stringify(x) === JSON.stringify(v)); return l.filter((_, j) => j !== i); }' } : {}),
     ...(reel ? { chaque: '(r, liste, g, faire) => { globalThis.__page.boucles.push(faire); }' } : {}),
+    seRelire: '(f) => { (globalThis.__page.relus ??= []).push(f); }', relireLaPage: 'async () => { await Promise.all((globalThis.__page.relus ?? []).map((f) => f())); }',
     planificateur: '() => (f) => { globalThis.__page.planifiees.push(f); return () => {}; }',
   };
   const ecrire = (chemin: string, texte: string) => writeFileSync(join(dossier, chemin), texte);

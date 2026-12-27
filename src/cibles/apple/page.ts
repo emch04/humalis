@@ -50,6 +50,8 @@ const NOMBRE: TypeValeur = { genre: 'nombre' };
 const BOOLEEN: TypeValeur = { genre: 'booleen' };
 
 export interface ContexteApple {
+  /** « relire la page » est employée : chaque chargement sait se refaire (src/cibles/commun/relecture.ts). */
+  seRelit?: boolean;
   /** Les pages où mène la navigation commune (entrees.ts) : un lien sans argument vers l'une d'elles remplace la page ouverte. */
   entrees?: Set<string>;
   /** Le CSS du projet, traduit en modificateurs. */
@@ -982,7 +984,8 @@ export class GenerateurPage implements HotePage {
       }
       chargements.forEach((_, i) => {
         const nom = `auChargement${chargements.length > 1 ? i + 1 : ''}`;
-        const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
+        const tour = this.app.seRelit ? ['RelectureHumalis.commun.tour'] : [], adresse = (this.ecran.parametresAdresse ?? []).map(nomSwift);
+        const parametres = adresse.length ? [...adresse, ...tour.map((t) => `"\\(${t})"`)] : tour;
         // Couverte par une autre, la page reste là ; quand elle revient devant, son chargement repart une fois.
         e.ligne(`.tacheHumalis(${parametres.length ? `id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`}, ` : ''}auRetour: true) { await ${nom}() }`);
       });
@@ -1539,7 +1542,7 @@ export class GenerateurPage implements HotePage {
 
   /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile ; « transition » : il change avec elle. */
   private colle(style: string, ecrit = this.styleEcrit(style)): string[] {
-    return [...(this.app.cssExact!.estAccroche(ecrit) ? [`.modifier(ParOuAccrocherHumalis(par: ${style}.sa))`] : []), ...(this.app.cssExact!.suitLeDoigt(ecrit) ? [`.modifier(AuDefilementHumalis(${style}))`] : []), ...(this.app.cssExact!.estColle(ecrit) ? [`.modifier(ColleHumalis(${style}))`] : []), ...(this.app.cssExact!.aUneTransition(ecrit) ? [`.modifier(TransitionAuDefilementHumalis(${style}))`] : [])];
+    return [...(this.app.cssExact!.estAccroche(ecrit) ? [`.modifier(ParOuAccrocherHumalis(${style}))`] : []), ...(this.app.cssExact!.suitLeDoigt(ecrit) ? [`.modifier(AuDefilementHumalis(${style}))`] : []), ...(this.app.cssExact!.estColle(ecrit) ? [`.modifier(ColleHumalis(${style}))`] : []), ...(this.app.cssExact!.aUneTransition(ecrit) ? [`.modifier(TransitionAuDefilementHumalis(${style}))`] : [])];
   }
 
   /** La boîte d'un élément, ses éléments ::before et ::after autour de ce qu'elle contient. */

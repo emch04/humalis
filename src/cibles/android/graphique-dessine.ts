@@ -224,6 +224,11 @@ fun GraphiqueDessine(boite: StyleDessine, genre: String, titre: String, descript
     }
     val mesureur = rememberTextMeasurer(16)
     var ouvert by remember { mutableStateOf(false) }
+    // Rien à montrer : le même message que sur le site, à la place du dessin.
+    if (calculer(640.0, proportions).vide) {
+        val vide = styles["vide"] ?: StyleDessine.racine
+        return BoiteDessinee(boite, modifier) { BoiteDessinee(vide, Modifier.semantics { contentDescription = titre }) { TexteDessine(vide, "Aucune donnée à afficher.") } }
+    }
     BoiteDessinee(boite, modifier) {
         ProportionDessinee({ l -> graphe(l).let { l * it.hauteur / it.largeur } }, listOf(styles, gardes), Modifier.semantics { contentDescription = titre + ". " + description; role = Role.Image }.drawBehind {
             val g = graphe(size.width.toDouble())

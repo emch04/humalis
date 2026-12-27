@@ -1876,6 +1876,21 @@ page "caisse" :
         journal "Paiement demandé" avec total
 ```
 
+## Le logo du Mac, en plusieurs versions
+
+`logo … sur macos` donne au Mac un document d'Icon Composer (clair, sombre, verre) ; l'autre `logo` reste celui de tous.
+
+```humalis
+site :
+    nom "Course en vallée"
+    logo "./logo.png"
+    logo "./Course.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+```
+
 ## Versionner une application
 
 ```humalis
@@ -2995,4 +3010,26 @@ page "accueil" :
             texte "Hors ligne"
         sinon :
             texte "Hors ligne · dernière lecture à {heure de derniere lecture}"
+```
+
+`relire apres` : une page revue avant la fin de la durée ne demande rien au serveur. `relire la page` force.
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.fr"
+    session astratra
+
+pages gardees sur l'appareil :
+    relire apres 1 minute
+
+page "accueil" :
+    titre "Accueil"
+    variable avis = []
+    quand la page se charge :
+        envoyer requete vers "avis" de la source "atelier" dans avis
+    bouton "Actualiser"
+    quand l'utilisateur clique sur "Actualiser" :
+        relire la page
+    pour chaque a_lire dans avis :
+        texte a_lire.titre
 ```

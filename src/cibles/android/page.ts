@@ -51,6 +51,8 @@ const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heu
 
 /** Ce que toutes les pages partagent. */
 export interface ContexteAndroid {
+  /** « relire la page » est employée : chaque chargement sait se refaire (src/cibles/commun/relecture.ts). */
+  seRelit?: boolean;
   /** Les pages où mène la navigation commune (entrees.ts) : un lien sans argument vers l'une d'elles remplace la page ouverte. */
   entrees?: Set<string>;
   paquet: string;
@@ -651,7 +653,8 @@ export class GenerateurPage implements HoteActions {
         e.ligne('}');
         // Les filtres reçus par l'adresse : un lien vers la même page avec un autre filtre relance le chargement.
         const recus = (this.ecran.filtres ?? []).map((filtre) => `${nomKotlin(filtre.nom)}Lu`);
-        e.ligne(`LaunchedEffect(${this.parametres ? 'Unit' : [...recus, 'toursDePageHumalis()'].join(', ')}) { ${f}() }`);
+        const tour = this.app.seRelit ? ['RelectureHumalis.tour'] : [];
+        e.ligne(`LaunchedEffect(${this.parametres ? tour[0] ?? 'Unit' : [...recus, 'toursDePageHumalis()', ...tour].join(', ')}) { ${f}() }`);
       }
       // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, retour, toucher dehors, « cacher »).
       for (const [i, { id, fonction }] of this.fermetures.entries()) {

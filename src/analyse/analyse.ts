@@ -2015,6 +2015,11 @@ class AnalysePage {
         this.usagesEtat.push({ nom: instruction.variable, ligne: instruction.ligne, mot: 'recharger' });
         return;
 
+      case 'RelecturePage':
+        if (contexte === 'vue') this.horsEvenement('relire la page', instruction.ligne);
+        if (this.cadre.evenement === 'chargement' && this.cadre.minuteries === 0) this.erreur('« relire la page » ne s’écrit pas dans « quand la page se charge » : elle se relirait sans fin. Mettez-la dans un clic ou une minuterie.', instruction.ligne);
+        return;
+
       case 'Suppression':
       case 'Modification': {
         const verbe = instruction.type === 'Suppression' ? 'supprimer' : 'modifier';

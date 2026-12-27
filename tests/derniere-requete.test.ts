@@ -53,10 +53,10 @@ describe('une réponse en retard n’écrase pas la bonne', () => {
     // La boîte partagée elle-même sert de clé : la même dans les deux composants.
     expect(web.match(/derniereRequete\(accueil\)/g)!.length).toBe(2);
     const swift = tout(genererProjetApple(r.application as never, options).fichiers, /Composant(Haut|Bas)\.swift$/);
-    expect(swift.match(/JetonsRequetes\.partages\.nouveau\("accueil"\)/g)!.length).toBe(2);
-    expect(swift).toMatch(/JetonsRequetes\.partages\.estDernier\("accueil", jeton\d+\)/);
+    expect(swift.match(/JetonsRequetes\.partages\.nouveau\("accueil", "s", /g)!.length).toBe(2);
+    expect(swift).toMatch(/JetonsRequetes\.partages\.prendre\("accueil", jeton\d+\)/);
     const kotlin = tout(genererProjetAndroid(r.application as never, options).fichiers, /Composant(Haut|Bas)\.kt$/);
-    expect(kotlin.match(/JetonsRequetes\.partages\.nouveau\("accueil"\)/g)!.length).toBe(2);
+    expect(kotlin.match(/JetonsRequetes\.partages\.nouveau\("accueil", "s", /g)!.length).toBe(2);
     const cs = tout(genererProjetWindows(r.application as never, options).fichiers, /Composant(Haut|Bas)\.cs$/);
     expect(cs.match(/Jeton\("partage:accueil"\)/g)!.length).toBeGreaterThanOrEqual(2);
   });

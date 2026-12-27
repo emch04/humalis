@@ -117,6 +117,17 @@ struct GraphiqueDessineHumalis: View {
     }
 
     var body: some View {
+        // Rien à montrer : le même message que sur le site, à la place du dessin.
+        if graphe(640)?.vide == true {
+            let vide = styles["vide"] ?? .racine
+            BoiteHumalis(vide) { Text(verbatim: "Aucune donnée à afficher.").modifier(StyleTexteHumalis(vide)) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: titre))
+                .accessibilityValue(Text(verbatim: "Aucune donnée à afficher."))
+        } else { trace }
+    }
+
+    private var trace: some View {
         VStack(alignment: .leading, spacing: 0) {
             CadreGrapheHumalis(z: z, rapport: { w in graphe(w).map { CGFloat($0.largeur / max(1, $0.hauteur)) } ?? 16 / 9 }) {
                 Canvas { ctx, taille in

@@ -7,6 +7,8 @@ import { chaineSwift, nomSwift, nomType } from '../../src/cibles/apple/noms.js';
 import { touches } from '../../src/cibles/apple/styles.js';
 import { SYMBOLES } from '../../src/cibles/apple/icones.js';
 import { ICONES } from '../../src/vocabulaire/icones.js';
+import { octetsAEcrire } from '../../src/cibles/binaire.js';
+import { decoderPngRgba, encoderPngRgba, toile } from '../../src/image/png.js';
 
 const compile = (source: string) => {
   const { application, diagnostics } = compiler(source);
@@ -212,7 +214,7 @@ describe('cible Apple — le serveur', () => {
   it('la lecture attend la réponse, et la dernière requête gagne', () => {
     const page = projet(SERVEUR).get('Essai/Pages/PageA.swift')!;
     expect(page).toContain('await Serveur.commun.lire("/api/produits", comme: [Produit].self)');
-    expect(page).toContain('jetons.estDernier("produits"');
+    expect(page).toContain('jetons.prendre("produits"');
     expect(page).toContain('.tacheHumalis(auRetour: true) { await auChargement() }');
   });
 
@@ -263,6 +265,17 @@ describe('cible Apple — iPad, Mac et porte de sortie', () => {
   it('un module JavaScript avec « sur apple » est accepté', () => {
     const { diagnostics } = produire(`utiliser module "Scene" depuis "./scene" sur apple "./Scene.swift"\npage "a" :\n    Scene\n`);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  });
+
+  it('l’icône du Mac existe à chaque taille : Xcode ne prévient plus, et une petite icône reste nette', () => {
+    const logo = toile(1024, 1024, [230, 30, 40, 255]);
+    const f = projet(`site :\n    nom "Mon app"\n    logo "./logo.png"\npage "a" :\n    titre "t"\n`, { images: new Map([['./logo.png', encoderPngRgba(logo).toString('base64')]]) });
+    const dossier = 'Essai/Assets.xcassets/AppIcon.appiconset/', { images } = JSON.parse(f.get(dossier + 'Contents.json')!) as { images: { filename: string; idiom: string; scale?: string; size: string }[] };
+    expect(images).toHaveLength(11);
+    for (const i of images) {
+      const lue = decoderPngRgba(Buffer.from(octetsAEcrire(f.get(dossier + i.filename)!)))!, voulue = Number(i.size.split('x')[0]) * Number(i.scale?.[0] ?? 1);
+      expect([i.size, i.scale, lue.largeur, lue.hauteur]).toEqual([i.size, i.scale, voulue, voulue]);
+    }
   });
 
   it('une icône et un fichier de police sont recopiés', () => {

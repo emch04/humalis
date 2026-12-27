@@ -457,6 +457,9 @@ export class EcrivainActions {
       }
       case 'requete':
         return this.requete(e, a, c);
+      case 'relirePage':
+        e.ligne('RelectureHumalis.commun.relire()');
+        return;
       case 'recharger':
         e.ligne(`await ${this.hote.relancesDe(a.variable)}[${chaineSwift(a.variable)}]?()`);
         this.siQuittee(e, c);
@@ -1145,6 +1148,10 @@ export class EcrivainActions {
     const jeton = `jeton${++this.jetonsEcrits}`;
     const cle = chaineSwift(a.resultat ?? '');
     const derniere = `${registre}.estDernier(${cle}, ${jeton})`;
+    // La réponse s'écrit par « prendre » ; ce qu'elle demande : une autre demande qui pose la même question répond aussi bien (JetonsRequetes).
+    const prise = derniere.replace('.estDernier(', '.prendre(');
+    const question = a.mode === 'envoyer' ? '' : [a.source !== undefined ? chaineSwift(a.source) : undefined, this.adresse(a), a.mode === 'lireUn' ? this.v.enTexte(a.donnees[0]) : undefined, ...(a.filtrant ?? []).flatMap((f) => [chaineSwift(f.cle), this.v.expr(f.valeur).code])]
+      .flatMap((q) => (q === undefined ? [] : [`, ${q}`])).join('');
     if (suivie) options.push(`suivi: { if ${derniere} { ${this.hote.nomEtatRequete(a.resultat!)} = $0 } }`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const adresse = this.adresse(a);
@@ -1183,21 +1190,21 @@ export class EcrivainActions {
     // Au chargement : ce qui est gardé tout de suite, le serveur derrière (`chargementHumalis`, posé par la page).
     const gardeeDAbord = a.garde === 'montrer' || a.garde === 'rejouer' || a.garde === 'peindre';
     const lireGardee = (): void => {
-      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = a.pose ? `(${registre}.estDernier(${cle}, ${jetonGarde}) || EnvoisDesSources.commun.relecture)` : `${registre}.estDernier(${cle}, ${jetonGarde})`, lue = `gardee${++this.numero}`;
+      const jetonGarde = `jeton${++this.jetonsEcrits}`, dernier = a.pose ? `(${registre}.estDernier(${cle}, ${jetonGarde}) || EnvoisDesSources.commun.relecture)` : `${registre}.estDernier(${cle}, ${jetonGarde})`, pris = dernier.replace('.estDernier(', '.prendre('), lue = `gardee${++this.numero}`;
       // Une variable écrite dans le chargement lui-même ne change plus après lui.
       const reste = this.hote.estEtat(a.resultat!) || resultat.code.startsWith('Partage.commun.');
-      const plusTard = reste ? `${resultat.opt ? `, vider: { if ${dernier} { ${resultat.code} = nil } }` : ''}, plusTard: { if ${dernier} { ${resultat.code} = $0 } }` : '';
-      e.ligne(`let ${jetonGarde} = ${registre}.nouveau(${cle})`);
+      const plusTard = reste ? `${resultat.opt ? `, vider: { if ${dernier} { ${resultat.code} = nil } }` : ''}, plusTard: { if ${pris} { ${resultat.code} = $0 } }` : '';
+      e.ligne(`let ${jetonGarde} = ${registre}.nouveau(${cle}${question})`);
       const demande = `(${chaineSwift(a.garde!)}, ${adresse}, comme: ${type}.self${pose}${fin.replaceAll(derniere, () => dernier)}${!c.essai && this.hote.estHorsLigne(a.resultat!) ? ', horsLigne: true' : ''}${plusTard})`;
-      e.bloc(`if let ${lue} = ${c.essai ? 'try await chargementHumalis.lireOuEchouer' : 'await chargementHumalis.lire'}${demande}, ${dernier} {`, () => e.ligne(`${resultat.code} = ${lue}`));
+      e.bloc(`if let ${lue} = ${c.essai ? 'try await chargementHumalis.lireOuEchouer' : 'await chargementHumalis.lire'}${demande}, ${pris} {`, () => e.ligne(`${resultat.code} = ${lue}`));
     };
     // Une lecture sait se rejouer : « recharger » et le bouton « Réessayer » s'en servent.
     if (lecture && (suivie || a.direct) && !c.essai) {
       const charge = `charger${this.numero}`;
       e.bloc(`let ${charge}: @MainActor () async -> Void = {`, () => {
-        e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
+        e.ligne(`let ${jeton} = ${registre}.nouveau(${cle}${question})`);
         // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
-        e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => {
+        e.bloc(`if let ${nom} = ${appel}, ${prise} {`, () => {
           e.ligne(`${resultat.code} = ${nom}`);
           if (a.suite) this.suite(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined }, modifies(a.suite));
         });
@@ -1212,15 +1219,15 @@ export class EcrivainActions {
     }
     if (gardeeDAbord) lireGardee();
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
-    else e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
+    else e.ligne(`let ${jeton} = ${registre}.nouveau(${cle}${question})`);
     if (!lecture && !c.essai) {
       // Une réponse vide n'est pas un refus : la variable garde sa valeur, et la suite s'exécute.
       const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${pose}${fin})`;
       e.ligne(`guard let ${nom} = await Serveur.commun.tenter(${suivie ? 'muet: true, ' : ''}{ ${envoi} }) else { ${sortie(c)} }`);
-      e.ligne(`if let ${nom}, ${derniere} { ${resultat.code} = ${nom} }`);
+      e.ligne(`if let ${nom}, ${prise} { ${resultat.code} = ${nom} }`);
       return;
     }
-    if (!gardeeDAbord) e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => e.ligne(`${resultat.code} = ${nom}`));
+    if (!gardeeDAbord) e.bloc(`if let ${nom} = ${appel}, ${prise} {`, () => e.ligne(`${resultat.code} = ${nom}`));
     if (!c.essai) this.siQuittee(e, c);
     // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
     if (a.direct && c.essai) {

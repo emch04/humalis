@@ -357,6 +357,7 @@ fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px solid #c0c0c0}
 legend{padding:0 2px}
 .humalis-mot-de-passe-oeil{color:inherit;opacity:0.7}
 .humalis-graphique-large,.humalis-graphique-etroit{font-size:14px}
+.humalis-graphique-vide{margin:0;padding:1rem;border:1px dashed rgb(138 138 144 / 0.6);border-radius:0.5rem}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
@@ -2550,6 +2551,7 @@ export class CssExact {
             }
           }
           if (n.series.length > 1) partie('li', [], partie('ul', [], partie('figcaption', ['humalis-graphique-legende'], f, 'legende-boite'), 'legende-liste'), 'legende');
+          partie('p', ['humalis-graphique-vide'], f, 'vide');
           const details = partie('details', ['humalis-graphique-donnees'], f, 'donnees');
           partie('summary', [], details, 'resume');
           partie('td', [], partie('table', [], details, 'table-boite'), 'table');

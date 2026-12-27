@@ -5778,6 +5778,79 @@ page "accueil" :
     texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
 `),
     '« hors » est suivi de « ligne »'),
+  e('site-logo-plateforme', 'grammaire', 'Un logo à part pour une autre plateforme que le Mac',
+    'Seul macOS montre ses icônes en plusieurs versions (claire, sombre, verre) : lui seul a un logo à part.',
+    'Écris « sur macos », ou garde un seul « logo » pour toutes les plateformes.',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./Comptoir.icon" sur windows
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./Comptoir.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    'seulement « sur macos »'),
+  e('site-logo-mac-double', 'grammaire', 'Deux logos pour le Mac',
+    'Une ligne du bloc « site » ne s’écrit qu’une fois.',
+    'Garde un seul « logo … sur macos ».',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./Comptoir.icon" sur macos
+    logo "./Autre.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./Comptoir.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    '« logo … sur macos » est déjà donné'),
+  e('site-logo-mac-document', 'sens', 'Un logo du Mac qui n’est pas un document « .icon »',
+    'L’icône du Mac en plusieurs versions est un document d’Icon Composer, une application fournie avec Xcode.',
+    'Fais le document avec Icon Composer, pose-le à côté du programme, et donne son nom.',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./logo.png" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    logo "./Comptoir.icon" sur macos
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    'attend un document « .icon »'),
   e('site-hors-ligne-double', 'grammaire', '« hors ligne » écrit deux fois',
     'Une ligne du bloc « site » ne s’écrit qu’une fois.',
     'Garde une seule ligne « hors ligne ».',

@@ -11,6 +11,7 @@ import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
 import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
+import { sourcesFraiches } from '../commun/relecture.js';
 import { appelsAvecEtat, envoisAvecEtat, etatServeurJs, RELIRE_JS, REPRENDRE_JS, sourcesAvecEtat, surveille } from './etat-serveur.js';
 import { parleHorsLigne, phrasesHorsLigne } from '../../ri/hors-ligne.js';
 import { envoisGardesJs, sourcesAvecEnvois } from './envois-gardes.js';
@@ -38,7 +39,7 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
   if (avecParlerAgent) JSON.stringify([application.ecrans, application.composants], (_cle, v: { type?: string; route?: string; agent?: string } | unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
   const envois = application.envoisGardes !== undefined, etat = surveille(application), phrases = phrasesHorsLigne(application);
   const simple = avecRend ? SOURCES_AVEC_REND : SOURCES, avecEnvois = envois ? sourcesAvecEnvois(simple) : simple;
-  const transport = etat ? sourcesAvecEtat(avecEnvois, envois) : avecEnvois;
+  const transport = etat && application.pagesGardees?.relireApres ? sourcesFraiches(sourcesAvecEtat(avecEnvois, envois), application) : etat ? sourcesAvecEtat(avecEnvois, envois) : avecEnvois;
   const code = `// Produit par Humalis : les requêtes et la session des pages.
 import { signal, nettoyer } from './moteur.js';
 import { afficherMessage${etat && parleHorsLigne(phrases) ? ', noterHorsLigne' : ''} } from './outils.js';

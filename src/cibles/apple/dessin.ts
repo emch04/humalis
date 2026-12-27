@@ -1003,7 +1003,8 @@ struct LayoutBoiteHumalis: Layout {
                     if g > 0 { for k in l { items[k].taille += libre * (items[k].t?.fg ?? 0) / max(g, 1) } }
                     // « largeur reglable » : sans élément qui s'étire, le voisin prend la place qui reste.
                     else if !colonne, let reglee = l.firstIndex(where: { items[$0].t?.lr == true }), l.count > 1 { items[l[reglee + 1 < l.count ? reglee + 1 : reglee - 1]].taille += libre }
-                } else if libre < 0 {
+                // Un manque d'un point au plus vient de l'arrondi au pixel (et du cheveu ajouté à chacun) : personne ne rétrécit, un texte passerait à la ligne.
+                } else if libre < -1.1 {
                     // Comme en CSS : chacun rétrécit selon flex-shrink et sa base ; un élément qui atteint son plancher
                     // (un bouton : sa largeur naturelle, « min-width: auto ») est figé, et le reste du manque va aux autres.
                     let plancher: (Int) -> CGFloat = { k in
@@ -1989,16 +1990,19 @@ func placeAccrocheeHumalis(_ elements: [(x: CGFloat, l: CGFloat, par: String)], 
 }
 /** Un élément qui s'accroche à sa rangée : il lui dit où il est. */
 struct ParOuAccrocherHumalis: ViewModifier {
-    let par: String?
+    let s: StyleHumalis
     @Environment(\.rangeeAccrocheeHumalis) private var rangee
     @State private var cle = UUID()
     @State private var cadre: CGRect?
-    private var place: RangeeAccrocheeHumalis.Place? { par.flatMap { p in cadre.map { .init(x: $0.minX, l: $0.width, par: p) } } }
+    init(_ s: StyleHumalis) { self.s = s }
+    private var place: RangeeAccrocheeHumalis.Place? { s.sa.flatMap { p in cadre.map { .init(x: $0.minX, l: $0.width, par: p) } } }
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("rangeeAccrocheeHumalis")) } action: { cadre = $0 }
             .onChange(of: place, initial: true) { rangee?.places[cle] = place }
             .onDisappear { rangee?.places[cle] = nil }
+            // Suivre sa place l'emballe, et sa rangée ne lirait plus son style : sa largeur, ses marges, « flex: none ».
+            .layoutValue(key: CleItemHumalis.self, value: s)
     }
 }
 /** À l'ouverture, puis quand un autre élément est accroché ; entre les deux, la personne défile librement. */

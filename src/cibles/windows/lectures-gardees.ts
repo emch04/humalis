@@ -58,6 +58,13 @@ public static class LecturesGardees
     /// <summary>Un envoi a réussi : ce qui est gardé a pu changer.</summary>
     public static void EnvoiReussi() => dernierEnvoi = DateTime.UtcNow;
 
+    /// <summary>« relire apres … » : le temps pendant lequel ce qui est gardé suffit, sans rien redemander.</summary>
+    public static TimeSpan Fraicheur = TimeSpan.FromSeconds(2);
+    private static DateTime neufDepuis = DateTime.MinValue;
+    /// <summary>« relire la page » : ce qui a été lu avant ne suffit plus.</summary>
+    public static void DemanderDuNeuf() => neufDepuis = DateTime.UtcNow;
+    private static bool Fraiche(DateTime lueA) => lueA > neufDepuis && DateTime.UtcNow - lueA < Fraicheur;
+
     /// <summary>Le compte, l'adresse entière et ses filtres ; rien sans personne connectée.</summary>
     private static string? Cle(string adresse, string? id, Source? source, IEnumerable<(string, object?)>? filtres, string? dans)
     {
@@ -379,7 +386,7 @@ public static class LecturesGardees
             }
             var aVerifier = gardee.LueA < dernierEnvoi;
             // Deux composants qui lisent la même chose ensemble ne la demandent qu'une fois.
-            if (neuves.Contains(cle) || (!aVerifier && DateTime.UtcNow - gardee.LueA < TimeSpan.FromSeconds(2)))
+            if (neuves.Contains(cle) || (!aVerifier && Fraiche(gardee.LueA)))
             {
                 neuves.Add(cle);
                 suivi?.Changer("repos");

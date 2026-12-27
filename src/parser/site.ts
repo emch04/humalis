@@ -129,6 +129,17 @@ export function analyserSite(flux: FluxTokens): Site {
       throw new ErreurSyntaxique(`« ${genre} » n'est pas une ligne du bloc « site ». Lignes possibles : ${REGLAGES_SITE}.`, ligne);
     }
     const cle = genre as (typeof LIGNES_SITE)[number];
+    // « logo "./Boutique.icon" sur macos » : l'icône du Mac, en plusieurs versions ; l'autre « logo » reste celui de tous.
+    if (cle === 'logo' && flux.actuel().type === 'CHAINE' && estLeMot(flux.regarder(1), 'sur')) {
+      const document = flux.avancer();
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'macos')) throw new ErreurSyntaxique('un logo à part se donne seulement « sur macos » : logo "./Boutique.icon" sur macos', ligne);
+      flux.avancer();
+      if (site.logoMac !== undefined) throw new ErreurSyntaxique(`« logo … sur macos » est déjà donné dans le bloc « site » (ligne ${site.lignes.logoMac}).`, ligne);
+      site.logoMac = document.valeur;
+      site.lignes.logoMac = ligne;
+      return;
+    }
     if (site[cle] !== undefined) throw new ErreurSyntaxique(`« ${cle} » est déjà donné dans le bloc « site » (ligne ${site.lignes[cle]}).`, ligne);
     const texte = flux.attendre('CHAINE', undefined, `la valeur de « ${cle} » entre guillemets`);
     site[cle] = texte.valeur;

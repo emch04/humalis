@@ -64,6 +64,9 @@ export function analyserPublication(programme: Programme, diagnostics: Diagnosti
       ligne: site.lignes.adresse ?? site.ligne,
     });
   }
+  if (site.logoMac !== undefined && (!/\.icon\/?$/i.test(site.logoMac) || /^[a-z]+:/i.test(site.logoMac))) {
+    diagnostics.push({ gravite: 'erreur', message: `« logo "${site.logoMac}" sur macos » attend un document « .icon » du dossier du projet, fait avec Icon Composer (fourni avec Xcode) : logo "./Boutique.icon" sur macos`, ligne: site.lignes.logoMac ?? site.ligne });
+  }
   if (site.logo === undefined) {
     avertir('le site n\'a pas d\'icône : ajoutez « logo "./logo.svg" » au bloc « site » (un SVG, ou un PNG carré de 512×512 au moins).', site.ligne);
   }

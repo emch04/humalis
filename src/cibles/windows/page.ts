@@ -45,6 +45,8 @@ import { EcrivainDessin, type DemandeDessinCs } from './page-dessinee.js';
 
 /** Ce que toutes les pages partagent : le reste du programme. */
 export interface ContexteWindows {
+  /** « relire la page » est employée : chaque chargement sait se refaire (src/cibles/commun/relecture.ts). */
+  seRelit?: boolean;
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Map<string, Lieu>;
   /** « memorisee en secret ». */
@@ -347,7 +349,9 @@ export class GenerateurBloc implements HoteActions {
           corps.indenter(() => vider.forEach((l) => corps.ligne(l)));
           corps.ligne('}');
         } else for (const l of vider) corps.ligne(l);
-        const texte = corps.texte();
+        let texte = corps.texte();
+        // « relire la page » : refait, ce chargement remplace ses minuteries au lieu d'en ajouter.
+        if (this.ctx.seRelit && g.declencheur === 'chargement') { let rang = 0; texte = texte.replace(/\bArreter\((\w*[mM]inuterie\w*)\);/g, (_, nom: string) => `ArreterDuChargement("${m.nom}${++rang}", ${nom});`); }
         if (/\bSession\.(Connecte|Admin|ARole)\b/.test(texte)) e.ligne('await Session.Attendre();');
         if (g.tantQue) e.ligne(`if (!(${this.x.condition(g.tantQue)})) return;`);
         // « pages gardees sur l'appareil » : ses lectures montrent d'abord ce qui est gardé ; il se rejoue si la suite en dépend.
@@ -538,6 +542,7 @@ export class GenerateurBloc implements HoteActions {
       // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
       if (enregistreSansFenetre([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(EnregistrementSansFenetre.DeLaPage);');
       if (dicte([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(DicteeHumalis.DeLaPage);');
+      if (this.ctx.seRelit && this.chargements.length) this.chargements.unshift('SeRelire();');
       if (this.chargements.length) {
         e.ligne();
         e.ligne('public override async Task Charger()');
