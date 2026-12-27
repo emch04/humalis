@@ -11,6 +11,7 @@ import { VOIX_SWIFT } from '../src/cibles/apple/voix.js';
 import { ADRESSES_SWIFT, ADRESSES_AVEC_VALEURS_CS } from '../src/cibles/commun/adresses.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { VOIX_CS } from '../src/cibles/windows/voix.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
 import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 import { serveurDirect, sonPur } from './aide-serveur-direct.js';
 
@@ -144,6 +145,10 @@ describe('parler en direct partout : ce que chaque application demande au systè
     expect(sans.fichier('/AppelPartout.kt')).toBeUndefined();
     expect(sans.fichier('AndroidManifest.xml')).not.toMatch(/FOREGROUND_SERVICE|AppelEnCours/);
   });
+  it.skipIf(manqueCompose())('Android : tout le Kotlin produit se compile', () => {
+    const { application } = compiler(PARTOUT.replace('    bouton "Envoyer"\n', '    bouton "Preuve"\n    quand l\'utilisateur clique sur "Preuve" :\n        verifier identite :\n            afficher "Oui"\n    bouton "Envoyer"\n'));
+    expect(compilerCompose(genererProjetAndroid(application!, { nom: 'Essai', source: 'essai.humalis' } as never).fichiers)).toEqual([]);
+  }, 300_000);
   it('iPhone : le son en arrière-plan ; Windows : la page ne raccroche pas', () => {
     const p = projet(genererProjetApple, PARTOUT);
     expect(p.tout).toContain(', partout: true) { fiche in');

@@ -586,6 +586,8 @@ object SonsHumalis {
  * notification. Elle rouvre l'application, et son bouton raccroche. Fermer l'application de la liste termine l'appel.
  */
 export const APPEL_PARTOUT_KT = String.raw`// Produit par Humalis : un appel qui continue quand l'application n'est plus à l'écran (« parler en direct partout »).
+package PAQUET
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
