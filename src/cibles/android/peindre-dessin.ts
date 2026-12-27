@@ -291,7 +291,7 @@ object PeintreDessin {
     }
 
     private fun DrawScope.ombresDedans(s: StyleDessine, r: Rect, z: Double) {
-        for (o in s.ombres) {
+        for (o in s.ombres.asReversed()) {
             if (!o.dedans || o.c.alpha == 0f) continue
             clipPath(chemin(forme(r, s.coins, z))) {
                 val trou = r.translate((o.x * z).toFloat(), (o.y * z).toFloat())

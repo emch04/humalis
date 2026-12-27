@@ -1344,6 +1344,9 @@ struct Widget${i + 1}: Widget {
     }
 }`;
   }).join('\n');
+  // L'îlot dynamique réduit : une onde pour un appel en cours, sinon la première lettre du titre.
+  const appels = f.activites.filter((a) => a.appel).map((a) => chaineSwift(a.nom)), lettre = 'Text(verbatim: String(contexte.attributes.titre.prefix(1))).bold()';
+  const ilot = appels.length ? `if [${appels.join(', ')}].contains(contexte.attributes.nom) { Image(systemName: "waveform") } else { ${lettre} }` : lettre;
   const activites = f.activites.length
     ? `
 
@@ -1357,11 +1360,11 @@ struct ActivitesWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.center) { VueActiviteHumalis(nom: contexte.attributes.nom) }
             } compactLeading: {
-                Text(verbatim: String(contexte.attributes.titre.prefix(1))).bold()
+                ${ilot}
             } compactTrailing: {
                 Text(verbatim: contexte.attributes.titre).lineLimit(1)
             } minimal: {
-                Text(verbatim: String(contexte.attributes.titre.prefix(1))).bold()
+                ${ilot}
             }
         }
     }

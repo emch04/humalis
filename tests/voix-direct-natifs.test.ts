@@ -159,6 +159,9 @@ describe('parler en direct partout : ce que chaque application demande au systè
     const avec = projet(genererProjetApple, `activite en direct "appel" :\n    titre "Assistant"\n    texte "Appel en cours"\n\n${PARTOUT}`);
     expect(avec.tout).toContain('partout: true, activite: (debut: { Task { await ActivitesHumalis.commencer("appel", discret: true) } }, fin: { Task { await ActivitesHumalis.terminer("appel") } })) { fiche in');
     expect(avec.tout).toMatch(/\.task \{ await ActivitesHumalis\.terminer\("appel"\)/);
+    // L'îlot dynamique d'un appel montre une onde, pas la première lettre du titre ; une autre activité garde sa lettre.
+    expect(avec.tout).toContain('compactLeading: {\n                if ["appel"].contains(contexte.attributes.nom) { Image(systemName: "waveform") } else {');
+    expect(projet(genererProjetApple, `activite en direct "livraison" :\n    titre "En route"\n\n${PARTOUT}`).tout).not.toContain('Image(systemName: "waveform")');
     const w = projet(genererProjetWindows, PARTOUT);
     expect(w.tout).toContain(', partout: true);');
     expect(w.tout).toContain('ConversationHumalis.Ecrire(V.T(');

@@ -96,7 +96,7 @@ public static class PeintreDessin
 
     private static void OmbresDedans(DrawingContext dc, StyleDessine s, Rect r, double z)
     {
-        foreach (var o in s.Ombres.Where(o => o.Dedans && o.C.A > 0))
+        foreach (var o in s.Ombres.Where(o => o.Dedans && o.C.A > 0).Reverse())
         {
             var forme = Forme(r, s.Coins, z);
             dc.PushClip(forme);

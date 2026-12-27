@@ -732,12 +732,15 @@ function aLireMisEnForme(valeur: Valeur): Valeur {
 
 /** « activite en direct "appel" » du nom de la variable d'un appel « partout » : elle s'affiche avec lui, et disparaît avec lui. */
 function relierLesAppels(application: Application): void {
-  const activites = new Set((application.formes?.activites ?? []).map((a) => a.nom));
+  const activites = new Map((application.formes?.activites ?? []).map((a) => [a.nom, a]));
   if (!activites.size) return;
   const voir = (noeud: unknown): void => {
     if (noeud === null || typeof noeud !== 'object') return;
     const n = noeud as Extract<Action, { type: 'voix' }>;
-    if (n.type === 'voix' && n.operation === 'parler' && n.partout && activites.has(n.variable)) n.activite = n.variable;
+    if (n.type === 'voix' && n.operation === 'parler' && n.partout && activites.has(n.variable)) {
+      n.activite = n.variable;
+      activites.get(n.variable)!.appel = true;
+    }
     Object.values(noeud).forEach(voir);
   };
   voir([application.ecrans, application.composants, application.disposition]);

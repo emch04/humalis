@@ -1829,7 +1829,8 @@ private struct DecorHumalis: View {
 
     var body: some View {
         ZStack {
-            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i != true }, id: \.offset) { _, o in
+            // Comme en CSS, la première ombre est au-dessus des autres : elle se peint en dernier.
+            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i != true }.reversed(), id: \.offset) { _, o in
                 forme().fill(o.c.couleurHumalis).padding(-o.e * x.z).shadow(color: o.c.couleurHumalis, radius: o.f * x.z / 2, x: o.x * x.z, y: o.y * x.z)
                     .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
             }
@@ -1859,7 +1860,7 @@ private struct DecorHumalis: View {
                     IconeTraceeHumalis(icone: icone).clipShape(forme())
                 }
             }
-            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true && $0.element.f == 0 }, id: \.offset) { _, o in
+            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true && $0.element.f == 0 }.reversed(), id: \.offset) { _, o in
                 forme().strokeBorder(o.c.couleurHumalis, lineWidth: o.e * x.z)
             }
             bordures
@@ -2516,6 +2517,14 @@ struct ColleHumalis: ViewModifier {
             }
     }
 
+    /** Le bord gauche d'un élément fixe. Tenu des deux côtés, à sa propre largeur, entre deux marges « auto » : au milieu, comme dans un navigateur. */
+    nonisolated static func gauche(_ s: StyleHumalis, _ x: ContexteDessin, _ large: CGFloat, _ avant: CGFloat, _ apres: CGFloat) -> CGFloat? {
+        let largeur = x.vue.width
+        guard let g = s.le?.en(largeur, x) else { return s.ri?.en(largeur, x).map { largeur - $0 - large - apres } }
+        if let d = s.ri?.en(largeur, x), s.la != nil || s.lk != nil, let ma = s.ma, ma[3].auto, ma[1].auto { return g + (largeur - g - d - large) / 2 }
+        return g + avant
+    }
+
     nonisolated private static func decalage(_ s: StyleHumalis, _ x: ContexteDessin, _ place: GeometryProxy) -> CGSize {
         if let haut = s.sk?.en(nil, x) {
             return CGSize(width: 0, height: max(0, haut - place.frame(in: .scrollView).minY))
@@ -2526,7 +2535,7 @@ struct ColleHumalis: ViewModifier {
         let largeur = x.vue.width, hauteur = x.vue.height
         let m = (s.ma ?? []).map { $0.m?.en(largeur, x) ?? 0 }
         let mh = m.isEmpty ? 0 : m[0], md = m.isEmpty ? 0 : m[1], mb = m.isEmpty ? 0 : m[2], mg = m.isEmpty ? 0 : m[3]
-        let gauche = s.le?.en(largeur, x).map { $0 + mg } ?? s.ri?.en(largeur, x).map { largeur - $0 - t.width - md }
+        let gauche = gauche(s, x, t.width, mg, md)
         let haut = s.to?.en(hauteur, x).map { $0 + mh } ?? s.bo?.en(hauteur, x).map { hauteur - $0 - t.height - mb }
         return CGSize(width: gauche.map { $0 - ici.minX } ?? 0, height: haut.map { $0 - ici.minY } ?? 0)
     }

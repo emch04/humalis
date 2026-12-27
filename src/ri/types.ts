@@ -1867,7 +1867,7 @@ export interface Option {
 export interface FormesRI {
   erreurArrive?: { capture: CaptureRI; ligne: number };
   widgets: { nom: string; taille?: 'petite' | 'moyenne' | 'grande'; vers?: string; actualiser?: { nombre: number; unite: 'minutes' | 'heures' }; ecran: Ecran; ligne: number }[];
-  activites: { nom: string; ecran: Ecran; ligne: number }[];
+  activites: { nom: string; ecran: Ecran; ligne: number; /** Elle porte le nom d'un appel « partout », et dure ce qu'il dure. */ appel?: true }[];
   raccourcisIcone: { titre: string; page: string; icone?: string; ligne: number }[];
   commandesVocales: { phrase: string; parametres: string[]; vers?: string; ecran: Ecran; ligne: number }[];
   demarrage?: { discret: boolean; ligne: number };

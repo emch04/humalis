@@ -77,10 +77,16 @@ MainActor.assumeIsolated {
         func t(_ x: CGFloat) -> String { x == x.rounded() ? String(Int(x)) : String(Double(x)) }
         print(nom, ":", (0..<n).map { "\\(t(places[$0]!.x - o.x)),\\(t(places[$0]!.y - o.y))" }.joined(separator: " "))
     }
+    // Un élément posé à l'écran, large de 200 : son bord gauche dans un écran de 400.
+    let x = ContexteDessin(z: 1, vue: CGSize(width: 400, height: 800), zoneHaut: 0, zoneBas: 0)
+    let entre = #","ma":[{"p":0},"auto",{"p":0},"auto"]"#, bords = #"{"d":"flex","fx":true,"le":{"p":0},"ri":{"p":0}"#
+    for (nom, j) in [("au contenu", bords + #","lk":"m""# + entre + "}"), ("largeur donnée", bords + #","la":{"p":200}"# + entre + "}"), ("sans marge auto", bords + #","lk":"m"}"#), ("à droite", #"{"d":"flex","fx":true,"ri":{"p":10}}"#)] {
+        print("fixe", nom, ":", ColleHumalis.gauche(StyleHumalis.lire(j), x, 200, 0, 0).map { Int($0) } ?? -1)
+    }
 }
 `);
     const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
     expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
-    expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(attendu);
+    expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual([...attendu, 'fixe au contenu : 100', 'fixe largeur donnée : 100', 'fixe sans marge auto : 0', 'fixe à droite : 190']);
   } finally { rmSync(d, { recursive: true, force: true }); }
 }, 400_000);
