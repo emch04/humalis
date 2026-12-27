@@ -1,6 +1,9 @@
-/** Rapport différé après un arrêt fatal Android. */
+/** Les erreurs d'une application Android : gardées sur l'appareil, puis envoyées. */
 import { CHEMIN_RELAIS_ERREURS, LIMITES_RAPPORT, MASQUES, ecrireValeur, envoisCible, type CaptureClient, type EcritureCapture } from '../capture-erreurs.js';
 import { chaineKotlin } from './noms.js';
+
+/** Au-delà, la plus ancienne part : un service en panne pendant des jours ne remplit pas l'appareil. */
+const FILE_ENVOIS_MAX = 20;
 
 const ECRITURE: EcritureCapture = {
   erreur: (champ) => (champ === 'appels' ? '(rapport.optJSONArray("appels") ?: JSONArray())' : `rapport.optString(${chaineKotlin(champ)})`),
@@ -41,24 +44,31 @@ function outils(code: string): string {
 
 /** Un rapport qui porte un secret part vers le serveur Humalis (Configuration.SERVEUR), qui ajoute la clé. */
 export function captureErreursKotlin(capture: CaptureClient): string {
-  const calculs = capture.calculs.map((c) => `                val ${c.code}: Any? = ${ecrireValeur(c.valeur, ECRITURE)}\n`).join('');
-  const envois = envoisCible(capture, chaineKotlin, `Configuration.SERVEUR + ${chaineKotlin(CHEMIN_RELAIS_ERREURS)}`).map((r) => {
+  const calculs = capture.calculs.map((c) => `        val ${c.code}: Any? = ${ecrireValeur(c.valeur, ECRITURE)}\n`).join('');
+  const envois = envoisCible(capture, chaineKotlin, `Configuration.SERVEUR + ${chaineKotlin(CHEMIN_RELAIS_ERREURS)}`).map((r, rang) => {
     const corps = ecrireValeur(r.corps, ECRITURE);
-    return `                try {
-                    val corps = ${r.auRelais ? `borner(${corps})` : corps}.toString()
-                    val connexion = URL(${r.adresse}).openConnection() as HttpURLConnection
-                    connexion.requestMethod = "POST"
-                    connexion.connectTimeout = 3000
-                    connexion.readTimeout = 3000
-                    connexion.doOutput = true
-                    connexion.setRequestProperty("Content-Type", "application/json")
-${r.entetes.map(([n, v]) => `                    connexion.setRequestProperty(${chaineKotlin(n)}, ${chaineKotlin(v)})\n`).join('')}                    connexion.outputStream.use { it.write(corps.toByteArray(Charsets.UTF_8)) }
-                    val reponse = connexion.responseCode
-                    connexion.disconnect()
-                    if (reponse !in 200..299) return@thread
-                } catch (_: Exception) { return@thread }`;
+    return `        if (rapport.optInt("faits") <= ${rang}) {
+            val corps = ${r.auRelais ? `borner(${corps})` : corps}.toString()
+            val connexion = URL(${r.adresse}).openConnection() as HttpURLConnection
+            val reponse = try {
+                connexion.requestMethod = "POST"
+                connexion.connectTimeout = 3000
+                connexion.readTimeout = 3000
+                // La page d'accueil d'un wifi répond par un renvoi : ce n'est pas le service, le rapport attend.
+                connexion.instanceFollowRedirects = false
+                connexion.doOutput = true
+                connexion.setRequestProperty("Content-Type", "application/json")
+${r.entetes.map(([n, v]) => `                connexion.setRequestProperty(${chaineKotlin(n)}, ${chaineKotlin(v)})\n`).join('')}                connexion.outputStream.use { it.write(corps.toByteArray(Charsets.UTF_8)) }
+                connexion.responseCode
+            } catch (_: java.io.IOException) { return false } finally { connexion.disconnect() }
+            if (reponse < 400 && reponse !in 200..299 || reponse == 408 || reponse == 429 || reponse >= 500) return false
+            // Refusé pour de bon (une clé fausse, un corps trop long) : le renvoyer ne servirait à rien.
+            if (reponse >= 400) android.util.Log.w("Humalis", "Un rapport d'erreur est refusé par le service de suivi : " + reponse)
+            rapport.put("faits", ${rang + 1})
+            remplacer(rapport)
+        }`;
   }).join('\n');
-  return `// Produit par Humalis : les erreurs fatales sont envoyées au lancement suivant.
+  return `// Produit par Humalis : une erreur se garde d'abord sur l'appareil, part tout de suite si elle le peut, sinon à la prochaine ouverture.
 package PAQUET
 
 import android.content.Context
@@ -70,7 +80,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-${(calculs + envois).includes('UUID.') ? 'import java.util.UUID\n' : ''}import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+${(calculs + envois).includes('UUID.') ? 'import java.util.UUID\n' : ''}
 
 object CaptureErreurs {
     private const val fichier = "humalis_capture_erreurs"
@@ -108,61 +120,105 @@ ${MASQUES.map(([motif, remplacement, casse]) => `        .replace(Regex(${chaine
     }
 
 ${outils(calculs + envois)}
+    /** Les rapports qui attendent de partir, le plus ancien d'abord ; ils survivent à l'application. */
+    private lateinit var preferences: android.content.SharedPreferences
+    private lateinit var application: Context
+    private val envoi = Executors.newSingleThreadExecutor { Thread(it, "humalis-capture-erreurs").apply { isDaemon = true } }
+
+    private fun lire(): List<JSONObject> = try {
+        val liste = JSONArray(preferences.getString("attente", null) ?: "[]")
+        (0 until liste.length()).mapNotNull { liste.optJSONObject(it) }
+    } catch (_: Exception) { emptyList() }
+
+    private fun ecrire(rapports: List<JSONObject>) { preferences.edit().putString("attente", JSONArray(rapports).toString()).commit() }
+    private fun remplacer(rapport: JSONObject) = synchronized(this) { ecrire(lire().map { if (it.optString("numero") == rapport.optString("numero")) rapport else it }) }
+    private fun retirer(rapport: JSONObject) = synchronized(this) { ecrire(lire().filter { it.optString("numero") != rapport.optString("numero") }) }
+
+    /** La même erreur, trois fois par minute au plus : une minuterie qui échoue ne remplit pas la file. */
+    private fun tropSouvent(rapport: JSONObject): Boolean {
+        val cle = rapport.optString("message") + "|" + rapport.optString("pile").lineSequence().firstOrNull()
+        val maintenant = System.currentTimeMillis()
+        val debut = preferences.getLong("minute", 0)
+        val compte = if (preferences.getString("cle", null) == cle && maintenant - debut in 0..59_999) preferences.getInt("compte", 0) else 0
+        if (compte >= 3) return true
+        preferences.edit().putString("cle", cle).putLong("minute", if (compte == 0) maintenant else debut).putInt("compte", compte + 1).commit()
+        return false
+    }
+
+    /** Le rapport sur l'appareil d'abord : ce qui suit peut ne jamais arriver. */
+    private fun garder(exception: Throwable) {
+        try {
+            val rapport = JSONObject().apply {
+                put("numero", java.util.UUID.randomUUID().toString())
+                put("date", instant())
+                put("message", nettoyer(exception.message))
+                put("type", nettoyer(exception.javaClass.simpleName.ifEmpty { exception.javaClass.name }, ${LIMITES_RAPPORT.type}))
+                put("pile", nettoyer(HumalisLignes.pile(exception)))
+                put("appels", appelsDe(exception))
+                put("ligne", HumalisLignes.ligne(exception))
+                put("page", nettoyer(page))
+                put("version", try { application.packageManager.getPackageInfo(application.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
+                put("plateforme", "android")
+            }
+            synchronized(this) { if (!tropSouvent(rapport)) ecrire((lire() + rapport).takeLast(${FILE_ENVOIS_MAX})) }
+        } catch (_: Throwable) { /* La capture ne doit rien ajouter à l'erreur. */ }
+    }
+
+    /** Vrai : le rapport est parti, ou refusé pour de bon. Faux : il attend la prochaine fois. */
+    private fun envoyer(rapport: JSONObject): Boolean {
+${calculs}${envois}
+        return true
+    }
+
+    /** Un rapport ne quitte l'appareil qu'une fois reçu ; sans réseau, les suivants attendent avec lui. */
+    private fun toutEnvoyer() {
+        try {
+            while (true) {
+                val rapport = synchronized(this) { lire().firstOrNull() } ?: return
+                if (!envoyer(rapport)) return
+                retirer(rapport)
+            }
+        } catch (_: Throwable) { /* La capture ne doit pas faire tomber l'application. */ }
+    }
+
     fun installer(contexte: Context) {
         synchronized(this) {
             if (installe) return
             installe = true
-        }
-        val preferences = contexte.getSharedPreferences(fichier, Context.MODE_PRIVATE)
-        fun garder(exception: Throwable) {
-            try {
-                val rapport = JSONObject().apply {
-                    put("date", instant())
-                    put("message", nettoyer(exception.message))
-                    put("type", nettoyer(exception.javaClass.simpleName.ifEmpty { exception.javaClass.name }, ${LIMITES_RAPPORT.type}))
-                    put("pile", nettoyer(HumalisLignes.pile(exception)))
-                    put("appels", appelsDe(exception))
-                    put("ligne", HumalisLignes.ligne(exception))
-                    put("page", nettoyer(page))
-                    put("version", try { contexte.packageManager.getPackageInfo(contexte.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
-                }
-                preferences.edit().putString("en_attente", rapport.toString()).commit()
-            } catch (_: Exception) { }
+            application = contexte.applicationContext ?: contexte
+            preferences = application.getSharedPreferences(fichier, Context.MODE_PRIVATE)
+            // La version d'avant ne gardait qu'un rapport, sous un autre nom.
+            preferences.getString("en_attente", null)?.let { lu ->
+                if (lu.length <= 262_144) try {
+                    val ancien = JSONObject(lu).put("numero", java.util.UUID.randomUUID().toString()).put("plateforme", "android")
+                    for (champ in listOf("message", "pile", "ligne", "page", "version")) ancien.put(champ, nettoyer(ancien.optString(champ)))
+                    ancien.put("type", nettoyer(ancien.optString("type").ifEmpty { "Erreur" }, ${LIMITES_RAPPORT.type}))
+                    if (ancien.optString("date").isEmpty()) ancien.put("date", instant())
+                    ecrire(lire() + ancien)
+                } catch (_: Exception) { }
+                preferences.edit().remove("en_attente").commit()
+            }
         }
         // Une action qui échoue sans fermer l'application : signalée aussi.
-        ErreursRattrapees.signaler = { garder(it) }
+        ErreursRattrapees.signaler = { garder(it); envoi.execute { toutEnvoyer() } }
         val ancien = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { fil, exception ->
             garder(exception)
+            // Deux secondes pour partir : une application qui se ferme dès l'ouverture n'aurait jamais d'autre occasion.
+            try { envoi.submit { toutEnvoyer() }.get(2, TimeUnit.SECONDS) } catch (_: Throwable) { }
             ancien?.uncaughtException(fil, exception)
         }
-        thread(name = "humalis-capture-erreurs") {
-            val brut = synchronized(this) {
-                val lu = preferences.getString("en_attente", null)
-                if (lu != null) preferences.edit().remove("en_attente").apply()
-                lu
-            } ?: return@thread
-            if (brut.length > 262_144) return@thread
-            try {
-                val rapport = JSONObject(brut)
-                for (champ in listOf("message", "pile", "ligne", "page", "version")) {
-                    if (rapport.has(champ)) rapport.put(champ, nettoyer(rapport.optString(champ)))
-                }
-                if (rapport.has("type")) rapport.put("type", nettoyer(rapport.optString("type"), ${LIMITES_RAPPORT.type}))
-                // Un rapport gardé par une version d'avant n'a ni type ni date.
-                if (rapport.optString("type").isEmpty()) rapport.put("type", "Erreur")
-                if (rapport.optString("date").isEmpty()) rapport.put("date", instant())
-                rapport.put("plateforme", "android")
-                val cle = rapport.optString("message") + "|" + rapport.optString("pile").lineSequence().firstOrNull()
-                val maintenant = System.currentTimeMillis()
-                val precedent = preferences.getString("cle", null)
-                val debut = preferences.getLong("minute", 0)
-                val compte = if (precedent == cle && maintenant - debut < 60_000) preferences.getInt("compte", 0) else 0
-                if (compte >= 3) return@thread
-${calculs}${envois}
-                preferences.edit().putString("cle", cle).putLong("minute", if (compte == 0) maintenant else debut).putInt("compte", compte + 1).apply()
-            } catch (_: Exception) { /* La capture ne doit pas faire tomber l'application. */ }
-        }
+        envoi.execute { toutEnvoyer() }
+        // De retour devant la personne : ce qui attendait le réseau repart.
+        (application as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activite: android.app.Activity) { envoi.execute { toutEnvoyer() } }
+            override fun onActivityCreated(activite: android.app.Activity, etat: android.os.Bundle?) {}
+            override fun onActivityResumed(activite: android.app.Activity) {}
+            override fun onActivityPaused(activite: android.app.Activity) {}
+            override fun onActivityStopped(activite: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activite: android.app.Activity, etat: android.os.Bundle) {}
+            override fun onActivityDestroyed(activite: android.app.Activity) {}
+        })
     }
 }
 `;

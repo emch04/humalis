@@ -763,8 +763,12 @@ object HumalisLignes {
         erreur.cause?.let { append("\\nCaused by: ").append(pile(it)) }
     }
 
+    private var installe = false
+
     /** Une erreur non rattrapée est écrite dans Logcat avec sa ligne Humalis, puis suit son chemin habituel. */
     fun installer(contexte: Context) {
+        if (installe) return
+        installe = true
         HumalisNotes.actif = (contexte.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val ancien = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { fil, erreur ->

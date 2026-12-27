@@ -48,7 +48,7 @@ describe('une règle lit le sens de l’écran', () => {
     expect(apple).toContain('static let orientation = true');
     expect(apple).toMatch(/PlagesDessinees\.orientation \? debut \* 2 \+ \(taille\.height >= taille\.width \? 1 : 0\) : debut/);
     expect(android).toContain('const val orientation = true');
-    expect(android).toMatch(/if \(StylesDessines\.orientation\) debut \* 2 \+ \(if \(debout\) 1 else 0\) else debut/);
+    expect(android).toMatch(/if \(StylesDessines\.orientation\) debut \* 2 \+ \(if \(hauteur >= largeur\) 1 else 0\) else debut/);
     expect(windows).toContain('Dessin.Orientation = true;');
     expect(windows).toMatch(/Orientation \? debut \* 2 \+ \(fenetre\.Height >= fenetre\.Width \? 1 : 0\) : debut/);
   });

@@ -1,3 +1,4 @@
+import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { reposDuBord } from '../commun/largeur-native.js';
@@ -742,6 +743,23 @@ ${nomApplication(nom)}.exe --desinstaller
 ` : ''}`;
 }
 
+/** Les espaces de noms de .NET et d'Humalis que le code produit cite. */
+const ESPACES_PRIS = ['System', 'Windows', 'Microsoft', 'Humalis'];
+
+/**
+ * Une application nommée comme une pièce d'Humalis (« chemins », « messages », « session ») : son espace de noms cacherait cette pièce,
+ * et le projet ne se construirait pas. Seul cet espace change ; le programme et le fichier .exe gardent leur nom.
+ */
+function avecNomLibre(fichiers: Map<string, string>, app: string): void {
+  const type = new RegExp(`\\b(?:class|struct|interface|enum|record|delegate \\S+)\\s+${app}\\b`);
+  if (!ESPACES_PRIS.includes(app) && ![...fichiers].some(([nom, code]) => nom.endsWith('.cs') && typeof code === 'string' && type.test(code))) return;
+  for (const [nom, code] of fichiers) {
+    if (typeof code !== 'string') continue;
+    if (nom.endsWith('.cs')) fichiers.set(nom, code.replace(new RegExp(`^(namespace|using) ${app};`, 'gm'), `$1 ${app}Application;`));
+    else if (nom.endsWith('.csproj')) fichiers.set(nom, code.replace(`<RootNamespace>${app}</RootNamespace>`, `<RootNamespace>${app}Application</RootNamespace>`));
+  }
+}
+
 export function genererProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
   return avecTon(complete.site?.ton, complete, options, produireProjetWindows);
 }
@@ -811,6 +829,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
       const { composant, vue, exact, classe, recues } = demandes[i]!;
       fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact, recues).generer(app));
     }
+    partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.classe, `Composants/${d.classe}.cs`])));
     fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
     fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
@@ -920,7 +939,7 @@ ${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineC
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Orientation = ${css.aDuPortrait};\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
+${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Hauteurs = new double[] { ${css.debutsDesHauteurs('windows').join(', ')} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Orientation = ${css.aDuPortrait};\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };
@@ -1310,7 +1329,7 @@ internal static class InitTexturesKtx2Humalis
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
-  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain, formes.actives));
   // Le paquet du Microsoft Store : son manifeste et ses images, que « humalis paquet-magasin » complète.
   const filme = avecReunion || /\bEnregistrement\.Media\("video"/.test(codePages);
   fichiers.set('magasin/AppxManifest.xml', manifesteMagasin(application, { executable: app, nomAffiche, identifiant, micro: filme || avecEnregistrement || avecDictee || enDirect, camera: filme }));
@@ -1338,6 +1357,7 @@ internal static class InitTexturesKtx2Humalis
   if (secrets.length) for (const [nom, contenu] of fichiers) {
     if (typeof contenu === 'string' && nom.endsWith('.cs')) fichiers.set(nom, contenu.replace('        PersonnePartie?.Invoke();\n', () => `        PersonnePartie?.Invoke();\n        foreach (var secret in new[] { ${secrets.join(', ')} }) Coffre.Ecrire(secret, "null");\n`));
   }
+  avecNomLibre(fichiers, app);
   return { fichiers, diagnostics, moteurs };
 }
 

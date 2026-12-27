@@ -74,7 +74,7 @@ describe('un onglet a un nom traduit et un badge', () => {
     it('une application dessinée : la barre flotte, seulement sur ses onglets et au téléphone', () => {
       expect(dessinee.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
       const app = lire(dessinee.fichiers as never, 'MainActivity.kt');
-      expect(app).toMatch(/val barreVisible = rangOnglet >= 0 && .*screenWidthDp < 700/);
+      expect(app).toMatch(/val barreVisible = rangOnglet >= 0 && .*screenWidthDp < 700 \|\| it\.smallestScreenWidthDp < 600/);
       expect(app).toMatch(/OngletHumalis\(lus\[0\]\.first, lus\[0\]\.second, "foyer", "foyer-plein", null\)/);
       expect(app).toMatch(/LocalBarreOnglets provides if \(barreVisible\)/);
       expect(app).not.toMatch(/NavigationBar \{/);

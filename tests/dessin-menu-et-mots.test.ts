@@ -57,6 +57,13 @@ describe.each([
     expect(new Set(cles)).toEqual(new Set(['Navigation/1', 'Navigation/2']));
     expect(code(f, new RegExp(`Resultats\\w*\\.${ext}$`))).not.toMatch(new RegExp(cle.source));
   });
+  it('un menu dans une fenêtre n’en a pas : elle s’ouvre en haut sur chaque page, comme dans un navigateur', () => {
+    const c = compiler(SOURCE.replace('    quand la page se charge :', '    fenetre "Pages" :\n        bloc avec style "panneau" :\n            lien "Accueil" vers "accueil"\n            lien "Équipe" vers "equipe"\n    quand la page se charge :'));
+    expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const cles = [...genererProjetAndroid(c.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', '.menu,.panneau{overflow:auto;height:80px}']]) }).fichiers.values()].flatMap((f) => [...String(f).matchAll(/, menu = "([^"]+)"/g)].map((m) => m[1]));
+    // Le cadre et son menu, comme sans la fenêtre ; rien pour le panneau.
+    expect([...new Set(cles)].sort()).toEqual(['Navigation/1', 'Navigation/2']);
+  });
 });
 
 it('chaque application range la place au geste, et la retrouve à l’ouverture', () => {

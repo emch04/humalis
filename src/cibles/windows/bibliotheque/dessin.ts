@@ -237,6 +237,8 @@ public static class Dessin
 
     /// <summary>Le début de chaque plage de largeur ; « sombre » : une règle change en mode sombre.</summary>
     public static double[] Plages = { 0 };
+    /// <summary>Le début de chaque plage de hauteur (« max-height »), de la plus haute à la plus basse.</summary>
+    public static double[] Hauteurs = { 0 };
     public static bool Sombre;
     private static readonly Signal variante = new(0.0);
     /// <summary>« (orientation: portrait) » : une règle change quand la fenêtre est au moins aussi haute que large.</summary>
@@ -245,7 +247,10 @@ public static class Dessin
     {
         var debut = Math.Max(0, Array.FindLastIndex(Plages, d => d <= fenetre.Width));
         var plage = Orientation ? debut * 2 + (fenetre.Height >= fenetre.Width ? 1 : 0) : debut;
-        variante.Ecrire((double)(Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage));
+        var suite = Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage;
+        // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
+        var rang = Math.Max(0, Array.FindIndex(Hauteurs, h => h <= fenetre.Height));
+        variante.Ecrire((double)(rang * Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1) + suite));
     }
     public static StyleDessine varianteHumalis(params StyleDessine[] styles) => styles[Math.Min(styles.Length - 1, (int)V.N(variante.Lire()))];
     /// <summary>Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre.</summary>

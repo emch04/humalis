@@ -813,13 +813,19 @@ package PAQUET
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -846,14 +852,23 @@ fun VueWebHumalis(adresse: String, description: String, modifier: Modifier = Mod
         return
     }
     val suivi = rememberUpdatedState(quandAdresseChange)
-    AndroidView(
+    var arrets by remember(url) { mutableIntStateOf(0) }
+    if (arrets > 2) {
+        Text("Cette page s’est arrêtée.", modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    key(arrets) { AndroidView(
         factory = { contexte ->
             WebView(contexte).apply {
                 // Les sites en ont besoin : leurs scripts et leur stockage. Aucune interface JavaScript n'est exposée.
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 CookieManager.getInstance().setAcceptCookie(true)
                 webViewClient = object : WebViewClient() {
+                    // Le site est tombé (trop de mémoire, une page piégée) : sans réponse, Android fermerait toute l'application.
+                    override fun onRenderProcessGone(vue: WebView, detail: RenderProcessGoneDetail): Boolean { arrets++; return true }
                     private var derniere: String? = null
                     private fun signaler(nouvelle: String?) {
                         if (nouvelle == null || nouvelle == derniere || nouvelle == "about:blank") return
@@ -873,8 +888,10 @@ fun VueWebHumalis(adresse: String, description: String, modifier: Modifier = Mod
             }
         },
         update = { vue -> if (vue.tag != url) { vue.tag = url; vue.loadUrl(url) } },
+        // Quittée, la page s'arrête : son son et ses scripts continueraient sans elle.
+        onRelease = { vue -> vue.stopLoading(); vue.destroy() },
         modifier = modifier.semantics { contentDescription = description },
-    )
+    ) }
 }
 
 /** Le document avec sa politique en tête (après « <!doctype … » s'il y en a un) : rien ne se charge ni ne part. */
@@ -892,7 +909,9 @@ fun documentIsoleHumalis(html: String, scripts: Boolean): String {
 @Composable
 fun VueDocumentHumalis(contenu: String, description: String, scripts: Boolean = false, modifier: Modifier = Modifier) {
     val document = documentIsoleHumalis(contenu, scripts)
-    AndroidView(
+    var arrets by remember(document) { mutableIntStateOf(0) }
+    if (arrets > 2) return
+    key(arrets) { AndroidView(
         factory = { contexte ->
             WebView(contexte).apply {
                 settings.javaScriptEnabled = scripts
@@ -903,13 +922,15 @@ fun VueDocumentHumalis(contenu: String, description: String, scripts: Boolean = 
                 webViewClient = object : WebViewClient() {
                     // Un lien ou un script du document n'ouvre rien : le document reste à sa place.
                     override fun shouldOverrideUrlLoading(vue: WebView, demande: WebResourceRequest): Boolean = true
+                    override fun onRenderProcessGone(vue: WebView, detail: RenderProcessGoneDetail): Boolean { arrets++; return true }
                 }
                 tag = document
                 loadDataWithBaseURL(null, document, "text/html", "utf-8", null)
             }
         },
         update = { vue -> if (vue.tag != document) { vue.tag = document; vue.loadDataWithBaseURL(null, document, "text/html", "utf-8", null) } },
+        onRelease = { vue -> vue.destroy() },
         modifier = modifier.semantics { contentDescription = description },
-    )
+    ) }
 }
 `;

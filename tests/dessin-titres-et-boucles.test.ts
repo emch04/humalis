@@ -41,11 +41,11 @@ const application = (source: string) => {
   return lue!;
 };
 const fichiers = (source: string) => [...genererProjetAndroid(application(source), options).fichiers].map(([c, t]) => [c, String(t)] as const);
-/** Le style JSON de chaque nom « sN » de la table. */
+/** Le style JSON de chaque numéro de la table. */
 const table = (source: string) => {
   const styles = fichiers(source).find(([c]) => c.endsWith('StylesDessines.kt'))![1];
   const lignes = [...styles.matchAll(/^ {8}"(.*)",$/gm)].map((m) => JSON.parse(m[1]!.replaceAll('\\"', '"')) as { t?: number; d?: string });
-  return new Map([...styles.matchAll(/val (s\d+): StyleDessine get\(\) = lire\((\d+)\)/g)].map((m) => [m[1]!, lignes[Number(m[2])]!]));
+  return new Map(lignes.map((l, i) => [String(i), l]));
 };
 
 describe('page dessinée : titres et boucles', () => {
@@ -54,15 +54,15 @@ describe('page dessinée : titres et boucles', () => {
     const taille = (texte: string) => {
       const code = fichiers(TITRES).map(([, c]) => c).find((c) => c.includes(`"${texte}"`) && c.includes('TexteDessine('))!;
       const avant = code.slice(0, code.indexOf(`"${texte}"`));
-      return t.get([...avant.matchAll(/StylesDessines\.(s\d+)/g)].at(-1)![1]!)!.t;
+      return t.get([...avant.matchAll(/StylesDessines\.s\((\d+)\)/g)].at(-1)![1]!)!.t;
     };
     expect(['Carte un', 'Carte deux', 'Page un', 'Page deux'].map(taille)).toEqual([31, 17, 31, 17]);
   });
 
   const cadre = (condition: string) => {
     const t = table(boucle(condition));
-    const ligne = fichiers(boucle(condition)).find(([c]) => c.endsWith('PageAccueil.kt'))![1].split('\n').find((l) => [...l.matchAll(/StylesDessines\.(s\d+)/g)].some((m) => t.get(m[1]!)?.d === 'grid'));
-    return ligne?.replace(/StylesDessines\.(s\d+)/g, (_, s: string) => t.get(s)!.d!) ?? '';
+    const ligne = fichiers(boucle(condition)).find(([c]) => c.endsWith('PageAccueil.kt'))![1].split('\n').find((l) => [...l.matchAll(/StylesDessines\.s\((\d+)\)/g)].some((m) => t.get(m[1]!)?.d === 'grid'));
+    return ligne?.replace(/StylesDessines\.s\((\d+)\)/g, (_, s: string) => t.get(s)!.d!) ?? '';
   };
   it('« :has(…) » suit une condition écrite dans une boucle', () => {
     expect(cadre('lieu est different de ""')).toMatch(/if \(!egal\(lieu, ""\)\) [^;]*flex[^;]* else [^;]*grid/);

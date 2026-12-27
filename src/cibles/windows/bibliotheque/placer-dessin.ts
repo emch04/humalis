@@ -44,6 +44,21 @@ public static class MotsDessin
 /// </summary>
 public static class LettresDessin
 {
+    /// <summary>
+    /// Ce texte peut-il se poser lettre à lettre ? Un accent écrit à part (« e » puis « ́ », comme les noms de fichiers d'un Mac) rejoint
+    /// d'abord sa lettre. Null : un accent reste seul, ou l'écriture lie ses lettres ou va de droite à gauche (arabe, hébreu, hindi…) ;
+    /// WPF pose alors le texte lui-même.
+    /// </summary>
+    public static string? Posable(string t)
+    {
+        if (t.Any(char.IsSurrogate)) return null;
+        var uni = t.All(char.IsAscii) ? t : t.Normalize(System.Text.NormalizationForm.FormC);
+        return uni.All(Seule) ? uni : null;
+        static bool Seule(char c) =>
+            c is not ((>= (char)0x0590 and < (char)0x10A0) or (>= (char)0x1700 and < (char)0x1D00) or (>= (char)0xA800 and < (char)0xAC00) or (>= (char)0xFB1D and < (char)0xFF00))
+            && char.GetUnicodeCategory(c) is not (System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark or System.Globalization.UnicodeCategory.Format);
+    }
+
     public static double[] Avances(string t, double taille, double ecart, Func<char, double> avance, Func<char, char, double> crenage)
     {
         var a = new double[t.Length];

@@ -1,7 +1,9 @@
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
+import { VERROUILLAGE_KT } from './verrouillage.js';
 import { vibrationKt } from './vibration.js';
+import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
@@ -242,21 +244,38 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
   e.ligne();
   e.ligne('import androidx.compose.ui.text.font.FontFamily');
   e.ligne();
-  // Un style se lit la première fois qu'une page le montre ; par paquets, pour la taille qu'Android permet à une classe.
+  // Un style se lit la première fois qu'une page le montre, par son numéro dans des paquets de textes. Une fonction par style remplissait
+  // la classe : une application de dix-huit mille styles dépassait la limite de Java et ne se construisait plus.
   const parPaquet = 400;
-  for (let i = 0; i * parPaquet < table.length; i++) {
-    e.bloc(`private object TextesDesStyles${i} {`, () => {
-      e.bloc('val tous = arrayOf(', () => { for (const { json } of table.slice(i * parPaquet, (i + 1) * parPaquet)) e.ligne(`${chaineKotlin(json)},`); }, ')');
-    });
-  }
+  const paquets = (nom: string, textes: string[]) => {
+    for (let i = 0; i * parPaquet < textes.length; i++) {
+      e.bloc(`private object ${nom}${i} {`, () => {
+        e.bloc('val tous = arrayOf(', () => { for (const texte of textes.slice(i * parPaquet, (i + 1) * parPaquet)) e.ligne(`${chaineKotlin(texte)},`); }, ')');
+      });
+    }
+  };
+  const texteDu = (nom: string, textes: string[]) => (textes.length === 0 ? '""' : `when (i / ${parPaquet}) { ${Array.from({ length: Math.ceil(textes.length / parPaquet) }, (_, i) => `${i} -> ${nom}${i}.tous[i % ${parPaquet}]`).join('; ')}; else -> "" }`);
+  const textes = table.map(({ json }) => json);
+  // « 0,3:s12,s7|0:v4 » : à partir de quelle plage de largeur chaque style vaut, en clair, puis en sombre.
+  const choix = css.choixNommes.map(({ themes }) => themes.map((t) => `${t.debuts.join(',')}:${t.styles.join(',')}`).join('|'));
+  table.forEach(({ nom }, i) => { if (nom !== `s${i}`) throw new Error(`Le style ${nom} n'est pas à sa place.`); });
+  css.choixNommes.forEach(({ nom }, i) => { if (nom !== `v${i}`) throw new Error(`Le choix ${nom} n'est pas à sa place.`); });
+  paquets('TextesDesStyles', textes);
+  paquets('TextesDesChoix', choix);
   e.bloc('object StylesDessines {', () => {
     e.ligne(`private val lus = arrayOfNulls<StyleDessine>(${table.length})`);
-    e.ligne(`private fun lire(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(when (i / ${parPaquet}) { ${Array.from({ length: Math.ceil(table.length / parPaquet) }, (_, i) => `${i} -> TextesDesStyles${i}.tous[i % ${parPaquet}]`).join('; ')}${table.length ? '; ' : ''}else -> "{}" }).also { lus[i] = it }`);
-    table.forEach(({ nom }, i) => e.ligne(`val ${nom}: StyleDessine get() = lire(${i})`));
-    for (const { nom, themes } of css.choixNommes) e.ligne(`val ${nom}: StyleDessine get() = Dessin.choixHumalis(${themes.map((t) => `intArrayOf(${t.debuts.join(', ')}), arrayOf(${t.styles.join(', ')})`).join(', ')})`);
+    e.ligne(`private val choisis = arrayOfNulls<ChoixDessin>(${choix.length})`);
+    e.ligne(`private fun texteDuStyle(i: Int): String = ${texteDu('TextesDesStyles', textes)}`);
+    e.ligne(`private fun texteDuChoix(i: Int): String = ${texteDu('TextesDesChoix', choix)}`);
+    e.ligne('/** Un style, par son numéro. */');
+    e.ligne('fun s(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(texteDuStyle(i)).also { lus[i] = it }');
+    e.ligne('/** Un choix entre des styles, selon la largeur et le mode sombre, par son numéro. */');
+    e.ligne('fun v(i: Int): StyleDessine = Dessin.choixHumalis(choisis[i] ?: ChoixDessin.lire(texteDuChoix(i)).also { choisis[i] = it })');
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
+    e.ligne('/** Le début de chaque plage de hauteur (« max-height »), de la plus haute à la plus basse. */');
+    e.ligne(`val hauteurs = doubleArrayOf(${css.debutsDesHauteurs('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val orientation = ${css.aDuPortrait}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne(`const val floute = ${css.floute}`);
@@ -623,6 +642,7 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('super.onCreate(savedInstanceState)');
       e.ligne('Appli.contexte = applicationContext');
       e.ligne('Activite.courante = this');
+      e.ligne('IntentionRecue.nettoyer(intent)');
       if (application.misesAJourMagasin) e.ligne('MisesAJour.suivre(this)');
       // La mémoire des agents de l'appareil suit le compte dès le lancement.
       if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
@@ -653,17 +673,24 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       });
     }
     e.ligne();
+    e.ligne("/** Le mode sombre, la taille du texte : l'écran se redessine sans se refaire, et ce que la personne écrivait reste. Les barres du système suivent. */");
+    e.bloc('override fun onConfigurationChanged(neuve: android.content.res.Configuration) {', () => {
+      e.ligne('super.onConfigurationChanged(neuve)');
+      e.ligne('enableEdgeToEdge()');
+    });
+    e.ligne();
     e.bloc('override fun onDestroy() {', () => {
       e.ligne('if (Activite.courante === this) Activite.courante = null');
       e.ligne('super.onDestroy()');
     });
+    e.ligne();
+    e.ligne(application.liensProfonds ? '/** Un lien profond reçu quand l\'application est déjà ouverte : la navigation le suit. */' : '/** Ce que le système ou une autre application demande quand celle-ci est déjà ouverte. */');
+    e.bloc('override fun onNewIntent(intent: Intent) {', () => {
+      e.ligne('super.onNewIntent(intent)');
+      e.ligne('IntentionRecue.nettoyer(intent)');
+      if (application.liensProfonds) e.ligne('if (lireLien(intent)) Liens.recu = intent');
+    });
     if (application.liensProfonds) {
-      e.ligne();
-      e.ligne('/** Un lien profond reçu quand l\'application est déjà ouverte : la navigation le suit. */');
-      e.bloc('override fun onNewIntent(intent: Intent) {', () => {
-        e.ligne('super.onNewIntent(intent)');
-        e.ligne('if (lireLien(intent)) Liens.recu = intent');
-      });
       e.ligne();
       e.ligne('/** Un lien reçu : le retour d\'Apple, ou le jeton d\'un lien de mot de passe ; vrai s\'il mène à une page. */');
       e.bloc('private fun lireLien(intent: Intent?): Boolean {', () => {
@@ -705,11 +732,11 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       const ouvrirOnglet = (rang: string) => `ouvrirOngletHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), ${rang})`;
       if (onglets.length) e.ligne(`RetourEntreOngletsHumalis(nav, listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')}), actuelle)`);
       if (onglets.length && ecransDessines) {
-        // Une application dessinée : la barre flotte sur ses pages, au téléphone. Plus large, la page a sa propre navigation.
+        // Une application dessinée : la barre flotte sur ses pages, au téléphone, même tourné. Sur une tablette, la page a sa propre navigation.
         e.ligne(`val routesDesOnglets = listOf(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})`);
         e.ligne('val rangOnglet = routesDesOnglets.indexOf(actuelle)');
         if (!application.barreSurOngletsSeulement) e.ligne('var dernierOnglet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }\n        if (rangOnglet >= 0) dernierOnglet = rangOnglet');
-        e.ligne(`val barreVisible = ${application.barreSurOngletsSeulement ? 'rangOnglet >= 0 && ' : ''}androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 700 && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0`);
+        e.ligne(`val barreVisible = ${application.barreSurOngletsSeulement ? 'rangOnglet >= 0 && ' : ''}androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp < 700 || it.smallestScreenWidthDp < 600 } && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0`);
         e.ligne('val pageSousLaBarre = rememberPageSousLaBarre()');
         e.ligne('Scaffold { marges ->');
       } else if (onglets.length) {
@@ -1079,19 +1106,72 @@ function avantLaPremierePage(activite: string, lignes: string[]): string {
   return activite.replace(lancement, () => `${lignes.map((l) => `\n        ${l}`).join('')}${lancement}`);
 }
 
+/** Une ligne de l'activité déjà ouverte qui reçoit une nouvelle intention, une fois celle-ci nettoyée. */
+function enRoute(activite: string, ligne: string): string {
+  const nettoyee = '        super.onNewIntent(intent)\n        IntentionRecue.nettoyer(intent)\n';
+  if (!activite.includes(nettoyee)) throw new Error('MainActivity.kt a changé : ce qui arrive en route ne peut pas y être écrit.');
+  return activite.replace(nettoyee, () => `${nettoyee}        ${ligne}\n`);
+}
+
 /**
- * Les objets qui tiennent un état d'écran, créés à la première ligne du démarrage. Né sur un autre fil pendant que l'écran se compose,
- * un état est refusé par Compose, et l'application se ferme : cela arrivait au tout premier lancement, quand le téléphone est lent.
+ * Ce que l'activité reçoit vient souvent d'une autre application, qui peut y écrire n'importe quoi. La bibliothèque de navigation lit
+ * l'intention toute seule : ses propres clés, ou une adresse « androidx.navigation », ouvriraient n'importe quelle page avec n'importe
+ * quelles valeurs, sans passer par les liens que le programme déclare.
+ */
+const INTENTION_KT = String.raw`// Produit par Humalis : ce que le système ou une autre application demande, nettoyé avant d'être lu.
+package PAQUET
+
+import android.content.Intent
+import android.os.Bundle
+
+object IntentionRecue {
+    private val ordres = listOf("deepLinkIds", "deepLinkArgs", "deepLinkExtras", "deepLinkIntent").map { "android-support-nav:controller:" + it }
+
+    fun nettoyer(intent: Intent?) {
+        if (intent == null) return
+        try {
+            // Un contenu illisible (une classe inconnue ici) fermerait l'application à la première lecture.
+            intent.extras?.keySet()
+            for (cle in ordres) intent.removeExtra(cle)
+        } catch (e: RuntimeException) {
+            intent.replaceExtras(null as Bundle?)
+        }
+        if (intent.data?.encodedAuthority?.equals("androidx.navigation", ignoreCase = true) == true) intent.data = null
+    }
+}
+`;
+
+/**
+ * Ce que chaque processus de l'application prépare avant tout : son contexte, puis les objets qui tiennent un état d'écran. Né sur un
+ * autre fil pendant que l'écran se compose, un état est refusé par Compose, et l'application se ferme : cela arrivait au tout premier
+ * lancement, quand le téléphone est lent. Le système la réveille aussi sans l'ouvrir (un widget, une tâche de fond, une notification) :
+ * c'est donc le processus qui prépare, pas seulement la première page.
  */
 function etatsPrets(fichiers: Map<string, string>, dossier: string, paquet: string): void {
   const objets: string[] = [];
   for (const [nom, code] of fichiers) {
     if (!nom.startsWith(`${dossier}/`) || !nom.endsWith('.kt')) continue;
-    for (const m of code.matchAll(/^(?:internal )?object (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm)) if (/^ {4}[^\n]*\bmutableState\w*Of\b/m.test(m[2]!)) objets.push(m[1]!);
+    for (const m of code.matchAll(/^(?:internal )?object (\w+)[^\n]*\{\n([\s\S]*?)^\}/gm)) if (/^ {4}[^\n]*(?:\bmutable\w*State\w*Of\b|\bEtatMemorise\()/m.test(m[2]!)) objets.push(m[1]!);
   }
-  if (objets.length === 0) return;
+  const preparer = objets.length > 0;
   const activite = `${dossier}/MainActivity.kt`, contexte = '        Appli.contexte = applicationContext\n', code = fichiers.get(activite);
   if (!code?.includes(contexte)) throw new Error('MainActivity.kt a changé : les états de l\'écran ne peuvent pas être créés au démarrage.');
+  fichiers.set(`${dossier}/ProcessusHumalis.kt`, `// Produit par Humalis : le processus de l'application, quelle que soit la raison qui le réveille.
+package ${paquet}
+
+import android.app.Application
+
+/** Un widget, une tâche de fond ou une notification réveille l'application sans ouvrir de page : tout est prêt pour eux aussi. */
+class ProcessusHumalis : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Appli.contexte = this
+        HumalisLignes.installer(this)
+${fichiers.has(`${dossier}/CaptureErreurs.kt`) ? '        CaptureErreurs.installer(this)\n' : ''}${preparer ? '        EtatsPrets.preparer()\n' : ''}    }
+}
+`);
+  if (!preparer) return;
+  // Pendant une restauration, Android ouvre l'activité sans ce processus : elle prépare aussi.
   fichiers.set(activite, code.replace(contexte, `${contexte}        EtatsPrets.preparer()\n`));
   fichiers.set(`${dossier}/EtatsPrets.kt`, `// Produit par Humalis : les états que l'écran lit, créés avant tout le reste.
 package ${paquet}
@@ -1235,6 +1315,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       const { composant, vue, exact: place, fonction, page, recues } = demandes[i]!;
       ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page, recues }).generer());
     }
+    partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.fonction, `${dossierCode}/${d.fonction}.kt`])));
     ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT + (widgets.length ? WIDGET_DESSINE_KT : '')));
@@ -1591,6 +1672,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
   if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
+  ecrireCode('IntentionRecue.kt', kotlin(paquet, INTENTION_KT));
   ecrireCode('Lectures.kt', kotlin(paquet, LECTURES_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
@@ -1790,7 +1872,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     }
     const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
     if (/\b(portee|vieHumalis|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
-    ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte)));
+    ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte), (application.formes?.widgets.length ?? 0) > 0));
   }
   // « preparer "accueil" » : ses lectures, sans écran, sur des copies des variables.
   if (application.preparations?.length) {
@@ -1844,10 +1926,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     // L'activité transmet ce qu'elle reçoit (raccourci, partage, fichier, commande vocale) ; la première page prête le fait.
     let code = fichiers.get(activite)!;
     code = avantLaPremierePage(code, ['if (savedInstanceState == null) FormesHumalis.recevoir(applicationContext, intent)']);
-    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n');
-    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        FormesHumalis.recevoir(applicationContext, intent)\n    }\n\n    override fun onDestroy() {');
+    code = enRoute(code, 'FormesHumalis.recevoir(applicationContext, intent)');
     code = code.replace('    override fun onDestroy() {', '    /** En passant à l\'arrière-plan : les widgets et la recherche du téléphone reprennent les dernières valeurs. */\n    override fun onStop() {\n        super.onStop()\n        FormesHumalis.quitter(applicationContext)\n    }\n\n    override fun onDestroy() {');
-    code = code.replace('        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n', '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n        LaunchedEffect(FormesHumalis.enAttente) { FormesHumalis.enAttente?.let { FormesHumalis.enAttente = null; it(nav) } }\n');
+    if (app.dessin && application.formes?.widgets.length) code = code.replace('    override fun onDestroy() {', "    /** Un widget se dessinait derrière : l'écran reprend aussitôt son thème et sa largeur. */\n    override fun onStart() {\n        ImagesDeWidgets.ceder()\n        super.onStart()\n    }\n\n    override fun onDestroy() {");
+    code = code.replace('        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n', '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n        LaunchedEffect(FormesHumalis.enAttente) { FormesHumalis.enAttente?.let { FormesHumalis.enAttente = null; portee.launch { actionHumalis { it(nav) } } } }\n');
     fichiers.set(activite, code);
   }
   // « activer notifications » : Firebase Cloud Messaging, avec les identifiants donnés par --firebase.
@@ -1859,8 +1941,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     // La notification touchée ouvre la page de son lien, l'application déjà ouverte ou non.
     ecrireCode('LienDeNotification.kt', lienDeNotificationKotlin(paquet, application, routes, routes.get(entree.nom)!.motif.split('/{')[0]!.split('?')[0]!));
     let code = avantLaPremierePage(fichiers.get(activite)!, ['NotificationsHumalis.configurer(applicationContext)', 'LienDeNotification.brancher()', 'if (savedInstanceState == null) LienDeNotification.recevoir(intent)']);
-    if (code.includes('        super.onNewIntent(intent)\n')) code = code.replace('        super.onNewIntent(intent)\n', '        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n');
-    else code = code.replace('    override fun onDestroy() {', '    override fun onNewIntent(intent: Intent) {\n        super.onNewIntent(intent)\n        LienDeNotification.recevoir(intent)\n    }\n\n    override fun onDestroy() {');
+    code = enRoute(code, 'LienDeNotification.recevoir(intent)');
     const suivie = '        val actuelle = nav.currentBackStackEntryAsState().value?.destination?.route\n';
     fichiers.set(activite, code.replace(suivie, `${suivie}        SuivreLeLien(nav, actuelle)\n`));
     if (!options.firebase) avertir(1, "« activer notifications » : sans --firebase, l'application demande la permission mais ne peut pas recevoir de notification. Compilez avec --firebase google-services.json (téléchargé depuis la console Firebase), et réglez HUMALIS_FCM_COMPTE sur le serveur.");
@@ -1878,15 +1959,22 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       avertir(application.liensProfonds.ligne, `« se connecter avec apple » sur Android : réglez APPLE_RETOUR_ANDROID=${application.liensProfonds.schema}://connexion-apple sur le serveur, et ajoutez ${serveurPublic(options.serveur)}/auth/apple/retour aux adresses de retour de l'identifiant de services (APPLE_SERVICE_ID) chez Apple.`);
     }
   }
+  // Appareil.kt explique l'appareil sans verrouillage, même quand aucune page ne le demande : les deux vont ensemble.
+  if (fichiers.has(`${dossierCode}/Appareil.kt`) && !fichiers.has(`${dossierCode}/Verrouillage.kt`)) {
+    ecrireCode('Verrouillage.kt', kotlin(paquet, VERROUILLAGE_KT));
+    donneesComptes.aTraduire.push('Verrouillage.kt');
+  }
   if (app.langues) {
     const codes = app.langues;
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
-    for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', 'Dessin.kt', 'GraphiqueDessine.kt', 'Envois.kt', 'EnvoisSources.kt', 'LecturesGardees.kt', ...donneesComptes.aTraduire]) {
-      const chemin = `${dossierCode}/${fichier}`;
-      if (!fichiers.has(chemin)) continue;
-      fichiers.set(chemin, traduireMessagesKotlin(fichiers.get(chemin)!, codes, messages));
+    // Toute la bibliothèque, sauf ce qui porte les mots du programme (ses pages, ses fonctions, ses variables, ses widgets).
+    const duProgramme = /^(Page[A-Z0-9]|Composant|VueWidget|Widget|Tuile|Boutons|Voiture|Recherche|Fonctions|Partage|Preparations|StylesDessines|HumalisLignes|Configuration)/;
+    for (const [chemin, code] of [...fichiers]) {
+      const fichier = chemin.startsWith(`${dossierCode}/`) ? chemin.slice(dossierCode.length + 1) : '';
+      if (!fichier.endsWith('.kt') || fichier.includes('/') || (duProgramme.test(fichier) && fichier !== 'PagesGardees.kt')) continue;
+      fichiers.set(chemin, traduireMessagesKotlin(code, codes, messages));
     }
   }
 
@@ -1929,8 +2017,10 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Le compilateur de Kotlin garde toute l'application en mémoire : plus elle a de fichiers, plus il lui en faut.
   const fichiersKotlin = [...fichiers.keys()].filter((f) => f.endsWith('.kt')).length;
   const memoireKotlin = fichiersKotlin > 2500 ? 8192 : fichiersKotlin > 1000 ? 6144 : app.dessin ? 4096 : undefined;
-  // R8 relit toute l'application dans Gradle lui-même : une grande lui demande aussi davantage.
-  const gradleProprietes = fichiersKotlin > 1000 ? PROPRIETES_GRADLE.replace('-Xmx2048m', '-Xmx4096m') : PROPRIETES_GRADLE;
+  // R8 relit toute l'application dans Gradle lui-même : une grande lui demande aussi davantage. Quand le démon de Kotlin échoue, Gradle
+  // recommence dans son propre processus : sans la même pile, cette seconde tentative cachait la vraie erreur derrière un débordement.
+  const grandePile = memoireKotlin ? PROPRIETES_GRADLE.replace(/^(org\.gradle\.jvmargs=-Xmx\d+m)/m, '$1 -Xss32m') : PROPRIETES_GRADLE;
+  const gradleProprietes = fichiersKotlin > 1000 ? grandePile.replace('-Xmx2048m', '-Xmx4096m') : grandePile;
   fichiers.set('gradle.properties', memoireKotlin ? `${gradleProprietes}kotlin.daemon.jvmargs=-Xmx${memoireKotlin}m -Xss32m\n` : gradleProprietes);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/regles-r8.pro', reglesR8({ matrices: utiliseMatrices(application), google: Boolean(connexions.google), iaOnnx: avecIaOnnx, iaGguf: avecIaGguf }));
@@ -1986,6 +2076,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set('.gitignore', IGNORES_GIT);
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
+  // Chaque style se lit par son numéro : « StylesDessines.s12 » demanderait une fonction par style, et une classe Java en a une limite.
+  if (app.dessin) for (const [chemin, code] of fichiers) if (chemin.endsWith('.kt') && code.includes('StylesDessines.')) fichiers.set(chemin, code.replace(/\bStylesDessines\.([sv])(\d+)\b/g, 'StylesDessines.$1($2)'));
   etatsPrets(fichiers, dossierCode, paquet);
   // Les secrets des pages partent avec la personne, même quand leur page n'est pas ouverte.
   const secrets = secretsDesPages(application).map((s) => chaineKotlin(`${app.cle}.${s.ecran}.${s.nom}`));

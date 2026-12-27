@@ -11995,8 +11995,9 @@ est passé à la fenêtre déjà ouverte.
   du clic droit : `partage.fichier` est le chemin du fichier, `partage.texte` le texte d'un
   `.txt`, `partage.lien` l'adresse d'un raccourci Internet. La compilation le rappelle.
 
-`Application.exe --desinstaller` retire tout ce que l'application a inscrit : à faire avant
-de supprimer le fichier `.exe`.
+Désinstallée par les Paramètres de Windows, l'application retire elle-même ce qu'elle a inscrit.
+Sans installateur, `Application.exe --desinstaller` le fait : à lancer avant de supprimer le
+fichier `.exe`.
 
 Sans signature de code, Windows affiche un avertissement (SmartScreen) au premier
 lancement : « Informations complémentaires », puis « Exécuter quand même ».

@@ -372,7 +372,7 @@ page "accueil" :
     const serveur = f.get('Humalis/Serveur.cs')!;
     expect(serveur).toContain('await Appel(adresse, "POST", V.FicheDe(("retour", "/")), id);');
     expect(serveur).toContain('throw new ErreurHumalis("Le paiement n\'a pas pu s\'ouvrir.");');
-    expect(f.get('Humalis/Systeme.cs')).toContain('if (!Serveur.RetourDePaiement() || Routeur.Page is not { } page) return;');
+    expect(f.get('Humalis/Systeme.cs')).toContain('if (Serveur.RetourDePaiement() && Routeur.Page is { } page) UI.Lancer(page.RelireTout);');
   });
 
   it('la connexion passe par la session ; un refus s\'affiche et arrête la suite', () => {

@@ -233,7 +233,7 @@ suspend fun Serveur.appelReussiOuGarder(adresse: String, methode: String? = null
 }
 `;
 
-export function fondKotlin(paquet: string, corps: string, envois: boolean): string {
+export function fondKotlin(paquet: string, corps: string, envois: boolean, widgets = false): string {
   return `// Produit par Humalis : ce que l'application fait quand le système la réveille (« en arriere plan : »).
 package ${paquet}
 
@@ -246,7 +246,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
-
+${/\bdelay\(/.test(corps) ? 'import kotlinx.coroutines.delay\n' : ''}
 /** Le système choisit le moment : jamais avant 15 minutes, souvent plus tard, quand le réseau est là. */
 object ArrierePlan {
     fun planifier(contexte: Context) {
@@ -261,7 +261,7 @@ class TravailHumalis(contexte: Context, reglages: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         Appli.contexte = applicationContext
         tacheArrierePlan()
-        return Result.success()
+${widgets ? '        // Ce qui vient d\'être lu se voit tout de suite sur l\'écran d\'accueil.\n        FormesHumalis.actualiser(applicationContext)\n' : ''}        return Result.success()
     }
 }
 

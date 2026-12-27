@@ -20,6 +20,7 @@ describe('un texte aux lettres espacées, sur Windows', () => {
     // Souligné : le trait suit le texte au lieu de barrer la queue des lettres.
     expect(corps('Ecrire')).toContain('LettresDessin.Morceaux(x, fin, Jambages(');
     expect(corps('Ecrire')).not.toContain('Espacement');
+    expect(PEINDRE_DESSIN_CS).toContain('if (LettresDessin.Posable(t) is not { } pose) return null;');
   });
   it.skipIf(spawnSync(dotnet, ['--version']).status !== 0)('chaque lettre avance de sa largeur, du rapprochement avec la suivante et de l’écart (exécuté)', () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-lettres-'));
@@ -35,10 +36,13 @@ foreach (var (t, ecart) in new[] { ("AVA", -0.5), ("AVA", 0.0), ("A", 2.0), ("",
 foreach (var trous in new[] { Array.Empty<(double, double)>(), new[] { (40.0, 44.0), (10.0, 14.0) }, new[] { (0.0, 5.0), (96.0, 100.0) }, new[] { (10.0, 20.0), (15.0, 30.0) } })
     Console.WriteLine("§" + string.Join(" ", LettresDessin.Morceaux(0, 100, trous, 1).Select(m => $"{m.De}-{m.A}")));
 Console.WriteLine($"§{LettresDessin.PlaceDuTrait(null, 1.4)} {LettresDessin.PlaceDuTrait(null, 5)} {LettresDessin.PlaceDuTrait(3, 1.4)}");
+// Un accent écrit à part rejoint sa lettre ; un accent resté seul, l'arabe, l'hébreu et le hindi reviennent à WPF.
+foreach (var t in new[] { "Prix : 5 €", "e\\u0301te\\u0301", "Z\\u0337\\u0322", "\\u0645\\u0631\\u062d", "\\u05e2\\u05d1", "\\u0939\\u093f", "a\\u200db", "\\ud83d\\ude00", "\\ud83d", "Привет", "日本" })
+    Console.WriteLine("§" + (LettresDessin.Posable(t) is { } p ? $"{p.Length}" : "WPF"));
 `);
       const r = spawnSync(dotnet, ['run', '--project', join(d, 'Essai.csproj'), '-v', 'q', '-p:UseSharedCompilation=false'], { encoding: 'utf8', timeout: 230_000 });
       expect(r.status, r.stdout + r.stderr).toBe(0);
-      expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual(['5.50|5.50|6.50', '6.00|6.00|7.00', '9.00', '', '0-100', '0-9 15-39 45-100', '6-95', '0-9 31-100', '1 3 3']);
+      expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual(['5.50|5.50|6.50', '6.00|6.00|7.00', '9.00', '', '0-100', '0-9 15-39 45-100', '6-95', '0-9 31-100', '1 3 3', '10', '3', 'WPF', 'WPF', 'WPF', 'WPF', 'WPF', 'WPF', 'WPF', '6', '2']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 240_000);
 });

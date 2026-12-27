@@ -328,9 +328,26 @@ fun copierRecu(contexte: Context, adresse: Uri): File? {
     val dossier = File(contexte.cacheDir, "humalis-recus").apply { mkdirs() }
     val copie = File(dossier, UUID.randomUUID().toString().take(8) + "-" + nom.replace(Regex("[^A-Za-z0-9._-]"), "_"))
     return try {
-        (resolveur.openInputStream(adresse) ?: return null).use { entree -> copie.outputStream().use { entree.copyTo(it) } }
+        (resolveur.openInputStream(adresse) ?: return null).use { entree ->
+            copie.outputStream().use { sortie ->
+                val tampon = ByteArray(64 * 1024)
+                var depuis = 0L
+                while (true) {
+                    val lus = entree.read(tampon)
+                    if (lus < 0) break
+                    sortie.write(tampon, 0, lus)
+                    depuis += lus
+                    // Un envoi sans fin ne remplit pas l'appareil : il lui reste toujours cent mégaoctets.
+                    if (depuis >= 16_000_000L) {
+                        depuis = 0L
+                        if (dossier.usableSpace < 100_000_000L) throw java.io.IOException("plus de place")
+                    }
+                }
+            }
+        }
         copie
     } catch (e: Exception) {
+        copie.delete()
         null
     }
 }
@@ -365,7 +382,8 @@ fun lireFichierOuvert(contexte: Context, adresse: Uri): Map<String, Any?>? {
     val nom = nomRecu(copie)
     val type = typeRecu(contexte, adresse, nom)
     val texteLisible = type.startsWith("text/") || type in setOf("application/json", "application/xml", "application/csv")
-    val contenu = if (texteLisible) copie.readText() else Base64.encodeToString(copie.readBytes(), Base64.NO_WRAP)
+    // Au-delà de dix mégaoctets, le programme se sert du chemin : le contenu ne tiendrait pas en mémoire.
+    val contenu = if (copie.length() > 10_000_000L) "" else if (texteLisible) copie.readText() else Base64.encodeToString(copie.readBytes(), Base64.NO_WRAP)
     return fiche("nom" to nom, "type" to type, "contenu" to contenu, "chemin" to copie.absolutePath)
 }
 `;
@@ -393,6 +411,8 @@ object HorsPage {
                 Messages.enCours.remove(m)
             }
         }
+        // Rien ne passera à l'arrière-plan pour le faire : les widgets reprennent tout de suite les valeurs changées.
+        if (Activite.courante == null) FormesHumalis.actualiser(contexte.applicationContext)
     }
 }
 `;
@@ -455,6 +475,8 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     e.ligne(`package ${paquet}`);
     e.ligne();
     for (const i of imports) e.ligne(`import ${i}`);
+    // « attendre 2 secondes » dans une tuile, un partage reçu, un bouton…
+    if (/\bdelay\(/.test(corps) && !imports.includes('kotlinx.coroutines.delay')) e.ligne('import kotlinx.coroutines.delay');
     return `${e.texte()}\n${corps.replace(/^\n+/, '')}`;
   };
 
@@ -697,8 +719,10 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     fonctions.ligne('}');
     fonctions.ligne();
     receptions.bloc('if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {', () => {
-      receptions.ligne('val partage = lirePartage(contexte, intent)');
-      receptions.ligne('enAttente = { nav -> partageRecu(nav, partage) }');
+      receptions.bloc('portee.launch {', () => {
+        receptions.ligne('val partage = withContext(Dispatchers.IO) { lirePartage(contexte, intent) }');
+        receptions.ligne('enAttente = { nav -> partageRecu(nav, partage) }');
+      });
       receptions.ligne('return');
     });
     sortie.activite += `
@@ -1169,20 +1193,24 @@ ${tableaux.map((t) => `    <string-array name="${t.nom}">\n${t.valeurs.map((v) =
       e.ligne('val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)');
       e.ligne();
       e.bloc('fun recevoir(contexte: Context, intent: Intent?) {', () => {
-        e.ligne('if (intent == null) return');
+        e.ligne("if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return");
         e.bloc('intent.getStringExtra("humalis.page")?.let { route ->', () => {
           e.ligne('intent.removeExtra("humalis.page")');
-          e.ligne('enAttente = { nav -> allerVers(nav, route) }');
+          e.ligne("// Une autre application peut écrire n'importe quelle page ici : une page inconnue n'ouvre rien.");
+          e.ligne('enAttente = { nav -> try { allerVers(nav, route) } catch (e: IllegalArgumentException) { } }');
           e.ligne('return');
         });
         const r = receptions.texte().trimEnd();
         if (r) r.split('\n').forEach((l) => e.ligne(l));
       });
       e.ligne();
-      e.ligne('/** L\'application passe à l\'arrière-plan : les widgets et la recherche du téléphone reprennent les dernières valeurs. */');
-      e.bloc('fun quitter(contexte: Context) {', () => {
-        if (quitter.length) e.ligne(`portee.launch { try { ${ctx.dessine && f?.widgets.length ? 'ImagesDeWidgets.refaire(); ' : ''}${quitter.join('; ')} } catch (e: Exception) { } }`);
+      e.ligne('/** Les widgets et la recherche du téléphone reprennent les dernières valeurs. */');
+      e.bloc('suspend fun actualiser(contexte: Context) {', () => {
+        if (quitter.length) e.ligne(`try { ${ctx.dessine && f?.widgets.length ? 'ImagesDeWidgets.refaire(); ' : ''}${quitter.join('; ')} } catch (e: Exception) { }`);
       });
+      e.ligne();
+      e.ligne('/** L\'application passe à l\'arrière-plan. */');
+      e.ligne('fun quitter(contexte: Context) { portee.launch { actualiser(contexte) } }');
     });
     const corps = [e.texte(), [...lectures].join(''), avecHorsPage ? HORS_PAGE_KT : '', fonctions.texte()].join('');
     ctx.ecrireCode('Formes.kt', kt('les formes de l\'application (raccourcis, partage, fichiers, commandes vocales)', [...IMPORTS_FORMES, ...(f?.widgets.length ? ['androidx.glance.appwidget.updateAll'] : [])], corps));

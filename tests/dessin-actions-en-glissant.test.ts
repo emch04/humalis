@@ -146,9 +146,9 @@ ${autre ? '        sinon :\n            bloc avec style "calme" :\n             
       return String([...(g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) }).fichiers].find(([c]) => c.endsWith(fichier))![1]);
     };
     expect(page(genererProjetApple, 'PageAccueil.swift', false)).toMatch(/ActionsEnGlissantHumalis\((varianteHumalis\([^)]*\)|StylesDessines\.s\d+), /);
-    expect(page(genererProjetAndroid, 'PageAccueil.kt', false)).toMatch(/GlisserDessine\((Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+), /);
+    expect(page(genererProjetAndroid, 'PageAccueil.kt', false)).toMatch(/GlisserDessine\((Dessin\.varianteHumalis\((?:[^()]|\(\d+\))*\)|StylesDessines\.s\(\d+\)), /);
     expect(page(genererProjetApple, 'PageAccueil.swift', true)).toMatch(/ActionsEnGlissantHumalis\(\([^\n]*lue[^\n]* \? (varianteHumalis\([^)]*\)|StylesDessines\.s\d+) : (varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
-    expect(page(genererProjetAndroid, 'PageAccueil.kt', true)).toMatch(/GlisserDessine\(\(if \([^\n]*lue[^\n]*\) (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+) else (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
+    expect(page(genererProjetAndroid, 'PageAccueil.kt', true)).toMatch(/GlisserDessine\(\(if \([^\n]*lue[^\n]*\) (Dessin\.varianteHumalis\((?:[^()]|\(\d+\))*\)|StylesDessines\.s\(\d+\)) else (Dessin\.varianteHumalis\((?:[^()]|\(\d+\))*\)|StylesDessines\.s\(\d+\))\), /);
   });
   it('une ligne qui change au survol : le geste prend son style au repos, l’état n’existe que dans la ligne', () => {
     const page = (g: unknown, fichier: string) => {

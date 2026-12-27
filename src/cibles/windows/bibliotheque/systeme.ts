@@ -1186,21 +1186,18 @@ public sealed class FenetrePrincipale : Window
         Loaded += (_, _) => Dispatcher.InvokeAsync(Rentrer, DispatcherPriority.Loaded);
         Routeur.Montrer += Afficher;
         // De retour d'un paiement ouvert dans le navigateur : la page relit ses données (la fiche payée).
-        Activated += async (_, _) =>
+        Activated += (_, _) =>
         {
-            if (!Serveur.RetourDePaiement() || Routeur.Page is not { } page) return;
-            try { await page.RelireTout(); }
-            catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }
+            if (Serveur.RetourDePaiement() && Routeur.Page is { } page) UI.Lancer(page.RelireTout);
         };
         // Le bas de la page devient visible : la page peut charger la suite (« arrive en bas de »).
         var enBas = false;
-        defilement.ScrollChanged += async (_, _) =>
+        defilement.ScrollChanged += (_, _) =>
         {
             if (enBas || Routeur.Page is not { } page || defilement.ScrollableHeight - defilement.VerticalOffset > 200) return;
             enBas = true;
-            try { await page.EnBas(); }
-            catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }
-            finally { enBas = false; }
+            // Comme un clic : une erreur du programme se dit, elle ne ferme pas l'application.
+            UI.Lancer(async () => { try { await page.EnBas(); } finally { enBas = false; } });
         };
         PreviewKeyDown += QuandTouche;
         MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Routeur.Revenir(); };
@@ -1363,7 +1360,19 @@ public static class Memoire
     public static void Ecrire(string cle, object? valeur)
     {
         Toutes()[cle] = valeur;
-        try { File.WriteAllText(Fichier, V.EnJson(Toutes())); } catch (Exception) { }
+        try { Remplacer(Fichier, Encoding.UTF8.GetBytes(V.EnJson(Toutes()))); } catch (Exception) { }
+    }
+
+    /// <summary>Écrit à côté, puis remplace d'un coup : coupée en route, l'application retrouve ce qui était là. « sur » attend que le disque ait vraiment écrit.</summary>
+    internal static void Remplacer(string chemin, byte[] octets, bool sur = false)
+    {
+        var neuf = chemin + ".neuf";
+        using (var fichier = new FileStream(neuf, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            fichier.Write(octets, 0, octets.Length);
+            fichier.Flush(sur);
+        }
+        File.Move(neuf, chemin, true);
     }
 
     /// <summary>Une variable gardée : relue au démarrage, écrite à chaque changement. Un secret passe par le coffre.</summary>
@@ -1458,7 +1467,7 @@ public static class Coffre
             {
                 // Un coffre écrit avant que chaque valeur soit liée à sa clé : relu une fois, puis réécrit lié.
                 clair = ancien;
-                if (Transformer(ancien, true, Entropie(cle)) is { } lie) File.WriteAllBytes(chemin, lie);
+                if (Transformer(ancien, true, Entropie(cle)) is { } lie) Memoire.Remplacer(chemin, lie, sur: true);
             }
             return clair is null ? null : Encoding.UTF8.GetString(clair);
         }
@@ -1470,7 +1479,7 @@ public static class Coffre
         try
         {
             var chiffre = Transformer(Encoding.UTF8.GetBytes(valeur), true, Entropie(cle));
-            if (chiffre is not null) File.WriteAllBytes(Chemin(cle), chiffre);
+            if (chiffre is not null) Memoire.Remplacer(Chemin(cle), chiffre, sur: true);
         }
         catch (Exception) { }
     }

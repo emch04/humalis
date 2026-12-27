@@ -167,7 +167,7 @@ describe('le code natif produit', () => {
     expect(android).toContain('val calculPile: Any? = transformer((rapport.optJSONArray("appels") ?: JSONArray())) { unAppel -> fiche("fichier" to champ(unAppel, "fichier")');
     expect(windows).toContain('object? calculPile = Transformer(rapport.appels, unAppel => new Dictionary<string, object?> { ["fichier"] = Champ(unAppel, "fichier")');
     expect(apple).toContain('private let plateforme = "bureau"\n#else\nprivate let plateforme = "ios"');
-    expect(android).toContain('rapport.put("plateforme", "android")');
+    expect(android).toContain('put("plateforme", "android")');
     expect(windows).toContain('Instant(), "bureau")');
     // La capture lit les noms des fichiers Humalis ; sans elle, ce code ne change pas.
     const lignes = (source: string) => genererProjetWindows(compiler(source).application!, { nom: 'Essai', source: 'essai.humalis' }).fichiers.get('Humalis/HumalisLignes.cs')!;
@@ -186,7 +186,7 @@ describe('le code natif produit', () => {
     expect(android.slice(android.indexOf('fun garder(exception: Throwable)'), android.indexOf('val ancien = Thread.getDefaultUncaughtExceptionHandler()'))).toMatch(/put\("date", instant\(\)\)[\s\S]*put\("appels", appelsDe\(exception\)\)/);
     expect(android).toMatch(/setDefaultUncaughtExceptionHandler \{ fil, exception ->\s+garder\(exception\)/);
     // Une action qui échoue sans fermer l'application est signalée aussi.
-    expect(android).toContain('ErreursRattrapees.signaler = { garder(it) }');
+    expect(android).toContain('ErreursRattrapees.signaler = { garder(it); envoi.execute { toutEnvoyer() } }');
   });
 
   it('une capture plate n’écrit aucune des fonctions de valeurs', () => {

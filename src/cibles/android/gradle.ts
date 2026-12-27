@@ -240,7 +240,9 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
-        </service>`
+        </service>
+        <!-- Une personne sortie sans réseau : l'appareil se retire de ses notifications dès que le réseau revient. -->
+        <service android:name=".DepartDesNotifications" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />`
     : '';
   const fournisseur = besoins.fichiers
     ? `
@@ -288,6 +290,7 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
     </queries>
 ` : ''}
     <application
+        android:name=".ProcessusHumalis"
         android:allowBackup="true"
         android:fullBackupContent="@xml/sauvegarde"
         android:dataExtractionRules="@xml/extraction_donnees"
@@ -300,7 +303,7 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

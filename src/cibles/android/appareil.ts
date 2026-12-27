@@ -12,7 +12,9 @@ package PAQUET
 import android.annotation.SuppressLint
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.fragment.app.FragmentActivity
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import androidx.activity.result.ActivityResultLauncher
 import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -31,18 +33,31 @@ suspend fun permission(vararg noms: String): Boolean {
 @SuppressLint("StaticFieldLeak")
 object Activite {
     var courante: FragmentActivity? = null
+        set(neuve) {
+            field = neuve
+            // Le mode sombre ou la langue change pendant que la personne choisit une photo : une activité neuve reçoit la réponse.
+            if (neuve != null) attentes.values.toList().forEach { it(neuve) }
+        }
+    private val attentes = LinkedHashMap<String, (FragmentActivity) -> Unit>()
     private val numero = AtomicInteger()
+    /** Fermée par le système puis rouverte, l'application garderait la réponse d'une question d'avant : son nom ne revient jamais. */
+    private val processus = UUID.randomUUID()
 
     /** Demande quelque chose au système et attend sa réponse ; rien si l'application n'est pas au premier plan. */
     suspend fun <E, S> demander(contrat: ActivityResultContract<E, S>, entree: E): S? = withContext(Dispatchers.Main) {
         val activite = courante ?: return@withContext null
         val reponse = CompletableDeferred<S>()
-        val lanceur = activite.activityResultRegistry.register("humalis-" + numero.incrementAndGet(), contrat) { reponse.complete(it) }
+        val nom = "humalis-" + processus + "-" + numero.incrementAndGet()
+        var lanceur: ActivityResultLauncher<E>? = null
+        val brancher = { a: FragmentActivity -> lanceur = a.activityResultRegistry.register(nom, contrat) { reponse.complete(it) } }
+        brancher(activite)
+        attentes[nom] = brancher
         try {
-            lanceur.launch(entree)
+            lanceur?.launch(entree)
             reponse.await()
         } finally {
-            lanceur.unregister()
+            attentes.remove(nom)
+            lanceur?.unregister()
         }
     }
 }
@@ -114,11 +129,22 @@ fun vibrer() {
 
 /** « photo dans cliche » : l'appareil photo du système ; un fichier, comme « fichier … dans ». */
 suspend fun prendrePhoto(): Map<String, Any?>? {
+    // Une bibliothèque de l'application (le scanner) peut demander l'appareil photo : Android refuse alors aussi celui du système tant que la personne n'a pas dit oui.
+    val voulues = Appli.contexte.packageManager.getPackageInfo(Appli.contexte.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+    if (voulues?.contains(Manifest.permission.CAMERA) == true && !permission(Manifest.permission.CAMERA)) {
+        Messages.afficher("L'appareil photo n'est pas permis : autorisez-le dans les réglages de l'appareil.", "erreur")
+        return null
+    }
     val dossier = File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }
     val fichier = File(dossier, "photo-" + UUID.randomUUID() + ".jpg")
     val adresse = FileProvider.getUriForFile(Appli.contexte, Appli.contexte.packageName + ".fichiers", fichier)
     // Certains appareils photo répondent « annulé » alors qu'ils ont écrit la photo : c'est le fichier qui fait foi.
-    Activite.demander(ActivityResultContracts.TakePicture(), adresse)
+    try {
+        Activite.demander(ActivityResultContracts.TakePicture(), adresse)
+    } catch (_: android.content.ActivityNotFoundException) {
+        Messages.afficher("Cet appareil n'a pas d'application pour prendre une photo.", "erreur")
+        return null
+    }
     if (!fichier.exists() || fichier.length() == 0L) return null
     return fiche("nom" to fichier.name, "taille" to fichier.length().toDouble(), "type" to "image", "apercu" to "file://" + fichier.absolutePath, "mime" to "image/jpeg", "chemin" to fichier.absolutePath)
 }

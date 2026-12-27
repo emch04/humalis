@@ -497,6 +497,8 @@ public sealed class TexteDessine : FrameworkElement
     internal static (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(StyleDessine allure, string t, double taille, double ecart)
     {
         if ((ecart == 0 && allure.Trait is null) || t.Length == 0 || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
+        if (LettresDessin.Posable(t) is not { } pose) return null;
+        t = pose;
         var (signes, largeursDeLettre) = (police.CharacterToGlyphMap, police.AdvanceWidths);
         if (!t.All(c => signes.ContainsKey(c))) return null;
         double Seule(char c) => largeursDeLettre[signes[c]];

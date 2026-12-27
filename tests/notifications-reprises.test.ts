@@ -60,7 +60,8 @@ describe('l’appareil ne reprend que pour la personne qui l’avait activé', (
   it('Android et Apple branchent la reprise au lancement, avec la garde du compte', () => {
     const android = tout(genererProjetAndroid(compiler(avec).application!, options) as never), apple = tout(genererProjetApple(compiler(avec).application!, options) as never);
     expect(android).toContain('Session.quandOuverte = { reprendre() }');
-    expect(android).toContain('Coffre.lire(CLE_NOTIFIE) != Session.compteGarde) return');
+    // Pour une autre personne, l'appareil ne reprend pas : il se retire, s'il lui reste à le faire.
+    expect(android).toContain('if (Session.compteGarde != null && Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) joindre() else seRetirer()');
     expect(apple).toContain('Session.commun.quandOuverte = { await reprendreNotifications() }');
     expect(apple).toContain('Coffre.lire(Serveur.cleNotifie) == Data(compte.utf8)');
   });

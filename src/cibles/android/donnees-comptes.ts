@@ -416,6 +416,7 @@ private const val VERSION_CONTENU: Byte = 1
 private class Scelleur(private val alias: String) {
     private var lue: SecretKey? = null
 
+    @Synchronized
     private fun cle(): SecretKey {
         lue?.let { return it }
         val magasin = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

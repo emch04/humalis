@@ -38,6 +38,7 @@ export const REPONSES_KT = String.raw`
 /** La réponse d'une API, sans son enveloppe. Ce qui n'est pas du JSON, ou une enveloppe absente, se dit. */
 fun lireReponse(corps: String, enveloppe: String?): Any? {
     var valeur: Any? = try {
+        if (jsonTropProfond(corps)) throw org.json.JSONException("trop profond")
         val lecteur = org.json.JSONTokener(corps)
         val lue = lecteur.nextValue()
         // Le lecteur du système accepte un texte sans guillemets : une page HTML passerait pour une valeur.

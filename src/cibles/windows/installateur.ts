@@ -31,7 +31,7 @@ const psChaine = (t: string) => `'${t.replace(/[\r\n\0]/g, ' ').replace(/'/g, "'
 const psCommentaire = (t: string) => t.replace(/[\r\n\0]/g, ' ');
 
 /** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
-export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = [], aLaMain = false): string {
+export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = [], aLaMain = false, inscrit = false): string {
   const dll = nomsDllWindows(moteurs, aLaMain);
   // Les notices des moteurs viennent avec les DLL toutes prêtes.
   const licences = aLaMain ? [] : moteurs;
@@ -44,7 +44,13 @@ export function paquetWix(application: string, nomAffiche: string, editeur: stri
   <Package Name="${xml(nomAffiche)}" Manufacturer="${xml(editeur)}" Version="$(var.Version)" UpgradeCode="${guidStable(`humalis:${identifiant}`)}" Scope="perMachine" Language="1036">
     <SummaryInformation Description="${xml(nomAffiche)}" />
     <MajorUpgrade DowngradeErrorMessage="Une version plus récente de ${xml(nomAffiche)} est déjà installée." />
-    <MediaTemplate EmbedCab="yes" />
+    <MediaTemplate EmbedCab="yes" />${inscrit ? `
+
+    <!-- Ce que l'application a inscrit pour la personne (démarrage, clic droit, tâche planifiée…) part avec elle, jamais pendant une mise à jour. -->
+    <CustomAction Id="RetirerInscriptions" FileRef="Executable" ExeCommand="--desinstaller" Execute="immediate" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RetirerInscriptions" Before="InstallValidate" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>` : ''}
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="DOSSIER" Name="${xml(nomAffiche)}">

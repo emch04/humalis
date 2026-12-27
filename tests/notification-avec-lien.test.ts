@@ -41,7 +41,7 @@ describe('une notification avec un lien', () => {
   });
   it('Apple, Android et le web le reçoivent avec le compte ; sans lien, rien ne change', () => {
     const s = serveur(`${DEBUT} et lien vers "accueil"`);
-    expect(s).toMatch(/\.\.\.\(n\.lien \? \{ lien: n\.lien, compte \} : \{\}\)/);
+    expect(s).toMatch(/compte, \.\.\.\(n\.lien \? \{ lien: n\.lien \} : \{\}\)/);
     expect(serveur(DEBUT)).not.toMatch(/const envoi = \{[^\n]*lien:/);
   });
   it('une page inconnue, un paramètre oublié ou de trop se disent', () => {

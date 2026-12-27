@@ -196,15 +196,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 
 object NotificationsHumalis {
     const val CANAL = "humalis"
     /** Vrai si l'application a été compilée avec --firebase : sans lui, elle ne peut pas recevoir de notification. */
     const val REGLEE = ${firebase ? 'true' : 'false'}
 
+    private var branche = false
+
     /** Au lancement : le canal des notifications, et l'inscription relue. Firebase démarre seul (res/values/firebase.xml). */
     fun configurer(contexte: Context) {
         Session.quandOuverte = { reprendre() }
+        if (!branche) { branche = true; Session.quandSessionFermee.add { quitter() } }
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { reprendre() }
         if (Build.VERSION.SDK_INT >= 26) {
             val canal = NotificationChannel(CANAL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT)
@@ -239,8 +243,38 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
         return joindre()
     }
 
-    private suspend fun joindre(): Boolean = suspendCancellableCoroutine { suite ->
-        FirebaseMessaging.getInstance().register().addOnCompleteListener { tache -> suite.resume(tache.isSuccessful) }
+    /** Une inscription et un retrait ne se croisent pas : le dernier demandé a le dernier mot. */
+    private val tour = kotlinx.coroutines.sync.Mutex()
+    private suspend fun attendre(tache: com.google.android.gms.tasks.Task<Void>): Boolean = kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+        suspendCancellableCoroutine { suite -> tache.addOnCompleteListener { if (suite.isActive) suite.resume(it.isSuccessful) } }
+    } ?: false
+
+    private suspend fun joindre(): Boolean = tour.withLock {
+        // La même personne revient : son inscription d'avant est encore la bonne. Pour une autre, elle ne l'est qu'une fois écrite au serveur.
+        if (Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) Coffre.effacer(CLE_A_RETIRER)
+        attendre(FirebaseMessaging.getInstance().register())
+    }
+
+    /**
+     * La personne sort : cet appareil se retire chez Google lui-même. Application fermée, c'est Android qui montre une notification, sans
+     * demander pour qui elle est ; sortie sans réseau, notre serveur l'aurait encore envoyée, et la personne suivante l'aurait lue.
+     */
+    private fun quitter() {
+        // Demandée sans réponse du serveur : il l'a peut-être écrite quand même.
+        if (!REGLEE || (Coffre.lire(CLE_NOTIFIE) == null && !demandee)) return
+        demandee = false
+        Coffre.ecrire(CLE_A_RETIRER, "oui")
+        // Tout de suite si le réseau est là ; sinon Android rappelle l'application quand il revient, même fermée.
+        DepartDesNotifications.prevoir(Appli.contexte)
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { seRetirer() }
+    }
+
+    /** Vrai : l'appareil ne reçoit plus rien, ou n'a pas à se retirer. */
+    suspend fun seRetirer(): Boolean = tour.withLock {
+        if (!REGLEE || Coffre.lire(CLE_A_RETIRER) == null) return@withLock true
+        // La personne présente s'inscrit en ce moment : se retirer maintenant lui ferait perdre ses notifications.
+        if (demandee) return@withLock false
+        attendre(FirebaseMessaging.getInstance().unregister()).also { if (it) Coffre.effacer(CLE_A_RETIRER) }
     }
 
     /** L'identifiant donné par Firebase va au serveur, pour la personne qui a activé les notifications ici et pour elle seule. */
@@ -252,16 +286,20 @@ ${donnees.boutons ? `        // Trois boutons au plus : chacun répond sans ouvr
         } catch (_: ErreurHumalis) { return /* Relu au prochain lancement. */ }
         demandee = false
         Coffre.ecrire(CLE_NOTIFIE, compte)
+        // Le serveur donne l'appareil à cette personne : la précédente n'y reçoit plus rien.
+        Coffre.effacer(CLE_A_RETIRER)
         LienDeNotification.inscrire()
     }
 
     /** Le compte pour qui cet appareil a activé les notifications. */
     private const val CLE_NOTIFIE = "humalis.notifications"
+    /** La personne est sortie, et l'appareil n'a pas encore pu se retirer. */
+    private const val CLE_A_RETIRER = "humalis.notifications.retirer"
 
     /** À chaque lancement et à chaque retour de la même personne, l'appareil se réinscrit en silence ; une autre choisit pour elle. */
     private suspend fun reprendre() {
-        if (!REGLEE || Session.compteGarde == null || Coffre.lire(CLE_NOTIFIE) != Session.compteGarde) return
-        joindre()
+        if (!REGLEE) return
+        if (Session.compteGarde != null && Coffre.lire(CLE_NOTIFIE) == Session.compteGarde) joindre() else seRetirer()
     }
 }
 
@@ -271,11 +309,36 @@ suspend fun activerNotifications() {
         Messages.afficher("Les notifications ne sont pas permises : autorisez-les dans les réglages de l'appareil.", "erreur")
         return
     }
+    // Accordées un jour puis coupées dans les réglages, ou coupées sur un Android qui ne pose pas la question.
+    if (!NotificationManagerCompat.from(Appli.contexte).areNotificationsEnabled()) {
+        Messages.afficher("Les notifications ne sont pas permises : autorisez-les dans les réglages de l'appareil.", "erreur")
+        return
+    }
     if (!NotificationsHumalis.REGLEE) {
         Messages.afficher("Les notifications ne sont pas encore réglées pour cette application.", "avertissement")
         return
     }
     if (!NotificationsHumalis.demander()) Messages.afficher("Les notifications n'ont pas pu être activées. Réessayez dans un instant.", "erreur")
+}
+
+/** Le réseau est revenu après une sortie sans réseau : l'appareil se retire, même application fermée. */
+class DepartDesNotifications : android.app.job.JobService() {
+    override fun onStartJob(parametres: android.app.job.JobParameters): Boolean {
+        Appli.contexte = applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { jobFinished(parametres, !NotificationsHumalis.seRetirer()) }
+        return true
+    }
+    override fun onStopJob(parametres: android.app.job.JobParameters): Boolean = true
+
+    companion object {
+        private const val NUMERO = 2_013_700_417
+        fun prevoir(contexte: Context) {
+            try {
+                val travail = android.app.job.JobInfo.Builder(NUMERO, android.content.ComponentName(contexte, DepartDesNotifications::class.java)).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY).build()
+                (contexte.getSystemService(Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler).schedule(travail)
+            } catch (erreur: RuntimeException) { android.util.Log.w("Humalis", "Le retrait des notifications attendra la prochaine ouverture : " + erreur.message) }
+        }
+    }
 }
 
 /** Firebase donne l'identifiant de cette installation, ou une notification arrive pendant que l'application est ouverte. */
@@ -295,7 +358,10 @@ ${donnees.activites ? `        // « mettre a jour activite » du serveur : l'ac
             portee.launch { Activites.actualiser(applicationContext, nom) }
             return
         }
-` : ''}${donnees.boutons ? `        // Une notification avec des boutons arrive en message de données : l'application la construit.
+` : ''}        // Celle d'un autre compte (sorti sans réseau : le serveur ne le sait pas encore) ne se montre pas à la personne présente.
+        val compte = message.data["compte"]
+        if (compte != null && compte != Session.compteGarde) return
+${donnees.boutons ? `        // Une notification avec des boutons arrive en message de données : l'application la construit.
         if (message.data["humalis"] == "notification") {
             val boutons = (lireJson(message.data["boutons"] ?: "[]") as? List<*>)?.map { texte(it) } ?: emptyList()
             NotificationsHumalis.montrer(applicationContext, message.data["titre"] ?: "", message.data["texte"] ?: "", boutons, message.data)

@@ -30,7 +30,7 @@ describe('page dessinée : « :not(:has(…)) » suit les conditions de ce qu’
   it('se compile', () => expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]));
   it('Android : les deux styles, choisis par « cle »', () => {
     const page = String([...genererProjetAndroid(application!, options).fichiers].find(([c]) => c.endsWith('PageAccueil.kt'))![1]);
-    expect(trouver(page, /val style\w* = \(if \(.*cle.*\) (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w+(?:, StylesDessines\.\w+\))? else (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w+(?:, StylesDessines\.\w+\))?\)/g)).toHaveLength(1);
+    expect(trouver(page, /val style\w* = \(if \(.*cle.*\) (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w\(\d+\)(?:, StylesDessines\.\w\(\d+\)\))? else (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w\(\d+\)(?:, StylesDessines\.\w\(\d+\)\))?\)/g)).toHaveLength(1);
   });
   it('Windows et Apple aussi', () => {
     expect(tout(genererProjetWindows(application!, options).fichiers as Map<string, unknown>)).toMatch(/Dessin\.Boite\(\s*\(\) => \(.*cle.*\? (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w+(?:, StylesDessines\.\w+\))? : (?:Dessin\.)?(?:varianteHumalis\()?StylesDessines\.\w+(?:, StylesDessines\.\w+\))?\)/);

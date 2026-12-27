@@ -630,7 +630,7 @@ describe('cible Android — les fonctions de l\'appareil', () => {
     expect(c).toContain('lirePosition()?.let { lieu = it }');
     expect(c).toMatch(/if \(verifierIdentite\(\)\) \{\n\s+identite = "oui"\n\s+\} else \{\n\s+identite = "non"/);
     expect(c).toContain('SignatureHumalis(trace, { trace = it })');
-    expect(f.get(`${CODE}/Systeme.kt`)).toContain('activite.activityResultRegistry.register(');
+    expect(f.get(`${CODE}/Systeme.kt`)).toContain('a.activityResultRegistry.register(');
     expect(f.get(`${CODE}/MainActivity.kt`)).toContain('class MainActivity : FragmentActivity() {');
   });
 

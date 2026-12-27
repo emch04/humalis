@@ -381,8 +381,8 @@ function jetonAPNs(): string | null {
 function envoyerApple(jeton: string, n: Notification, compte: string): Promise<number> {
   const boutons = n.boutons?.slice(0, 3);
   const aps = { alert: { title: n.titre, body: n.texte }, ...(boutons?.length ? { category: categorie(boutons) } : {}) };
-  // Le compte va avec le lien : une autre personne, sur le même appareil, ne l'ouvre pas.
-  return envoyerAPNs(jeton, 'alert', { aps, ...(boutons?.length ? { boutons } : {}), ...(n.lien ? { lien: n.lien, compte } : {}) });
+  // Le compte, toujours : une autre personne, sur le même appareil, ne la voit pas dans l'application et n'ouvre pas son lien.
+  return envoyerAPNs(jeton, 'alert', { aps, ...(boutons?.length ? { boutons } : {}), compte, ...(n.lien ? { lien: n.lien } : {}) });
 }
 
 /**
@@ -467,10 +467,10 @@ async function accesFirebase(compte: NonNullable<ReturnType<typeof compteFirebas
  */
 async function envoyerAndroid(jeton: string, n: Notification, compte: string): Promise<number> {
   const boutons = n.boutons?.slice(0, 3);
-  const lien = n.lien ? { lien: n.lien, compte } : undefined;
+  const pour = { compte, ...(n.lien ? { lien: n.lien } : {}) };
   const message = boutons?.length
-    ? { data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons), ...lien } }
-    : { notification: { title: n.titre, body: n.texte }, ...(lien ? { data: lien } : {}) };
+    ? { data: { humalis: 'notification', titre: n.titre, texte: n.texte, boutons: JSON.stringify(boutons), ...pour } }
+    : { notification: { title: n.titre, body: n.texte }, data: pour };
   return envoyerFCM(jeton, message);
 }
 
