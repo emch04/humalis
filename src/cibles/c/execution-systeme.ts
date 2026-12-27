@@ -131,7 +131,7 @@ HValeur h_maintenant(void) {
   int64_t reste = secondes - jours * 86400;
   int64_t a, m, j;
   h_date_de_jours(jours, &a, &m, &j);
-  char t[40];
+  char t[128];  /* la place du pire cas que gcc envisage */
   snprintf(t, sizeof t, "%04lld-%02lld-%02lldT%02lld:%02lld:%02lld.%03ldZ", (long long)a, (long long)m, (long long)j, (long long)(reste / 3600), (long long)(reste / 60 % 60), (long long)(reste % 60), (long)(ts.tv_nsec / 1000000));
   return h_texte_n(t, strlen(t));
 }
@@ -312,7 +312,7 @@ HValeur h_date_et_heure(HValeur date, HValeur zone) {
   int64_t jours = retenu >= 0 ? retenu / 86400 : (retenu - 86399) / 86400;
   int64_t reste = retenu - jours * 86400, a, m, j;
   h_date_de_jours(jours, &a, &m, &j);
-  char iso[40];
+  char iso[128];
   snprintf(iso, sizeof iso, "%04lld-%02lld-%02lldT%02lld:%02lld:%02lld.000Z",
     (long long)a, (long long)m, (long long)j, (long long)(reste / 3600), (long long)(reste / 60 % 60), (long long)(reste % 60));
   return h_texte_n(iso, strlen(iso));

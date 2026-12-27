@@ -415,6 +415,14 @@ function nomsChanges(actions: Action[]): Set<string> {
   return noms;
 }
 
+/**
+ * Une boucle dont le corps contient « essayer » relit son compteur après un retour d'erreur (longjmp) : « volatile » le garde en
+ * mémoire. Les autres boucles gardent leur compteur rapide.
+ */
+function compteurGarde(l: string[], entete: number): void {
+  if (l.slice(entete + 1).some((ligne) => ligne.includes('H_ESSAYER('))) l[entete] = l[entete]!.replace('for (', 'for (volatile ');
+}
+
 /** Vrai si le code C nomme `nom` en dehors de ses textes entre guillemets. */
 function nomme(code: string, nom: string): boolean {
   return new RegExp(`\\b${nom}\\b`).test(code.replace(/"(?:[^"\\]|\\.)*"/g, '""'));
@@ -1943,6 +1951,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
           enTete('h_plancher(');
           const i = p.nomLibre(`${a.variable}_i`);
           const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `h_plancher(${x(v)})`);
+          const entete = l.length;
           l.push(`${r}for (double ${i} = ${borne(a.liste.debut)}, ${i}_fin = ${borne(a.liste.fin)}; ${i} <= ${i}_fin; ${i}++) {`);
           p.dans(() => {
             const c = p.declarer(a.variable);
@@ -1951,11 +1960,13 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             this.actions(a.corps, p, l, `${r}  `, retourEntier);
           });
           l.push(`${r}}`);
+          compteurGarde(l, entete);
         } else {
           const liste = p.cache(`${a.variable}_liste`);
           const i = p.nomLibre(`${a.variable}_i`);
           enTete('h_parcourir(');
           l.push(`${r}h_changer(${liste}, h_parcourir(${x(a.liste)}));${fin}`);
+          const entete = l.length;
           l.push(`${r}for (size_t ${i} = 0; ${i} < h_taille(*${liste}); ${i}++) {`);
           p.dans(() => {
             const c = p.declarer(a.variable);
@@ -1964,6 +1975,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             this.actions(a.corps, p, l, `${r}  `, retourEntier);
           });
           l.push(`${r}}`);
+          compteurGarde(l, entete);
           l.push(`${r}h_changer(${liste}, H_RIEN_V);`);
         }
         p.boucles.pop();
@@ -1984,9 +1996,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         p.boucles.push(p.essais.length);
         const condition = this.condition(() => (this.sorte(a.fois, p) === 'n' ? `${fois} < ${this.natif(a.fois, p, 'n')}` : `h_moins_que(${fois}, ${x(a.fois)})`));
         enTete(condition);
+        const entete = l.length;
         l.push(`${r}for (double ${fois} = 0; ${condition}; ${fois}++) {`);
         bloc(a.corps);
         l.push(`${r}}`);
+        compteurGarde(l, entete);
         p.boucles.pop();
         return;
       }

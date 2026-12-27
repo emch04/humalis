@@ -49,9 +49,11 @@ function preparerFauxEnTetesRos(inc: string): void {
 #include <pthread.h>
 #include <string.h>
 #include <time.h>
+#ifdef __APPLE__
 typedef int cpu_set_t;
 #define CPU_ZERO(p) (*(p) = 0)
 #define CPU_SET(c, p) ((void)(c), *(p) = 1)
+#endif
 static inline int humalis_setaffinity_np(pthread_t t, size_t s, const cpu_set_t *c) { (void)t; (void)s; (void)c; return 0; }
 static inline int humalis_setname_np(pthread_t t, const char *n) { (void)t; (void)n; return 0; }
 #define pthread_setaffinity_np humalis_setaffinity_np
@@ -433,9 +435,11 @@ describe('Revue 4.1.0 — Robotique, ROS 2 et Gazebo : attaques', () => {
 #include <pthread.h>
 #include <string.h>
 #include <time.h>
+#ifdef __APPLE__
 typedef int cpu_set_t;
 #define CPU_ZERO(p) (*(p) = 0)
 #define CPU_SET(c, p) ((void)(c), *(p) = 1)
+#endif
 static inline int humalis_setaffinity_np(pthread_t t, size_t s, const cpu_set_t *c) { (void)t; (void)s; (void)c; return 0; }
 static inline int humalis_setname_np(pthread_t t, const char *n) { (void)t; (void)n; return 0; }
 #define pthread_setaffinity_np humalis_setaffinity_np
@@ -726,6 +730,7 @@ int main(void) {
 
       const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('src/maths/') && f.endsWith('.c'));
       const resCompil = spawnSync(cc, [
+        '-D_GNU_SOURCE',
         '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread',
         '-DH_CARTE', '-DH_CARTE_ROS2',
         '-Isrc', '-I' + inc, '-include', join(inc, 'faux_sys.h'),
@@ -870,6 +875,7 @@ int main(void) { return hc_lancer(&hc_micrologiciel); }
 `);
       const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('src/maths/') && f.endsWith('.c'));
       const resCompil = spawnSync(cc, [
+        '-D_GNU_SOURCE',
         '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread',
         '-DH_CARTE', '-DH_CARTE_ROS2',
         '-Isrc', '-I' + inc, '-include', join(inc, 'faux_sys.h'),
@@ -924,6 +930,7 @@ int main(void) { return hc_lancer(&hc_micrologiciel); }
 `);
       const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('src/maths/') && f.endsWith('.c'));
       const resCompil = spawnSync(cc, [
+        '-D_GNU_SOURCE',
         '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread',
         '-DH_CARTE', '-DH_CARTE_ROS2',
         '-Isrc', '-I' + inc, '-include', join(inc, 'faux_sys.h'),
@@ -974,6 +981,7 @@ noeud "pilote" :
       }
       const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c'));
       const resCompil = spawnSync(cc, [
+        '-D_GNU_SOURCE',
         '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread',
         '-DH_CARTE', '-DH_CARTE_SIMULEE',
         '-o', 'simulee', 'programme.c', 'humalis.c', 'carte-simulee.c', ...srcsMaths, '-lm',

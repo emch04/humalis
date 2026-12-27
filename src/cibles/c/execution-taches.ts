@@ -236,7 +236,7 @@ static void h_ordonnanceur_debut(void) {
 
 #ifdef H_FILS
 static void h_executer_tache(HTache *t) {
-  for (int essai = 0;; essai++) {
+  for (volatile int essai = 0;; essai++) {  /* relu après un retour d'erreur */
     /* Chaque essai commence quand les autres ont eu leur tour (await Promise.resolve()). */
     if (essai > 0) h_ceder();
     HEssai base;

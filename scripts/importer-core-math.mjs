@@ -100,6 +100,8 @@ function adapterCoreMath(contenu, options = {}) {
   s = s.replace(BLOC_U128, '/* u128 fourni par humalis_cm_compat.h */');
   // 3. Garder #pragma STDC FENV_ACCESS ON hors WASI (clang WASI émet -Wignored-pragmas)
   s = s.replace(/^#pragma STDC FENV_ACCESS ON$/gm, '#if !defined(__wasi__)\n#pragma STDC FENV_ACCESS ON\n#endif');
+  // 3 bis. « asm » n'existe pas en C11 strict : gcc sur un PC refusait de compiler (« __asm__ » marche partout)
+  s = s.replace(/\basm\(/g, '__asm__(');
   // 4. Renommer les en-têtes internes qui se télescopent entre log/ et pow/ et atan2/
   if (options.remplacements) {
     for (const [de, vers] of options.remplacements) {

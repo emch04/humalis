@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
   memcpy(cle, texte, n);
   HmCles *c = malloc(sizeof *c);
   int r = hm_lire_cles(cle, c, raison, sizeof raison);
-  if (r) { printf("%d %s\n", r, raison); return 0; }
+  if (r) { printf("%d %s\n", r, raison); free(c); free(cle); free(texte); return 0; }
   uint32_t gardee = (uint32_t)strtoul(argv[2], NULL, 10);
   for (int i = 3; i < argc; i++) {
     uint8_t *f = lire(argv[i], &n);
