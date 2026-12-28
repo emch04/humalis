@@ -1,3 +1,5 @@
+import { SIGNATURE_HUMALIS } from '../commun/signature.js';
+
 /**
  * Les fichiers de construction du projet Android : Gradle, le manifeste et
  * les ressources. Les versions sont épinglées : une construction donne
@@ -298,7 +300,8 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.Humalis">
+        android:theme="@style/Theme.Humalis">${(formes?.application ?? '').includes('android:name="dev.humalis.generator"') ? '' : `
+        <meta-data android:name="dev.humalis.generator" android:value="${SIGNATURE_HUMALIS}" />`}
         <activity
             android:name=".MainActivity"
             android:exported="true"

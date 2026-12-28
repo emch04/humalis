@@ -1,4 +1,5 @@
 import { avecTon } from '../commun/ton.js';
+import { signerHtml } from '../commun/signature.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
@@ -251,13 +252,14 @@ ${fonctions.join('\n')}`,
   // Les en-têtes de sécurité, pour Cloudflare Pages et Netlify ; ailleurs, le LISEZMOI dit de les recopier.
   fichiers.set('LISEZMOI.md', `${fichiers.get('LISEZMOI.md') ?? ''}${noteEntetes('_headers')}`);
   // Dans le compilateur pour navigateur (le bac à sable), pas de « _headers » : l'aperçu n'en a pas besoin.
+  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
+  if (vuesDocument(application).scripts) fichiers.set(CHEMIN_RELAIS, RELAIS_APERCU_HTML);
+  for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, signerHtml(contenu));
   // « hors ligne » : le service worker, dont la version suit tout le reste du site.
   if (application.site?.horsLigne) {
     const pages = application.ecrans.filter((e) => e.nom !== 'introuvable').map((e) => (pagesFichiers.get(e.nom) ?? '').replace(/index\.html$/, '')).filter((p) => !p.includes(':'));
     for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], '', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
   }
-  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
-  if (vuesDocument(application).scripts) fichiers.set(CHEMIN_RELAIS, RELAIS_APERCU_HTML);
   if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers, verificationDesEntetes(fichiers, options.verification)));
   return fichiers;
 }
@@ -345,7 +347,7 @@ export function planDuSite(application: Application, pagesFichiers: Map<string, 
 }
 
 function pageHtml(titre: string, description: string, feuilles: string[], scripts: string[], contenu: string[], theme: { mode?: string; bascule: boolean; site?: boolean; langue?: string } = { bascule: false }, balises: string[] = []): string {
-  return `<!doctype html>
+  return signerHtml(`<!doctype html>
 <html lang="${theme.langue ?? 'fr'}"${theme.mode ? ` data-theme="${theme.mode}"` : ''}>
   <head>
     <meta charset="utf-8">
@@ -359,7 +361,7 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 ${contenu.map((l) => `      ${l}\n`).join('')}    </main>
   </body>
 </html>
-`;
+`);
 }
 
 /**

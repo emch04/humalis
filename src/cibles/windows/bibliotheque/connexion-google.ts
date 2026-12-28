@@ -1,3 +1,5 @@
+import { BALISE_GENERATEUR } from '../../commun/signature.js';
+
 /**
  * « se connecter avec google par "…" de la source "…" » sur Windows : la connexion d'une application installée (RFC 8252).
  * Le navigateur du système s'ouvre sur la page de Google ; Google renvoie un code sur une écoute locale (127.0.0.1, un port
@@ -249,7 +251,7 @@ public static class ConnexionGoogleHumalis
         }
     }
 
-    private static string Page(string message) => "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em;color-scheme:light dark\"><p>" + message + "</p></body></html>";
+    private static string Page(string message) => "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">${BALISE_GENERATEUR.replaceAll('"', '\\"')}<title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em;color-scheme:light dark\"><p>" + message + "</p></body></html>";
 
     private static async Task Repondre(NetworkStream flux, string statut, string page)
     {

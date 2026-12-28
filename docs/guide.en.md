@@ -11295,6 +11295,8 @@ Mac) and hover over an element: a small label shows the same reference next
 to the cursor. `humalis compile` adds none of this: the published site stays
 identical.
 
+Compilation writes only the `Humalis` mark, with no version and no data: `<meta name="generator" content="Humalis">` in the `<head>` of HTML pages, `HumalisGenerator` in `Info.plist` on Apple, `dev.humalis.generator` in `AndroidManifest.xml` on Android, and `AssemblyMetadata` (`Generator`) in the Windows project.
+
 ### Error messages
 
 Messages are in French, with the line number, and often suggest the fix:

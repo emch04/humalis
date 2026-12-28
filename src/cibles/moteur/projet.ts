@@ -6,6 +6,7 @@ import { RELECTURE_JS, relitLaPage } from '../commun/relecture.js';
 import { surveille } from './etat-serveur.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
+import { signerHtml } from '../commun/signature.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
@@ -760,13 +761,14 @@ document.title = ${traduit('Page introuvable')};
   }
   // Les en-têtes de sécurité, pour Cloudflare Pages et Netlify ; ailleurs, le LISEZMOI dit de les recopier.
   fichiers.set('LISEZMOI.md', `${fichiers.get('LISEZMOI.md') ?? ''}${noteEntetes('public/_headers')}`);
+  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
+  if (vuesDocument(application).scripts) fichiers.set(`public/${CHEMIN_RELAIS}`, RELAIS_APERCU_HTML);
+  for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, signerHtml(contenu));
   // « hors ligne » : le service worker, dont la version suit tout le reste du site.
   if (application.site?.horsLigne) {
     const pages = routes.filter((r) => !r.chemin.includes(':')).map((r) => r.fichier.replace(/^\//, ''));
     for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], 'public/', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
   }
-  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
-  if (vuesDocument(application).scripts) fichiers.set(`public/${CHEMIN_RELAIS}`, RELAIS_APERCU_HTML);
   if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple), ...verificationDesEntetes(fichiers, options.verification), ...(avecWhisper ? { isolation: true } : {}) }));
   return fichiers;
 }
@@ -836,7 +838,7 @@ function donneesDeLaRoute(pages: Ecran[], donnees: Map<string, unknown> | undefi
 const REPRISE_DES_CLICS = `(function(){var f=[];function c(e){var b=e.target.closest&&e.target.closest('button');if(b&&b.type!=='submit')f.push(['click',b])}function s(e){e.preventDefault();f.push(['submit',e.target])}addEventListener('click',c,true);addEventListener('submit',s,true);window.__humalis={file:f,fin:function(){removeEventListener('click',c,true);removeEventListener('submit',s,true)}}})()`;
 
 function pageHtml(titre: string, description: string, feuilles: string[], script: string | undefined, contenu: string, theme: { mode?: string; bascule: boolean; site?: boolean; langue?: string; cache?: boolean; donnees?: string }, balises: string[]): string {
-  return `<!doctype html>
+  return signerHtml(`<!doctype html>
 <html lang="${theme.langue ?? 'fr'}"${theme.mode ? ` data-theme="${theme.mode}"` : ''}>
   <head>
     <meta charset="utf-8">
@@ -849,7 +851,7 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
     ${theme.site ? `<div id="racine" data-c="0">${contenu}</div>` : `<div id="racine"><main class="humalis-page" data-c="0"${theme.cache ? ' hidden' : ''}>${contenu}</main></div>`}${theme.donnees ? `\n    ${theme.donnees}` : ''}
   </body>
 </html>
-`;
+`);
 }
 
 function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false, avecWllama = false, isolation = false): string {

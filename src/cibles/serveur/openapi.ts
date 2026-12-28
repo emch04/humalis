@@ -20,6 +20,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { parametresDuChemin } from '../../analyse/adresses-serveur.js';
 import type { InstructionServeurRI, QuiPeut, ServeurRI, TypeChamp } from '../../ri/types.js';
 import { camel } from '../web/noms.js';
+import { signerHtml } from '../commun/signature.js';
 
 export const CSP_DOCUMENTATION = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -464,7 +465,7 @@ export function pageDocumentation(doc: Schema, serveur?: Pick<ServeurRI, 'nom' |
   }
   const sections = [...parTag].map(([tag, blocs]) => `<section><h2>${echapper(tag)}</h2>${blocs.join('')}</section>`).join('');
   const donnees = Object.entries(schemas).filter(([nom]) => nom !== 'Erreur').map(([nom, s]) => `<article><h3>${echapper(nom)}</h3>${s.description ? `<p>${echapper(s.description)}</p>` : ''}${tableChamps(s, schemas)}</article>`).join('');
-  return `<!doctype html>
+  return signerHtml(`<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -483,7 +484,7 @@ ${sections}
 </main>
 </body>
 </html>
-`;
+`);
 }
 
 /**
@@ -493,7 +494,7 @@ ${sections}
  */
 export function pageAccueilDocumentation(services: readonly ServiceDocumente[]): string {
   const lignes = services.map((s) => `<li><a href="/documentation/${s.adresse}">${echapper(s.nom)}</a> — <a href="/openapi/${s.adresse}.json"><code>/openapi/${s.adresse}.json</code></a>${s.pourAdmin ? ' <span class="resume">(réservée aux admins)</span>' : ''}</li>`).join('\n');
-  return `<!doctype html>
+  return signerHtml(`<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -513,5 +514,5 @@ ${lignes}
 </main>
 </body>
 </html>
-`;
+`);
 }

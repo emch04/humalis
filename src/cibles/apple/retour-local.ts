@@ -1,3 +1,5 @@
+import { BALISE_GENERATEUR } from '../commun/signature.js';
+
 /**
  * « se connecter avec google » sur Mac : la connexion d'une application installée (RFC 8252). Le navigateur du système s'ouvre
  * sur la page de Google ; Google rend un code sur une écoute locale (127.0.0.1, un port libre choisi par le système), avec un
@@ -122,7 +124,7 @@ final class RetourLocalHumalis: @unchecked Sendable {
     }
 
     private func repondre(_ connexion: NWConnection, _ statut: String, _ message: String?) {
-        let page = message.map { "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em;color-scheme:light dark\"><p>\($0)</p></body></html>" } ?? ""
+        let page = message.map { "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">${BALISE_GENERATEUR.replaceAll('"', '\\"')}<title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em;color-scheme:light dark\"><p>\($0)</p></body></html>" } ?? ""
         let corps = Data(page.utf8)
         let tete = "HTTP/1.1 \(statut)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(corps.count)\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
         connexion.send(content: Data(tete.utf8) + corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connexion.cancel() })

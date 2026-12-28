@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, globSync, realpathSync } from 'node:fs';
+import { accessSync, constants, existsSync, globSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 
@@ -8,7 +8,8 @@ function executable(nom: string): string | undefined {
   return candidats.find(c => {
     try {
       accessSync(c, constants.X_OK);
-      return true;
+      // Un dossier du PATH peut porter le même nom : il est « exécutable » lui aussi, mais ne se lance pas.
+      return statSync(c).isFile();
     } catch {
       return false;
     }

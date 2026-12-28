@@ -18,6 +18,7 @@ import { variableIa } from '../../analyse/noms-ia.js';
 import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
 import { conditionsDe, estSeparee } from './separation.js';
+import { BALISE_GENERATEUR } from '../commun/signature.js';
 
 /** Les noms uniques des serveurs MCP extérieurs déclarés dans les agents. */
 export function sourcesMcpDuServeur(serveur: ServeurRI): string[] {
@@ -1135,7 +1136,7 @@ function pageOAuth(res: Response, statut: number, titre: string, corps: string, 
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
   });
-  res.send('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
+  res.send('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${BALISE_GENERATEUR}<title>'
     + echapperHtml(titre) + '</title><style nonce="' + nonce + '">' + STYLE_OAUTH + '</style></head><body><main><h1>' + echapperHtml(titre) + '</h1>' + corps + '</main>'
     + (script ? '<script nonce="' + nonce + '">' + script + '</script>' : '') + '</body></html>');
 }

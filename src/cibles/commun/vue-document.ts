@@ -21,6 +21,7 @@
  * document. Un lien vers un autre site ne mène nulle part, et rien ne part.
  */
 import type { Application } from '../../ri/types.js';
+import { signerHtml } from './signature.js';
 
 /** La politique d'un document isolé : rien ne se charge ni ne part ; les scripts écrits dans le document, s'ils sont permis. */
 export const POLITIQUE_DOCUMENT_ISOLE = (scripts: boolean): string =>
@@ -49,7 +50,7 @@ const STYLE_GARDE = 'html, body { height: 100%; margin: 0; } iframe { display: b
  * La page relais : elle reçoit le document de la page qui la contient, une seule fois, et le montre dans un cadre
  * intérieur, que sa politique (écrite ici aussi, pour un hébergeur qui ne lit pas `_headers`) empêche de naviguer.
  */
-export const RELAIS_APERCU_HTML = `<!doctype html>
+export const RELAIS_APERCU_HTML = signerHtml(`<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -79,7 +80,7 @@ addEventListener('message', function recevoir(evenement) {
 </script>
 </body>
 </html>
-`;
+`);
 
 /** Les blocs de `_headers` de la page relais : sa politique remplace celle du site (adresse avec et sans « .html »). */
 export function entetesRelais(): string {

@@ -6,6 +6,7 @@
  */
 import type { SiteRI, ThemeRI } from '../ri/types.js';
 import { contenuBinaire } from './binaire.js';
+import { signerHtml } from './commun/signature.js';
 import { dimensionsImage } from '../image/entete.js';
 
 /** « Bienvenue » → « Bienvenue | Boutique Démo », sauf si le titre contient déjà le nom. */
@@ -211,7 +212,7 @@ export function pageHorsLigne(site: SiteRI, langue = 'fr'): string {
   const anglais = langue.startsWith('en');
   const titre = anglais ? 'No connection' : 'Pas de réseau';
   const texte = anglais ? 'This page has not been opened on this device yet. It will open as soon as the connection is back.' : 'Cette page n’a pas encore été ouverte sur cet appareil. Elle s’ouvrira dès que le réseau reviendra.';
-  return `<!doctype html><html lang="${langue}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${echapper(titre)}${site.nom ? ` · ${echapper(site.nom)}` : ''}</title><style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5}</style></head><body><h1>${echapper(titre)}</h1><p>${echapper(texte)}</p><p><a href="./">${anglais ? 'Home' : 'Accueil'}</a></p></body></html>`;
+  return signerHtml(`<!doctype html><html lang="${langue}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${echapper(titre)}${site.nom ? ` · ${echapper(site.nom)}` : ''}</title><style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5}</style></head><body><h1>${echapper(titre)}</h1><p>${echapper(texte)}</p><p><a href="./">${anglais ? 'Home' : 'Accueil'}</a></p></body></html>`);
 }
 
 /** Le logo et l'image de partage, recopiés dans le site produit (`dossier` : « public/ » pour le web, « » pour le statique). */

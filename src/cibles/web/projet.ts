@@ -3,6 +3,7 @@
  * chaque page, les styles nommés, les versions épinglées, la marque d'un dossier produit, les vérifications du web.
  */
 import { sousActions } from '../../ri/actions.js';
+import { signerHtml } from '../commun/signature.js';
 import type { Application, Ecran, Etat, Action, NoeudVue, ServeurRI } from '../../ri/types.js';
 import { simplifier } from '../../analyse/elements.js';
 import { camel } from './noms.js';
@@ -276,7 +277,7 @@ ${formulaires ? STYLES_FORMULAIRES : ''}${blocs ? STYLES_BLOCS : ''}`;
 }
 
 /** La page de retour de Google : elle rend le jeton d'identité au site par un canal du même site, puis se ferme. */
-export const PAGE_RETOUR_GOOGLE = `<!doctype html>
+export const PAGE_RETOUR_GOOGLE = signerHtml(`<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -295,4 +296,4 @@ export const PAGE_RETOUR_GOOGLE = `<!doctype html>
 </script>
 </body>
 </html>
-`;
+`);

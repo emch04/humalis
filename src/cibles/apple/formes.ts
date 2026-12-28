@@ -10,6 +10,7 @@
  * qu'à l'application. Les valeurs partagées passent par un groupe d'applications (App Group).
  */
 import { enCommentaire } from '../commun/commentaire.js';
+import { SIGNATURE_HUMALIS } from '../commun/signature.js';
 import type { Application, Ecran, Etat } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -1234,6 +1235,8 @@ function plistExtension(point: string, principale?: string, attributs = '', grou
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>HumalisGenerator</key>
+	<string>${echapperXml(SIGNATURE_HUMALIS)}</string>
 	<key>NSExtension</key>
 	<dict>${attributs ? `
 		<key>NSExtensionAttributes</key>
@@ -1254,6 +1257,8 @@ function plistApplication(genre: 'montre' | 'tele' | 'clip'): string {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>HumalisGenerator</key>
+	<string>${echapperXml(SIGNATURE_HUMALIS)}</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>${genre === 'montre' ? `
 	<key>WKApplication</key>

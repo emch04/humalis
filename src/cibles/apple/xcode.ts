@@ -1,4 +1,5 @@
 import type { AccesNatif } from '../../ri/types.js';
+import { SIGNATURE_HUMALIS } from '../commun/signature.js';
 
 /**
  * Le projet Xcode produit : une seule application native pour iPhone, iPad et
@@ -646,10 +647,13 @@ export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'ma
  */
 export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; /** « parler en direct partout » : l'appel continue quand l'application passe derrière. */ voixPartout?: boolean; camera?: boolean; micro?: boolean; dictee?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
   const schemas = [...(usages.liens ? [{ nom: usages.liens.identifiant, schema: usages.liens.schema }] : []), ...(usages.schemaInterne ? [{ nom: `${usages.schemaInterne}.formes`, schema: usages.schemaInterne }] : [])];
+  const dejaSigne = (usages.formes ?? '').includes('<key>HumalisGenerator</key>');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict>
+<dict>${dejaSigne ? '' : `
+	<key>HumalisGenerator</key>
+	<string>${xmlEsc(SIGNATURE_HUMALIS)}</string>`}
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>${usages.fondLancement ? `
 	<key>UILaunchScreen</key>

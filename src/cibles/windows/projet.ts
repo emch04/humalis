@@ -4,6 +4,7 @@ import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { reposDuBord } from '../commun/largeur-native.js';
 import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
+import { SIGNATURE_HUMALIS } from '../commun/signature.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
@@ -561,6 +562,9 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="Generator" Value="${echapperXml(SIGNATURE_HUMALIS)}" />
+  </ItemGroup>
 ${aDesRessources ? `  <ItemGroup>
     <Resource Include="Ressources\\**\\*" />
   </ItemGroup>

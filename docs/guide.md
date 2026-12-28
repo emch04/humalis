@@ -11416,6 +11416,8 @@ fichier principal, la ligne est celle de ce fichier). Tiens la touche Alt
 même repère près du curseur. `humalis compile` n'ajoute rien de tout cela :
 le site publié reste identique.
 
+La compilation inscrit seulement la marque `Humalis`, sans version ni aucune donnée : `<meta name="generator" content="Humalis">` dans le `<head>` des pages HTML, `HumalisGenerator` dans `Info.plist` sur Apple, `dev.humalis.generator` dans `AndroidManifest.xml` sur Android et `AssemblyMetadata` (`Generator`) dans le projet Windows.
+
 ### Les messages d'erreur
 
 Les messages sont en français, avec la ligne, et proposent souvent la
