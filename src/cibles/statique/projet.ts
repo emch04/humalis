@@ -329,7 +329,14 @@ function texteDe(valeur: NonNullable<NonNullable<Application['ecrans'][number]['
  */
 export function planDuSite(application: Application, pagesFichiers: Map<string, string>, adresse: string, langues?: { premiere: string; autres: string[] }): string {
   // Une page à paramètre (« /plat/:id ») n'a pas d'adresse à elle seule : le plan du site ne la nomme pas.
-  const pages = application.ecrans.filter((e) => e.apercu?.indexation !== false && e.nom !== 'introuvable' && !pagesFichiers.get(e.nom)?.includes(':'));
+  // Une page cadre et sa première page imbriquée ont la même adresse : elle n'est nommée qu'une fois.
+  const nommees = new Set<string>();
+  const pages = application.ecrans.filter((e) => {
+    const fichier = pagesFichiers.get(e.nom)!;
+    if (e.apercu?.indexation === false || e.nom === 'introuvable' || fichier.includes(':') || nommees.has(fichier)) return false;
+    nommees.add(fichier);
+    return true;
+  });
   if (!langues || langues.autres.length === 0) {
     const adresses = pages.map((e) => `  <url><loc>${echapper(adresseDePage(adresse, pagesFichiers.get(e.nom)!))}</loc></url>\n`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${adresses.join('')}</urlset>\n`;

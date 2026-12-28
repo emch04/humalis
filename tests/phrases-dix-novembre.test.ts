@@ -170,6 +170,14 @@ describe('« avec adresse par langue » sur le moteur Humalis', () => {
     expect(plan).toContain('hreflang="en" href="https://exemple.test/en/menu"');
     expect(plan).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
   });
+  it('ne nomme qu’une fois l’adresse partagée par une page cadre et sa première page imbriquée', async () => {
+    const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
+    const pages = ['page "doc" a l\'adresse "/doc" :', '>titre "Le cadre" en anglais "The frame"', '>sous page', 'page "sommaire" dans "doc" adresse "/doc" :', '>texte "Le sommaire" en anglais "The summary"', 'page "suite" dans "doc" adresse "/doc/suite" :', '>texte "La suite" en anglais "The rest"'];
+    const site = ['site :', '>nom "Le Comptoir"', '>description "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi."'];
+    const adresses = (langues: string[]) => [...genererProjetMoteur(sansErreur(programme(...site, ...langues, '', ...pages)), { nom: 'a', source: 'a.humalis', adresse: 'https://exemple.test' } as never).get('public/sitemap.xml')!.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(adresses(['langues : francais, anglais avec adresse par langue'])).toEqual(['https://exemple.test/doc', 'https://exemple.test/en/doc', 'https://exemple.test/doc/suite', 'https://exemple.test/en/doc/suite']);
+    expect(adresses(['langues : francais, anglais'])).toEqual(['https://exemple.test/doc', 'https://exemple.test/doc/suite']);
+  });
 });
 
 describe('l’application de bureau sur le moteur Humalis', () => {
