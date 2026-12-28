@@ -14,13 +14,13 @@ page "nouveautes" a l'adresse "/nouveautes" :
             colonne avec style "frise" et animation montee au defilement et en cascade :
                 bloc avec style "version version-recente" :
                     ligne avec style "version-tete" :
-                        texte "4.1.1" sans traduction avec style "version-numero"
+                        texte "4.2.0" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
                         texte "14 décembre 2026" en anglais "December 14, 2026" avec style "version-date"
-                    deroulant "Détails de la version 4.1.1" en anglais "Version 4.1.1 details" avec ouvert et style "version-detail" :
+                    deroulant "Détails de la version 4.2.0" en anglais "Version 4.2.0 details" avec ouvert et style "version-detail" :
                         soustitre "Avant tout : des projets à remettre en ligne" en anglais "First: projects to put online again"
                         liste :
-                            texte "{accent "Ton serveur compare des dates"}, par exemple pour refuser une fin avant le début, ou deux réservations le même jour ? Recompile-le avec la 4.1.1 et remets-le en ligne : avant, cette comparaison était toujours fausse, et la demande passait." en anglais "{accent "Does your server compare dates"}, for example to refuse an end before the start, or two bookings on the same day? Compile it again with 4.1.1 and put it online again: before, that comparison was always false, and the request went through."
+                            texte "{accent "Ton serveur compare des dates"}, par exemple pour refuser une fin avant le début, ou deux réservations le même jour ? Recompile-le avec la 4.2.0 et remets-le en ligne : avant, cette comparaison était toujours fausse, et la demande passait." en anglais "{accent "Does your server compare dates"}, for example to refuse an end before the start, or two bookings on the same day? Compile it again with 4.2.0 and put it online again: before, that comparison was always false, and the request went through."
                             texte "{accent "Ton site ou ton application de bureau envoie un formulaire à ton serveur"} ? Recompile-le aussi : quand la page n’avait encore rien lu sur le serveur, le premier envoi d’un visiteur était refusé. Sur un site statique, tous l’étaient." en anglais "{accent "Does your site or desktop app send a form to your server"}? Compile it again too: when the page had not read anything from the server yet, a visitor’s first submission was refused. On a static site, all of them were."
                             texte "{accent "Une image est dans une fenêtre"} (`fenetre`) ? Elle manquait dans l’application si elle n’était écrite nulle part ailleurs. Elle y est maintenant." en anglais "{accent "Is an image inside a window"} (`fenetre`)? It was missing from the app if it was written nowhere else. It is there now."
                             texte "{accent "Ton application iPhone ou Mac montre plusieurs listes dans une page"} ? Republie-la : des lignes pouvaient rester invisibles." en anglais "{accent "Does your iPhone or Mac app show several lists on one page"}? Publish it again: some rows could stay invisible."
@@ -172,7 +172,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "L’image d’aperçu montre la vraie lumière de la scène : les ombres n’y sont plus noires." en anglais "The preview image shows the scene’s real light: its shadows are no longer black."
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
-                            texte "Tu as un projet Unreal fait avec la 4.1.0 ? Recompile-le avec la 4.1.1." en anglais "Do you have an Unreal project made with 4.1.0? Compile it again with 4.1.1."
+                            texte "Tu as un projet Unreal fait avec la 4.1.0 ? Recompile-le avec la 4.2.0." en anglais "Do you have an Unreal project made with 4.1.0? Compile it again with 4.2.0."
                             texte "Dans un jeu en 3D, la caméra qui suit un `personnage` vise le haut de son corps, selon sa taille, et non plus ses pieds : l’image est un peu plus haute." en anglais "In a 3D game, a camera following a `personnage` now aims at the upper body, according to its size, instead of the feet: the view is slightly higher."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
@@ -483,7 +483,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
         colonne avec style "nouveautes-aside" et animation montee au defilement et en cascade :
             bloc avec style "aside-carte aside-vive" :
                 texte "Version actuelle" en anglais "Current version" avec style "aside-etiquette"
-                texte "4.1.1" sans traduction avec style "aside-version"
+                texte "4.2.0" sans traduction avec style "aside-version"
                 texte "Pour mettre à jour Humalis sur ta machine :" en anglais "To update Humalis on your machine:"
                 ligne avec style "install-command" :
                     texte "npm install -g humalis" sans traduction avec style "install-code"
