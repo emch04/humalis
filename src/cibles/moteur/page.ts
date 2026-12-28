@@ -35,6 +35,7 @@ import { actionVoixJs, NOMS_DIRECT, NOMS_SONS, parleEnDirect } from '../commun/v
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte, NOMS_DICTEE } from '../commun/dictee-web.js';
 import { enregistreSansFenetre, NOMS_ENREGISTREMENT } from '../commun/enregistrement-web.js';
+import { NOMS_ONDE } from '../commun/onde-web.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
 import { NOMS_CHEMINS } from '../commun/navigation3d.js';
@@ -1994,7 +1995,7 @@ ${this.avecPlanificateur(corps.texte())}}
 
   private aideMoteur(noeud: Extract<NoeudVue, { type: 'widget' }>, env: Environnement | null) {
     const environnement = env ?? new Environnement(this.contexte.types);
-    const aide = this.aide(noeud, environnement);
+    const aide = { ...this.aide(noeud, environnement), moteur: true };
     if (noeud.genre === 'progression' && !env) aide.valeur.initial = 0;
     return aide;
   }
@@ -2034,6 +2035,7 @@ ${this.avecPlanificateur(corps.texte())}}
       return [{ brut: iconeHtml(enfant.icone, enfant.classe ?? 'humalis-icone', enfant.label) }];
     }
     if ('qr' in enfant) return [{ zone: `[codeQr(${enfant.qr})]`, initial: '' }];
+    if ('vivant' in enfant) return [{ zone: `[${enfant.vivant}]`, initial: '' }];
     if ('signature' in enfant) return [{ zone: `[appareil.signature(document.createElement('span'), (valeur) => { ${enfant.signature} = valeur; })]`, initial: '' }];
     if ('avatar' in enfant) {
       const { nom, photo, initialNom, initialPhoto } = enfant.avatar;
@@ -2118,7 +2120,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_ONDE, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'groupeDeLigne', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['seRelire', 'relireLaPage', 'minuteriesDuChargement', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'horsLigne', 'derniereLecture', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
@@ -2143,7 +2145,7 @@ export function nomsEmployes(code: string): Set<string> {
 }
 
 /** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
-export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
+export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_ONDE, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
 
 /** La classe « humalis-mise-en-forme », à côté de celles que le programme donne (qui peuvent suivre une condition). */
 function avecClasseMiseEnForme(attrs: [string, Attr | undefined][]): [string, Attr | undefined][] {
@@ -2179,6 +2181,7 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
     ligne(prendre(NOMS_DIRECT), `${dossier}/direct.js`) +
     ligne(prendre(NOMS_ENREGISTREMENT), `${dossier}/enregistrement.js`) +
     ligne(prendre(NOMS_DICTEE), `${dossier}/dictee.js`) +
+    ligne(prendre(NOMS_ONDE), `${dossier}/onde.js`) +
     ligne(prendre(NOMS_SONS), `${dossier}/sons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_SEQUENCE), `${dossier}/sequence.js`) +

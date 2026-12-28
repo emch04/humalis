@@ -13,7 +13,7 @@ const CIBLES_DE_LA_VOIX = new Set(['web', 'desktop', 'apple', 'android', 'window
 const PHRASES: Record<string, string> = {
   parler: 'parler en direct', ecrire: 'ecrire … pendant l\'appel', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro', couperParole: 'couper la parole',
   arreterSons: 'arreter le son', basDuFil: 'aller en bas de', microCoupe: 'micro est coupe', sonJoue: 'un son joue', filRemonte: 'est remonte',
-  arreterEnregistrement: 'arreter l\'enregistrement', enregistre: 'un enregistrement est en cours', sansFenetre: 'enregistrer audio … sans fenetre',
+  arreterEnregistrement: 'arreter l\'enregistrement', annulerEnregistrement: 'annuler l\'enregistrement', enregistre: 'un enregistrement est en cours', sansFenetre: 'enregistrer audio … sans fenetre',
   recevoirChaque: 'recevoir chaque …', arreterReponse: 'arreter la reponse',
   dicter: 'dicter', arreterDictee: 'arreter la dictee', dicte: 'une dictee est en cours', dicteePossible: 'la dictee est possible',
 };

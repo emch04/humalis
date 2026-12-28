@@ -332,8 +332,18 @@ export function arreterLesSons() {
   joue.v = false;
 }
 /** « jouer le son reponse » : le son d'une API ou d'un fichier choisi. */
-export function jouerSonSuivi(adresse, volume) {
+export function jouerSonSuivi(adresse, volume, encore = true) {
   if (!adresse) return;
+  // Montré « avec onde » : c'est son lecteur qui joue.
+  const montre = globalThis.humalisOndes?.get(String(adresse));
+  if (montre) {
+    const fini = suivreUnSon(montre.arreter);
+    for (const fin of ['ended', 'error', 'pause']) montre.audio.addEventListener(fin, fini, { once: true });
+    void montre.jouer(volume);
+    return;
+  }
+  // La page n'a pas encore posé son lecteur : la variable vient de changer.
+  if (encore && globalThis.humalisOndes) { setTimeout(() => jouerSonSuivi(adresse, volume, false)); return; }
   const audio = new Audio(String(adresse));
   if (volume !== undefined) audio.volume = Math.max(0, Math.min(1, Number(volume) || 0));
   const fini = suivreUnSon(() => audio.pause());
@@ -391,7 +401,7 @@ export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse:
     case 'basDuFil':
       return `allerEnBasDuFil(${JSON.stringify(a.fil)});`;
     default:
-      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons', arreterEnregistrement: 'arreterEnregistrement', arreterReponse: 'arreterLesReponses' }[a.operation]}();`;
+      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons', arreterEnregistrement: 'arreterEnregistrement', annulerEnregistrement: 'annulerEnregistrement', arreterReponse: 'arreterLesReponses' }[a.operation]}();`;
   }
 }
 

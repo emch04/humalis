@@ -77,6 +77,7 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
 
   // ─── Le mot de passe et les liens reçus ───
   ['Votre mot de passe', 'Ton mot de passe'],
+  ['Votre voix', 'Ta voix'],
   ['Confirmez votre mot de passe', 'Confirme ton mot de passe'],
   ['Ouvrez le lien reçu par e-mail pour choisir votre mot de passe.', 'Ouvre le lien reçu par e-mail pour choisir ton mot de passe.'],
   ['Ouvrez le lien reçu par e-mail pour confirmer votre adresse.', 'Ouvre le lien reçu par e-mail pour confirmer ton adresse.'],

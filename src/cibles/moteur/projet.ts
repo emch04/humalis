@@ -60,6 +60,7 @@ import { emploieLesLumieresStudio } from '../commun/lumieres-studio.js';
 import { SESSION_ACTIVE_JS } from '../commun/session-active-web.js';
 import { dicteeJs } from '../commun/dictee-web.js';
 import { ENREGISTREMENT_JS } from '../commun/enregistrement-web.js';
+import { montreUneOnde, ONDE_JS } from '../commun/onde-web.js';
 import { DIRECT_JS, SONS_JS, suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
@@ -201,7 +202,8 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     ...(application.adresseParLangue ? { adresseParLangue: true as const } : {}),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     externes,
-    sonsSuivis: suitLesSons([application.ecrans, application.composants, application.disposition]),
+    // Un son montré « avec onde » se joue par son lecteur : c'est sons.js qui le sait.
+    sonsSuivis: suitLesSons([application.ecrans, application.composants, application.disposition]) || montreUneOnde([application.ecrans, application.composants, application.disposition]),
     filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
     medias: options.medias,
     fonctionsGlobales: application.fonctions.map((f) => nomJs(f.nom)),
@@ -491,6 +493,7 @@ document.title = ${traduit('Page introuvable')};
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?direct\.js'/.test(c))) fichiers.set('src/humalis/direct.js', DIRECT_JS);
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?enregistrement\.js'/.test(c))) fichiers.set('src/humalis/enregistrement.js', ENREGISTREMENT_JS);
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?dictee\.js'/.test(c))) fichiers.set('src/humalis/dictee.js', dicteeJs(application));
+  if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?onde\.js'/.test(c))) fichiers.set('src/humalis/onde.js', ONDE_JS);
   const parleAuServeur = [...fichiers.entries()].some(([n, c]) => n.endsWith('.js') && /from '[^']*serveur\.js'/.test(c));
   const sessionDuServeur = session && application.serveurs.length > 0 && !application.sources.some((x) => x.session);
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));

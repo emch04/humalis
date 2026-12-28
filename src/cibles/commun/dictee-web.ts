@@ -47,6 +47,8 @@ const enCours = signal(false), possible = signal(false);
 let finir = null, demandee = false, termine = null;
 
 export const uneDicteeEnCours = () => enCours.v;
+/** L'onde du micro (onde.js), s'il y en a une dans la page : au repos tant que la langue s'installe, vivante pendant l'écoute. */
+const montrerLeMicro = (etat) => { globalThis.humalisMicro?.(etat); };
 /** « arreter la dictee » : ce qui est écrit reste. */
 export const arreterDictee = () => { finir?.(); };
 /** Avant un enregistrement ou une conversation : la dictée finit, et le micro est rendu. */
@@ -91,6 +93,7 @@ export async function dicter(lire, ecrire, { langue, enLigne = false, occupe }, 
   const arretee = new Promise((ok) => { renoncer = ok; });
   finir = () => { voulu = false; renoncer(); ecoute?.stop(); };
   try {
+    montrerLeMicro({ attente: true });
     const etat = await surLAppareil(langue);
     let locale = etat === 'available';
     if (!locale && etat !== 'unavailable' && !enLigne) {
@@ -104,6 +107,7 @@ export async function dicter(lire, ecrire, { langue, enLigne = false, occupe }, 
     const veiller = () => { clearTimeout(minuteur); minuteur = setTimeout(() => finir?.(), SILENCE); };
     limite = setTimeout(() => finir?.(), DUREE_MAX);
     veiller();
+    montrerLeMicro({});
     // Le navigateur arrête souvent l'écoute après une phrase : elle reprend tant que la personne ne l'a pas finie.
     for (let breves = 0; voulu && raison === null && breves < 5; ) {
       const debut = Date.now();
@@ -136,6 +140,7 @@ export async function dicter(lire, ecrire, { langue, enLigne = false, occupe }, 
     clearTimeout(minuteur);
     clearTimeout(limite);
     finir = null;
+    montrerLeMicro(null);
     enCours.v = false;
     termine = null;
     rendu();

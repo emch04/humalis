@@ -1783,6 +1783,7 @@ export class GenerateurPage implements HoteActions {
       }
       case 'audio':
       case 'video': {
+        if (noeud.reglages.onde) this.app.avertir(noeud.ligne, `« avec onde » n'est pas encore dessiné sur la cible Android : le lecteur habituel est affiché.`);
         const ecrit = contenu.type === 'texte' && contenu.parties.every((p) => 'texte' in p) ? contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : undefined;
         const locale = ecrit !== undefined && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(ecrit.trim());
         const source = locale ? chaineKotlin(this.app.ressource(nomDeLaCopie(ecrit!))) : this.valeurs.t(contenu);
@@ -1792,6 +1793,9 @@ export class GenerateurPage implements HoteActions {
         e.ligne(`${noeud.genre === 'audio' ? 'LecteurHumalis' : 'VideoHumalis'}(${source}, ${locale}, ${legende}, ${transcription}${noeud.reglages.boucle ? ', boucle = true' : ''}${m ? `, modifier = Modifier${m}` : ''})`);
         return;
       }
+      case 'ondeMicro':
+        this.app.avertir(noeud.ligne, `« onde du micro » n'est pas encore dessinée sur la cible Android : elle est ignorée.`);
+        return;
       case 'selecteurLangue':
         if (!this.app.langues) return;
         e.ligne(`SelecteurLangueHumalis(${m ? `Modifier${m}` : ''})`);

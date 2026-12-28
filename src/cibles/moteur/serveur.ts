@@ -558,6 +558,8 @@ const SOURCES_AVEC_REND = SOURCES
 const EST_BINAIRE_CT = (ct) => /^(audio|image|video)\//.test(ct) || ct === 'application/octet-stream' || ct === 'application/pdf';
 const BINAIRE_SANS_REND = Symbol('binaire');
 const mediasSources = new Map();
+// L'onde d'un son (onde.js) lit ses octets ici, sans les redemander.
+globalThis.humalisMedias = mediasSources;
 async function executerSource(url, options, entetes, source, lecture, rend) {`,
   )
   .replace(

@@ -4,7 +4,7 @@
  * Le bouton de la page suffit : il commence, puis « arreter l'enregistrement » finit, et la suite de l'événement
  * reçoit le fichier. Un seul enregistrement à la fois ; quitter la page le jette et éteint le micro.
  */
-export const NOMS_ENREGISTREMENT = ['enregistrerSansFenetre', 'arreterEnregistrement', 'unEnregistrementEnCours', 'jeterAvecLaPage'];
+export const NOMS_ENREGISTREMENT = ['enregistrerSansFenetre', 'arreterEnregistrement', 'annulerEnregistrement', 'unEnregistrementEnCours', 'jeterAvecLaPage'];
 
 /** Cette partie du programme commence un enregistrement sans fenêtre. */
 export const enregistreSansFenetre = (objet: unknown): boolean => JSON.stringify(objet)?.includes('"sansFenetre":true') ?? false;
@@ -24,8 +24,11 @@ const dire = (texte) => window.dispatchEvent(new CustomEvent('humalis:message', 
 export const unEnregistrementEnCours = () => enCours.v;
 /** « arreter l'enregistrement » : le fichier est rendu à la phrase qui l'a commencé. */
 export const arreterEnregistrement = () => { finir?.(true); };
-/** La page (ou le composant) qui enregistre se ferme : rien n'est gardé, le micro s'éteint. */
-const jeter = () => { finir?.(false); };
+/** « annuler l'enregistrement », et la page (ou le composant) qui se ferme : rien n'est gardé, le micro s'éteint. */
+export const annulerEnregistrement = () => { finir?.(false); };
+const jeter = annulerEnregistrement;
+/** L'onde du micro (onde.js), s'il y en a une dans la page : au repos pendant la demande du navigateur, puis elle dessine ce flux. */
+const montrerLeMicro = (etat) => { globalThis.humalisMicro?.(etat); };
 export const jeterAvecLaPage = () => nettoyer(jeter);
 globalThis.addEventListener?.('pagehide', jeter);
 
@@ -56,8 +59,10 @@ export async function enregistrerSansFenetre() {
   let voulu = true;
   finir = () => { voulu = false; };
   let flux = null;
+  montrerLeMicro({ attente: true });
   const eteindre = () => {
     for (const piste of flux?.getTracks() ?? []) piste.stop();
+    montrerLeMicro(null);
     finir = null;
     enCours.v = false;
   };
@@ -90,6 +95,7 @@ export async function enregistrerSansFenetre() {
       enregistreur.stop();
     };
     enregistreur.start();
+    montrerLeMicro({ flux });
     minuterie = setTimeout(() => finir?.(true), DUREE_MAX);
   });
 }

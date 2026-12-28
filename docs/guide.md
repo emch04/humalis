@@ -1834,6 +1834,21 @@ page "ecouter" :
 Un son ne démarre jamais tout seul. Une parole a sa transcription, pour les
 personnes qui n'entendent pas.
 
+**`avec onde`** remplace le lecteur de l'appareil par un lecteur dessiné : un bouton rond, l'onde du son, le temps et la
+vitesse. On touche l'onde pour avancer.
+
+```humalis
+page "ecouter" :
+    titre "Écouter"
+    audio "entretien.mp3" avec onde et description "Entretien avec la cheffe"
+```
+
+- L'onde est lue dans le son. Celui d'un autre site qui ne se laisse pas lire garde une ligne plate, et se joue pareil.
+- `jouer le son` d'un son affiché ainsi passe par son lecteur. Un seul lecteur joue à la fois.
+- Lu jusqu'au bout sans pause, le lecteur porte l'attribut `data-fini` : un style peut le retirer
+  (`.humalis-lecteur-onde[data-fini] { display: none; }`). Il prend la couleur du texte qui l'entoure.
+- **Cibles** : le web et le bureau. Apple, Android et Windows affichent leur lecteur habituel, avec un avertissement.
+
 Un son lancé par `jouer le son` se suit et s'arrête : `si un son joue :` et `arreter le son`.
 
 ```humalis
@@ -12328,12 +12343,29 @@ page "message" :
   (`envoyer fichier note vers …`).
 - `arreter l'enregistrement` finit et rend le fichier ; `si un enregistrement est en cours :` (ou `n'est pas en cours`)
   change la page pendant ce temps. Un seul enregistrement à la fois, dix minutes au plus.
+- `annuler l'enregistrement` jette tout : la variable ne change pas, rien n'est gardé ni envoyé.
+- `onde du micro` dessine la voix pendant l'enregistrement ou la dictée, avec le temps qui passe. Le reste du temps, elle
+  ne prend aucune place. Elle est dessinée sur le web et le bureau ; les autres cibles l'ignorent, avec un avertissement.
 - Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé.
   Quitter la page jette l'enregistrement et éteint le micro.
 - Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie.
 - **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est
   un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit
   l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne.
+
+```humalis
+page "message" :
+    titre "Message"
+    variable note = rien
+    bouton "Parler"
+    quand l'utilisateur clique sur "Parler" :
+        enregistrer audio dans note sans fenetre
+    si un enregistrement est en cours :
+        onde du micro
+        bouton "Jeter"
+        quand l'utilisateur clique sur "Jeter" :
+            annuler l'enregistrement
+```
 
 ### Dicter dans un champ
 

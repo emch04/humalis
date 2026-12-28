@@ -1861,6 +1861,21 @@ page "listen" :
 A sound never starts on its own. Speech has its `transcription`, for people
 who cannot hear it.
 
+**`avec onde`** (with a wave) replaces the device's player with a drawn one: a round button, the wave of the sound, the
+time and the speed. Touch the wave to move forward.
+
+```humalis
+page "listen" :
+    titre "Listen"
+    audio "interview.mp3" avec onde et description "Interview with the chef"
+```
+
+- The wave is read from the sound. A sound from another site that cannot be read keeps a flat line, and plays the same.
+- `jouer le son` of a sound shown this way goes through its player. Only one player plays at a time.
+- Played to the end without a pause, the player carries the `data-fini` attribute: a style can remove it
+  (`.humalis-lecteur-onde[data-fini] { display: none; }`). It takes the color of the text around it.
+- **Targets**: web and desktop. Apple, Android and Windows show their usual player, with a warning.
+
 A sound started by `jouer le son` (play the sound) can be followed and stopped: `si un son joue :` (if a
 sound is playing) and `arreter le son` (stop the sound).
 
@@ -12176,12 +12191,29 @@ page "message" :
   (`envoyer fichier note vers …`).
 - `arreter l'enregistrement` ends it and hands over the file; `si un enregistrement est en cours :` (or `n'est pas en cours`)
   changes the page meanwhile. One recording at a time, ten minutes at most.
+- `annuler l'enregistrement` (cancel the recording) throws it all away: the variable does not change, nothing is kept or sent.
+- `onde du micro` (wave of the mic) draws the voice during the recording or the dictation, with the time passing. Otherwise
+  it takes no room. It is drawn on the web and desktop; the other targets ignore it, with a warning.
 - Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused.
   Leaving the page throws the recording away and turns the mic off.
 - The mic only opens on a gesture from the person: never when the page opens, nor from a timer.
 - **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows, with the same rules. The file is an `.m4a`
   on the last three. On a phone, an incoming call or the app going to the background ends the recording, and the file is
   handed over. Games refuse the sentence, with its line.
+
+```humalis
+page "message" :
+    titre "Message"
+    variable note = rien
+    bouton "Speak"
+    quand l'utilisateur clique sur "Speak" :
+        enregistrer audio dans note sans fenetre
+    si un enregistrement est en cours :
+        onde du micro
+        bouton "Discard"
+        quand l'utilisateur clique sur "Discard" :
+            annuler l'enregistrement
+```
 
 ### Dictating into a field
 

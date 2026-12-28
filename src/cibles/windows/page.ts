@@ -86,7 +86,7 @@ interface Methode {
   boucles: string[];
 }
 
-const GLYPHES_WIDGETS = new Set(['icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'selecteurLangue', 'fichier', 'qr', 'audio', 'video', 'reunion']);
+const GLYPHES_WIDGETS = new Set(['icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'selecteurLangue', 'fichier', 'qr', 'audio', 'video', 'reunion', 'ondeMicro']);
 
 /** Indente un morceau de code de plusieurs lignes (sauf sa première ligne). */
 const decaler = (code: string, espaces = '  ') => code.replace(/\n/g, `\n${espaces}`);
@@ -1221,10 +1221,14 @@ export class GenerateurBloc implements HoteActions {
       case 'chargement':
         code = 'UI.Chargement()';
         break;
+      case 'ondeMicro':
+        this.avertir(`« onde du micro » n'est pas encore dessinée sur la cible Windows : elle est ignorée.`, n.ligne);
+        return 'UI.Pile()';
       case 'selecteurLangue':
         return 'UI.SelecteurLangue()';
       case 'audio':
       case 'video': {
+        if (n.reglages.onde) this.avertir(`« avec onde » n'est pas encore dessiné sur la cible Windows : le lecteur habituel est affiché.`, n.ligne);
         const source = n.contenu.type === 'texte' && !n.contenu.versions && n.contenu.parties.every((p) => 'texte' in p)
           ? chaineCs(this.copieLocale(n.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('')))
           : this.x.enTexte(n.contenu);

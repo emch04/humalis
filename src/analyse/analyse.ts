@@ -6791,7 +6791,7 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse' || action.operation === 'arreterDictee') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'annulerEnregistrement' || action.operation === 'arreterReponse' || action.operation === 'arreterDictee') return;
     if (action.operation === 'dicter') return this.dictee(action, contexte);
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
@@ -6951,7 +6951,7 @@ const TYPE_FIDELITE: TypeValeur = {
 
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', ecrire: 'ecrire … pendant l\'appel', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
-  couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
+  couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement', annulerEnregistrement: 'annuler l\'enregistrement',
   arreterReponse: 'arreter la reponse', dicter: 'dicter', arreterDictee: 'arreter la dictee',
 };
 

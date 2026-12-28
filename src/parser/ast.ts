@@ -2172,6 +2172,7 @@ export type NomElement =
   | 'reunion'
   /** « selecteur de langue » : le choix de la langue (partie 1 du plan qualité). */
   | 'selecteurLangue'
+  | 'ondeMicro'
   | 'signature'
   /** « vue web "https://…" » : la page d'un autre site, dans l'application. */
   | 'vueWeb'

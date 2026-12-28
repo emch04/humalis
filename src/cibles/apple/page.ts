@@ -2620,6 +2620,7 @@ export class GenerateurPage implements HotePage {
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'audio': {
+        if (noeud.reglages.onde) this.app.avertir(noeud.ligne, `« avec onde » n'est pas encore dessiné sur la cible Apple : le lecteur habituel est affiché.`);
         const fichier = noeud.contenu.type === 'texte' && noeud.contenu.parties.every((p) => 'texte' in p) ? noeud.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : undefined;
         const local = fichier !== undefined && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = local ? `.locale(${chaineSwift(this.app.ressource(fichier!))})` : `.adresse(${this.valeurs.enTexte(noeud.contenu)})`;
@@ -2645,6 +2646,10 @@ export class GenerateurPage implements HotePage {
       case 'signature':
         e.ligne(`SignatureHumalis(trace: ${lien(TEXTE)})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
+        return;
+      case 'ondeMicro':
+        this.app.avertir(noeud.ligne, `« onde du micro » n'est pas encore dessinée sur la cible Apple : elle est ignorée.`);
+        e.ligne('EmptyView()');
         return;
       case 'selecteurLangue':
         e.ligne('SelecteurLangueHumalis()');

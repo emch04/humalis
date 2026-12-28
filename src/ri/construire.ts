@@ -717,9 +717,9 @@ function etatDe(declaration: DeclarationVariable, analyse: ResultatAnalyse): Eta
 }
 
 /** Les éléments d'écran d'une ligne. */
-const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb', 'vueDocument', 'verificationHumaine']);
+const WIDGETS = new Set(['reunion', 'ondeMicro', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb', 'vueDocument', 'verificationHumaine']);
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
-const REGLAGES = new Set(['icone', 'seule', 'couvre', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
+const REGLAGES = new Set(['icone', 'seule', 'couvre', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts', 'onde']);
 
 /** Un texte qui a des {valeurs}, dans l'une de ses langues. */
 const avecDesValeurs = (texte: LitteralChaine): boolean => texte.parties.some((p) => p.type !== 'texte') || (texte.versions ?? []).some((v) => v.parties.some((p) => p.type !== 'texte'));

@@ -98,7 +98,7 @@ function correspond(evenement, touches) {
   const touche = morceaux.pop();
   const voulue = TOUCHES[touche] ?? touche;
   // « \\\\ » n'a pas sa touche sur tous les claviers : celle qui l'écrit, ou celle qui est à sa place.
-  if (evenement.key.toLowerCase() !== voulue && !(voulue === '\\\\' && morceaux.length && evenement.code === 'Backslash')) return false;
+  if (evenement.key?.toLowerCase() !== voulue && !(voulue === '\\\\' && morceaux.length && evenement.code === 'Backslash')) return false;
   if (morceaux.includes('controle') !== (evenement.ctrlKey || evenement.metaKey)) return false;
   if (morceaux.includes('alt') !== evenement.altKey) return false;
   return ['/', '?', '+', '-', '\\\\'].includes(voulue) || morceaux.includes('maj') === evenement.shiftKey;
@@ -107,7 +107,8 @@ function correspond(evenement, touches) {
 /** Les raccourcis d'une couche : une touche imprimable seule ne compte pas dans un champ. */
 function ecouterRaccourcis(raccourcis) {
   const ecouteur = (evenement) => {
-    if (evenement.repeat || evenement.isComposing) return;
+    // Un champ rempli par le navigateur envoie une frappe sans nom de touche.
+    if (evenement.repeat || evenement.isComposing || !evenement.key) return;
     const actif = document.activeElement;
     for (const [touches, faire, dans] of raccourcis) {
       if (!correspond(evenement, touches)) continue;

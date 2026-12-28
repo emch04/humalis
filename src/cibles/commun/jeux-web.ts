@@ -67,7 +67,7 @@ const tenues = new Set();
 const NOMMEES = { ArrowLeft: 'gauche', ArrowRight: 'droite', ArrowUp: 'haut', ArrowDown: 'bas', ' ': 'espace', Spacebar: 'espace', Enter: 'entree', Escape: 'echap', Tab: 'tab', Delete: 'suppr', Backspace: 'retour', Home: 'debut', End: 'fin', '+': 'plus', '-': 'moins', Shift: 'maj', Control: 'controle', Alt: 'alt', Meta: 'controle' };
 function nomDeTouche(e) {
   if (NOMMEES[e.key]) return NOMMEES[e.key];
-  const k = e.key.length === 1 ? e.key.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() : '';
+  const k = e.key?.length === 1 ? e.key.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() : '';
   return /^[a-z0-9]$/.test(k) ? k : undefined;
 }
 let boucles = 0;

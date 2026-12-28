@@ -53,6 +53,30 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-audio audio { display: block; width: 100%; }
 .humalis-audio-transcription { margin-top: 0.5rem; }
 .humalis-audio-transcription summary { cursor: pointer; }`,
+  // « audio … avec onde » : le son dessiné par ses propres barres.
+  'lecteur-onde': `.humalis-lecteur-onde { display: flex; align-items: center; gap: 0.85rem; box-sizing: border-box; width: 100%; max-width: 27rem; height: 3.25rem; margin: 0.75rem 0; padding: 0 0.85rem 0 0.45rem; border-radius: 1.65rem; background: color-mix(in srgb, currentColor 7%, transparent); }
+.humalis-lecteur-onde[hidden] { display: none; }
+.humalis-lecteur-onde button { flex: none; display: grid; place-items: center; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.humalis-lecteur-onde .humalis-lecteur-onde-bouton { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: currentColor; }
+.humalis-lecteur-onde-bouton svg { width: 1rem; height: 1rem; color: Canvas; }
+.humalis-lecteur-onde-bouton:disabled { opacity: 0.35; cursor: default; }
+.humalis-lecteur-onde-piste { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 1.9rem; cursor: pointer; touch-action: none; }
+.humalis-lecteur-onde-piste i { flex: 1; min-width: 0; height: max(3px, calc(var(--h, 0) * 100%)); border-radius: 2px; background: currentColor; opacity: 0.24; transition: height 0.35s ease; }
+.humalis-lecteur-onde-piste i[data-lue] { opacity: 1; }
+.humalis-lecteur-onde[data-lecture] i { animation: humalis-onde-attend 1.2s ease-in-out infinite; }
+.humalis-lecteur-onde[data-lecture] i:nth-child(3n + 1) { animation-delay: 0.12s; }
+.humalis-lecteur-onde[data-lecture] i:nth-child(3n + 2) { animation-delay: 0.24s; }
+.humalis-lecteur-onde-temps { flex: none; min-width: 2.4rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; text-align: right; opacity: 0.65; }
+.humalis-lecteur-onde .humalis-lecteur-onde-vitesse { min-width: 2.5rem; min-height: 2.4rem; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.humalis-lecteur-onde :is(button, [role="slider"]):focus-visible { outline: 2px solid var(--humalis-bleu); outline-offset: 2px; border-radius: 0.5rem; }
+.humalis-lecteur-onde .humalis-lecteur-onde-bouton:focus-visible { border-radius: 50%; }
+@keyframes humalis-onde-attend { 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .humalis-lecteur-onde i { animation: none !important; transition: none; } }`,
+  // « onde du micro » : la voix, pendant qu'on parle.
+  'onde-micro': `.humalis-onde-micro { display: flex; align-items: center; gap: 0.85rem; width: 100%; height: 2.4rem; }
+.humalis-onde-micro[hidden] { display: none; }
+.humalis-onde-micro canvas { flex: 1; min-width: 0; width: 0; height: 100%; }
+.humalis-onde-micro-temps { flex: none; min-width: 2.4rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; text-align: right; opacity: 0.65; }`,
   // Le choix d'un fichier : l'entrée native reste atteignable au clavier, seul son aspect est remplacé par le bouton.
   fichier: `.humalis-fichier { margin: 0.75rem 0; }
 .humalis-fichier-entree { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

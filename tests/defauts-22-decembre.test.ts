@@ -205,6 +205,8 @@ describe('un raccourci avec « \\ », un signe ou une touche de fonction', () =>
     expect(vrai(touche('\\', 'Digit8', { ctrlKey: true, altKey: true }), 'controle+\\')).toBe(false);
     expect(vrai(touche('*', 'Backslash'), '\\')).toBe(false);
     expect(vrai(touche('k', 'KeyK', { ctrlKey: true }), 'controle+\\')).toBe(false);
+    // Le remplissage automatique d'un champ envoie une frappe sans nom de touche : aucun raccourci, aucune erreur.
+    expect(vrai({ type: 'keydown' } as never, 'controle+k')).toBe(false);
   });
   it('Apple écrit chaque touche du guide', () => {
     const vue = (t: string) => /\.keyboardShortcut\(.*\)/.exec(lire(apple(avec(t)), /PageAccueil\.swift$/))?.[0];

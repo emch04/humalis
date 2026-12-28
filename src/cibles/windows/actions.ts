@@ -155,7 +155,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();', arreterReponse: 'ReponsesOuvertesHumalis.ArreterTout();' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();', annulerEnregistrement: 'EnregistrementSansFenetre.Annuler();', arreterReponse: 'ReponsesOuvertesHumalis.ArreterTout();' }[a.operation]);
             return;
         }
       case 'affectation': {

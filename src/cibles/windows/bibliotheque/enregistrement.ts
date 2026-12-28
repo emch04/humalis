@@ -27,6 +27,8 @@ public static class EnregistrementSansFenetre
 
     /// <summary>« arreter l'enregistrement » : le fichier est rendu à la phrase qui l'a commencé.</summary>
     public static void Arreter() => finir?.Invoke(true);
+    /// <summary>« annuler l'enregistrement » : rien n'est gardé.</summary>
+    public static void Annuler() => finir?.Invoke(false);
 
     public static async Task<Fiche?> Commencer()
     {

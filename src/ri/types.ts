@@ -192,7 +192,7 @@ export type ActionVoixRI =
       activite?: string }
   /** « ecrire champ "Message" pendant l'appel » : l'IA répond à voix haute. */
   | { type: 'voix'; operation: 'ecrire'; texte: Valeur }
-  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
+  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'annulerEnregistrement' | 'arreterReponse' }
   /** « arreter la dictee » ; `attendre` : la suite attend que le micro soit rendu (src/ri/micro.ts). */
   | { type: 'voix'; operation: 'arreterDictee'; attendre?: true }
   /** « dicter dans champ "Message" » : l'identifiant du champ, ou la variable ; la langue par son code ; « sinon en ligne ». */
@@ -939,7 +939,7 @@ export interface Calcul {
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
 /** Les éléments d'écran d'une ligne. */
-export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument' | 'verificationHumaine';
+export type GenreWidget = 'reunion' | 'ondeMicro' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument' | 'verificationHumaine';
 
 /**
  * Un texte écrit en clair dans chaque langue du site, la langue de base en
@@ -976,6 +976,8 @@ export interface Reglages {
   /** Un audio : le texte de ce qui est dit, et la relance à la fin. */
   transcription?: string;
   boucle?: boolean;
+  /** « audio … avec onde » : le lecteur dessine le son, au lieu de celui de l'appareil. */
+  onde?: boolean;
   /** Secondes entre deux diapositives. */
   automatique?: number;
   visibles?: number;

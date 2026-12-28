@@ -196,6 +196,15 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     'loop',
   ),
   reglage(
+    'onde',
+    undefined,
+    'Le lecteur dessine le son : « audio note.apercu avec onde et description "Ta note" ». On touche l’onde pour avancer ; la vitesse se choisit. Sans lui, c’est le lecteur de l’appareil.',
+    PAGE('    audio "entretien.mp3" avec onde et description "Entretien avec la cheffe"'),
+    ['audio'],
+    'lecteurOnde(…)',
+    'le lecteur du navigateur',
+  ),
+  reglage(
     'commandes',
     undefined,
     'Les boutons lecture, pause et son d\'une vidéo : « video "film.mp4" avec commandes et description "Présentation" ». Toujours demandé : Humalis ne lance jamais une vidéo toute seule.',

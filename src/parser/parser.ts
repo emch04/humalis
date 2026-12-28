@@ -3804,6 +3804,12 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     return analyserElement(flux, { element: 'selecteurLangue', ligne: ligneEcran });
   }
+  // « onde du micro » en tête de ligne, seule ou suivie de « avec » : la voix, dessinée pendant qu'on parle.
+  if (estLeMot(flux.actuel(), 'onde') && estLeMot(flux.regarder(1), 'micro') && (['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(2).type) || estLeMot(flux.regarder(2), 'avec'))) {
+    flux.avancer();
+    flux.avancer();
+    return analyserElement(flux, { element: 'ondeMicro', ligne: ligneEcran });
+  }
   // « verification humaine » en tête de ligne, seule ou suivie de « avec » : le contrôle anti-robots d'un formulaire.
   if (estLeMot(flux.actuel(), 'verification') && estLeMot(flux.regarder(1), 'humaine') && (['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(2).type) || estLeMot(flux.regarder(2), 'avec'))) {
     flux.avancer();
@@ -4383,7 +4389,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
-    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue' || debut.valeur === 'verificationHumaine'
+    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue' || debut.valeur === 'verificationHumaine' || debut.valeur === 'ondeMicro'
       ? { type: 'Chaine', parties: [], ligne: debut.ligne }
       : analyserExpression(flux);
   // « texte "Nuit" si sombre sinon "Jour" » : dans une ligne d'élément, le choix s'écrit entre parenthèses, pour qu'on

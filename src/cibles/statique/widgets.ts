@@ -33,6 +33,8 @@ export type Enfant =
   /** Un code QR dessiné par le script (aucun encodeur dans le compilateur). */
   | { qr: string }
   | { signature: string }
+  /** Un élément vivant, rendu par une fonction du module onde.js : le code JavaScript qui le crée. */
+  | { vivant: string }
   /** Le contenu d'un avatar : sa photo ou ses initiales. */
   | { avatar: { nom: string; photo?: string; initialNom: string; initialPhoto?: string } }
   /** Des étoiles (dessinées par `etoiles` dans le script, calculées ici pour le HTML de départ). */
@@ -49,6 +51,8 @@ const cls = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).
 
 /** Ce que la page sait calculer pour un widget : la valeur et le texte, en JavaScript et au départ. */
 export interface AideWidget {
+  /** La page est vivante (moteur Humalis) : elle peut porter un élément créé par un module. */
+  moteur?: boolean;
   /** La valeur comme expression JavaScript, et sa valeur de départ. */
   valeur: { js: string; initial: unknown };
   /** Le contenu texte (avec format français) : expression JS et texte de départ. */
@@ -170,6 +174,8 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
     }
     case 'qr':
       return n('span', [['class', cls('humalis-qr', a.classes)], ['role', 'img'], ['aria-label', description ?? 'Code QR']], { qr: a.valeur.js });
+    case 'ondeMicro':
+      return n('span', [['class', cls('humalis-onde-micro-place', a.classes)]], ...(a.moteur ? [{ vivant: 'ondeDuMicro()' }] : []));
     case 'signature':
       return n('span', [['class', cls('humalis-signature', a.classes)]], { signature: a.valeur.js });
     case 'vueWeb': {
@@ -251,6 +257,16 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
     case 'audio': {
       // Jamais de lecture automatique ; rien n'est téléchargé avant que la personne lance le son.
       const son = a.audio!;
+      const lu = (v: Attr | undefined) => (v === undefined || typeof v === 'boolean' ? "''" : typeof v === 'string' ? JSON.stringify(v) : v.js);
+      if (a.reglages.onde && a.moteur) {
+        const source = typeof son.source === 'string' && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(son.source) ? `/${son.source}` : son.source;
+        return n(
+          'figure',
+          [['class', cls('humalis-audio humalis-audio-onde', a.classes)]],
+          n('span', [], { vivant: `lecteurOnde(${lu(source)}, ${lu(son.description)}, ${a.reglages.boucle === true})` }),
+          ...(son.transcription ? [n('details', [['class', 'humalis-audio-transcription']], n('summary', [], { texte: 'Lire la transcription' }), n('p', [], son.transcription))] : []),
+        );
+      }
       const lecteur = n('audio', [
         ['controls', true],
         ['preload', 'none'],

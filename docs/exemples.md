@@ -1136,6 +1136,7 @@ page "catalogue" :
   La donnée déclare `token` et `refreshToken`.
 - Un bouton « micro » sans fenêtre : `si un enregistrement est en cours :` → `arreter l'enregistrement`, sinon
   `enregistrer audio dans note sans fenetre` ; la ligne d'après a le fichier. Web, bureau, Apple, Android et Windows.
+- Jeter ce qui s'enregistre : `annuler l'enregistrement`. Dessiner la voix pendant ce temps : `onde du micro`.
 - Dicter dans un champ : `si une dictee est en cours :` → `arreter la dictee`, sinon `dicter dans champ "Message"`. La voix
   reste sur l'appareil ; `sinon en ligne` accepte un service extérieur, et Windows le demande.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
@@ -1549,6 +1550,7 @@ page "musique" :
 - `audio "extrait.mp3" avec description "…"` : un lecteur avec ses commandes
   (lecture, pause, position, volume). **La description est obligatoire** :
   elle donne son nom au lecteur pour les lecteurs d'écran.
+- `audio "extrait.mp3" avec onde et description "…"` : un lecteur dessiné, avec l'onde du son, le temps et la vitesse.
 - **Le son ne démarre jamais seul** : `automatique` est refusé, avec son
   explication. Sur le web, le fichier n'est même pas téléchargé avant que la
   personne le lance (`preload="none"`).
