@@ -450,7 +450,8 @@ public static class Dessin
         new Effet(() => AutomationProperties.SetName(b, nom()));
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
         if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
-        b.Click += (_, e) => { e.Handled = true; UI.Lancer(clic); };
+        // Sans action à lui, il laisse passer le clic : le menu posé sur ce bouton l'attend.
+        if (clic is not null) b.Click += (_, e) => { e.Handled = true; UI.Lancer(clic); };
         return Poser(b, style);
     }
 
@@ -657,7 +658,7 @@ public static class Dessin
         champ.Tag = indice ?? "";
         champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
             "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ComboBox\"><Grid>"
-            + "<ToggleButton Focusable=\"False\" ClickMode=\"Press\" IsChecked=\"{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}\"><ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border Background=\"Transparent\"/></ControlTemplate></ToggleButton.Template></ToggleButton>"
+            + "<ToggleButton Focusable=\"False\" ClickMode=\"Press\" HorizontalAlignment=\"Stretch\" VerticalAlignment=\"Stretch\" MinWidth=\"0\" MinHeight=\"0\" IsChecked=\"{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}\"><ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border Background=\"Transparent\"/></ControlTemplate></ToggleButton.Template></ToggleButton>"
             + "<DockPanel IsHitTestVisible=\"False\"><TextBlock x:Name=\"Fleche\" DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><Grid VerticalAlignment=\"Center\"><TextBlock x:Name=\"Indice\" Text=\"{TemplateBinding Tag}\" TextTrimming=\"CharacterEllipsis\" Visibility=\"Collapsed\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\"/></Grid></DockPanel>"
             + "<Popup x:Name=\"PART_Popup\" AllowsTransparency=\"True\" IsOpen=\"{TemplateBinding IsDropDownOpen}\" Placement=\"Bottom\" Focusable=\"False\"><Border Background=\"{DynamicResource {x:Static SystemColors.WindowBrushKey}}\" BorderBrush=\"{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}\" BorderThickness=\"1\" CornerRadius=\"8\" Padding=\"4\" MinWidth=\"{TemplateBinding ActualWidth}\" MaxHeight=\"320\"><ScrollViewer VerticalScrollBarVisibility=\"Auto\"><ItemsPresenter/></ScrollViewer></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property=\"SelectedItem\" Value=\"{x:Null}\"><Setter TargetName=\"Indice\" Property=\"Visibility\" Value=\"Visible\"/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
         champ.Loaded += (_, _) => { if (style().SansAllure && champ.Template.FindName("Fleche", champ) is UIElement fleche) fleche.Visibility = Visibility.Collapsed; };
@@ -669,7 +670,11 @@ public static class Dessin
             var s = style();
             champ.Foreground = s.Pinceau; champ.FontFamily = s.Police.FontFamily; champ.FontSize = Math.Max(1, s.Taille * ContexteSuivi.Z); champ.FontWeight = s.Police.Weight;
         });
-        return Boite(style, Poser(champ, () => StyleDessine.Plein));
+        var boite = Boite(style, Poser(champ, () => StyleDessine.Plein));
+        // Comme dans un navigateur : toute la boîte ouvre la liste, pas seulement sa ligne de texte.
+        boite.Touchable = true;
+        boite.MouseLeftButtonDown += (_, e) => { if (!champ.IsEnabled) return; e.Handled = true; champ.Focus(); champ.IsDropDownOpen = true; };
+        return boite;
     }
 
     /// <summary>« progress[value="3"] » : le style de cette valeur, sinon celui de la jauge.</summary>
@@ -719,7 +724,7 @@ public static class Dessin
     {
         var menu = Options(options);
         element.ContextMenu = menu;
-        if (element is ButtonBase b) b.Click += (_, _) => { menu.PlacementTarget = element; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; };
+        if (element is ButtonBase b) b.Click += (_, e) => { e.Handled = true; menu.PlacementTarget = element; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; };
         return element;
     }
     /// <summary>« menu d'options » après un élément qui agit déjà : au clic droit, ou avec la touche du menu.</summary>
