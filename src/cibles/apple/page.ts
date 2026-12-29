@@ -2504,7 +2504,8 @@ export class GenerateurPage implements HotePage {
       // Le <span> du libellé d'un champ obligatoire : son style ; caché à l'œil, il reste le nom lu par VoiceOver.
       const span = this.exact.libelle(origine);
       const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${marque})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
-      const nom = span?.masque ? `, nom: ${libelle}` : '';
+      // La saisie dessinée est à part de son libellé : elle porte toujours son nom, que le libellé se voie ou non.
+      const nom = `, nom: ${libelle}`;
       // La case porte toujours son nom (sinon VoiceOver lit celui de son dessin, « carré ») ; la liste, quand il est caché ;
       // la date le porte déjà (« libelle »).
       if (sorte === 'case' || (span?.masque && sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);

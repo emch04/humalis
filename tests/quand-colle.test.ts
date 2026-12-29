@@ -133,3 +133,13 @@ it('« sur site : » retire l’événement des applications, même quand son ch
     expect(evenements(cible)).toEqual(['saisie']);
   }
 });
+
+/* Vu sur un vrai Windows : un bloc « sur ios » qui remplit le champ le faisait croire retiré, et tous ses événements partaient. */
+it('un champ dont une autre plateforme parle garde ses événements', () => {
+  const source = programme('page "accueil" :', '>titre "A"', '>variable piece = rien', '>variable frappes = 0', '>champ "M"', '>sur ios :', '>>bouton "Dicter"', '>>quand l\'utilisateur clique sur "Dicter" :', '>>>remplir champ "M" avec "dit"',
+    '>quand l\'utilisateur colle un fichier dans "M" dans piece :', '>>afficher "oui"', '>quand l\'utilisateur ecrit dans "M" :', '>>changer frappes par frappes + 1');
+  const evenements = (cible: string) => pourLaCible(compiler(source).application!, cible).ecrans[0]!.gestionnaires.map((g) => g.declencheur).sort();
+  for (const cible of ['android', 'windows', 'web', 'statique']) expect(evenements(cible), cible).toEqual(['collage', 'saisie']);
+  // Le bouton, lui, est bien parti avec son clic.
+  expect(evenements('apple')).toContain('collage');
+});

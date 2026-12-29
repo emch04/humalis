@@ -48,6 +48,15 @@ export function pourLaCible(application: Application, cible: string): Applicatio
       Object.values(o).forEach(nettoyer);
     }
   };
+  // Un bloc retiré peut seulement parler d'un élément (« remplir champ … ») : ce qui est encore dans la page n'est pas parti.
+  const garder = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(garder);
+    else if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.id === 'string') retires.delete(o.id);
+      for (const [cle, valeur] of Object.entries(o)) if (cle !== 'gestionnaires') garder(valeur);
+    }
+  };
   const adapter = (v: unknown): unknown => {
     if (Array.isArray(v)) {
       return v.flatMap((n) => {
@@ -87,6 +96,7 @@ export function pourLaCible(application: Application, cible: string): Applicatio
     const autour = retires;
     retires = new Set();
     const ecran = champs();
+    garder(ecran.vue);
     if (retires.size > 0) nettoyer(ecran);
     retires = autour;
     return ecran;
