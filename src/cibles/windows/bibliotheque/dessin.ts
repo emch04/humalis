@@ -1170,7 +1170,17 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             w ??= Dans(dedans.L, style.Lm, style.LM);
             v ??= Dans(dedans.H, style.Hm, style.HM);
         }
+        if (style.DefileCote) deroule.AuMoins(w!.Value);
         return new PlacesDessin(new TailleDessin(w!.Value, v!.Value), new() { (0, new CadreDessin(0, 0, w.Value, v.Value)) });
+    }
+
+    /// <summary>Dans une zone qui défile de côté : la largeur de la zone, que le contenu remplit au moins, comme en CSS.</summary>
+    private double auMoins;
+    private void AuMoins(double largeur)
+    {
+        if (auMoins == largeur) return;
+        auMoins = largeur;
+        InvalidateMeasure();
     }
 
     /// <summary>La boîte parente donne la place avant de mesurer : elle vaut mieux que « la place disponible » de WPF.</summary>
@@ -1190,6 +1200,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         try
         {
             places = Calculer(l, h, libre);
+            if (l is null && places.Taille.L < auMoins) places = Calculer(auMoins, h, libre);
             var placees = new HashSet<int>();
             foreach (var (rang, voulu) in places.Places)
             {

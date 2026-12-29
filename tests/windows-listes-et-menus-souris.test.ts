@@ -22,3 +22,12 @@ describe('listes et menus dessinés, sur Windows', () => {
     expect(methode('public static BoutonDessine Bouton(')).toMatch(/if \(clic is not null\) b\.Click \+= /);
   });
 });
+
+/* Vu sur un vrai Windows : dans une zone qui défile de côté, le fond d'une ligne s'arrêtait à la fin de son texte. En CSS, le contenu
+   d'une telle zone est au moins aussi large qu'elle. */
+describe('une zone qui défile de côté, sur Windows', () => {
+  it('son contenu, plus étroit qu’elle, prend toute sa largeur ; plus large, il garde la sienne', () => {
+    expect(methode('    private PlacesDessin Calculer(')).toMatch(/if \(style\.DefileCote\) deroule\.AuMoins\(w!\.Value\);/);
+    expect(methode('    protected override Size MeasureOverride(Size dispo)')).toMatch(/if \(l is null && places\.Taille\.L < auMoins\) places = Calculer\(auMoins, h, libre\);/);
+  });
+});
