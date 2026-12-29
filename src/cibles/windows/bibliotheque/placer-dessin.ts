@@ -35,6 +35,31 @@ public static class MotsDessin
             de = fin;
         }
     }
+
+    /// <summary>« white-space: pre-wrap » : les espaces et le retrait se gardent ; ceux où la ligne se coupe ne commencent pas la suivante.</summary>
+    public static List<string> Gardees(string paragraphe, double large, bool coupe, Func<string, double> largeur)
+    {
+        var (lignes, ligne, mot) = (new List<string>(), "", false);
+        for (var i = 0; i < paragraphe.Length;)
+        {
+            var debut = i;
+            while (i < paragraphe.Length && paragraphe[i] == ' ') i++;
+            var espaces = paragraphe[debut..i];
+            debut = i;
+            while (i < paragraphe.Length && paragraphe[i] != ' ') i++;
+            var texte = paragraphe[debut..i];
+            if (texte.Length == 0) { ligne += espaces; break; }
+            if (!mot || largeur(ligne + espaces + texte) <= large + 0.05) { ligne += espaces + texte; }
+            else { lignes.Add(ligne); ligne = texte; }
+            mot = true;
+            if (!coupe || largeur(ligne) <= large + 0.05) continue;
+            var tailles = Tailler(ligne, large, largeur).ToList();
+            lignes.AddRange(tailles.SkipLast(1));
+            ligne = tailles[^1];
+        }
+        lignes.Add(ligne);
+        return lignes;
+    }
 }
 
 /// <summary>

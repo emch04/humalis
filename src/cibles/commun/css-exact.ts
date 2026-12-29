@@ -104,7 +104,7 @@ export interface StyleJ {
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
   st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
   // Texte
-  t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
+  t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean; eg?: boolean;
   /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Sans elle, un mot reste entier et dépasse, comme dans un navigateur. */
   cm?: 'm' | 'a';
 }
@@ -316,7 +316,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -3147,7 +3147,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -3196,7 +3196,7 @@ export class CssExact {
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
           break;
-        case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; break;
+        case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; if (/^(pre|pre-wrap|break-spaces)$/.test(v)) h.eg = true; else delete h.eg; break;
       }
     }
 
@@ -3538,6 +3538,7 @@ export class CssExact {
     if (h.ta) s.ta = h.ta;
     if (h.cas) s.cas = h.cas;
     if (h.nw) s.nw = true;
+    if (h.eg) s.eg = true;
     if (h.cm) s.cm = h.cm;
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;

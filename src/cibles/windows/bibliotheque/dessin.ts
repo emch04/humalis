@@ -84,7 +84,7 @@ public sealed partial class StyleDessine
     public double? Interligne, HauteurLigne;
     public string? Famille, Casse;
     public Color Encre = Colors.Black;
-    public bool UneLigne, Points, Italique, Tabulaire;
+    public bool UneLigne, Points, Italique, Tabulaire, Gardes;
     /// <summary>Un mot trop long se coupe : « a », n'importe où ; « m », sans changer la plus petite largeur.</summary>
     public string? Coupure;
 
@@ -130,7 +130,7 @@ public sealed partial class StyleDessine
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
-        UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");
+        UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Gardes = B("eg"); Coupure = T("cm");
     }
 
     private SolidColorBrush? pinceau;

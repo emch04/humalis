@@ -26,6 +26,15 @@ describe('un mot plus long que sa colonne, sur Windows', () => {
     expect(cm('.m{overflow-wrap:break-word}')).toBe('m');
     expect(cm('.c .m{overflow-wrap:anywhere}.c .m{overflow-wrap:normal}')).toBeUndefined();
   });
+  it('« white-space » dit si les espaces et les retraits se gardent ; il s’hérite', () => {
+    const eg = (css: string) => /\\"eg\\":true/.test(styles(css).code);
+    expect(eg('.m{color:#111}')).toBe(false);
+    for (const v of ['pre', 'pre-wrap', 'break-spaces']) expect(eg(`.m{white-space:${v}}`), v).toBe(true);
+    expect(eg('.c{white-space:pre-wrap}')).toBe(true);
+    expect(eg('.c .m{white-space:pre-wrap}.c .m{white-space:normal}')).toBe(false);
+    expect(eg('.m{white-space:nowrap}')).toBe(false);
+    expect(styles('.m{white-space:pre-wrap}').peintre).toMatch(/if \(allure\.Gardes\) \{ lignes\.AddRange\(MotsDessin\.Gardees\(/);
+  });
   it('le texte s’en sert pour ses lignes et pour sa plus petite largeur', () => {
     const { peintre } = styles('.m{overflow-wrap:anywhere}');
     expect(peintre).toMatch(/allure\.Coupure is null \? new\[\] \{ morceau\.Texte \} : MotsDessin\.Tailler\(morceau\.Texte, large, Largeur\)/);
@@ -41,10 +50,12 @@ describe('un mot plus long que sa colonne, sur Windows', () => {
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 double L(string t) => new StringInfo(t).LengthInTextElements * 10;
 foreach (var (mot, large) in new[] { ("adresse@exemple.org", 60.0), ("court", 60.0), ("abc", 0.0), ("e\\u0301e\\u0301e\\u0301", 20.0), ("abcdef", 30.0) }) Console.WriteLine("§" + string.Join("|", MotsDessin.Tailler(mot, large, L)));
+foreach (var (ligne, large, coupe) in new[] { ("  cle: 'abc',", 200.0, false), ("  cle: 'abcdef',", 100.0, false), ("a  b", 200.0, false), ("  cle: abcdefghijkl", 80.0, true), ("", 80.0, false), ("  x  y", double.PositiveInfinity, false) }) Console.WriteLine("§" + string.Join("|", MotsDessin.Gardees(ligne, large, coupe, L)));
 `);
       const r = spawnSync(dotnet, ['run', '--project', join(d, 'Essai.csproj'), '-v', 'q', '-p:UseSharedCompilation=false'], { encoding: 'utf8', timeout: 230_000 });
       expect(r.status, r.stdout + r.stderr).toBe(0);
-      expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual(['adress|e@exem|ple.or|g', 'court', 'a|b|c', 'e\u0301e\u0301|e\u0301', 'abc|def']);
+      expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual(['adress|e@exem|ple.or|g', 'court', 'a|b|c', 'e\u0301e\u0301|e\u0301', 'abc|def',
+        "  cle: 'abc',", "  cle:|'abcdef',", 'a  b', '  cle:|abcdefgh|ijkl', '', '  x  y']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 240_000);
 });

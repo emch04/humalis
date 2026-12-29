@@ -522,6 +522,7 @@ public sealed class TexteDessine : FrameworkElement
         var lignes = new List<string>();
         foreach (var paragraphe in Lu.Replace("\r", "").Split('\n'))
         {
+            if (allure.Gardes) { lignes.AddRange(MotsDessin.Gardees(paragraphe, allure.UneLigne ? double.PositiveInfinity : large, allure.Coupure is not null, Largeur)); continue; }
             var mots = paragraphe.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (allure.UneLigne || double.IsInfinity(large)) { lignes.Add(string.Join(" ", mots)); continue; }
             var ligne = "";
