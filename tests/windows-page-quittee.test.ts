@@ -114,6 +114,7 @@ public enum DispatcherPriority { Background }
 public class File { public readonly Queue<Action> Attente = new(); public void InvokeAsync(Action a, DispatcherPriority p) => Attente.Enqueue(a); public void Vider() { while (Attente.TryDequeue(out var a)) a(); } }
 public class Application { public static Application? Current = new(); public File Dispatcher = new(); }
 public static class UI { public static void Lancer(Func<Task>? a) => a?.Invoke(); public static Task OuvrirExterne(string a) => Task.CompletedTask; }
+public static class SaisiesGardees { public static void Reposer(System.Collections.Generic.Dictionary<string, object?> ecrit) { } }
 public static class Messages { public static void Afficher(string t, string g) => Console.WriteLine("§" + t); }
 public static class Session
 {

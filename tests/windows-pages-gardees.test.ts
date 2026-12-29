@@ -44,6 +44,7 @@ public class DispatcherTimer
     public static void Avancer(double ms) { for (double t = 0; t < ms; t += 100) foreach (var m in tous.ToArray()) if (m.marche && (m.reste -= 100) <= 0) { m.reste = m.Interval.TotalMilliseconds; m.Tick?.Invoke(null, null); } }
 }
 public static class UI { public static void Lancer(Func<Task>? a) => Effet.APart(() => a?.Invoke()); public static Task OuvrirExterne(string a) => Task.CompletedTask; }
+public static class SaisiesGardees { public static void Reposer(System.Collections.Generic.Dictionary<string, object?> ecrit) { } }
 public static class Messages { public static void Afficher(string t, string g) => Console.WriteLine("§" + t); }
 public static class Session
 {
