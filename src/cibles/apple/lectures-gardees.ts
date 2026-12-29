@@ -284,6 +284,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     }
 
     /** Une lecture faite par un geste : le serveur d'abord ; ce qui est gardé seulement s'il ne répond pas. */
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func appel<T: Decodable>(_ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil) async throws -> T? {
         let cle = cle(adresse, id, source, filtres, dans)
         do {
@@ -296,6 +297,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         }
     }
 
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func lire<T: Decodable>(_ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false) async -> T? {
         do { return try await appel(adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi) } catch {
             if (horsLigne && raisonDe(error) == pasDeReponse) || Task.isCancelled { return nil }
@@ -335,6 +337,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         private var page = ""
         private var ici: String { "\(Routeur.commun.chemin)" }
 
+        @inline(never) @_semantics("optimize.sil.specialize.generic.never")
         private func perdre<T: Decodable>(_ genre: String, _ cle: String, _ montree: ValeurHumalis?, _ suivi: (@MainActor (EtatRequete) -> Void)?, _ plusTard: (@MainActor (T) -> Void)?, _ refaire: @escaping @MainActor () async -> Retour) {
             // La suite d'une lecture « peindre » envoie quelque chose : elle ne part pas toute seule.
             if genre == "peindre" { return }
@@ -381,6 +384,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
          * Ce qui est gardé tout de suite, le serveur derrière. « montrer » : la variable change si la réponse a changé ; « rejouer » : la
          * suite s'en est servie, tout le chargement se refait avec les réponses neuves ; « peindre » : la suite attend le serveur.
          */
+        @inline(never) @_semantics("optimize.sil.specialize.generic.never")
         func lireOuEchouer<T: Decodable>(_ genre: String, _ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false, vider: (@MainActor () -> Void)? = nil, plusTard: (@MainActor (T) -> Void)? = nil) async throws -> T? {
             let cle = tout.cle(adresse, id, source, filtres, dans)
             guard let cle, let gardee = await tout.lue(cle), let valeur = Serveur.decoder(gardee.valeur, T.self) else {
@@ -445,6 +449,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
             return valeur
         }
 
+        @inline(never) @_semantics("optimize.sil.specialize.generic.never")
         func lire<T: Decodable>(_ genre: String, _ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false, vider: (@MainActor () -> Void)? = nil, plusTard: (@MainActor (T) -> Void)? = nil) async -> T? {
             do { return try await lireOuEchouer(genre, adresse, comme: type, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi, horsLigne: horsLigne, vider: vider, plusTard: plusTard) } catch {
                 if (horsLigne && raisonDe(error) == pasDeReponse) || Task.isCancelled { return nil }
@@ -462,6 +467,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         }
 
         /** Un droit retiré, une fiche supprimée : ce qui était montré s'en va, et la page dit pourquoi. */
+        @inline(never) @_semantics("optimize.sil.specialize.generic.never")
         private func refuser<T: Decodable>(_ retour: Retour, _ gardee: Lue, _ suivi: (@MainActor (EtatRequete) -> Void)?, _ vider: (@MainActor () -> Void)?, _ plusTard: (@MainActor (T) -> Void)?) {
             if let vider { vider() }
             else if case .liste = gardee.valeur, let vide = Serveur.decoder(ValeurHumalis.liste([]), T.self) { plusTard?(vide) }
@@ -491,6 +497,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     private var vaines: [String: Date] = [:]
 
     /** Une lecture d'une page préparée : ce qui est encore frais ne se redemande pas. */
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func preparer<T: Decodable>(_ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil) async -> T? {
         guard let cle = cle(adresse, id, source, filtres, dans) else { return nil }
         let gardee = await lue(cle)

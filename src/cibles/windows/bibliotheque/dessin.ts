@@ -252,6 +252,8 @@ public static class Dessin
         var rang = Math.Max(0, Array.FindIndex(Hauteurs, h => h <= fenetre.Height));
         variante.Ecrire((double)(rang * Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1) + suite));
     }
+    /// <summary>La plage de largeur (et le mode) en cours ; la lire fait suivre ses changements.</summary>
+    internal static int PlageEnCours() => (int)V.N(variante.Lire());
     public static StyleDessine varianteHumalis(params StyleDessine[] styles) => styles[Math.Min(styles.Length - 1, (int)V.N(variante.Lire()))];
     /// <summary>Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre.</summary>
     public static StyleDessine choixHumalis(int[] debuts, StyleDessine[] styles, int[]? debutsSombres = null, StyleDessine[]? sombres = null)

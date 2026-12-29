@@ -60,6 +60,9 @@ import { suiteSansEffetVisible } from '../../ri/suites.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
+import { sansConstantes, VARIANTES_SWIFT } from './styles-par-numero.js';
+import { fichierDesStyles, FICHIER_DES_STYLES, parNumero, SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
+import { partagerLesVariantes } from '../commun/variantes-partagees.js';
 import { encoderPngRgba } from '../../image/png.js';
 import { carre, logoUtilisable } from '../godot/icones.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -1770,6 +1773,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
     ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
   }
+  const stylesParNumero = cssExact !== undefined && cssExact.table.length > SEUIL_DES_STYLES;
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
   if (aUneConnexion(application)) ecrire('Humalis/Voile.swift', VOILE_SWIFT);
@@ -2165,7 +2169,7 @@ import TexturesHumalis
   ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
   const notificationsMac = (notifications || jetonActivite) && options.equipe !== undefined;
   const droitsMac = notificationsMac || misesAJour !== undefined || formes?.groupeMac !== undefined;
-  if (droitsMac) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, notificationsMac ? 'mac' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupeMac ?? formes?.groupe, misesAJour ? DROITS_MISES_A_JOUR : '', captures, droitCles));
+  if (droitsMac) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, notificationsMac ? 'mac' : undefined, avecPosition, domaineLiens, droitConnexionApple && !misesAJour, formes?.groupeMac ?? formes?.groupe, misesAJour ? DROITS_MISES_A_JOUR : '', captures, droitCles));
   // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
   if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, captures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
@@ -2225,6 +2229,7 @@ import TexturesHumalis
       ...(formes?.droitsSimulateur ? { droitsSimulateur: true } : {}),
       ...(avecMatrices ? { avecMatrices: true } : {}),
       ...(pucesAppleSeulement ? { pucesAppleSeulement: true } : {}),
+      ...(stylesParNumero && !avecMatrices && !physique && !pucesAppleSeulement && !jeuxExclus.length ? { petiteTaille: true } : {}),
     }),
   );
   fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${nom}.xcscheme`, schemaXcode(nom, options.essaisUi !== undefined));
@@ -2237,6 +2242,17 @@ import TexturesHumalis
   }
   // L'extension des widgets est un programme à part : elle reçoit sa part du code et des ressources, pas une copie de l'application.
   if (formes?.cibles.some((c) => c.nom === `${nom}Widgets`)) partDeLExtension(fichiers, dossier, `${nom}Widgets`);
+  // Les widgets gardent leurs quelques constantes ; l'application, au-delà du seuil, lit chaque style par son numéro.
+  if (stylesParNumero) {
+    const partage = partagerLesVariantes(new Map([...fichiers].filter(([c, t]) => typeof t === 'string' && c.startsWith(`${dossier}/`) && c.endsWith('.swift'))), VARIANTES_SWIFT);
+    for (const [chemin, code] of partage.fichiers) fichiers.set(chemin, code);
+    for (const chemin of partage.retires) fichiers.delete(chemin);
+    ecrire(`Ressources/${FICHIER_DES_STYLES}`, contenuBinaire(fichierDesStyles(cssExact!, partage.jeux)));
+  }
+  if (stylesParNumero) for (const [chemin, code] of fichiers) {
+    if (typeof code !== 'string' || !chemin.startsWith(`${dossier}/`) || !chemin.endsWith('.swift') || !code.includes('StylesDessines')) continue;
+    fichiers.set(chemin, parNumero(chemin === `${dossier}/Humalis/Dessin.swift` ? sansConstantes(code) : code));
+  }
   // La télévision a sa propre application, donc son propre schéma.
   formes?.cibles.forEach((c, rang) => {
     if (c.genre === 'tele') fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${c.nom}.xcscheme`, schemaXcode(nom, false, { nom: c.nom, rang, projet: nom }));

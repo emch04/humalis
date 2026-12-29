@@ -21,6 +21,8 @@ export interface PaquetSwift {
 }
 
 export interface OptionsXcode {
+  /** Une grande application dessinée, sans jeu ni calcul : la version finale préfère un programme léger (un tiers de moins) à des boucles plus rapides. */
+  petiteTaille?: boolean;
   /** L'identifiant Swift de l'application (« Boutique ») : la cible et le dossier. */
   nom: string;
   /** Le nom montré sous l'icône. */
@@ -183,7 +185,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   ].sort();
 }
 
-function reglagesProjet(debug: boolean, pucesAppleSeulement = false): string[] {
+function reglagesProjet(debug: boolean, pucesAppleSeulement = false, petiteTaille = false): string[] {
   return [
     ...(pucesAppleSeulement ? ['"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;', '"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;'] : []),
     'ALWAYS_SEARCH_USER_PATHS = NO;',
@@ -198,7 +200,7 @@ function reglagesProjet(debug: boolean, pucesAppleSeulement = false): string[] {
     `MACOSX_DEPLOYMENT_TARGET = ${VERSION_MACOS};`,
     // La version finale part sans les noms internes du programme (trois quarts de son poids) : ils restent dans le .dSYM, pour lire les plantages.
     ...(debug ? [] : ['DEAD_CODE_STRIPPING = YES;', 'DEPLOYMENT_POSTPROCESSING = YES;', 'STRIP_INSTALLED_PRODUCT = YES;', 'STRIP_SWIFT_SYMBOLS = YES;']),
-    ...(debug ? ['ENABLE_TESTABILITY = YES;', 'ONLY_ACTIVE_ARCH = YES;', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;', 'SWIFT_OPTIMIZATION_LEVEL = "-Onone";'] : ['ENABLE_NS_ASSERTIONS = NO;', 'SWIFT_COMPILATION_MODE = wholemodule;']),
+    ...(debug ? ['ENABLE_TESTABILITY = YES;', 'ONLY_ACTIVE_ARCH = YES;', 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;', 'SWIFT_OPTIMIZATION_LEVEL = "-Onone";'] : ['ENABLE_NS_ASSERTIONS = NO;', 'SWIFT_COMPILATION_MODE = wholemodule;', ...(petiteTaille ? ['SWIFT_OPTIMIZATION_LEVEL = "-Osize";'] : [])]),
   ].sort();
 }
 
@@ -523,7 +525,7 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 
 /* Begin XCBuildConfiguration section */
 ${config(ID.debugProjet, 'Debug', reglagesProjet(true, o.pucesAppleSeulement))}
-${config(ID.releaseProjet, 'Release', reglagesProjet(false, o.pucesAppleSeulement))}
+${config(ID.releaseProjet, 'Release', reglagesProjet(false, o.pucesAppleSeulement, o.petiteTaille))}
 ${config(ID.debugCible, 'Debug', reglagesCible(o, true))}
 ${config(ID.releaseCible, 'Release', reglagesCible(o, false))}
 /* End XCBuildConfiguration section */

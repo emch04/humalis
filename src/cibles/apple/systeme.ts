@@ -441,6 +441,7 @@ enum Memoire {
         return humalis.appendingPathComponent(cle.replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression) + ".json")
     }
 
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     static func lire<T: Decodable>(_ cle: String, secret: Bool = false, fichier: Bool = false) -> T? {
         let donnees = fichier ? chemin(cle).flatMap { try? Data(contentsOf: $0) } : secret ? Coffre.lire(cle) : UserDefaults.standard.data(forKey: cle)
         guard let donnees else { return nil }
@@ -1277,6 +1278,7 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /** Un appel qui lève son erreur ; nil pour une réponse vide ou un élément qui n'existe plus. */
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func appel<T: Decodable>(_ adresse: String, comme type: T.Type, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, sansReponse: Bool = false) async throws -> T? {
         suivi?(EtatRequete(statut: .chargement))
         do {
@@ -1339,6 +1341,7 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /** Une lecture ou un envoi : en cas d'échec, un message s'affiche et la valeur actuelle est gardée. */
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     func lire<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false) async -> T? {
         do {
             return try await appel(adresse, comme: type, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi)
@@ -2610,7 +2613,8 @@ import SwiftUI
         adresse.queryItems = ["client_id": identifiant, "redirect_uri": retour, "response_type": "code", "scope": "openid email", "code_challenge": empreinte, "code_challenge_method": "S256", "nonce": nonce, "state": etat, "prompt": "select_account"].map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = adresse.url else { throw ErreurHumalis.refus(pasDeReponse) }
         let reponse: URL = try await withCheckedThrowingContinuation { suite in
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: schema) { lu, erreur in
+            // « @Sendable » : macOS appelle cette fin depuis un autre fil ; sans lui, Swift 6 arrête l'application.
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: schema) { @Sendable lu, erreur in
                 if let lu { suite.resume(returning: lu) }
                 else {
                     let annulee = (erreur as? ASWebAuthenticationSessionError)?.code == .canceledLogin

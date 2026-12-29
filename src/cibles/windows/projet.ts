@@ -70,6 +70,9 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire, octetsAEcrire } from '../binaire.js';
+import { fichierDesStyles, FICHIER_DES_STYLES, parNumero, SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
+import { partagerLesVariantes } from '../commun/variantes-partagees.js';
+import { RESSOURCE_DES_STYLES, TABLE_DES_STYLES_CS, VARIANTES_CS } from './styles-par-numero.js';
 import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
@@ -562,6 +565,8 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Les messages de .NET, dans les langues de l'application seulement : il les apporte en treize langues. -->
+    <SatelliteResourceLanguages>${[...new Set([...(application.langues ?? []).map((l) => l.code), 'fr', 'en'])].map(echapperXml).join(';')}</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="Generator" Value="${echapperXml(SIGNATURE_HUMALIS)}" />
@@ -776,6 +781,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
+  let stylesParNumero: CssExact | undefined;
   const fichiers = new Map<string, string>();
   const app = nomApplication(options.nom);
   // « utiliser style "./windows.xaml" sur windows » : des styles WPF écrits à la main, dans un ResourceDictionary.
@@ -842,7 +848,9 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
     fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
     const systeme = systemeDessine(application, css);
-    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${[...css.table.map(({ nom, json }) => `    public static readonly StyleDessine ${nom} = StyleDessine.Lire(${chaineCs(json)});`), ...css.choixNommes.map(({ nom, themes }) => `    public static StyleDessine ${nom} => Dessin.choixHumalis(${themes.map((t) => `new[] { ${t.debuts.join(', ')} }, new[] { ${t.styles.join(', ')} }`).join(', ')});`)].join('\n')}\n}\n${systeme}`);
+    if (css.table.length > SEUIL_DES_STYLES) stylesParNumero = css;
+    const table = stylesParNumero ? TABLE_DES_STYLES_CS.trimEnd() : `public static class StylesDessines\n{\n${[...css.table.map(({ nom, json }) => `    public static readonly StyleDessine ${nom} = StyleDessine.Lire(${chaineCs(json)});`), ...css.choixNommes.map(({ nom, themes }) => `    public static StyleDessine ${nom} => Dessin.choixHumalis(${themes.map((t) => `new[] { ${t.debuts.join(', ')} }, new[] { ${t.styles.join(', ')} }`).join(', ')});`)].join('\n')}\n}`;
+    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\n${stylesParNumero ? 'using System;\n\n' : ''}namespace Humalis;\n\n${table}\n${systeme}`);
   }
   const disposition: { entete?: string; pied?: string } = {};
   for (const partie of ['entete', 'pied'] as const) {
@@ -1313,6 +1321,7 @@ internal static class InitTexturesKtx2Humalis
   </ItemGroup>
 </Project>`);
   }
+  if (stylesParNumero) projetCs = projetCs.replace('</Project>', () => `${RESSOURCE_DES_STYLES}</Project>`);
   if (options.modelesVision?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les modèles de la vision, dans le programme lui-même. -->
   <ItemGroup>
@@ -1359,6 +1368,14 @@ internal static class InitTexturesKtx2Humalis
     for (const [chemin, contenu] of fichiers) if (typeof contenu === 'string' && estBibliotheque(chemin, contenu)) fichiers.set(chemin, bibliothequeEnLangues(contenu, codes));
   }
   for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu, partiels));
+  // Au-delà du seuil, chaque style se lit par son numéro, et les copies d'un composant qui ne changent que de styles n'en font plus qu'une.
+  if (stylesParNumero) {
+    const partage = partagerLesVariantes(new Map([...fichiers].filter(([c, t]) => typeof t === 'string' && c.endsWith('.cs'))), VARIANTES_CS);
+    for (const [chemin, code] of partage.fichiers) fichiers.set(chemin, code);
+    for (const chemin of partage.retires) fichiers.delete(chemin);
+    fichiers.set(`Humalis/${FICHIER_DES_STYLES}`, contenuBinaire(fichierDesStyles(stylesParNumero, partage.jeux)));
+    for (const [chemin, code] of fichiers) if (typeof code === 'string' && chemin.endsWith('.cs') && code.includes('StylesDessines.')) fichiers.set(chemin, parNumero(code));
+  }
   // Avec les lignes Humalis (compile), le C# sans ligne Humalis est caché au débogueur, comme le reste du code produit (lignes-humalis.ts).
   if ([...fichiers.values()].some(aDesReperes)) {
     for (const [chemin, contenu] of fichiers) if (chemin.endsWith('.cs') && !aDesReperes(contenu)) fichiers.set(chemin, `#line hidden\n${contenu}`);

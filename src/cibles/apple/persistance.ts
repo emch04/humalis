@@ -63,6 +63,7 @@ enum PartiesHumalis {
         }
     }
 
+    @inline(never) @_semantics("optimize.sil.specialize.generic.never")
     private static func lire<T: Decodable>(_ type: T.Type, _ cle: String) throws -> T {
         do {
             let donnees = try Data(contentsOf: dossier().appendingPathComponent(cle))

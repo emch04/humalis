@@ -1,3 +1,5 @@
+import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
+import { partagerLesVariantes, type EcritureDesVariantes } from '../commun/variantes-partagees.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
 import { DEPENDANCES_MISES_A_JOUR, misesAJourKt } from './mises-a-jour.js';
@@ -232,6 +234,40 @@ function cssDesPagesDessinees(application: Application, options: OptionsAndroid)
   css.fenetreLibre = true;
   css.partagees = new Set(application.partages.map((p) => p.nom));
   return css;
+}
+
+/** Les copies d'un composant dessiné, en Kotlin : une fonction, dont la variante est le premier paramètre. */
+export const VARIANTES_KOTLIN: EcritureDesVariantes = {
+  fichier: /\/(Composant\w+Dessine\d+)\.kt$/,
+  nom: /Composant\w+?Dessine\d+/,
+  declarer: (code, nom) => {
+    if ((code.match(/^(?:private |internal |suspend |data |enum |sealed )*(?:fun|class|object|interface|val|var|typealias) /gm) ?? []).length !== 1) return undefined;
+    const tete = `fun ${nom}(`;
+    return code.includes(tete) ? code.replace(tete, () => `${tete}variante: Int, `).replace('variante: Int, )', 'variante: Int)') : undefined;
+  },
+  declaration: /\bfun\s+$/,
+  argument: (valeur) => valeur,
+  selon: (variantes) => `intArrayOf(${variantes.join(', ')})[variante]`,
+};
+
+/** JeuxDeStyles.kt : le style de chaque variante d'un composant partagé ; un nombre négatif est un choix (-1 est le choix 0). */
+export function jeuxDeStylesKotlin(paquet: string, jeux: string[][]): string {
+  const parPaquet = 400;
+  const textes = jeux.map((refs) => refs.map((ref) => (ref.startsWith('v') ? -Number(ref.slice(1)) - 1 : Number(ref.slice(1)))).join(','));
+  const e = new EcrivainKotlin();
+  e.ligne('// Produit par Humalis : le style de chaque variante d\'un composant que plusieurs endroits partagent.');
+  e.ligne(`package ${paquet}`);
+  e.ligne();
+  const nombre = Math.ceil(textes.length / parPaquet);
+  for (let i = 0; i < nombre; i++) e.bloc(`private object TextesDesJeux${i} {`, () => { e.ligne(`val tous = arrayOf(${textes.slice(i * parPaquet, (i + 1) * parPaquet).map((t) => chaineKotlin(t)).join(', ')})`); });
+  e.bloc('private object JeuxLus {', () => {
+    e.ligne(`private val lus = arrayOfNulls<IntArray>(${textes.length})`);
+    e.ligne(`private fun texte(i: Int): String = when (i / ${parPaquet}) { ${Array.from({ length: nombre }, (_, i) => `${i} -> TextesDesJeux${i}.tous[i % ${parPaquet}]`).join('; ')}; else -> "" }`);
+    e.ligne("fun lire(i: Int): IntArray = lus[i] ?: texte(i).split(',').map { it.toInt() }.toIntArray().also { lus[i] = it }");
+  });
+  e.ligne();
+  e.bloc('fun StylesDessines.j(jeu: Int, variante: Int): StyleDessine {', () => { e.ligne('val n = JeuxLus.lire(jeu)[variante]'); e.ligne('return if (n < 0) v(-n - 1) else s(n)'); });
+  return e.texte();
 }
 
 /** StylesDessines.kt : les styles des pages dessinées, tels que leur CSS les donne. */
@@ -2083,6 +2119,12 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
   // Chaque style se lit par son numéro : « StylesDessines.s12 » demanderait une fonction par style, et une classe Java en a une limite.
+  if (app.dessin && app.dessin.css.table.length > SEUIL_DES_STYLES) {
+    const partage = partagerLesVariantes(new Map([...fichiers].filter(([c]) => c.startsWith(dossierCode) && c.endsWith('.kt'))), VARIANTES_KOTLIN);
+    for (const [chemin, code] of partage.fichiers) fichiers.set(chemin, code);
+    for (const chemin of partage.retires) fichiers.delete(chemin);
+    if (partage.jeux.length) fichiers.set(`${dossierCode}/JeuxDeStyles.kt`, jeuxDeStylesKotlin(paquet, partage.jeux));
+  }
   if (app.dessin) for (const [chemin, code] of fichiers) if (chemin.endsWith('.kt') && code.includes('StylesDessines.')) fichiers.set(chemin, code.replace(/\bStylesDessines\.([sv])(\d+)\b/g, 'StylesDessines.$1($2)'));
   etatsPrets(fichiers, dossierCode, paquet);
   // Les secrets des pages partent avec la personne, même quand leur page n'est pas ouverte.

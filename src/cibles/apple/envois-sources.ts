@@ -420,6 +420,7 @@ export const LECTURES_FAITES_SWIFT = `        /** Chaque lecture de ce chargemen
             for une in aRefaire { await une() }
             await refaireLeChargement()
         }
+        @inline(never) @_semantics("optimize.sil.specialize.generic.never")
         private func retenir<T: Decodable>(_ genre: String, _ cle: String, _ plusTard: (@MainActor (T) -> Void)?, _ refaire: @escaping @MainActor () async -> Retour) {
             faites.append { [weak self] in
                 guard let self else { return }
