@@ -125,7 +125,8 @@ Dire(); Langues.Changer("fr"); Dire(); Langues.SuivreAppareil(); Dire();
 Console.WriteLine(Memoire.Lire("humalis:langue") ?? "rien");
 public sealed class Signal { object? v; public Signal(object? d = null) { v = d; } public object? Lire() => v; public void Ecrire(object? n) => v = n; }
 public static class V { public static System.Globalization.CultureInfo Fr => System.Globalization.CultureInfo.InvariantCulture; }
-public static class Routeur { public static void Redessiner() { } }
+public static class SaisiesGardees { public static Dictionary<string, object?> Relever() => new(); }
+public static class Routeur { public static void Redessiner(Dictionary<string, object?> ecrit) { } }
 public static class Memoire { static readonly Dictionary<string, object?> d = new(); public static object? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, object? v) => d[c] = v; }
 ${/public static class Langues\r?\n\{[\s\S]*?\n\}/.exec(systeme)![0]}
 `);

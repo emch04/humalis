@@ -44,3 +44,17 @@ describe('l’ordre du clavier, sur Windows', () => {
     expect(methode('    public static T Poser<T>(')).toMatch(/Panel\.SetZIndex\(element, plan\);\s+\(element\.GetValue\(HoteProperty\) as BoiteDessinee\)\?\.Ordonner\(\);/);
   });
 });
+
+/* Vu sur un vrai Windows : un menu replié (« scrollbar-width: none ») gardait la barre du menu ouvert. */
+it('une zone qui défile montre ou cache sa barre quand son style change, sur Windows', () => {
+  expect(methode('    public BoiteDessinee(Func<StyleDessine> style, object?[] contenu')).toMatch(/else if \(deroule is not null\) \{ deroule\.style = Deroule\(s\); MontrerBarre\(\); \}/);
+  expect(methode('    private void MontrerBarre()')).toMatch(/if \(zone is not null && !style\.DefileCote\) zone\.VerticalScrollBarVisibility = style\.SansBarre \? ScrollBarVisibility\.Hidden : ScrollBarVisibility\.Auto;/);
+});
+
+/* Vu sur un vrai Windows : le menu d'une liste s'ouvrait plus étroit que son champ et décalé, et le cadre du clavier entourait le
+   texte au lieu du champ. */
+it('le menu d’une liste et le cadre du clavier suivent le champ entier, sur Windows', () => {
+  const liste = methode('public static FrameworkElement Liste(');
+  expect(liste).toMatch(/champ\.DropDownOpened \+= [\s\S]*PlacementTarget = boite;[\s\S]*MinWidth = boite\.ActualWidth;/);
+  expect(liste).toMatch(/boite\.SizeChanged \+= [\s\S]*champ\.FocusVisualStyle = CadreDuClavier\(/);
+});

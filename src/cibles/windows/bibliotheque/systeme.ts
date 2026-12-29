@@ -42,6 +42,84 @@ public static class Configuration
     public static (string clair, string sombre)? EncrePage;
 }
 
+/// <summary>Ce que la personne a écrit dans les champs d'une page, le temps de la redessiner : en mémoire seulement.</summary>
+public static class SaisiesGardees
+{
+    /// <summary>Chaque champ par sa sorte, son nom et son rang parmi ceux du même nom (une liste répète les siens).</summary>
+    private static IEnumerable<(string Cle, System.Windows.Controls.Control Champ)> Champs()
+    {
+        if (System.Windows.Application.Current?.MainWindow is not { } fenetre) yield break;
+        var rangs = new Dictionary<string, int>();
+        var file = new Stack<DependencyObject>(new DependencyObject[] { fenetre });
+        while (file.Count > 0)
+        {
+            var d = file.Pop();
+            if (d is System.Windows.Controls.TextBox { IsReadOnly: false } or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox or System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton or System.Windows.Controls.DatePicker
+                && (AutomationProperties.GetAutomationId(d) is { Length: > 0 } dit ? dit : ((FrameworkElement)d).Name) is { Length: > 0 } nom)
+            {
+                var sorte = $"{d.GetType().Name} {nom}";
+                rangs[sorte] = rangs.GetValueOrDefault(sorte) + 1;
+                yield return ($"{sorte} {rangs[sorte]}", (System.Windows.Controls.Control)d);
+            }
+            for (var i = VisualTreeHelper.GetChildrenCount(d) - 1; i >= 0; i--) file.Push(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    private static object? Lire(System.Windows.Controls.Control c) => c switch
+    {
+        System.Windows.Controls.TextBox t => t.Text,
+        System.Windows.Controls.PasswordBox p => p.Password,
+        System.Windows.Controls.ComboBox l => l.SelectedIndex,
+        System.Windows.Controls.Primitives.ToggleButton b => b.IsChecked,
+        System.Windows.Controls.DatePicker j => j.SelectedDate,
+        _ => null,
+    };
+
+    private static Dictionary<string, object?> attendues = new();
+    private static DispatcherTimer? attente;
+
+    /// <summary>Ce qui est à l'écran, et ce qui attendait encore son champ.</summary>
+    public static Dictionary<string, object?> Relever()
+    {
+        var tout = new Dictionary<string, object?>(attente is null ? new() : attendues);
+        foreach (var (cle, champ) in Champs()) if (!tout.ContainsKey(cle) || champ.IsKeyboardFocusWithin) tout[cle] = Lire(champ);
+        return tout;
+    }
+
+    public static void Reposer(Dictionary<string, object?> ecrit)
+    {
+        attente?.Stop();
+        attente = null;
+        if (ecrit.Count == 0) return;
+        attendues = ecrit;
+        // Un formulaire n'arrive parfois qu'après la lecture de ses données : on l'attend trois secondes, jamais sur une autre page.
+        var (page, tours, vus) = (Routeur.Page, 0, new HashSet<System.Windows.Controls.Control>());
+        var minuteur = new DispatcherTimer(DispatcherPriority.Loaded) { Interval = TimeSpan.FromMilliseconds(50) };
+        minuteur.Tick += (_, _) =>
+        {
+            if (Routeur.Page != page || ++tours > 60) { minuteur.Stop(); if (attente == minuteur) attente = null; return; }
+            foreach (var (cle, champ) in Champs().ToList())
+            {
+                if (vus.Contains(champ) || !ecrit.TryGetValue(cle, out var valeur)) continue;
+                // Une liste sans ses choix les attend encore.
+                if (champ is System.Windows.Controls.ComboBox l && valeur is int rang && rang >= l.Items.Count) continue;
+                vus.Add(champ);
+                if (champ.IsKeyboardFocusWithin || Equals(valeur, Lire(champ))) continue;
+                switch (champ)
+                {
+                    case System.Windows.Controls.TextBox t: t.Text = valeur as string ?? ""; break;
+                    case System.Windows.Controls.PasswordBox p: p.Password = valeur as string ?? ""; break;
+                    case System.Windows.Controls.ComboBox liste: liste.SelectedIndex = valeur as int? ?? -1; break;
+                    case System.Windows.Controls.Primitives.ToggleButton b: b.IsChecked = valeur as bool?; break;
+                    case System.Windows.Controls.DatePicker j: j.SelectedDate = valeur as DateTime?; break;
+                }
+            }
+        };
+        attente = minuteur;
+        minuteur.Start();
+    }
+}
+
 /// <summary>Le thème : clair, sombre ou celui de Windows ; le choix de la personne est gardé.</summary>
 public static class Apparence
 {
@@ -85,11 +163,12 @@ public static class Apparence
     /// <summary>« changer theme par sombre » ; « bascule » passe de l'un à l'autre.</summary>
     public static void Definir(string mode)
     {
+        var ecrit = SaisiesGardees.Relever();
         var nouveau = mode == "bascule" ? (Sombre ? "clair" : "sombre") : mode;
         Mode.Ecrire(nouveau);
         Memoire.Ecrire("humalis:theme", nouveau);
         Appliquer();
-        Routeur.Redessiner();
+        Routeur.Redessiner(ecrit);
     }
 
     private static readonly Dictionary<string, SolidColorBrush> pinceaux = new();
@@ -172,19 +251,21 @@ public static class Langues
     /// <summary>« changer langue par anglais » : toute la page se redessine dans la nouvelle langue.</summary>
     public static void Changer(string code)
     {
+        var ecrit = SaisiesGardees.Relever();
         suitWindows.Ecrire(false);
         Code.Ecrire(code);
         Memoire.Ecrire("humalis:langue", code);
-        Routeur.Redessiner();
+        Routeur.Redessiner(ecrit);
     }
 
     /// <summary>« changer langue par automatique » : le choix gardé s'efface.</summary>
     public static void SuivreAppareil()
     {
+        var ecrit = SaisiesGardees.Relever();
         Memoire.Ecrire("humalis:langue", null);
         suitWindows.Ecrire(true);
         Code.Ecrire(DeWindows);
-        Routeur.Redessiner();
+        Routeur.Redessiner(ecrit);
     }
 
     /// <summary>Le texte dans la langue choisie, sinon dans la langue de base.</summary>
@@ -986,13 +1067,14 @@ public static class Routeur
         Montrer?.Invoke(gardee);
     }
 
-    /// <summary>Redessine la page actuelle (après un changement de thème).</summary>
-    public static void Redessiner()
+    /// <summary>Redessine la page actuelle (après un changement de thème ou de langue) ; ce qui y était écrit reste.</summary>
+    public static void Redessiner(Dictionary<string, object?> ecrit)
     {
         foreach (var e in historique) e.Page?.LacherVue();
         if (Page is null) return;
         Page.LacherVue();
         Montrer?.Invoke(Page);
+        SaisiesGardees.Reposer(ecrit);
     }
 
     /// <summary>Ce qui surveille la session tant qu'une page réservée est montrée.</summary>

@@ -679,7 +679,32 @@ public static class Dessin
         // Comme dans un navigateur : toute la boîte ouvre la liste, pas seulement sa ligne de texte.
         boite.Touchable = true;
         boite.MouseLeftButtonDown += (_, e) => { if (!champ.IsEnabled) return; e.Handled = true; champ.Focus(); champ.IsDropDownOpen = true; };
+        // Le menu s'ouvre sous la boîte entière, à sa largeur ; le cadre du clavier l'entoure aussi.
+        champ.DropDownOpened += (_, _) =>
+        {
+            if (champ.Template.FindName("PART_Popup", champ) is not Popup menu) return;
+            menu.PlacementTarget = boite;
+            menu.VerticalOffset = 4;
+            if (menu.Child is FrameworkElement dedans) dedans.MinWidth = boite.ActualWidth;
+        };
+        boite.SizeChanged += (_, _) =>
+        {
+            if (!champ.IsDescendantOf(boite)) return;
+            var p = champ.TranslatePoint(default, boite);
+            champ.FocusVisualStyle = CadreDuClavier(new Thickness(-p.X, -p.Y, p.X + champ.ActualWidth - boite.ActualWidth, p.Y + champ.ActualHeight - boite.ActualHeight), (style().Coins is { Length: > 0 } coins ? coins[0] : 0) * ContexteSuivi.Z, champ.Foreground);
+        };
         return boite;
+    }
+
+    private static Style CadreDuClavier(Thickness autour, double rayon, Brush trait)
+    {
+        var cadre = new FrameworkElementFactory(typeof(Border));
+        cadre.SetValue(FrameworkElement.MarginProperty, autour);
+        cadre.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        cadre.SetValue(Border.BorderBrushProperty, trait);
+        cadre.SetValue(Border.CornerRadiusProperty, new CornerRadius(rayon));
+        cadre.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        return new Style { Setters = { new Setter(Control.TemplateProperty, new ControlTemplate { VisualTree = cadre }) } };
     }
 
     /// <summary>« progress[value="3"] » : le style de cette valeur, sinon celui de la jauge.</summary>
@@ -990,7 +1015,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             var defilait = this.style.Defile || this.style.DefileCote;
             this.style = s;
             if (defilait != (s.Defile || s.DefileCote)) Composer();
-            else if (deroule is not null) deroule.style = Deroule(s);
+            else if (deroule is not null) { deroule.style = Deroule(s); MontrerBarre(); }
             Changer(this);
             InvalidateVisual();
         });
@@ -1007,6 +1032,12 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         t.Fonds = Array.Empty<FondDessin>(); t.Ombres = Array.Empty<OmbreDessin>(); t.BordsC = new Color[4];
         t.Defile = t.DefileCote = t.Coupe = false; t.Masque = t.IconeFond = null; t.Contour = null;
         return t;
+    }
+
+    /// <summary>« scrollbar-width: none » : la zone défile sans barre, et sans lui laisser de place.</summary>
+    private void MontrerBarre()
+    {
+        if (zone is not null && !style.DefileCote) zone.VerticalScrollBarVisibility = style.SansBarre ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
     }
 
     /// <summary>Cette boîte ne sert plus : elle rend son contenu, et n'entend plus ce qui y change.</summary>
@@ -1028,7 +1059,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
                 Children.Clear();
                 deroule = new BoiteDessinee(() => StyleDessine.Racine, contenu) { style = Deroule(style) };
                 zone = new ZoneDefilanteHumalis(depuisLeBas, fil, menu) { Content = deroule, Focusable = false };
-                if (style.SansBarre) zone.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+                MontrerBarre();
                 if (style.DefileCote) { zone.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden; zone.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; }
                 if (style.Accroche) new AccrocheDessin(zone, deroule).Suivre();
             }
