@@ -322,41 +322,20 @@ actor BaseEnMemoireHumalis: BaseHumalis {
 
 /** La clé d'une base : dans le coffre du système, propre à cet appareil. */
 private enum CleBaseHumalis {
-    private static func requete(_ nom: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "humalis", kSecAttrAccount as String: nom]
-    }
-
     /** nil seulement si elle n'existe pas : un coffre fermé (appareil verrouillé) n'est pas une clé perdue. */
     static func lire(_ nom: String) throws -> Data? {
-        var q = requete(nom)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var resultat: CFTypeRef?
-        let statut = SecItemCopyMatching(q as CFDictionary, &resultat)
+        let (statut, donnees) = Coffre.copier(nom)
         if statut == errSecItemNotFound { return nil }
-        guard statut == errSecSuccess, let donnees = resultat as? Data else { throw ErreurBaseHumalis.coffre(statut) }
-        return donnees == effacee ? nil : donnees
+        guard statut == errSecSuccess, let donnees else { throw ErreurBaseHumalis.coffre(statut) }
+        return donnees
     }
 
-    /** Ce qui remplace une clé que le système refuse de supprimer : sans elle, la base ne se relit plus. */
-    private static let effacee = Data([0])
-
-    static func effacer(_ nom: String) {
-        let q = requete(nom) as CFDictionary
-        let statut = SecItemDelete(q)
-        guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
-        SecItemUpdate(q, [kSecValueData as String: effacee] as CFDictionary)
-    }
+    static func effacer(_ nom: String) { Coffre.effacer(nom) }
 
     static func creer(_ nom: String, _ donnees: Data) throws {
-        var ajout = requete(nom)
-        ajout[kSecValueData as String] = donnees
-        ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        var statut = SecItemAdd(ajout as CFDictionary, nil)
+        var statut = Coffre.ajouter(nom, donnees)
         // La place d'une clé écrasée : la nouvelle s'y range.
-        if statut == errSecDuplicateItem, try lire(nom) == nil {
-            statut = SecItemUpdate(requete(nom) as CFDictionary, [kSecValueData as String: donnees] as CFDictionary)
-        }
+        if statut == errSecDuplicateItem, try lire(nom) == nil { statut = Coffre.changer(nom, donnees) }
         guard statut == errSecSuccess else { throw ErreurBaseHumalis.coffre(statut) }
     }
 }

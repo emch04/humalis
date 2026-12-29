@@ -456,11 +456,27 @@ enum Memoire {
     }
 }
 
-/** Le Keychain : le coffre du système, chiffré et propre à l'application. */
+/**
+ * Le Keychain : le coffre du système, chiffré et propre à l'application.
+ *
+ * Un Mac en a deux. L'ancien retient le certificat de l'application qui a rangé la valeur : signée autrement (un essai après la version
+ * publiée), elle déclenche une demande de mot de passe. Le récent reconnaît l'équipe du développeur et ne demande rien ; il faut un profil
+ * dans l'application, sinon l'ancien sert encore. Ce que l'ancien gardait passe dans le récent à la première lecture.
+ */
 enum Coffre {
-    private static func requete(_ cle: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "humalis", kSecAttrAccount as String: cle]
+    private static func requete(_ cle: String, recent: Bool = Coffre.recent) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "humalis", kSecAttrAccount as String: cle]
+        if recent { q[kSecUseDataProtectionKeychain as String] = true }
+        return q
     }
+
+    #if os(macOS)
+    /** L'application a-t-elle droit au trousseau récent ? Seule une suppression le dit : une lecture répond « rien » dans les deux cas. */
+    private static let recent: Bool = SecItemDelete(requete("humalis.droit", recent: true) as CFDictionary) != errSecMissingEntitlement
+    #else
+    /** iPhone et iPad n'ont qu'un trousseau, le récent. */
+    private static let recent = false
+    #endif
 
     /** Ce que le trousseau refuse de garder (appareil jamais déverrouillé, accès refusé) : en mémoire seulement, le temps que l'application vive. Sinon « se connecter » ne ferait rien, sans un mot. */
     nonisolated(unsafe) private static var refusees: [String: Data] = [:]
@@ -468,23 +484,48 @@ enum Coffre {
 
     static func lire(_ cle: String) -> Data? {
         if let refusee = verrou.withLock({ refusees[cle] }) { return refusee }
-        var q = requete(cle)
+        return copier(cle).donnees
+    }
+
+    private static func chercher(_ requete: [String: Any]) -> (statut: OSStatus, donnees: Data?) {
+        var q = requete
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var resultat: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &resultat) == errSecSuccess, let donnees = resultat as? Data, donnees != effacee else { return nil }
-        return donnees
+        let statut = SecItemCopyMatching(q as CFDictionary, &resultat)
+        return (statut, statut == errSecSuccess ? resultat as? Data : nil)
+    }
+
+    /** La valeur, et ce que le système a répondu : un coffre fermé n'est pas une valeur absente. */
+    static func copier(_ cle: String) -> (statut: OSStatus, donnees: Data?) {
+        let (statut, donnees) = chercher(requete(cle))
+        if statut == errSecSuccess, donnees == effacee { return (errSecItemNotFound, nil) }
+        #if os(macOS)
+        if recent, statut == errSecItemNotFound { return reprendre(cle) }
+        #endif
+        return (statut, donnees)
+    }
+
+    /** Range une valeur nouvelle : errSecDuplicateItem si une autre y est déjà. */
+    static func ajouter(_ cle: String, _ donnees: Data) -> OSStatus {
+        var ajout = requete(cle)
+        ajout[kSecValueData as String] = donnees
+        // « ThisDeviceOnly » : la session et les secrets ne partent ni dans une sauvegarde ni vers un autre appareil.
+        ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(ajout as CFDictionary, nil)
+    }
+
+    static func changer(_ cle: String, _ donnees: Data) -> OSStatus {
+        SecItemUpdate(requete(cle) as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
     }
 
     static func ecrire(_ cle: String, _ donnees: Data) {
-        let q = requete(cle)
-        // « ThisDeviceOnly » : la session et les secrets ne partent ni dans une sauvegarde ni vers un autre appareil.
-        var statut = SecItemUpdate(q as CFDictionary, [kSecValueData as String: donnees, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
+        var statut = changer(cle, donnees)
         if statut == errSecItemNotFound {
-            var ajout = q
-            ajout[kSecValueData as String] = donnees
-            ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            statut = SecItemAdd(ajout as CFDictionary, nil)
+            statut = ajouter(cle, donnees)
+            #if os(macOS)
+            if recent, statut == errSecSuccess { _ = oterAncienne(cle) }
+            #endif
         }
         verrou.withLock { refusees[cle] = statut == errSecSuccess ? nil : donnees }
     }
@@ -495,11 +536,51 @@ enum Coffre {
     /** macOS peut refuser de supprimer une entrée qu'une construction signée autrement a créée, et la laisser réécrire : la valeur est alors écrasée. */
     static func effacer(_ cle: String) {
         verrou.withLock { refusees[cle] = nil }
-        let q = requete(cle) as CFDictionary
-        let statut = SecItemDelete(q)
-        guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
-        SecItemUpdate(q, [kSecValueData as String: effacee] as CFDictionary)
+        let statut = SecItemDelete(requete(cle) as CFDictionary)
+        if statut != errSecSuccess, statut != errSecItemNotFound { _ = changer(cle, effacee) }
+        #if os(macOS)
+        // L'ancienne valeur ne part pas : la marque « effacée » reste dans le récent, pour qu'une session fermée ne revienne jamais.
+        if recent, !oterAncienne(cle), ajouter(cle, effacee) == errSecDuplicateItem { _ = changer(cle, effacee) }
+        #endif
     }
+
+    #if os(macOS)
+    /** L'ancien trousseau seul : sans ce « false », macOS supprime la valeur dans les deux. */
+    private static func ancienne(_ cle: String) -> [String: Any] {
+        var q = requete(cle, recent: false)
+        q[kSecUseDataProtectionKeychain as String] = false
+        return q
+    }
+
+    /** L'ancien trousseau refuse au lieu de demander un mot de passe à la personne. Aucun autre réglage de macOS n'y suffit. */
+    private static func sansQuestion<T>(_ travail: () -> T) -> T {
+        questions.withLock {
+            var avant = DarwinBoolean(true)
+            SecKeychainGetUserInteractionAllowed(&avant)
+            SecKeychainSetUserInteractionAllowed(false)
+            defer { SecKeychainSetUserInteractionAllowed(avant.boolValue) }
+            return travail()
+        }
+    }
+    private static let questions = NSLock()
+
+    private static func reprendre(_ cle: String) -> (statut: OSStatus, donnees: Data?) {
+        let (statut, donnees) = sansQuestion { chercher(ancienne(cle)) }
+        guard statut == errSecSuccess, let donnees else { return (statut, nil) }
+        if donnees == effacee { return (errSecItemNotFound, nil) }
+        if ajouter(cle, donnees) == errSecSuccess { _ = oterAncienne(cle) }
+        return (statut, donnees)
+    }
+
+    /** Vrai si l'ancien trousseau ne garde plus rien de lisible sous ce nom. */
+    private static func oterAncienne(_ cle: String) -> Bool {
+        let q = ancienne(cle) as CFDictionary
+        return sansQuestion {
+            let statut = SecItemDelete(q)
+            return statut == errSecSuccess || statut == errSecItemNotFound || SecItemUpdate(q, [kSecValueData as String: effacee] as CFDictionary) == errSecSuccess
+        }
+    }
+    #endif
 }
 
 /** Une variable gardée : sa valeur revient au prochain lancement. */

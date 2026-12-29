@@ -14,10 +14,12 @@ import Security
 nonisolated(unsafe) var refuse = false
 nonisolated(unsafe) var tiroir: [String: Data] = [:]
 func nom(_ q: CFDictionary) -> String { (q as NSDictionary)[kSecAttrAccount as String] as! String }
-func fauxCopier(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { guard let d = tiroir[nom(q)] else { return errSecItemNotFound }; r?.pointee = d as CFData; return errSecSuccess }
-func fauxChanger(_ q: CFDictionary, _ v: CFDictionary) -> OSStatus { if refuse { return errSecMissingEntitlement }; guard tiroir[nom(q)] != nil else { return errSecItemNotFound }; tiroir[nom(q)] = ((v as NSDictionary)[kSecValueData as String] as! Data); return errSecSuccess }
-@discardableResult func fauxAjouter(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { if refuse { return errSecMissingEntitlement }; tiroir[nom(q)] = ((q as NSDictionary)[kSecValueData as String] as! Data); return errSecSuccess }
-func fauxEffacer(_ q: CFDictionary) -> OSStatus { tiroir.removeValue(forKey: nom(q)) == nil ? errSecItemNotFound : errSecSuccess }
+/** L'ancien trousseau du Mac, vide ici : tests/apple-trousseau-recent.test.ts s'en occupe. */
+func ancien(_ q: CFDictionary) -> Bool { (q as NSDictionary)[kSecUseDataProtectionKeychain as String] as? Bool != true }
+func fauxCopier(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { if ancien(q) { return errSecItemNotFound }; guard let d = tiroir[nom(q)] else { return errSecItemNotFound }; r?.pointee = d as CFData; return errSecSuccess }
+func fauxChanger(_ q: CFDictionary, _ v: CFDictionary) -> OSStatus { if ancien(q) { return errSecItemNotFound }; if refuse { return errSecInteractionNotAllowed }; guard tiroir[nom(q)] != nil else { return errSecItemNotFound }; tiroir[nom(q)] = ((v as NSDictionary)[kSecValueData as String] as! Data); return errSecSuccess }
+@discardableResult func fauxAjouter(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { if refuse { return errSecInteractionNotAllowed }; tiroir[nom(q)] = ((q as NSDictionary)[kSecValueData as String] as! Data); return errSecSuccess }
+func fauxEffacer(_ q: CFDictionary) -> OSStatus { ancien(q) ? errSecItemNotFound : tiroir.removeValue(forKey: nom(q)) == nil ? errSecItemNotFound : errSecSuccess }
 `;
 const PROGRAMME = `
 func lu() -> String { Coffre.lire("jeton").map { String(decoding: $0, as: UTF8.self) } ?? "rien" }

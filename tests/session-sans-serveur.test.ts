@@ -235,6 +235,8 @@ nonisolated(unsafe) var trousseau: [String: Data] = [:]
 nonisolated(unsafe) var refuse = true
 func cle(_ q: CFDictionary) -> String { (q as NSDictionary)[kSecAttrAccount as String] as! String }
 func SecItemDelete(_ q: CFDictionary) -> OSStatus {
+    // Une application sans profil : le trousseau récent du Mac lui est fermé, l'ancien sert encore.
+    if (q as NSDictionary)[kSecUseDataProtectionKeychain as String] as? Bool == true { return errSecMissingEntitlement }
     if trousseau[cle(q)] == nil { return errSecItemNotFound }
     if refuse { return -25244 }
     trousseau[cle(q)] = nil
@@ -298,7 +300,8 @@ dire(String(trousseau.count))`))).toEqual(['jeton', 'rien', 'false', 'neuf', 'ri
   }, 120_000);
 
   it.skipIf(!avecSwift)('la clé d’une base effacée ne se relit plus, et une clé neuve prend sa place', () => {
-    expect(jouer(COFFRE(extrait(DONNEES_LOCALES_SWIFT, 'CleBaseHumalis'), `
+    const source = String([...genererProjetApple(app('https://api.exemple.org'), { nom: 'Essai', source: 'a.humalis' }).fichiers].find(([c, v]) => c.endsWith('.swift') && String(v).includes('enum Coffre {'))![1]);
+    expect(jouer(COFFRE(extrait(source, 'Coffre') + extrait(DONNEES_LOCALES_SWIFT, 'CleBaseHumalis'), `
 try CleBaseHumalis.creer("b:cle", Data("secrete".utf8))
 dire(lu(try CleBaseHumalis.lire("b:cle")))
 do { try CleBaseHumalis.creer("b:cle", Data("autre".utf8)); dire("remplacée") } catch { dire("gardée") }
