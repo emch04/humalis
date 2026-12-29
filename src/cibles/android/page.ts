@@ -254,6 +254,8 @@ export class GenerateurPage implements HoteActions {
   private dessin?: EcrivainDessin;
   /** Vrai pendant l'écriture d'un élément qui garde l'allure d'Android. */
   private horsDessin = false;
+  /** Le bouton que le CSS dessine pour le choix de fichier en cours d'écriture. */
+  private boutonDeFichier?: string;
   /** Le menu d'options écrit juste après l'élément qui s'écrit. */
   private options?: Extract<NoeudVue, { type: 'bloc' }>;
   private get dessine(): boolean { return this.dessin !== undefined && !this.horsDessin; }
@@ -286,6 +288,12 @@ export class GenerateurPage implements HoteActions {
       },
       avertir: (message, ligne) => this.app.avertir(ligne, message),
       nomUnique: (base) => this.nomUnique(base),
+      fichier: (e, n, bouton) => {
+        const avant = this.horsDessin;
+        this.horsDessin = true;
+        this.boutonDeFichier = bouton;
+        try { this.ecrireNoeud(e, n); } finally { this.horsDessin = avant; this.boutonDeFichier = undefined; }
+      },
       texteDe: (n) => this.texteDe(n),
       allureDuSysteme: css.allureDuSysteme,
       auClic: (id) => this.auClic(id),
@@ -1768,7 +1776,7 @@ export class GenerateurPage implements HoteActions {
         const familles = `listOf(${choix.familles.filter((f) => !f.extensions).map((f) => `${chaineKotlin(f.nom)} to listOf(${f.mime.map(chaineKotlin).join(', ')})`).join(', ')})`;
         // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
         const extensions = choix.familles.flatMap((f) => f.extensions ?? []);
-        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${extensions.length ? `, extensions = listOf(${extensions.map(chaineKotlin).join(', ')})` : ''}${m ? `, modifier = Modifier${m}` : ''})`);
+        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${extensions.length ? `, extensions = listOf(${extensions.map(chaineKotlin).join(', ')})` : ''}${this.boutonDeFichier ? `, bouton = ${this.boutonDeFichier}` : m ? `, modifier = Modifier${m}` : ''})`);
         return;
       }
       case 'qr':

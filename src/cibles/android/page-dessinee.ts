@@ -38,6 +38,8 @@ export interface HoteDessin {
   corps(e: EcrivainKotlin, noeuds: NoeudVue[]): void;
   /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
   ordinaire(e: EcrivainKotlin, n: NoeudVue): void;
+  /** « fichier … » avec le bouton que le CSS dessine ; « ouvrir » y ouvre le choix du système. */
+  fichier(e: EcrivainKotlin, n: Widget, bouton: string): void;
   demander(appel: Appel, composant: ComposantHumalis, recues: ConditionsRecues): string;
   /** Pendant l'écriture d'un composant : ses paramètres sont ces variables. */
   avecVariables(variables: [string, string][], faire: () => void): void;
@@ -414,6 +416,13 @@ export class EcrivainDessin {
     }
     if (entree && n.genre === 'badge') {
       return dessiner((m) => { const s = this.style(e, entree); e.bloc(`BoiteDessinee(${s}${suite(m)}) {`, () => e.ligne(`TexteDessine(${s}, ${x.t(n.contenu)})`)); });
+    }
+    const choix = n.genre === 'fichier' ? this.h.exact.boutonFichier(n) : undefined;
+    if (entree && choix) {
+      const code = this.code(choix.code), nom = x.t(n.contenu), orne = (c?: string) => (c ? `OrnementDessine(${this.code(c)}); ` : '');
+      const icone = n.reglages.icone, dedans = icone ? `IconeDessinee(${code}, ${this.h.icones.has(icone) ? `${chaineKotlin(icone)}, null` : `${chaineKotlin(icone)}, Icones.${nomKotlin(icone)}`})` : `TexteDessine(${code}, ${nom})`;
+      if (icone && !this.h.icones.has(icone)) this.h.employer(icone);
+      return dessiner((m) => e.bloc(`BoiteDessinee(${this.style(e, entree)}${suite(m)}) {`, () => this.h.fichier(e, n, `{ ouvrir -> BoutonDessine(${code}, ouvrir, nom = ${nom}) { ${orne(choix.avant)}${dedans}${choix.apres ? `; ${orne(choix.apres).slice(0, -2)}` : ''} } }`)));
     }
     if (entree && n.genre === 'chargement') {
       const ecrit = n.contenu.type !== 'texte' || n.contenu.parties.length > 0;

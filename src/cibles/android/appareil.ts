@@ -404,7 +404,7 @@ internal fun copierFichierColle(adresse: Uri): Map<String, Any?>? = recevoir(adr
 
 /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le sélecteur de fichiers du système. */
 @Composable
-fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, extensions: List<String> = emptyList(), modifier: Modifier = Modifier) {
+fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, extensions: List<String> = emptyList(), modifier: Modifier = Modifier, bouton: (@Composable (ouvrir: () -> Unit) -> Unit)? = null) {
     var erreur by remember { mutableStateOf("") }
     // Des extensions au choix (« .cbz ») n'ont pas toujours de type connu du système : tout se choisit, puis le nom est vérifié.
     val types = (if (extensions.isEmpty()) familles.flatMap { it.second } else emptyList()).ifEmpty { listOf("*/*") }.toTypedArray()
@@ -417,8 +417,16 @@ fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, 
     val un = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { a -> lire(listOf(a)) } }
     val tous = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lire(it) }
     val noms = if (plusieurs) liste(valeur).map { texte(champ(it, "nom")) } else listOfNotNull(champ(valeur, "nom")?.let { texte(it) })
+    val ouvrir = { if (plusieurs) tous.launch(types) else un.launch(types) }
+    if (bouton != null) {
+        // Page dessinée : le bouton se range dans la boîte que le CSS décrit.
+        bouton(ouvrir)
+        for (nom in noms) Text(nom, style = MaterialTheme.typography.bodySmall)
+        if (erreur.isNotEmpty()) Text(erreur, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = { if (plusieurs) tous.launch(types) else un.launch(types) }) { Text(libelle) }
+        OutlinedButton(onClick = ouvrir) { Text(libelle) }
         for (nom in noms) Text(nom, style = MaterialTheme.typography.bodySmall)
         if (erreur.isNotEmpty()) Text(erreur, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }

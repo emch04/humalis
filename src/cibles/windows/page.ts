@@ -109,6 +109,8 @@ export class GenerateurBloc implements HoteActions {
 
   private readonly clics = new Map<string, Methode[]>();
   private readonly survols = new Map<string, Methode[]>();
+  /** Le bouton que le CSS dessine pour le choix de fichier en cours d'écriture. */
+  private boutonDeFichier?: string;
   private readonly changements = new Map<string, Methode[]>();
   /** « colle un fichier dans "x" » : la méthode du champ. */
   private readonly collages = new Map<string, Methode>();
@@ -610,6 +612,10 @@ export class GenerateurBloc implements HoteActions {
       },
       avertir: (message, ligne) => this.avertir(message, ligne),
       ordinaire: (n, boucles, formulaire) => this.noeud(n, boucles, formulaire),
+      fichier: (n, bouton) => {
+        this.boutonDeFichier = bouton;
+        try { return this.noeud(n, [], undefined); } finally { this.boutonDeFichier = undefined; }
+      },
       texteDe: (n) => this.texteDe(n),
       clics: (id) => this.appelMethodes(this.clics.get(id)),
       survols: (id) => this.appelMethodes(this.survols.get(id)),
@@ -1263,7 +1269,7 @@ export class GenerateurBloc implements HoteActions {
         const familles = `new (string, string[])[] { ${f.familles.filter((fa) => !fa.extensions).map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
         // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
         const extensions = f.familles.flatMap((fa) => fa.extensions ?? []);
-        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''})`;
+        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''}${this.boutonDeFichier ? `, dessine: ${this.boutonDeFichier}` : ''})`;
         break;
       }
       case 'etoiles':

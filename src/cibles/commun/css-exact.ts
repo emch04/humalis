@@ -1423,7 +1423,11 @@ export class CssExact {
     for (const [noeud] of lues[0].tousLesYeux()) resolution.ajouterOeil(noeud, choisir(lues.map((l) => l.oeil(noeud)!)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
-    for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
+    for (const [noeud] of lues[0].tousLesBoutonsFichier()) {
+      const vus = lues.map((l) => l.boutonFichier(noeud)!), cache = this.ref(CACHE);
+      const [avant, apres] = (['avant', 'apres'] as const).map((cle) => (vus.some((v) => v[cle]) ? choisir(vus.map((v) => v[cle] ?? cache)) : undefined));
+      resolution.ajouterBoutonFichier(noeud, { code: choisir(vus.map((v) => v.code)), ...(avant ? { avant } : {}), ...(apres ? { apres } : {}) });
+    }
     return resolution;
   }
 
@@ -1629,7 +1633,11 @@ export class CssExact {
           resolution.ajouterIcone(enfant.iconeDe, { code: codes[0]!, masque: false, ...(new Set(codes).size > 1 ? { selon: { si: this.conditionsLues(enfant, conds), cas: codes } } : {}) });
           this.noterEtats(resolution, conds, [codes]);
         }
-        if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
+        if (enfant.boutonFichierDe) {
+          // Une icône posée devant ou derrière son mot (« ::before »), comme pour tout autre bouton.
+          const [avant, apres] = (['before', 'after'] as const).map((quoi) => { const p = this.pseudo(enfant, quoi, milieu.herite, dessin, DEDANS); return p && this.ref(p); });
+          resolution.ajouterBoutonFichier(enfant.boutonFichierDe, { code: this.ref(milieu.style), ...(avant ? { avant } : {}), ...(apres ? { apres } : {}) });
+        }
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style), invisible(milieu.style));
         if (enfant.oeilDe) resolution.ajouterOeil(enfant.oeilDe, this.ref(milieu.style));
         if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
@@ -3749,6 +3757,8 @@ function raisonDuSelecteur(s: string): string {
 export type Cadre = 'page' | 'barre' | 'widget';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
+/** Le bouton d'un choix de fichier : son style, et ce que « ::before » et « ::after » posent autour de son mot. */
+export interface BoutonDeFichier { code: string; avant?: string; apres?: string }
 export interface EnveloppeChamp { code: string; texte: string; masque: boolean; avant?: string; apres?: string }
 /** Le <span> du libellé d'un champ obligatoire : le style de son texte, et s'il est caché à l'œil (« display: none », masquage accessible). */
 export interface LibelleChamp { texte: string; masque: boolean }
@@ -3809,8 +3819,8 @@ export class ResolutionPage {
   ajouterLibelle(noeud: NoeudVue, l: LibelleChamp): void { this.libelles.set(noeud, l); }
   libelle(noeud: NoeudVue): LibelleChamp | undefined { return this.libelles.get(noeud); }
   tousLesLibelles(): IterableIterator<[NoeudVue, LibelleChamp]> { return this.libelles.entries(); }
-  private readonly boutonsFichier = new Map<NoeudVue, string>();
-  ajouterBoutonFichier(noeud: NoeudVue, code: string): void { this.boutonsFichier.set(noeud, code); }
-  boutonFichier(noeud: NoeudVue): string | undefined { return this.boutonsFichier.get(noeud); }
-  tousLesBoutonsFichier(): IterableIterator<[NoeudVue, string]> { return this.boutonsFichier.entries(); }
+  private readonly boutonsFichier = new Map<NoeudVue, BoutonDeFichier>();
+  ajouterBoutonFichier(noeud: NoeudVue, bouton: BoutonDeFichier): void { this.boutonsFichier.set(noeud, bouton); }
+  boutonFichier(noeud: NoeudVue): BoutonDeFichier | undefined { return this.boutonsFichier.get(noeud); }
+  tousLesBoutonsFichier(): IterableIterator<[NoeudVue, BoutonDeFichier]> { return this.boutonsFichier.entries(); }
 }

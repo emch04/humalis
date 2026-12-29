@@ -51,11 +51,10 @@ public static class Fichiers
 
     /// <summary>Le bouton qui ouvre la fenêtre « Ouvrir », et le nom du fichier choisi à côté.</summary>
     /// <remarks>« extensions » : « accepte ".cbz", ".cbr" », reconnues au nom du fichier.</remarks>
-    public static FrameworkElement Choix(Func<string> libelle, Signal cible, (string nom, string[] mime)[] familles, double? octets = null, bool plusieurs = false, bool apercu = true, string? id = null, string[]? extensions = null)
+    public static FrameworkElement Choix(Func<string> libelle, Signal cible, (string nom, string[] mime)[] familles, double? octets = null, bool plusieurs = false, bool apercu = true, string? id = null, string[]? extensions = null, Func<Func<Task>, FrameworkElement>? dessine = null)
     {
         var autres = extensions ?? Array.Empty<string>();
-        var nom = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75, Margin = new Thickness(12, 0, 0, 0) };
-        var bouton = UI.Bouton(libelle, () =>
+        Func<Task> ouvrir = () =>
         {
             var filtres = familles.Length == 0 && autres.Length == 0 ? new[] { "*.*" } : types.Where(t => Accepte(t.Value, familles.SelectMany(f => f.mime).ToArray())).Select(t => "*" + t.Key).Concat(autres.Select(e => "*" + e)).Distinct().ToArray();
             var choix = new Microsoft.Win32.OpenFileDialog { Multiselect = plusieurs, Filter = $"{libelle()}|{string.Join(";", filtres)}|Tous les fichiers|*.*" };
@@ -86,16 +85,29 @@ public static class Fichiers
             if (retenus.Count == 0) return Task.CompletedTask;
             cible.Ecrire(plusieurs ? new Liste(V.L(cible.Valeur).Concat(retenus)) : retenus[0]);
             return Task.CompletedTask;
-        }, id);
+        };
+        // Page dessinée : le bouton du CSS, dans la boîte qui le contient.
+        if (dessine is not null) return dessine(ouvrir);
+        var bouton = UI.Bouton(libelle, ouvrir, id);
+        var ligne = new StackPanel { Orientation = Orientation.Horizontal };
+        ligne.Children.Add(bouton);
+        var nom = Nom(cible);
+        nom.Margin = new Thickness(12, 0, 0, 0);
+        ligne.Children.Add(nom);
+        return ligne;
+    }
+
+    /// <summary>Le nom du fichier choisi, ou leur nombre ; sans fichier, il ne prend aucune place.</summary>
+    public static TextBlock Nom(Signal cible)
+    {
+        var nom = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
         new Effet(() =>
         {
             var v = cible.Lire();
             nom.Text = v is Liste l ? (l.Count == 0 ? "" : l.Count == 1 ? V.T(V.Champ(l[0], "nom")) : $"{l.Count} fichiers") : V.T(V.Champ(v, "nom"));
+            nom.Visibility = nom.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         });
-        var ligne = new StackPanel { Orientation = Orientation.Horizontal };
-        ligne.Children.Add(bouton);
-        ligne.Children.Add(nom);
-        return ligne;
+        return nom;
     }
 
     /// <summary>« en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus.</summary>

@@ -1690,15 +1690,16 @@ export class GenerateurPage implements HotePage {
     if (noeud.type === 'widget' && noeud.genre === 'fichier') {
       // Le bouton tel que le CSS du site le dessine (<label class="humalis-fichier-bouton">), dans la boîte du choix.
       const entree = this.exact!.de(noeud);
-      const bouton = this.exact!.boutonFichier(noeud);
-      if (!entree || !bouton) return false;
+      const lu = this.exact!.boutonFichier(noeud);
+      if (!entree || !lu) return false;
+      const bouton = lu.code;
       if (entree.masque) return true;
       const libelle = this.valeurs.enTexte(noeud.contenu);
       const icone = typeof noeud.reglages.icone === 'string' ? noeud.reglages.icone : undefined;
       const contenu = icone
         ? `${this.app.iconesDessinees?.has(icone) ? `IconeDessineeHumalis(nom: ${chaineSwift(icone)})` : `Image(systemName: ${chaineSwift(nomIcone(icone))}).resizable().scaledToFit()`}.foregroundStyle(couleurHumalis(${bouton})).frame(width: 20, height: 20).accessibilityLabel(Text(verbatim: ${libelle}))`
         : `Text(verbatim: ${libelle}).modifier(StyleTexteHumalis(${bouton}))`;
-      const etiquette = `, etiquette: AnyView(BoiteHumalis(${bouton}) { ${contenu} }.modifier(CibleTactileHumalis()))`;
+      const etiquette = `, etiquette: AnyView(BoiteHumalis(${bouton}) { ${[lu.avant && this.pseudoExact(lu.avant, true), contenu, lu.apres && this.pseudoExact(lu.apres, true)].filter(Boolean).join('; ')} }.modifier(CibleTactileHumalis()))`;
       this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.ecrireFichier(e, noeud, '', etiquette), [`.identifiantHumalis(${chaineSwift(noeud.id)})`]));
       return true;
     }

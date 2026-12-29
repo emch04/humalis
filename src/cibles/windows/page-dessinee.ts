@@ -30,6 +30,8 @@ export interface HoteDessin {
   avertir(message: string, ligne: number): void;
   /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
   ordinaire(n: NoeudVue, boucles: string[], formulaire?: string): string | undefined;
+  /** « fichier … » avec le bouton que le CSS dessine : son code reçoit « ouvrir », qui ouvre le choix de Windows. */
+  fichier(n: Widget, bouton: string): string | undefined;
   texteDe(n: Element): string;
   clics(id: string): string | undefined;
   survols(id: string): string | undefined;
@@ -393,6 +395,14 @@ export class EcrivainDessin {
       const texte = `Dessin.Texte(${nu}, () => V.Initiales(${this.x.expr(n.contenu)}))`;
       const code = clics ? `Dessin.Bouton(${this.style(entree, n.id)}, () => ${this.x.enTexte(n.nomLu ?? n.contenu)}, ${clics}, ${chaineCs(n.id)}, new object?[] { ${texte} })` : `Dessin.Boite(${this.style(entree, n.id)}, ${texte})`;
       return this.avecEtat(n, code);
+    }
+    const choix = n.genre === 'fichier' ? this.h.exact.boutonFichier(n) : undefined;
+    if (entree && choix) {
+      const nu = `() => ${this.code(choix.code)}`, nom = `() => ${this.x.enTexte(n.contenu)}`;
+      const mot = n.reglages.icone !== undefined ? `Dessin.Icone(${nu}, () => ${chaineCs(n.reglages.icone)})` : `Dessin.Texte(${nu}, ${nom})`;
+      const orne = [choix.avant, choix.apres].map((c) => (c ? [`Dessin.Ornement(() => ${this.code(c)})`] : []));
+      const code = this.h.fichier(n, `ouvrir => Dessin.Bouton(${nu}, ${nom}, ouvrir, ${chaineCs(n.id)}, new object?[] { ${[...orne[0]!, mot, ...orne[1]!].join(', ')} })`);
+      return code === undefined ? undefined : this.avecEtat(n, `Dessin.Boite(${this.style(entree, n.id)}, ${code}, Fichiers.Nom(${this.h.signal(n.fichier!.variable)}))`);
     }
     if (entree && n.genre === 'progression') {
       const maximum = n.maximumValeur ? this.x.enNombre(n.maximumValeur) : String(n.maximum ?? 100);
