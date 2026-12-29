@@ -53,14 +53,10 @@ intellijPlatform {
         name = "Humalis"
         version = project.version.toString()
         changeNotes = """
-            <p>Syntax highlighting now knows every word of the language, at its place: route, function, data, agent, optimize, transcribe…
-            Until now only about sixty words were coloured. A name you choose stays a name ("couleur = 3").</p>
-            <p>For Humalis 4.1.0 and earlier versions.</p>
+            <p>For Humalis 4.2.0: the new words of the language have their colour (offline pages, live conversations, experiments, image pasting, exact status of a refusal…).</p>
             <hr/>
             <p><b>Français</b></p>
-            <p>La coloration connaît maintenant tous les mots du langage, à leur place : route, fonction, donnée, agent, optimiser, transcrire…
-            Jusqu'ici, une soixantaine de mots seulement avaient une couleur. Un nom que vous choisissez reste un nom (« couleur = 3 »).</p>
-            <p>Pour Humalis 4.1.0 et les versions précédentes.</p>
+            <p>Pour Humalis 4.2.0 : les nouveaux mots du langage ont leur couleur (pages hors ligne, conversations en direct, expériences, collage d'une image, statut exact d'un refus…).</p>
         """.trimIndent()
         ideaVersion {
             sinceBuild = providers.gradleProperty("plateformeMinimale")
