@@ -1,6 +1,14 @@
 # @humalis/robotique 2.0.0
 
-Bibliothèque officielle de robotique et de contrôle, écrite en Humalis. Le régulateur, la cinématique et l’odométrie sont utilisés dans l’exemple de la [base mobile](../../../exemples/robotique/base-mobile.humalis), sur la carte simulée.
+Bibliothèque officielle de robotique et de contrôle, écrite en Humalis. Le régulateur, la cinématique et l’odométrie sont utilisés dans l’exemple de la [base mobile](https://github.com/emch04/humalis/blob/main/exemples/robotique/base-mobile.humalis), sur la carte simulée.
+
+## Installer
+
+```sh
+npm install @humalis/robotique
+```
+
+## Utilisation
 
 ```humalis
 utiliser paquet "@humalis/robotique" version "2.0"
@@ -42,3 +50,7 @@ programme :
 ```
 
 Sur carte, une fiche de pose ou de PID vit dans la mémoire d’un tour. Pour garder la pose ou l’état du PID entre deux tours, rangez les champs nécessaires dans des variables scalaires de la carte, comme dans la base mobile.
+
+## Licence
+
+[Licence Humalis](https://github.com/emch04/humalis/blob/main/LICENSE), la même que celle du langage. Documentation : [humalis.dev](https://humalis.dev).

@@ -58,14 +58,21 @@ function executerEssaisHumalis(cheminPaquet: string): { total: number; echoues: 
 
 describe('bibliothèques officielles — cohérence des paquets', () => {
   for (const nom of ['@humalis/validation', '@humalis/calcul', '@humalis/interface', '@humalis/robotique', '@humalis/pilotes']) {
-    it(`${nom} a un paquet.humalis, un package.json aligné et un LISEZMOI.md`, () => {
+    it(`${nom} a un paquet.humalis, un package.json prêt pour npm, une notice et la licence`, () => {
       const dossier = join(RACINE, 'paquets', nom);
       const humalis = readFileSync(join(dossier, 'paquet.humalis'), 'utf8');
-      const paquetJson = JSON.parse(readFileSync(join(dossier, 'package.json'), 'utf8')) as { name: string; version: string };
-      const lisezmoi = readFileSync(join(dossier, 'LISEZMOI.md'), 'utf8');
+      const paquetJson = JSON.parse(readFileSync(join(dossier, 'package.json'), 'utf8')) as { name: string; version: string; license: string; repository: { directory: string }; publishConfig: { access: string } };
+      // README.md : le seul nom que npm affiche sur la page d'un paquet.
+      const notice = readFileSync(join(dossier, 'README.md'), 'utf8');
       expect(paquetJson.name).toBe(nom);
       expect(humalis).toContain(`paquet "${nom}" version "${paquetJson.version}"`);
-      expect(lisezmoi).toContain(`utiliser paquet "${nom}"`);
+      expect(paquetJson.license).toBe('SEE LICENSE IN LICENSE');
+      expect(readFileSync(join(dossier, 'LICENSE'), 'utf8')).toBe(readFileSync(join(RACINE, 'LICENSE'), 'utf8'));
+      expect(paquetJson.repository.directory).toBe(`paquets/${nom}`);
+      expect(paquetJson.publishConfig.access).toBe('public');
+      expect(notice).toContain(`utiliser paquet "${nom}"`);
+      expect(notice).toContain(`npm install ${nom}`);
+      expect(notice).not.toMatch(/en attente|en essai|\]\(\.\.?\//i);
     });
   }
 });

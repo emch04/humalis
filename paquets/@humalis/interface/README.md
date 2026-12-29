@@ -1,9 +1,13 @@
 # @humalis/interface
 
-**En attente :** ces composants attendent d'avoir servi dans deux vrais projets avant de devenir une bibliothèque officielle.
-
 Bibliothèque officielle de composants d'interface réutilisables, écrite en Humalis pur.
 Chaque composant utilise le vocabulaire neutre de Humalis : il se compile sur le web, en site statique, sur Apple (SwiftUI), Android (Jetpack Compose), Windows (WPF) et Linux (Electron).
+
+## Installer
+
+```sh
+npm install @humalis/interface
+```
 
 ## Utilisation
 
@@ -30,4 +34,6 @@ page "tableau" :
 | `BandeauInfo` | `titre_bandeau`, `message` | Encart d'information mis en valeur |
 | `EnteteSection` | `titre_section`, `description` | En-tête de section avec sous-titre et description facultative |
 
-La version est écrite deux fois, dans `paquet.humalis` et dans `package.json` : changez les deux ensemble.
+## Licence
+
+[Licence Humalis](https://github.com/emch04/humalis/blob/main/LICENSE), la même que celle du langage. Documentation : [humalis.dev](https://humalis.dev).

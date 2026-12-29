@@ -7,8 +7,23 @@
     "humalis-paquet",
     "validation"
   ],
+  "homepage": "https://humalis.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/emch04/humalis.git",
+    "directory": "paquets/@humalis/validation"
+  },
+  "bugs": {
+    "url": "https://github.com/emch04/humalis/issues"
+  },
+  "author": "emch04",
+  "license": "SEE LICENSE IN LICENSE",
   "files": [
     "*.humalis",
-    "LISEZMOI.md"
-  ]
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
