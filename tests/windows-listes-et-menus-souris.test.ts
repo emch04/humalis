@@ -31,3 +31,16 @@ describe('une zone qui défile de côté, sur Windows', () => {
     expect(methode('    protected override Size MeasureOverride(Size dispo)')).toMatch(/if \(l is null && places\.Taille\.L < auMoins\) places = Calculer\(auMoins, h, libre\);/);
   });
 });
+
+/* Vu sur un vrai Windows : une fenêtre de recherche s'ouvrait avec le clavier sur le premier résultat, pas dans son champ (posé
+   devant la liste par « z-index »). WPF suit l'ordre de peinture ; un navigateur suit l'ordre de la page. */
+describe('l’ordre du clavier, sur Windows', () => {
+  it('suit la page, même quand « z-index » ou une place absolue changent ce qui se peint devant', () => {
+    const ordre = methode('    internal void Ordonner()');
+    expect(ordre).toMatch(/Panel\.GetZIndex\(e\) != 0/);
+    expect(ordre).toMatch(/KeyboardNavigation\.SetTabIndex\(Children\[i\], i\)/);
+    expect(ordre).toMatch(/GetTabNavigation\(d\) == KeyboardNavigationMode\.Continue\) KeyboardNavigation\.SetTabNavigation\(d, KeyboardNavigationMode\.Local\)/);
+    expect(methode('    internal void Composer()')).toMatch(/Ordonner\(\);\s+Changer\(this\);/);
+    expect(methode('    public static T Poser<T>(')).toMatch(/Panel\.SetZIndex\(element, plan\);\s+\(element\.GetValue\(HoteProperty\) as BoiteDessinee\)\?\.Ordonner\(\);/);
+  });
+});

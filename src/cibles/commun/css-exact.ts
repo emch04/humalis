@@ -360,7 +360,7 @@ legend{padding:0 2px}
 .humalis-graphique-vide{margin:0;padding:1rem;border:1px dashed rgb(138 138 144 / 0.6);border-radius:0.5rem}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
-dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
+dialog{display:block;inset:0;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
 @media (prefers-color-scheme:dark){input,textarea,select{border-color:#858585;background:#3b3b3b;color:#ffffff} dialog{border-color:#ffffff;background:#121212;color:#ffffff}}
 svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}

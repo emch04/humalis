@@ -343,7 +343,12 @@ public static class Dessin
             element.Opacity = s.Cache ? 0 : s.Opacite ?? 1;
             element.IsHitTestVisible = !s.Cache && !s.Traverse;
             // Un élément placé (« position: absolute ») passe devant ses voisins, même sans « z-index ».
-            Panel.SetZIndex(element, (int)((s.Plan ?? 0) * 2) + (s.Ab || s.Sk is not null ? 1 : 0));
+            var plan = (int)((s.Plan ?? 0) * 2) + (s.Ab || s.Sk is not null ? 1 : 0);
+            if (plan != Panel.GetZIndex(element))
+            {
+                Panel.SetZIndex(element, plan);
+                (element.GetValue(HoteProperty) as BoiteDessinee)?.Ordonner();
+            }
             if (s.Rotation != 0 || s.Echelle is not null)
             {
                 element.RenderTransformOrigin = s.PointFixe is { } o ? new Point(o[0] / 100, o[1] / 100) : new Point(0.5, 0.5);
@@ -828,7 +833,8 @@ public static class Dessin
             var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
             var pile = new Grid();
             pile.Children.Add(fond);
-            pile.Children.Add(new BoiteDessinee(() => Coin(boite()), new object?[] { carte }));
+            // Plus haute que l'écran (un petit portable, un grand texte), elle défile, comme sur le site.
+            pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite()), new object?[] { carte }), Focusable = false });
             var voile = new Border { Background = Brushes.Transparent, Child = pile };
             if (!obligatoire)
             {
@@ -856,8 +862,9 @@ public static class Dessin
             var (h, v) = (Ou(gauche, droite), Ou(haut, bas));
             return new StyleDessine
             {
-                D = "flex", Jc = h, Ai = v, La = new MesureDessin { W = 100 }, Ha = new MesureDessin { V = 100 },
-                Pa = new[] { v == "s" ? haut!.Value : 0, h == "e" ? droite!.Value : 0, v == "e" ? bas!.Value : 0, h == "s" ? gauche!.Value : 0 }.Select(p => p / x.Z).ToArray(),
+                D = "flex", Jc = h, Ai = v, La = new MesureDessin { C = 100 }, Hm = new MesureDessin { V = 100 },
+                // Au milieu, une marge : ses bords restent visibles quand elle défile.
+                Pa = new[] { v == "s" ? haut!.Value : v == "c" ? 12 * x.Z : 0, h == "e" ? droite!.Value : 0, v == "e" ? bas!.Value : v == "c" ? 12 * x.Z : 0, h == "s" ? gauche!.Value : 0 }.Select(p => p / x.Z).ToArray(),
             };
         }
     }
@@ -1064,7 +1071,19 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             if (ou >= 0) Children.RemoveAt(ou);
             Children.Insert(i, voulus[i]);
         }
+        Ordonner();
         Changer(this);
+    }
+
+    private bool ordonnee;
+    /// <summary>La touche Tab suit l'ordre de la page, comme dans un navigateur ; WPF suivrait celui de la peinture (« z-index »).</summary>
+    internal void Ordonner()
+    {
+        if (!ordonnee && !Children.Cast<UIElement>().Any(e => Panel.GetZIndex(e) != 0)) return;
+        ordonnee = true;
+        static void Grouper(DependencyObject d) { if (KeyboardNavigation.GetTabNavigation(d) == KeyboardNavigationMode.Continue) KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); }
+        Grouper(this);
+        for (var i = 0; i < Children.Count; i++) { KeyboardNavigation.SetTabIndex(Children[i], i); Grouper(Children[i]); }
     }
 
     private readonly HashSet<UIElement> tenus = new();
