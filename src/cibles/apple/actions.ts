@@ -801,9 +801,12 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineSwift(a.nom)})`);
         return;
-      case 'fichierColle':
-        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+      case 'fichierColle': {
+        const cible = this.variable(a.variable);
+        if (!cible) return this.hote.refuser(this.hote.ligne, `« colle un fichier dans … dans ${a.variable} » : cette variable est inconnue ici`);
+        e.bloc('if let humalisColle = CollageHumalis.fichier {', () => e.ligne(`${cible.code} = humalisColle`));
         return;
+      }
       case 'photoEcran': {
         // « hors ligne » vers une source : l'écran d'avant, pour garder ce que l'événement change (EnvoisSources.swift).
         const photo = `ecran${a.numero}`;

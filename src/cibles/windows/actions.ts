@@ -580,6 +580,14 @@ export class EcrivainActions {
       case 'lectureVoix':
         e.ligne(`await Parole.LireAVoixHaute(${this.x.enTexte(a.texte)});`);
         return;
+      case 'fichierColle': {
+        const lieu = this.lieu(a.variable);
+        if (!lieu) return;
+        const colle = `hColle${++this.numero}`;
+        const ecrire = this.affecter(lieu, a.variable, colle);
+        if (ecrire) e.ligne(`if (CollageHumalis.Fichier is { } ${colle}) ${ecrire}`);
+        return;
+      }
       case 'enregistrerAudio':
       case 'enregistrerVideo':
       case 'recadrerPhoto': {
@@ -1060,7 +1068,6 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   changementCompte: 'changer compte',
   activationNotifications: 'activer notifications',
   prisePhoto: 'photo dans',
-  fichierColle: 'colle un fichier dans',
   localisation: 'position dans',
   scanCode: 'scanner code',
   verificationIdentite: 'verifier identite',

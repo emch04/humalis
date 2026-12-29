@@ -938,7 +938,7 @@ page "reglages" :
 Le champ a déjà sa nouvelle valeur. Une valeur posée par la page (`remplir champ`) ne déclenche rien, et un champ où
 l'on écrit garde `ecrit dans` et `arrete d'ecrire dans`.
 
-Une image ou un fichier collé au clavier arrive dans une variable, comme un fichier choisi (web et bureau) :
+Une image ou un fichier collé arrive dans une variable, comme un fichier choisi, sur toutes les cibles :
 
 ```humalis
 page "discussion" :

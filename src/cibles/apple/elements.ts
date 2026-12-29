@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { COLLAGE_SWIFT } from './collage.js';
 import { VERROUILLAGE_SWIFT } from './verrouillage.js';
 import { NOMBRE_ICONE_SWIFT } from '../commun/nombre-icone.js';
 import { GRAPHIQUE_DESSINE_SWIFT } from './graphique-dessine.js';
@@ -1892,6 +1893,10 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   // La carte graphique : Metal, en précision simple (gpu.ts).
   if (emploie(/\bCarteGraphiqueHumalis\./)) fichiers.set('Humalis/CarteGraphique.swift', CARTE_SWIFT);
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);
+  if (emploie(/\.collerFichiersHumalis /)) {
+    fichiers.set('Humalis/Collage.swift', COLLAGE_SWIFT);
+    fichiers.set('Humalis/Fichiers.swift', FICHIERS);
+  }
   if (emploie(/\b(prendrePhoto|scannerCode|verifierIdentite|vibrer|SignatureHumalis)\(/)) {
     fichiers.set('Humalis/Appareil.swift', APPAREIL);
     fichiers.set('Humalis/Verrouillage.swift', VERROUILLAGE_SWIFT);

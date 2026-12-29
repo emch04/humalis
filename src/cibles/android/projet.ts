@@ -79,6 +79,7 @@ import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
 import { NOMBRE_ICONE_KT } from '../commun/nombre-icone.js';
+import { COLLAGE_KT } from './collage.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
@@ -1714,6 +1715,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const captures = besoinsCaptures(codePages);
   const avecCaptures = captures.son || captures.video || captures.scan || captures.recadrage;
   if (avecCaptures) ecrireCode('Captures.kt', kotlin(paquet, capturesKotlin(captures)));
+  // « quand l'utilisateur colle un fichier dans … ».
+  if (/\bAvecCollage\(/.test(codePages)) ecrireCode('Collage.kt', kotlin(paquet, COLLAGE_KT));
   // « enregistrer audio dans note sans fenetre ».
   const sansFenetre = /\bEnregistrementHumalis\b/.test(codePages);
   if (sansFenetre) ecrireCode('Enregistrement.kt', kotlin(paquet, ENREGISTREMENT_KT));

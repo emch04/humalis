@@ -3099,14 +3099,16 @@ struct QuestionDessineeHumalis: View {
 
 /** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu ; ou contre le bord que son CSS nomme (« right » sans « left », ou l'inverse). */
 struct PileMessagesDessineeHumalis: View {
+    /// L'écran se mesure après la mise en page : un « GeometryReader » posé ici sur la navigation la ferait dépendre d'elle-même (une page vide).
+    @State private var ecran = CGSize.zero
     var body: some View { dedans.environment(\.echelleHumalis, AgrandissementHumalis.commun.facteur) }
     @ViewBuilder private var dedans: some View {
         let st = StylesSysteme.table
-        GeometryReader { g in
-            if let pile = st["messages"] {
-                let x = ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: g.size)
-                let droite = pile.le == nil ? pile.ri?.en(g.size.width, x) : nil
-                let gauche = pile.ri == nil && pile.tx == nil ? pile.le?.en(g.size.width, x) : nil
+        Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { ecran = $0 }.overlay(alignment: .top) {
+            if ecran.width > 0, let pile = st["messages"] {
+                let x = ContexteDessin(z: AgrandissementHumalis.commun.facteur, vue: ecran)
+                let droite = pile.le == nil ? pile.ri?.en(ecran.width, x) : nil
+                let gauche = pile.ri == nil && pile.tx == nil ? pile.le?.en(ecran.width, x) : nil
                 BoiteHumalis(boiteSeuleHumalis(pile)) {
                     ForEach(Messages.commun.liste) { m in
                         let cle = "message-\(m.genre)"
@@ -3127,14 +3129,14 @@ struct PileMessagesDessineeHumalis: View {
                         .identifiantHumalis("message")
                     }
                 }
-                .frame(width: pile.la?.en(g.size.width, x) ?? min(512 * x.z, g.size.width - 32), height: hauteurPileHumalis(pile, g.size.height, x))
+                .frame(width: pile.la?.en(ecran.width, x) ?? min(512 * x.z, ecran.width - 32), height: hauteurPileHumalis(pile, ecran.height, x))
                 // Sans hauteur ni « bottom » (la feuille de base), la liste a la hauteur de ses messages, comme sur le site.
-                .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, g.size.height, x) == nil)
-                .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
+                .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, ecran.height, x) == nil)
+                .padding(.top, pile.to?.en(ecran.height, x) ?? 16)
                 .padding(.trailing, droite ?? 0)
                 .padding(.leading, gauche ?? 0)
                 .frame(maxWidth: .infinity, alignment: droite != nil ? .topTrailing : gauche != nil ? .topLeading : .top)
-                .environment(\.vueHumalis, g.size)
+                .environment(\.vueHumalis, ecran)
                 .animation(.default, value: Messages.commun.liste.map(\.id))
             }
         }

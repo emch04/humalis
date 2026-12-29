@@ -1001,7 +1001,9 @@ ${tablePages}
   function ecouterLeCollage(el, faire) {
     el.addEventListener('paste', async (evenement) => {
       const fichiers = [...(evenement.clipboardData?.files ?? [])];
-      if (fichiers.length === 0 || evenement.clipboardData.getData('text/plain') !== '') return;
+      const ecrit = evenement.clipboardData?.getData('text/plain').trim() ?? '';
+      // Un fichier copié dans le gestionnaire de fichiers porte aussi son nom en texte.
+      if (fichiers.length === 0 || (ecrit !== '' && ecrit.split(/\\r?\\n/).join() !== fichiers.map((f) => f.name).join())) return;
       evenement.preventDefault();
       for (const f of fichiers) {
         const mime = f.type || 'application/octet-stream';

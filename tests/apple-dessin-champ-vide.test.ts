@@ -158,3 +158,14 @@ it('Apple, page dessinée : « ::backdrop » fait le voile d’une fenêtre, et 
   expect(code).toMatch(/titre: "Réglages"\)/);
   expect(code).toMatch(/styles: \[[^\n]*"voile": /);
 });
+
+/* Vu sur un iPhone (iOS 27) : une petite application dessinée s'ouvrait toute noire. Un « GeometryReader » posé par-dessus la
+   navigation, pour les messages, faisait dépendre la page d'elle-même : elle recevait une taille nulle. */
+it('Apple, page dessinée : la pile des messages mesure l’écran après la mise en page, jamais par un « GeometryReader »', () => {
+  const { dessin } = page('.m{color:#111}', '>texte "A" avec style "m"');
+  const i = dessin.indexOf('struct PileMessagesDessineeHumalis: View {');
+  const pile = dessin.slice(i, dessin.indexOf('\n}\n', i));
+  expect(i).toBeGreaterThan(0);
+  expect(pile.split('\n').filter((l) => !l.trim().startsWith('///')).join('\n')).not.toContain('GeometryReader');
+  expect(pile).toContain('Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { ecran = $0 }');
+});

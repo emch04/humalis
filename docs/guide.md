@@ -10001,7 +10001,8 @@ page "discussion" :
 La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`.
 Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image
 l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et
-`piece.taille`. Cet événement existe sur le web et le bureau ; ailleurs, place-le dans `sur site :`.
+`piece.taille`. Au téléphone et sur la tablette, l'image arrive par « Coller » du menu qui s'ouvre sur le champ, ou par celle que
+le clavier propose ; sur l'ordinateur, par le raccourci, le menu ou le clic droit.
 
 Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets
 (pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact

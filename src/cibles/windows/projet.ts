@@ -104,6 +104,7 @@ import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { dicteeCs, MOTEUR_DICTEE_CS } from './bibliotheque/dictee.js';
+import { COLLAGE_CS } from './bibliotheque/collage.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_CS } from './bibliotheque/suites.js';
@@ -981,6 +982,7 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   const avecFenetre = /\bEnregistrement\.Media\(/.test(codePages);
   const sansFenetre = /\bEnregistrementSansFenetre\./.test(codePages);
   const avecEnregistrement = avecFenetre || sansFenetre;
+  if (/\bCollageHumalis\.Suivre\(/.test(codePages)) fichiers.set('Humalis/Collage.cs', COLLAGE_CS);
   if (avecFenetre) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
   if (sansFenetre) fichiers.set('Humalis/EnregistrementSansFenetre.cs', ENREGISTREMENT_SANS_FENETRE_CS);
   // « dicter dans champ "Message" sinon en ligne ».

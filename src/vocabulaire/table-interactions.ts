@@ -283,7 +283,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     contextes: ['tournure'],
     cibles: ecran("element.addEventListener('paste', …)", "élément.onpaste (humalis.js)"),
     couvre: ['dom:paste'],
-    description: '« quand l’utilisateur colle un fichier dans "Message" dans piece : » : une image ou un fichier collé au clavier dans un champ ; la variable le reçoit comme un fichier choisi, un événement par fichier. Un texte se colle comme d’habitude. Web et bureau.',
+    description: '« quand l’utilisateur colle un fichier dans "Message" dans piece : » : une image ou un fichier collé au clavier dans un champ ; la variable le reçoit comme un fichier choisi, un événement par fichier. Un texte se colle comme d’habitude.',
     exemple: PAGE('    variable piece = rien\n    champ texte long "Message"\n    quand l\'utilisateur colle un fichier dans "Message" dans piece :\n        afficher "{piece.nom} est joint."'),
   }),
   mot({

@@ -1130,7 +1130,7 @@ public static class UI
         return t;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool sansLibelle = false, bool nu = false)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool sansLibelle = false, bool nu = false, Action<Control>? colle = null)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -1256,6 +1256,7 @@ public static class UI
         AutomationProperties.SetAutomationId(saisie, id);
         AutomationProperties.SetName(saisie, libelle);
         if (desactive is not null) new Effet(() => saisie.IsEnabled = !desactive());
+        colle?.Invoke(saisie);
         if (entree is not null && sorte != "texteLong" && sorte != "code")
             saisie.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
         if (sorte == "case") return saisie;

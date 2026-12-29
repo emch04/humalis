@@ -9916,7 +9916,8 @@ page "discussion" :
 The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`,
 `envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture
 comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and
-`attachment.taille`. This event exists on the web and on the desktop; elsewhere, put it inside `sur site :`.
+`attachment.taille`. On a phone or a tablet, the picture comes from "Paste" in the menu that opens on the field, or from the
+one the keyboard suggests; on a computer, from the shortcut, the menu or a right-click.
 
 Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for
 `empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while

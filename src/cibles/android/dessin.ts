@@ -1155,7 +1155,7 @@ fun ChargementDessine(style: StyleDessine, nom: String, ecrit: Boolean = false, 
 
 /** La saisie d'un champ, nue dans la boîte que le CSS lui donne : son texte, ou l'indice en gris. */
 @Composable
-fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, envoyer: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, envoyer: (() -> Unit)? = null, autour: @Composable (@Composable (Modifier) -> Unit) -> Unit = { it(Modifier) }, modifier: Modifier = Modifier) {
     val x = LocalContexteDessin.current
     val d = LocalDensity.current
     val e = x.z * d.fontScale
@@ -1179,19 +1179,21 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                 // Le repère du curseur et le fond d'un texte choisi : la couleur du projet, jamais celle d'Android.
                 val repere = teinteDuProjet(style)
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalTextSelectionColors provides TextSelectionColors(repere, repere.copy(alpha = 0.3f))) {
-                    BasicTextField(
-                        valeur, changer, Modifier.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
-                        enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
-                        keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
-                        // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
-                        keyboardActions = if (envoyer == null) KeyboardActions.Default else KeyboardActions(onDone = { defaultKeyboardAction(ImeAction.Done); envoyer() }),
-                        decorationBox = { champ ->
-                            Box(contentAlignment = if (style.ta == "c") Alignment.TopCenter else Alignment.TopStart) {
-                                if (valeur.isEmpty() && indice != null) androidx.compose.foundation.text.BasicText(indice, Modifier.clearAndSetSemantics { }, ecriture.copy(color = style.indice ?: Color(0xFF757575)), overflow = TextOverflow.Ellipsis, softWrap = lignes > 1, maxLines = if (lignes == 1) 1 else Int.MAX_VALUE)
-                                champ()
-                            }
-                        },
-                    )
+                    autour { collage ->
+                        BasicTextField(
+                            valeur, changer, collage.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
+                            enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
+                            keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
+                            // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
+                            keyboardActions = if (envoyer == null) KeyboardActions.Default else KeyboardActions(onDone = { defaultKeyboardAction(ImeAction.Done); envoyer() }),
+                            decorationBox = { champ ->
+                                Box(contentAlignment = if (style.ta == "c") Alignment.TopCenter else Alignment.TopStart) {
+                                    if (valeur.isEmpty() && indice != null) androidx.compose.foundation.text.BasicText(indice, Modifier.clearAndSetSemantics { }, ecriture.copy(color = style.indice ?: Color(0xFF757575)), overflow = TextOverflow.Ellipsis, softWrap = lignes > 1, maxLines = if (lignes == 1) 1 else Int.MAX_VALUE)
+                                    champ()
+                                }
+                            },
+                        )
+                    }
                 }
                 if (oeil != null) {
                     val s = styleOeil ?: style

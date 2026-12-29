@@ -752,9 +752,12 @@ export class EcrivainActions {
       case 'accordGoogle':
         // Un ordinateur seulement : la commande le refuse avant (appareil.ts).
         return;
-      case 'fichierColle':
-        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+      case 'fichierColle': {
+        const cible = this.variable(a.variable);
+        if (!cible) return this.hote.refuser(`« colle un fichier dans … dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`CollageHumalis.fichier?.let { ${cible} = it }`);
         return;
+      }
       case 'photoEcran': {
         // « hors ligne » vers une source : l'écran d'avant, pour garder ce que l'événement change (EnvoisSources.kt).
         const photo = `ecran${a.numero}`;

@@ -184,6 +184,8 @@ export class GenerateurPage implements HotePage {
   private readonly clics = new Map<string, Fonction[]>();
   private readonly survols = new Map<string, Fonction[]>();
   private readonly changements = new Map<string, Fonction[]>();
+  /** « colle un fichier dans "x" » : la fonction du champ. */
+  private readonly collages = new Map<string, Fonction>();
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
@@ -230,7 +232,7 @@ export class GenerateurPage implements HotePage {
   ) {
     // Une variable qui reçoit un fichier choisi : son type est celui du fichier, pas une fiche ordinaire.
     const choisis = variablesDeFichier(ecran.vue);
-    for (const m of JSON.stringify([ecran.vue, ecran.gestionnaires]).matchAll(/"type":"(?:prisePhoto|enregistrerAudio|enregistrerVideo|scannerDocument|recadrerPhoto)","variable":"([^"]+)"/g)) choisis.add(m[1]);
+    for (const m of JSON.stringify([ecran.vue, ecran.gestionnaires]).matchAll(/"type":"(?:prisePhoto|fichierColle|enregistrerAudio|enregistrerVideo|scannerDocument|recadrerPhoto)","variable":"([^"]+)"/g)) choisis.add(m[1]);
     this.ecran = {
       ...ecran,
       // « en arriere plan » n'appartient pas à la page ouverte : voir arrierePlanSwift.
@@ -414,6 +416,11 @@ export class GenerateurPage implements HotePage {
       case 'pauseSaisie':
         this.saisiesSuivies.push({ gestionnaire: g, fonction: this.fonction(`${g.declencheur === 'saisie' ? 'quandEcrit' : 'quandPause'}${nomCible}`, parametres, g) });
         return;
+      case 'collage': {
+        const f = this.fonction(`quandColle${nomCible}`, parametres, g);
+        for (const id of g.cibles) this.collages.set(id, f);
+        return;
+      }
       case 'changement': {
         const f = this.fonction(`quandChange${nomCible}`, parametres, g);
         for (const id of g.cibles) this.changements.set(id, [...(this.changements.get(id) ?? []), f]);
@@ -2477,6 +2484,8 @@ export class GenerateurPage implements HotePage {
     if (soumission && UNE_LIGNE.has(sorte)) envoi.push(`.onSubmit { ${this.appel(soumission)} }`, '.submitLabel(.send)');
     const pause = this.saisiesSuivies.find((s) => s.gestionnaire.cibles[0] === noeud.id && s.gestionnaire.declencheur === 'pauseSaisie');
     if (pause && !soumission) envoi.push(`.onSubmit { ${this.appel(pause.fonction)} }`);
+    const collage = this.collages.get(noeud.id);
+    if (collage) envoi.push(`.collerFichiersHumalis { ${collage.asynchrone ? 'await ' : ''}${collage.nom}() }`);
     const estMotDePasse = sorte === 'motDePasse' || this.champsMotDePasse.has(noeud.id);
     // Dans une page dessinée : le <label> et sa saisie, dessinés par le CSS comme sur le site.
     const lu = this.exact?.enveloppe(origine);

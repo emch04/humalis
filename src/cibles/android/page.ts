@@ -137,6 +137,8 @@ export class GenerateurPage implements HoteActions {
   private readonly changements = new Map<string, Fonction[]>();
   private readonly survolsEcrits = new Set<string>();
   private readonly soumissions = new Map<string, Fonction>();
+  /** « colle un fichier dans "x" » : la fonction du champ. */
+  private readonly collages = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
   private readonly basDesBlocs = new Map<string, Fonction>();
   /** « glisse vers … sur "x" » : la fonction de chaque sens, par bloc. */
@@ -300,6 +302,7 @@ export class GenerateurPage implements HoteActions {
       image: (n) => this.sourceDImage(n),
       champ: (e, n) => this.champDessine(e, n),
       envoiDuChamp: (n) => this.envoiDuChamp(n),
+      collageDuChamp: (n) => this.collageDuChamp(n),
       graphique: (n) => this.graphiqueDessine(n),
       options: (noeuds) => this.actionsSysteme(noeuds),
       ancre: (nom) => this.ancre(nom),
@@ -417,6 +420,11 @@ export class GenerateurPage implements HoteActions {
       case 'clic': {
         const f = this.fonction(`quandClique${nomCible}`, boucles, g);
         for (const id of g.cibles) this.clics.set(id, [...(this.clics.get(id) ?? []), f]);
+        return;
+      }
+      case 'collage': {
+        const f = this.fonction(`quandColle${nomCible}`, boucles, g);
+        for (const id of g.cibles) this.collages.set(id, f);
         return;
       }
       case 'changement': {
@@ -1606,6 +1614,12 @@ export class GenerateurPage implements HoteActions {
     return { v, base, saisie, sorte, changer, actif, choix, indice, clavier, libelle: this.valeurs.t(noeud.contenu) };
   }
 
+  /** « quand l'utilisateur colle un fichier dans … » : ce que ce champ appelle. */
+  private collageDuChamp(noeud: { id: string }): string | undefined {
+    const f = this.collages.get(noeud.id);
+    return f && this.appelFonction(f);
+  }
+
   /** L'œil d'un mot de passe : montrer ce qu'on a tapé, jusqu'à l'envoi. */
   private oeil(e: EcrivainKotlin, base: string): string {
     const oeil = this.nomUnique(`${base}Visible`);
@@ -1681,7 +1695,10 @@ export class GenerateurPage implements HoteActions {
           ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
-        e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m}${envoi ? `.entreeEnvoie { ${envoi} }` : ''})`);
+        const colle = this.collageDuChamp(noeud);
+        const champ = `OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = ${colle ? 'collage' : 'Modifier'}.fillMaxWidth()${m}${envoi ? `.entreeEnvoie { ${envoi} }` : ''})`;
+        if (colle) e.bloc(`AvecCollage({ ${colle} }) { collage ->`, () => e.ligne(champ));
+        else e.ligne(champ);
       }
     }
   }

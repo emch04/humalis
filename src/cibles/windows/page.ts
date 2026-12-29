@@ -110,6 +110,8 @@ export class GenerateurBloc implements HoteActions {
   private readonly clics = new Map<string, Methode[]>();
   private readonly survols = new Map<string, Methode[]>();
   private readonly changements = new Map<string, Methode[]>();
+  /** « colle un fichier dans "x" » : la méthode du champ. */
+  private readonly collages = new Map<string, Methode>();
   private readonly soumissions = new Map<string, Methode>();
   private secrets?: Set<string>;
   private readonly formulaires = new Map<string, string[]>();
@@ -265,6 +267,7 @@ export class GenerateurBloc implements HoteActions {
       if (g.declencheur === 'changement') this.changements.set(id, [...(this.changements.get(id) ?? []), methode]);
       if (g.declencheur === 'survol') this.survols.set(id, [...(this.survols.get(id) ?? []), methode]);
       if (g.declencheur === 'soumission') this.soumissions.set(id, methode);
+      if (g.declencheur === 'collage') this.collages.set(id, methode);
       if (g.declencheur === 'bas') this.bas.set(id, { methode, g });
       if (g.declencheur === 'glisse' && g.sens) this.gestes.set(id, { ...this.gestes.get(id), [g.sens]: methode.nom });
     }
@@ -1189,6 +1192,8 @@ export class GenerateurBloc implements HoteActions {
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);
     const changements = this.appelMethodes(this.changements.get(n.id));
     if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
+    const collage = this.collages.get(n.id);
+    if (collage) nommes.push(`colle: c => CollageHumalis.Suivre(c, ${this.appelMethodes([collage])})`);
     if (saisie?.interrupteur) nommes.push('interrupteur: true');
     if (libelleEstCache(this.ctx.libellesCaches ?? [], this.blocsOuverts)) nommes.push('sansLibelle: true');
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);

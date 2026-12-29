@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { verifierCollagePourLaCible } from '../src/cibles/appareil.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { erreurs, programme } from './analyse/aide.js';
 import { construireWeb, ecrireStatique, playwright, projetWeb, SANS_NAVIGATEUR, servir, siteStatique, type Site } from './revue-400/aide-z7.js';
@@ -26,17 +28,30 @@ describe('quand l’utilisateur colle un fichier — la phrase', () => {
     const dit = (ligne: string) => { try { return erreurs(page('>variable piece = rien', '>champ "M"', `>quand l'utilisateur ${ligne} :`, '>>afficher "x"')).join(); } catch (e) { return (e as Error).message; } };
     for (const ligne of ['colle dans "M"', 'colle un fichier dans "M"', 'colle une image']) expect(dit(ligne), ligne).toMatch(/quand l'utilisateur colle un fichier dans "Message" dans piece :/);
   });
-  it('les applications natives le disent clairement', () => {
-    for (const cible of ['apple', 'android', 'windows']) {
-      const dit = (source: string) => verifierCollagePourLaCible(compiler(source, { cible } as never).application!, cible).map((d) => `${d.ligne} ${d.message}`);
-      expect(dit(collage('champ "M"')), cible).toEqual([expect.stringMatching(/^5 « colle un fichier dans … » n'existe que sur le web et le bureau pour l'instant : placez cet événement dans « sur site : »/)]);
+  it('les applications natives l’écrivent : le champ écoute le collage, la variable reçoit le fichier, page ordinaire ou dessinée', () => {
+    const ordinaire = collage('champ texte long "M"');
+    const dessinee = ordinaire.replace('page "accueil" a l\'adresse "/" :', 'page "accueil" a l\'adresse "/" dessinee pour 1280 par 820 :');
+    expect(dessinee).not.toBe(ordinaire);
+    const attendu = {
+      apple: [/\.collerFichiersHumalis \{ (await )?quandColleM\(\) \}/, /if let humalisColle = CollageHumalis\.fichier \{\s+piece = humalisColle/, 'Collage.swift'],
+      android: [/AvecCollage\(\{ quandColleM\(\) \}/, /CollageHumalis\.fichier\?\.let \{ piece = it \}/, 'Collage.kt'],
+      windows: [/colle: c => CollageHumalis\.Suivre\(c, \(\) => QuandOnColleDansChampM\(\)\)/, /if \(CollageHumalis\.Fichier is \{ \} hColle\d*\) /, 'Humalis/Collage.cs'],
+    } as const;
+    const generer = { apple: genererProjetApple, android: genererProjetAndroid, windows: genererProjetWindows } as unknown as Record<string, (a: unknown, o: unknown) => { fichiers: Map<string, unknown>; diagnostics: { gravite: string; message: string }[] }>;
+    for (const source of [ordinaire, dessinee]) for (const cible of ['apple', 'android', 'windows'] as const) {
+      const { application, diagnostics } = compiler(source, { cible } as never);
+      expect(diagnostics.filter((d) => d.gravite === 'erreur'), cible).toEqual([]);
+      const projet = generer[cible]!(application!, { nom: 'Essai', source: 'a.humalis' });
+      expect(projet.diagnostics.filter((d) => d.gravite === 'erreur'), cible).toEqual([]);
+      const [ecoute, recoit, fichier] = attendu[cible];
+      const code = [...projet.fichiers].filter(([n]) => !n.endsWith(fichier.split('/').at(-1)!)).map(([, v]) => v).filter((v): v is string => typeof v === 'string').join('\n');
+      expect(code, cible).toMatch(ecoute);
+      expect(code, cible).toMatch(recoit);
+      expect([...projet.fichiers.keys()].some((n) => n.endsWith(fichier)), cible).toBe(true);
     }
-    // Rangé dans « sur site : », l'événement ne gêne plus les applications.
-    const range = page('>variable piece = rien', '>sur site :', '>>champ "M"', '>>quand l\'utilisateur colle un fichier dans "M" dans piece :', '>>>afficher "oui"');
-    const apple = compiler(range, { cible: 'apple' } as never);
-    expect(apple.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect(verifierCollagePourLaCible(pourLaCible(apple.application!, 'apple'), 'apple')).toEqual([]);
-    for (const cible of ['web', 'desktop', 'statique']) expect(verifierCollagePourLaCible(compiler(collage('champ "M"')).application!, cible)).toEqual([]);
+    // Une application qui n'en parle pas n'emporte rien.
+    const sans = page('>champ "M"');
+    for (const cible of ['apple', 'android', 'windows'] as const) expect([...generer[cible]!(compiler(sans, { cible } as never).application!, { nom: 'Essai', source: 'a.humalis' }).fichiers.keys()].some((n) => /Collage\.\w+$/.test(n)), cible).toBe(false);
   });
 });
 
@@ -101,6 +116,10 @@ describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('quand l’u
     expect(await coller([], ['a.pdf', 'b.pdf'])).toBe(false);
     await p.waitForTimeout(500);
     expect(await vus()).toBe(`${avant} a.pdf:application/pdf:3 b.pdf:application/pdf:3`);
+    // Un fichier copié dans le gestionnaire de fichiers porte aussi son nom en texte : c'est le fichier que la personne veut.
+    expect(await coller(['c.pdf'], ['c.pdf'])).toBe(false);
+    await p.waitForTimeout(300);
+    expect(await vus()).toBe(`${avant} a.pdf:application/pdf:3 b.pdf:application/pdf:3 c.pdf:application/pdf:3`);
     expect(fautes).toEqual([]);
   }, 60_000);
 });
@@ -112,6 +131,5 @@ it('« sur site : » retire l’événement des applications, même quand son ch
   expect(evenements('web')).toEqual(['collage']);
   for (const cible of ['apple', 'android', 'windows']) {
     expect(evenements(cible)).toEqual(['saisie']);
-    expect(verifierCollagePourLaCible(pourLaCible(compiler(source).application!, cible), cible)).toEqual([]);
   }
 });

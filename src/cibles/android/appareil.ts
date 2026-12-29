@@ -399,6 +399,9 @@ private fun recevoir(adresse: Uri, familles: List<Pair<String, List<String>>>, e
     return fiche("nom" to nom, "taille" to taille, "type" to type, "apercu" to (if (visible) "file://" + copie.absolutePath else null), "mime" to mime, "chemin" to copie.absolutePath)
 }
 
+/** Un fichier collé dans un champ, copié dans l'application comme un fichier choisi. */
+internal fun copierFichierColle(adresse: Uri): Map<String, Any?>? = recevoir(adresse, emptyList(), emptyList(), null, true, true, mutableListOf())
+
 /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le sélecteur de fichiers du système. */
 @Composable
 fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, extensions: List<String> = emptyList(), modifier: Modifier = Modifier) {
