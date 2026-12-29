@@ -2171,6 +2171,16 @@ page "documentation_8" dans "documentation" adresse "/documentation/images-sons-
                 audio "excerpt.mp3" avec description "Concert excerpt, two minutes"
                 audio "interview.mp3" avec description "Interview with the chef" et transcription "Hello and welcome."
         texte "A sound never starts on its own. Speech has its `transcription`, for people who cannot hear it."
+        texte "`avec onde` (with a wave) replaces the device's player with a drawn one: a round button, the wave of the sound, the time and the speed. Touch the wave to move forward."
+        code humalis :
+            page "listen" :
+                titre "Listen"
+                audio "interview.mp3" avec onde et description "Interview with the chef"
+        liste :
+            texte "The wave is read from the sound. A sound from another site that cannot be read keeps a flat line, and plays the same."
+            texte "`jouer le son` of a sound shown this way goes through its player. Only one player plays at a time."
+            texte "Played to the end without a pause, the player carries the `data-fini` attribute: a style can remove it (`.humalis-lecteur-onde[data-fini] { display: none; }`). It takes the color of the text around it."
+            texte "{accent "Targets"}: web and desktop. Apple, Android and Windows show their usual player, with a warning."
         texte "A sound started by `jouer le son` (play the sound) can be followed and stopped: `si un son joue :` (if a sound is playing) and `arreter le son` (stop the sound)."
         code humalis :
             page "accueil" :
@@ -2778,6 +2788,16 @@ page "documentation_8" dans "documentation" adresse "/documentation/images-sons-
                 audio "extrait.mp3" avec description "Extrait du concert, deux minutes"
                 audio "entretien.mp3" avec description "Entretien avec la cheffe" et transcription "Bonjour et bienvenue."
         texte "Un son ne démarre jamais tout seul. Une parole a sa transcription, pour les personnes qui n'entendent pas."
+        texte "`avec onde` remplace le lecteur de l'appareil par un lecteur dessiné : un bouton rond, l'onde du son, le temps et la vitesse. On touche l'onde pour avancer."
+        code humalis :
+            page "ecouter" :
+                titre "Écouter"
+                audio "entretien.mp3" avec onde et description "Entretien avec la cheffe"
+        liste :
+            texte "L'onde est lue dans le son. Celui d'un autre site qui ne se laisse pas lire garde une ligne plate, et se joue pareil."
+            texte "`jouer le son` d'un son affiché ainsi passe par son lecteur. Un seul lecteur joue à la fois."
+            texte "Lu jusqu'au bout sans pause, le lecteur porte l'attribut `data-fini` : un style peut le retirer (`.humalis-lecteur-onde[data-fini] { display: none; }`). Il prend la couleur du texte qui l'entoure."
+            texte "{accent "Cibles"} : le web et le bureau. Apple, Android et Windows affichent leur lecteur habituel, avec un avertissement."
         texte "Un son lancé par `jouer le son` se suit et s'arrête : `si un son joue :` et `arreter le son`."
         code humalis :
             page "accueil" :
@@ -5014,6 +5034,11 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
             rangee "Android (`--cible android`)", "NDK / JNI (`Dispatchers.Default`)", "Rejected on mobile (`HUM-4093`: run on server)"
             rangee "Windows (`--cible windows`)", "prebuilt `humalis-optim.dll`, via P/Invoke (`Task.Run`)", "prebuilt `humalis-ortools.dll`, via P/Invoke (`Task.Run`)"
             rangee "Static site (`--statique`), `carte`, `godot`, `ros2`", "Rejected (`HUM-4091`)", "Rejected (`HUM-4091`)"
+        texte "{accent "OR-Tools and the server's machine"}: HiGHS runs anywhere as is. OR-Tools is a program built for one system: the one `humalis compile` puts in `optim/ortools/` is for the machine that compiled the project. A project compiled on a Mac and installed on a Linux server needs its own:"
+        code terminal :
+            apt-get install g++     # Debian, Ubuntu: the C++ compiler
+            npm run ortools         # in the server's folder, once
+        texte "The command downloads the official release, checks its SHA-256 digest and stores the program with its libraries in `optim/ortools/linux-x64/` (or `linux-arm64`). That folder can be copied between two machines running the same system. The image in `deploiement/Dockerfile` installs it by itself. If it is missing, the server says so at startup, and only the requests that use it answer 503. Alpine is not possible: use a glibc system such as Debian or Ubuntu."
         texte "{accent "Security and bounds"}: before invoking any solver, Humalis enforces upper bounds on variables (`HUMALIS_OPTIM_MAX_VARS`, 50,000 on server/web), constraints (`HUMALIS_OPTIM_MAX_ROWS`, 100,000), route stops (`HUMALIS_OPTIM_MAX_ARRETS`, 500), scheduled tasks (`HUMALIS_OPTIM_MAX_TACHES`, 2,000), and `.lp`/`.mps` file size (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 MB, confined to `HUMALIS_DOSSIER_MODELES` on the server, rejecting `..` and escaping symlinks)."
         texte "See the complete \"Bakery & Delivery\" example in exemples/optimisation/: boulangerie-production.humalis, boulangerie-tournees.humalis, boulangerie-atelier.humalis, and boulangerie.humalis, as well as the short examples production.humalis, tournees.humalis, and atelier.humalis."
         soustitre "Exact symbolic mathematics"
@@ -5815,6 +5840,11 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
             rangee "Android (`--cible android`)", "NDK / JNI (`Dispatchers.Default`)", "Refusé sur mobile (`HUM-4093` : calculer sur le serveur)"
             rangee "Windows (`--cible windows`)", "`humalis-optim.dll` toute prête, par P/Invoke (`Task.Run`)", "`humalis-ortools.dll` toute prête, par P/Invoke (`Task.Run`)"
             rangee "Site statique (`--statique`), `carte`, `godot`, `ros2`", "Refusé (`HUM-4091`)", "Refusé (`HUM-4091`)"
+        texte "{accent "OR-Tools et la machine du serveur"} : HiGHS marche partout tel quel. OR-Tools, lui, est un programme propre à chaque système : celui que `humalis compile` met dans `optim/ortools/` vaut pour la machine qui a compilé. Compilé sur un Mac et installé sur un serveur Linux, le projet a besoin du sien :"
+        code terminal :
+            apt-get install g++     # Debian, Ubuntu : le compilateur C++
+            npm run ortools         # dans le dossier du serveur, une fois
+        texte "La commande télécharge la version officielle, vérifie son empreinte SHA-256 et range le programme avec ses bibliothèques dans `optim/ortools/linux-x64/` (ou `linux-arm64`). Ce dossier se copie entre deux machines du même système. L'image de `deploiement/Dockerfile` l'installe toute seule. S'il manque, le serveur le dit au démarrage, et seules les demandes qui l'emploient répondent 503. Alpine n'est pas possible : prends un système à glibc, comme Debian ou Ubuntu."
         texte "{accent "Sécurité et plafonds"} : avant d'appeler le solveur, Humalis borne le nombre de variables (`HUMALIS_OPTIM_MAX_VARS`, 50 000 sur serveur/web), de contraintes (`HUMALIS_OPTIM_MAX_ROWS`, 100 000), d'arrêts (`HUMALIS_OPTIM_MAX_ARRETS`, 500), de tâches (`HUMALIS_OPTIM_MAX_TACHES`, 2 000) et la taille des fichiers `.lp`/`.mps` (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 Mo, confinés dans `HUMALIS_DOSSIER_MODELES` sur serveur, sans `..` ni liens symboliques sortants)."
         texte "Voir l'exemple complet « La Boulangerie-Livraison » dans exemples/optimisation/ : boulangerie-production.humalis, boulangerie-tournees.humalis, boulangerie-atelier.humalis et boulangerie.humalis, ainsi que les exemples courts production.humalis, tournees.humalis et atelier.humalis."
         soustitre "Calcul symbolique exact"
@@ -6819,7 +6849,7 @@ page "documentation_19" dans "documentation" adresse "/documentation/partager-et
                 pour chaque name dans cart :
                     texte name
                 lien "Back" vers "shop"
-        texte "A shared variable filled by a request (`envoyer requete … dans profil`) goes back to its starting value when the session ends: sign-out, expiry, account deletion or a change of account, in memory as on the device. Nothing private stays on the sign-in screen. The other shared variables (a draft, a search) start over then too, except those written `memorisee`: a chosen theme stays. Signing in clears nothing: what a visitor chose before entering is still there afterwards."
+        texte "A shared variable filled by a request (`envoyer requete … dans profil`) goes back to its starting value when the session ends: sign-out, expiry, account deletion or a change of account, in memory as on the device. Nothing private stays on the sign-in screen. The other shared variables (a draft, a search) start over then too, except those written `memorisee`: a chosen theme stays. A `memorisee en secret` value leaves with the person: their secret does not wait for the next one. Signing in clears nothing: what a visitor chose before entering is still there afterwards."
         soustitre "Keeping a value for next time"
         texte "`memorisee` (remembered) keeps the value on the person's device, even after they close the site:"
         code humalis :
@@ -6927,7 +6957,7 @@ page "documentation_19" dans "documentation" adresse "/documentation/partager-et
                 pour chaque nom dans panier :
                     texte nom
                 lien "Retour" vers "boutique"
-        texte "Une variable partagée remplie par une requête (`envoyer requete … dans profil`) reprend sa valeur de départ à la fin de la session : déconnexion, expiration, suppression ou changement de compte, en mémoire comme sur l'appareil. Rien de privé ne reste sur l'écran de connexion. Les autres variables partagées (un brouillon, une recherche) repartent alors de zéro aussi, sauf celles écrites `memorisee` : un thème choisi reste. Se connecter n'efface rien : ce qu'un visiteur a choisi avant d'entrer est encore là après."
+        texte "Une variable partagée remplie par une requête (`envoyer requete … dans profil`) reprend sa valeur de départ à la fin de la session : déconnexion, expiration, suppression ou changement de compte, en mémoire comme sur l'appareil. Rien de privé ne reste sur l'écran de connexion. Les autres variables partagées (un brouillon, une recherche) repartent alors de zéro aussi, sauf celles écrites `memorisee` : un thème choisi reste. `memorisee en secret` part avec la personne : son secret n'attend pas la suivante. Se connecter n'efface rien : ce qu'un visiteur a choisi avant d'entrer est encore là après."
         soustitre "Garder une valeur au retour"
         texte "`memorisee` garde la valeur sur l'appareil de la personne, même après avoir fermé le site :"
         code humalis :
@@ -7926,7 +7956,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "#### Notifications"
         texte "`envoyer notification aux gerant avec titre "Nouveau" et texte "{commande.total}"` goes in an action, a task or `quand commande est cree :`. You can also target the account stored in a record: `envoyer notification a commande.compte avec …`. If the record is separated by group, only accounts in that group receive it."
         texte "`et lien vers "probleme" avec id commande.id` adds the page that a touch opens, with the values its address expects and its filters (`avec id commande.id et vue "trace"`). It goes before or after `et boutons …`. The app opens on that page, with the home page behind it, even if it was closed; only the account the notification is for opens it."
-        texte "In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` and `HUMALIS_VAPID_SUJET`; Apple needs `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` and `HUMALIS_APNS_SUJET` (`HUMALIS_APNS_HOTE` for the sandbox). Android goes through Firebase Cloud Messaging: compile the app with `--firebase google-services.json` (downloaded from the Firebase console), and give the server `HUMALIS_FCM_COMPTE`, the service account's JSON file (as is or in base 64). An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way. Notifications leave in small batches."
+        texte "In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` and `HUMALIS_VAPID_SUJET`; Apple needs `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` and `HUMALIS_APNS_SUJET` (`HUMALIS_APNS_HOTE` for the sandbox). Android goes through Firebase Cloud Messaging: compile the app with `--firebase google-services.json` (downloaded from the Firebase console), and give the server `HUMALIS_FCM_COMPTE`, the service account's JSON file (as is or in base 64). The notification's icon is the drawing of your logo, in white; a bell if nothing in the logo stands out from its background. An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way. Notifications leave in small batches."
         texte "A server not written in Humalis can attach two pieces of data to its notification: `lien`, the address of a page of the app with its filters (`/probleme/42?vue=trace`), and `compte`, the identifier of the person it is for. For Apple, they go next to `aps`; for Firebase, in `data`; for the web, next to `titre` and `texte`. When touched, the app opens on that page, with the home page behind it, even if it was closed. Without a session, it shows the sign-in page, then opens the page; another account never opens it on iPhone, iPad, Mac and Android. On the web, the page opens for the signed-in person, and the server refuses them what is not theirs. An external or unknown address opens the home page."
         texte "With `et boutons "Accepter" et "Refuser"` (three at most), the notification carries its buttons: on iPhone, a `humalis.boutons.Accepter|Refuser` category; on Android, a data message that the app builds itself. `mettre a jour activite "livraison" pour commande.client` makes these accounts' live activity refresh while the app is closed: on iPhone through the activity's token (which the app sends to `/auth/activites`), on Android through a Firebase data message."
         texte "#### The number on the icon"
@@ -7971,9 +8001,9 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                         afficher "Non reconnu"
         texte "`photo` gives a file, like `fichier … dans`. `scanner code` reads a QR code or a barcode. `signature` gives an image as text. `verifier identite` uses Face ID, Touch ID or the device passcode. A variable `avec hors ligne` keeps the server's last response and shows it when there is no network: `variable produits = [] avec hors ligne`."
         texte "`position dans lieu` asks for permission, then fills `lieu` (declared `= rien`) with `lieu.latitude`, `lieu.longitude` and `lieu.precision`, in metres."
-        texte "`liens profonds "magasin"`, at the top of the file, lets addresses such as `magasin://produit/42` open the app: the first word is the page, the next ones its parameters. A restricted page stays restricted. With `liens profonds "magasin" et domaine "example.com/test"`, addresses such as `https://example.com/test/produit/42` open the app too. Compile with `--equipe` and publish on the site the file written to `a-publier-sur-le-site/`."
-        texte "`en arriere plan :`, directly in a page, says what the app does when the system wakes it. The system picks the moment: never before 15 minutes, often much later. This block only sees `avec partagee` variables, since no page is open. On Mac, the app must be open. On Windows, it is a scheduled task of the signed-in person, every 15 minutes, that starts the app without a window (or hands the work to the app already open)."
-        texte "`hors ligne`, at the end of an `envoyer requete … avec …`, a `modifier` or a `supprimer`, keeps the request on the device when there is no network and sends it, in order, when the connection returns. A server refusal is shown. Each request belongs to the account that made it: on logout it is set aside and only leaves if the same person logs back in; it is deleted after 30 days, and the person is told at their next login. It does not work with `dans` (the answer would come later) or with an external API. To refresh the page afterwards, read the route `en direct`."
+        texte "`liens profonds "magasin"`, at the top of the file, lets addresses such as `magasin://produit/42` open the app: the first word is the page, the next ones its parameters. A restricted page stays restricted. A page's filters are written as on the web: `magasin://recherche?mot=pain`. With `liens profonds "magasin" et domaine "example.com/test"`, addresses such as `https://example.com/test/produit/42` open the app too. Compile with `--equipe` and publish on the site the file written to `a-publier-sur-le-site/`."
+        texte "`en arriere plan :`, directly in a page (or in a `sur application :` of the page, for a program that also makes a site), says what the app does when the system wakes it. The system picks the moment: never before 15 minutes, often much later. This block only sees `avec partagee` variables, since no page is open. On Mac, the app must be open. On Windows, it is a scheduled task of the signed-in person, every 15 minutes, that starts the app without a window (or hands the work to the app already open); installed by the Microsoft Store, the app must be open."
+        texte "`hors ligne`, at the end of an `envoyer requete … avec …`, a `modifier` or a `supprimer`, keeps the request on the device when there is no network and sends it, in order, when the connection returns. A server refusal is shown. Each request belongs to the account that made it: on logout it is set aside and only leaves if the same person logs back in; it is deleted after 30 days, and the person is told at their next login. It does not work with `dans` (the answer would come later). To refresh the page afterwards, read the route `en direct`. With an existing API it does more: see “Changes made offline”."
         texte "{accent "On the web"}, these sentences work too, through browser APIs. `photo` opens the camera on a phone and a file picker on a computer. `scanner code` needs a browser that can read codes (Chrome on Android or Mac, for example); otherwise the person is told. `verifier identite` uses Touch ID, Face ID or Windows Hello: it stays on the device and does not protect the server, only the server's rules do. `vibrer` only has an effect on Android, and the compiler says so. A page that is already open keeps working without a network; to reopen a whole page offline, write `hors ligne` in the `site :` block. `liens profonds` changes nothing, as each page already has its address. `en arriere plan :` and `memorisee en secret` do not exist on the web: the compiler refuses rather than pretends."
         texte "To use a Swift library in a hand-written view, write at the top of the file `paquet swift "https://github.com/example/package" version "1.2"`. If the product is not named after the repository, add `produit "Name"`."
         texte "On Android, these phrases work too. On Windows, the desktop app and the static site, the compiler says they are not available yet, with the line of each one (Windows takes `en arriere plan :`)."
@@ -9450,7 +9480,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "`envoyer notification aux gerant avec titre "Nouveau" et texte "{commande.total}"` s'écrit dans une action, une tâche ou `quand commande est cree :`. On peut aussi viser le compte écrit dans une fiche : `envoyer notification a commande.compte avec …`. Si la fiche est séparée par groupe, seuls les comptes de ce groupe la reçoivent."
         texte "Avec plusieurs services, `envoyer notification a suivi.compte avec …` s'écrit dans n'importe lequel : le service des comptes l'envoie aux appareils, après la transaction (par la boîte d'envoi signée). Vers des rôles (`aux gerant`), elle s'écrit dans le service des comptes."
         texte "`et lien vers "probleme" avec id commande.id` ajoute la page que le toucher ouvre, avec les valeurs que son adresse attend et ses filtres (`avec id commande.id et vue "trace"`). Il s'écrit avant ou après `et boutons …`. L'application s'ouvre sur cette page, l'accueil derrière elle, même si elle était fermée ; seul le compte de la notification l'ouvre."
-        texte "Dans une page, après un geste : `activer notifications`. Il faut les variables `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web, et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et `HUMALIS_APNS_SUJET` pour Apple (`HUMALIS_APNS_HOTE` pour le bac à sable). Pour Android, les notifications passent par Firebase Cloud Messaging : compile l'application avec `--firebase google-services.json` (téléchargé depuis la console Firebase), et donne au serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou en base 64). Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa place. Les envois partent par petits lots."
+        texte "Dans une page, après un geste : `activer notifications`. Il faut les variables `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web, et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et `HUMALIS_APNS_SUJET` pour Apple (`HUMALIS_APNS_HOTE` pour le bac à sable). Pour Android, les notifications passent par Firebase Cloud Messaging : compile l'application avec `--firebase google-services.json` (téléchargé depuis la console Firebase), et donne au serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou en base 64). L'icône de la notification est le dessin de ton logo, en blanc ; une cloche si le logo n'a pas de dessin qui se détache de son fond. Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa place. Les envois partent par petits lots."
         texte "Un serveur écrit autrement qu'en Humalis peut joindre deux données à sa notification : `lien`, l'adresse d'une page de l'application avec ses filtres (`/probleme/42?vue=trace`), et `compte`, l'identifiant de la personne à qui elle s'adresse. Pour Apple, elles se mettent à côté de `aps` ; pour Firebase, dans `data` ; pour le web, à côté de `titre` et `texte`. Au toucher, l'application s'ouvre sur cette page, l'accueil derrière elle, même si elle était fermée. Sans session, elle montre la connexion, puis ouvre la page ; un autre compte ne l'ouvre jamais sur iPhone, iPad, Mac et Android. Sur le web, la page s'ouvre pour la personne connectée, et le serveur lui refuse ce qui n'est pas à elle. Une adresse extérieure ou inconnue ouvre l'accueil."
         texte "Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un message de données que l'application construit elle-même. `mettre a jour activite "livraison" pour commande.client` fait relire l'activité en direct de ces comptes, application fermée : sur l'iPhone par le jeton de l'activité (que l'application envoie à `/auth/activites`), sur Android par un message de données de Firebase."
         texte "#### Le nombre sur l'icône"
@@ -9495,9 +9525,9 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                         afficher "Non reconnu"
         texte "`photo` donne un fichier, comme `fichier … dans`. `scanner code` lit un code QR ou un code-barres. `signature` donne une image en texte. `verifier identite` passe par Face ID, Touch ID ou le code de l'appareil. Une variable `avec hors ligne` garde la dernière réponse du serveur et la montre quand il n'y a pas de réseau : `variable produits = [] avec hors ligne`."
         texte "`position dans lieu` demande la permission puis remplit `lieu` (déclarée `= rien`) avec `lieu.latitude`, `lieu.longitude` et `lieu.precision`, en mètres."
-        texte "`liens profonds "magasin"`, en haut du fichier, fait ouvrir l'application par les adresses `magasin://produit/42` : le premier mot est la page, les suivants sont ses paramètres. Une page réservée reste réservée. Avec `liens profonds "magasin" et domaine "exemple.fr/essai"`, les adresses `https://exemple.fr/essai/produit/42` ouvrent aussi l'application. Il faut compiler avec `--equipe` et publier sur le site le fichier écrit dans `a-publier-sur-le-site/`."
-        texte "`en arriere plan :`, directement dans une page, dit ce que l'application fait quand le système la réveille. Le système choisit le moment : jamais avant 15 minutes, souvent bien plus tard. Ce bloc ne voit que les variables `avec partagee`, puisqu'aucune page n'est ouverte. Sur Mac, l'application doit être ouverte. Sur Windows, c'est une tâche planifiée de la personne, toutes les 15 minutes, qui lance l'application sans fenêtre (ou passe le travail à l'application déjà ouverte)."
-        texte "`hors ligne`, à la fin d'un `envoyer requete … avec …`, d'un `modifier` ou d'un `supprimer`, garde l'envoi sur l'appareil s'il n'y a pas de réseau, et l'envoie dans l'ordre quand la connexion revient. Un refus du serveur est affiché. Chaque envoi appartient au compte qui l'a fait : à la déconnexion il est mis de côté, et repart seulement si la même personne se reconnecte. Au bout de 30 jours il est effacé, et la personne en est prévenue à sa prochaine connexion. Cette fin de phrase ne marche pas avec `dans` (la réponse arrivera plus tard) ni vers une API externe. Pour que la page se mette à jour ensuite, lis la route `en direct`."
+        texte "`liens profonds "magasin"`, en haut du fichier, fait ouvrir l'application par les adresses `magasin://produit/42` : le premier mot est la page, les suivants sont ses paramètres. Une page réservée reste réservée. Les filtres d'une page s'écrivent comme sur le web : `magasin://recherche?mot=pain`. Avec `liens profonds "magasin" et domaine "exemple.fr/essai"`, les adresses `https://exemple.fr/essai/produit/42` ouvrent aussi l'application. Il faut compiler avec `--equipe` et publier sur le site le fichier écrit dans `a-publier-sur-le-site/`."
+        texte "`en arriere plan :`, directement dans une page (ou dans un `sur application :` de la page, pour un programme qui fait aussi un site), dit ce que l'application fait quand le système la réveille. Le système choisit le moment : jamais avant 15 minutes, souvent bien plus tard. Ce bloc ne voit que les variables `avec partagee`, puisqu'aucune page n'est ouverte. Sur Mac, l'application doit être ouverte. Sur Windows, c'est une tâche planifiée de la personne, toutes les 15 minutes, qui lance l'application sans fenêtre (ou passe le travail à l'application déjà ouverte) ; installée par le Microsoft Store, l'application doit être ouverte."
+        texte "`hors ligne`, à la fin d'un `envoyer requete … avec …`, d'un `modifier` ou d'un `supprimer`, garde l'envoi sur l'appareil s'il n'y a pas de réseau, et l'envoie dans l'ordre quand la connexion revient. Un refus du serveur est affiché. Chaque envoi appartient au compte qui l'a fait : à la déconnexion il est mis de côté, et repart seulement si la même personne se reconnecte. Au bout de 30 jours il est effacé, et la personne en est prévenue à sa prochaine connexion. Cette fin de phrase ne marche pas avec `dans` (la réponse arrivera plus tard). Pour que la page se mette à jour ensuite, lis la route `en direct`. Vers une API existante, elle fait davantage : voir « Les modifications faites hors ligne »."
         texte "{accent "Sur le web"}, ces phrases marchent aussi, avec les API du navigateur. `photo` ouvre l'appareil photo sur un téléphone et le choix d'un fichier sur un ordinateur. `scanner code` demande un navigateur qui sait lire les codes (Chrome sur Android ou sur Mac, par exemple) ; sinon la personne le lit. `verifier identite` passe par Touch ID, Face ID ou Windows Hello : cela reste sur l'appareil et ne protège pas le serveur, seules les règles du serveur le font. `vibrer` n'a d'effet que sur Android, et le compilateur le dit. Une page déjà ouverte continue sans réseau ; pour rouvrir une page entière sans réseau, écris `hors ligne` dans le bloc `site :`. `liens profonds` n'y change rien, chaque page ayant déjà son adresse. `en arriere plan :` et `memorisee en secret` n'existent pas sur le web : le compilateur refuse, plutôt que de faire semblant."
         texte "Pour se servir d'une bibliothèque Swift dans une vue écrite à la main, écris en haut du fichier `paquet swift "https://github.com/exemple/paquet" version "1.2"`. Si le produit ne porte pas le nom du dépôt, ajoute `produit "Nom"`."
         texte "Sur Android, ces phrases marchent aussi. Sur Windows, le bureau et le site statique, le compilateur dit qu'elles ne sont pas encore disponibles, avec la ligne de chacune (Windows prend `en arriere plan :`)."
@@ -11601,6 +11631,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`se connecter par cle d'acces` (sign in with a passkey) needs routes the packs do not have: those of a Humalis server, `/auth/cle-acces/connexion/options` and `/auth/cle-acces/connexion/verifier`. Without them, the app says so and offers the password."
             texte "{accent "A sensitive action."} The API can refuse a request with status 403 and `{ "code": "preuve_recente_requise" }`. The app then asks for the passkey, sends the signature to `/auth/preuve-recente`, and sends the request again, only once. Several requests refused together make a single prompt. If the person cancels, nothing is sent again and a message says so. There is nothing to write in the program."
             texte "`/auth/preuve-recente` receives `{ "assertionHex": "…" }`: the passkey's answer, as JSON then in hexadecimal. The challenge comes from `/auth/webauthn/authenticate/options`. The API checks the signature and chooses how long the proof lasts."
+            texte "{accent "The passkey is lost"}, or it was created at another address: the person types one of their backup codes. On the web, it is a button in the same window; elsewhere, the code window opens when no passkey has signed. `/auth/preuve-secours` receives `{ "code": "…" }`. If the API accepts it, the request is sent again, or the new passkey is created. The API decides whether a code is still valid: a code works only once. An API answers 409 with a `code` when the account's passkeys cannot sign at its address."
             texte "On iPhone, Mac, Android and in the desktop app, the program must have `ajouter cle d'acces` or `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple, compile with `--equipe`. On Android, the API must accept the app's origin (`android:apk-key-hash:…`)."
             texte "On the web, these windows (passkey, six-digit code, recovery codes) are a `<dialog class="humalis-securite">` that the project's CSS draws: `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (and `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Without a rule, they follow the theme's colours."
         soustitre "Having a passkey sign a challenge"
@@ -11717,6 +11748,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                         texte "I'm listening."
                     si appel.etat est "reflechit" :
                         texte "Looking it up…"
+                    texte "{appel.duree} s"
                     texte appel.entendu
                     texte appel.dit
                     si appel.etat est "parle" :
@@ -11743,15 +11775,57 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             rangee "`appel.etat` (state)", "`"connexion"` (connecting), `"ecoute"` (listening), `"reflechit"` (thinking), `"parle"` (speaking) or `"fini"` (over)"
             rangee "`appel.entendu`, `appel.dit`", "what the person, then the AI, just said: at most the last 320 characters, cut on a word"
             rangee "`appel.niveau` (level)", "how loud the current voice is, from 0 to 1: enough to animate a circle"
+            rangee "`appel.duree` (duration)", "how long the call has lasted, in whole seconds, since it opened: 0 before, then it stops at the end. It keeps counting when the person changes page"
             rangee "`appel.fin` (end)", "why it is over: `"raccroche"` (hung up), `"silence"`, `"limite"` (time limit), `"quota"`, `"micro refuse"` (microphone denied), `"indisponible"` (unavailable) or `"reseau"` (network)"
             rangee "`couper la parole`", "the AI stops talking, the conversation goes on"
             rangee "`raccrocher`, `couper micro`, `activer micro`, `si micro est coupe`", "the same as for a call between people"
         liste :
             texte "`avec conversation = c.id` adds a value when opening, to resume a conversation: `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`."
-            texte "The microphone is requested at that moment, never before. One conversation is open at a time, and leaving the page ends it."
+            texte "The microphone is requested at that moment, never before. One conversation is open at a time, and leaving the page ends it. To keep it going, write `partout` (below)."
             texte "The person's sign-in (`session astratra`) or a `jeton public` (public token) goes with the connection, never in the address."
             texte "The API speaks the `@astratra/live` protocol; it chooses the voice and the model."
             texte "It is the same on the web, the desktop, iPhone, iPad, Mac, Android and Windows. The browser or the system removes the speaker's echo; where it cannot, the microphone waits until the AI has finished, and `couper la parole` is there to interrupt it."
+        texte "{accent "Keep the call going on other pages, and write during the call."} With `partout` (everywhere), leaving the page no longer hangs up: people move around the app, switch to another one, and the conversation goes on."
+        code humalis :
+            source "api" :
+                adresse "https://api.exemple.org"
+                session astratra
+                route "assistant/direct" :
+                    parler en direct
+
+            variable appel = rien avec partagee
+
+            activite en direct "appel" :
+                titre "Assistant"
+                texte "Call in progress"
+
+            page "assistant" :
+                titre "Assistant"
+                bouton "En direct"
+                quand l'utilisateur clique sur "En direct" :
+                    parler en direct partout avec "assistant/direct" de la source "api" dans appel
+                lien "Orders" vers "commandes"
+
+            page "commandes" :
+                titre "Orders"
+                si appel n'est pas rien :
+                    si appel.etat n'est pas "fini" :
+                        champ "Message"
+                        bouton "Envoyer"
+                        quand l'utilisateur clique sur "Envoyer" :
+                            ecrire champ "Message" pendant l'appel
+                            vider champ "Message"
+                        bouton "Raccrocher"
+                        quand l'utilisateur clique sur "Raccrocher" :
+                            raccrocher
+        tableau "Sentence, What it does" :
+            colonnes "Sentence", "What it does"
+            rangee "`parler en direct partout avec … dans appel`", "the conversation follows the person; `appel` is a variable at the top of the file, `avec partagee`"
+            rangee "`ecrire champ "Message" pendant l'appel`", "sends a text (2,000 characters at most) as if it had been spoken: the AI answers out loud. Before the call opens or after it ends, nothing is sent"
+        liste :
+            texte "`raccrocher`, `couper micro`, `activer micro`, `couper la parole` and `si micro est coupe` then work on every page."
+            texte "The conversation ends when the person hangs up or signs out, when the API ends it (silence, limit, quota), and on the web when they close or reload the site."
+            texte "{accent "Outside the app."} On iPhone and iPad, the sound goes on in the background. An `activite en direct` named after the variable (`"appel"`) appears by itself on the lock screen and in the Dynamic Island, and goes away with the call. On Android, an \"Ongoing call\" notification stays visible with a button to hang up: the system requires it to keep the microphone open. Closing the app hangs up."
         soustitre "Reading an answer as it arrives"
         texte "An AI API often writes its answer bit by bit: one JSON record per line (NDJSON), or events (`text/event-stream`). Say so in the route with `et rend une suite de …` (\"and returns a series of\"), then read each record with `et recevoir chaque … :` (\"and receive each\"):"
         code humalis :
@@ -12097,6 +12171,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`se connecter par cle d'acces` demande des routes que les packs n'ont pas : celles d'un serveur Humalis, `/auth/cle-acces/connexion/options` et `/auth/cle-acces/connexion/verifier`. Sans elles, l'application le dit et propose le mot de passe."
             texte "{accent "Une action sensible."} L'API peut refuser une requête avec le statut 403 et `{ "code": "preuve_recente_requise" }`. L'application demande alors la clé d'accès, envoie la signature à `/auth/preuve-recente`, puis renvoie la requête, une seule fois. Plusieurs requêtes refusées ensemble ne font qu'une demande. Si la personne annule, rien n'est renvoyé et un message le dit. Il n'y a rien à écrire dans le programme."
             texte "`/auth/preuve-recente` reçoit `{ "assertionHex": "…" }` : la réponse de la clé, en JSON puis en hexadécimal. Le défi vient de `/auth/webauthn/authenticate/options`. C'est l'API qui vérifie la signature et qui choisit combien de temps la preuve vaut."
+            texte "{accent "La clé d'accès est perdue"}, ou elle est née à une autre adresse : la personne écrit un de ses codes de secours. Sur le web, c'est un bouton de la même fenêtre ; ailleurs, la fenêtre du code s'ouvre quand aucune clé n'a signé. `/auth/preuve-secours` reçoit `{ "code": "…" }`. Si l'API l'accepte, la requête repart, ou la nouvelle clé se crée. C'est elle qui dit si un code vaut encore : un code ne sert qu'une fois. Une API répond 409 avec un `code` quand les clés du compte ne signent pas à son adresse."
             texte "Sur iPhone, Mac, Android et dans l'application de bureau, le programme doit avoir `ajouter cle d'acces` ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API. Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application (`android:apk-key-hash:…`)."
             texte "Sur le web, ces fenêtres (clé d'accès, code à six chiffres, codes de secours) sont un `<dialog class="humalis-securite">` que le CSS du projet dessine : `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (et `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Sans règle, elles suivent les couleurs du thème."
         soustitre "Faire signer un défi par une clé d'accès"
@@ -12213,6 +12288,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                         texte "Je t'écoute."
                     si appel.etat est "reflechit" :
                         texte "Je cherche…"
+                    texte "{appel.duree} s"
                     texte appel.entendu
                     texte appel.dit
                     si appel.etat est "parle" :
@@ -12239,15 +12315,57 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             rangee "`appel.etat`", "`"connexion"`, `"ecoute"`, `"reflechit"`, `"parle"` ou `"fini"`"
             rangee "`appel.entendu`, `appel.dit`", "ce que la personne, puis l'IA, viennent de dire : au plus les 320 derniers caractères, coupés sur un mot"
             rangee "`appel.niveau`", "la force de la voix qui parle, de 0 à 1 : de quoi animer un rond"
+            rangee "`appel.duree`", "le temps de l'appel, en secondes entières, depuis son ouverture : 0 avant, puis il s'arrête à la fin. Il continue quand la personne change de page"
             rangee "`appel.fin`", "pourquoi c'est fini : `"raccroche"`, `"silence"`, `"limite"`, `"quota"`, `"micro refuse"`, `"indisponible"` ou `"reseau"`"
             rangee "`couper la parole`", "l'IA se tait, la conversation continue"
             rangee "`raccrocher`, `couper micro`, `activer micro`, `si micro est coupe`", "les mêmes que pour un appel entre personnes"
         liste :
             texte "`avec conversation = c.id` ajoute une valeur à l'ouverture, pour reprendre une conversation : `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`."
-            texte "Le micro est demandé à ce moment, jamais avant. Une seule conversation est ouverte à la fois, et quitter la page la termine."
+            texte "Le micro est demandé à ce moment, jamais avant. Une seule conversation est ouverte à la fois, et quitter la page la termine. Pour qu'elle continue, écris `partout` (plus bas)."
             texte "La connexion de la personne (`session astratra`) ou un `jeton public` part avec la connexion, jamais dans l'adresse."
             texte "L'API parle le protocole de `@astratra/live` ; elle choisit la voix et le modèle."
             texte "C'est pareil sur le web, le bureau, iPhone, iPad, Mac, Android et Windows. L'écho du haut-parleur est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que l'IA ait fini, et `couper la parole` reste là pour l'interrompre."
+        texte "{accent "Continuer l'appel sur les autres pages, et écrire pendant l'appel."} Avec `partout`, quitter la page ne raccroche plus : la personne se promène dans l'application, passe à une autre, et la conversation continue."
+        code humalis :
+            source "api" :
+                adresse "https://api.exemple.org"
+                session astratra
+                route "assistant/direct" :
+                    parler en direct
+
+            variable appel = rien avec partagee
+
+            activite en direct "appel" :
+                titre "Assistant"
+                texte "Appel en cours"
+
+            page "assistant" :
+                titre "Assistant"
+                bouton "En direct"
+                quand l'utilisateur clique sur "En direct" :
+                    parler en direct partout avec "assistant/direct" de la source "api" dans appel
+                lien "Commandes" vers "commandes"
+
+            page "commandes" :
+                titre "Commandes"
+                si appel n'est pas rien :
+                    si appel.etat n'est pas "fini" :
+                        champ "Message"
+                        bouton "Envoyer"
+                        quand l'utilisateur clique sur "Envoyer" :
+                            ecrire champ "Message" pendant l'appel
+                            vider champ "Message"
+                        bouton "Raccrocher"
+                        quand l'utilisateur clique sur "Raccrocher" :
+                            raccrocher
+        tableau "Phrase, Ce qu'elle donne" :
+            colonnes "Phrase", "Ce qu'elle donne"
+            rangee "`parler en direct partout avec … dans appel`", "la conversation suit la personne ; `appel` est une variable du haut du fichier, `avec partagee`"
+            rangee "`ecrire champ "Message" pendant l'appel`", "envoie un texte (2 000 caractères au plus) comme s'il était dit : l'IA répond à voix haute. Avant l'ouverture ou après la fin, rien ne part"
+        liste :
+            texte "`raccrocher`, `couper micro`, `activer micro`, `couper la parole` et `si micro est coupe` marchent alors sur toutes les pages."
+            texte "La conversation finit quand la personne raccroche ou se déconnecte, quand l'API la termine (silence, limite, quota), et sur le web quand elle ferme ou recharge le site."
+            texte "{accent "Hors de l'application."} Sur iPhone et iPad, le son continue en arrière-plan. Une `activite en direct` qui porte le nom de la variable (`"appel"`) s'affiche toute seule sur l'écran verrouillé et dans l'îlot dynamique, et disparaît avec l'appel. Sur Android, une notification « Appel en cours » reste affichée, avec un bouton pour raccrocher : le système l'exige pour laisser le micro ouvert. Fermer l'application raccroche."
         soustitre "Lire une réponse peu à peu"
         texte "Une API d'IA écrit souvent sa réponse au fil de l'eau : une fiche JSON par ligne (NDJSON), ou des événements (`text/event-stream`). Dites-le dans la route avec `et rend une suite de …`, puis lisez chaque fiche avec `et recevoir chaque … :` :"
         code humalis :
@@ -12786,7 +12904,7 @@ page "documentation_25" dans "documentation" adresse "/documentation/choisir-et-
                     afficher "{attachment.nom} is attached."
                 si attachment est different de rien :
                     texte attachment.nom
-        texte "The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`, `envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and `attachment.taille`. This event exists on the web and on the desktop; elsewhere, put it inside `sur site :`."
+        texte "The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`, `envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and `attachment.taille`. On a phone or a tablet, the picture comes from \"Paste\" in the menu that opens on the field, or from the one the keyboard suggests; on a computer, from the shortcut, the menu or a right-click."
         texte "Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for `empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while `file.type` is only its family (`image`): `envoyer requete vers "files" de la source "api" avec content = en base64 de file`. The file is read just before the action, 25 MB at most; a missing or unreadable file stops the event like a refused request, or goes to `si erreur`. This is written in an action of an event, not in a condition nor in what the page shows."
         texte "`avec icone "photo"` shows the icon alone on the button; the label is still read by screen readers and shown on hover."
         texte "`accepte` knows `images`, `audio`, `videos`, `pdf` and `documents`. For other files, write their extensions in quotes, with their dot: the file is then recognised by its name, and `f.type` gives its extension (`cbz`). Both can be mixed: `accepte images ou ".heic"`. An extension that could carry script (`.svg`, `.html`, `.js`…) is refused."
@@ -12896,7 +13014,7 @@ page "documentation_25" dans "documentation" adresse "/documentation/choisir-et-
                     afficher "{piece.nom} est joint."
                 si piece est different de rien :
                     texte piece.nom
-        texte "La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`. Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et `piece.taille`. Cet événement existe sur le web et le bureau ; ailleurs, place-le dans `sur site :`."
+        texte "La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`. Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et `piece.taille`. Au téléphone et sur la tablette, l'image arrive par « Coller » du menu qui s'ouvre sur le champ, ou par celle que le clavier propose ; sur l'ordinateur, par le raccourci, le menu ou le clic droit."
         texte "Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets (pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact (`image/png`), quand `piece.type` n'est que sa famille (`image`)."
         code humalis :
             source "api" :
@@ -13251,6 +13369,20 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
             humalis verifier-magasin course.humalis --cible apple
         texte "Choose `apple`, `android`, `windows` or `web`. The command compiles in memory and checks the name, both settings, the icon, media size, permissions and debug options. It returns 0 if all required checks pass and 1 if you need to fix an issue. Media-size warnings are advisory. Compare the build number with the last submission before publishing."
         texte "Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target. For the web, use a square PNG of at least 512×512 or a square SVG."
+        texte "The real weight of an application only exists once Xcode, Gradle or .NET has built it. Weigh it then:"
+        code terminal :
+            humalis peser build/Boutique.app
+        texte "`peser` reads an `.app`, `.ipa`, `.apk`, `.aab`, `.exe`, `.zip` or a site's folder. The command gives the weight of each part (code, libraries, extensions, images, fonts, sounds and videos) and shows what deserves a look: debugging data left in a published version, a file that is there twice, an extension that received a copy of the application's code, Android code from which nothing was removed. Nothing is sent."
+        texte "To follow the weight from one version to the next, keep a reference with your project:"
+        code terminal :
+            humalis peser build/Boutique.app --accepter "first published version"
+        texte "It is stored in `poids/macos.json` (or `ios`, `android`, `windows`, `web`). From then on, `humalis peser` compares: above 10 % and one million bytes more, it warns. It only compares what can be compared: the same platform, the same format, the same processors and the same extensions. A `poids.json` file next to it sets the thresholds, and can block (the command then returns 1):"
+        code texte :
+            {
+              "android": { "avertir": 10, "bloquer": 25, "maximum": "30 Mo" },
+              "ios": { "avertir": 5 }
+            }
+        texte "`--limite "80 Mo"` gives a maximum for one run, `--exiger` also blocks on a warning, and `--json rapport.json` writes the report for another tool. A lighter application is not necessarily a working one: open it and try it."
         texte "Humalis says a few sentences by itself: an expired session, a forgotten field, a server that does not answer. In French, Spanish and Portuguese they are formal. `ton familier` (\"familiar tone\") makes them informal:"
         code humalis :
             site :
@@ -13277,6 +13409,21 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
             page "accueil" :
                 titre "Shop"
         texte "The installed application looks for its new versions at this address when it starts, downloads them in the background and installs them when it closes. The address is in `https`, without a password; it takes precedence over the one of the `site` block. Without either, the application does not update by itself: it keeps its original engine, and the command says so when compiling."
+        texte "#### The Mac logo: light, dark, glass"
+        texte "macOS shows icons light, dark, in glass or tinted, as the person chose. A PNG has only one version. `sur macos` (on macOS) gives the Mac an Icon Composer document (it comes with Xcode), which has them all:"
+        code humalis :
+            site :
+                nom "Le Comptoir"
+                logo "./logo.png"
+                logo "./Comptoir.icon" sur macos
+
+            page "accueil" :
+                titre "Welcome"
+                texte "Seasonal cooking in the heart of the city, open Monday to Saturday."
+        liste :
+            texte "The first `logo` stays the one of the site, of phones and of Windows. Without the second line, the Mac uses it too."
+            texte "`Comptoir.icon` is a folder next to the program: its `icon.json` and its images."
+            texte "The Mac application has to be built with Xcode 26 or later (`--cible apple`)."
         texte "#### On Mac and Windows, natively"
         texte "The same sentence updates native applications (`--cible apple` for the Mac, `--cible windows`). A new version is code that runs: it must be signed by you. Create your key once:"
         code :
@@ -13292,6 +13439,26 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
         texte "Put the contents of `mises-a-jour` at the address written in the program. On Windows, publish once per processor (`-Architecture arm64` for ARM PCs)."
         texte "{accent "Rolling out gradually."} `HUMALIS_PROGRESSIF=7` (Mac) or `-Progressif 7` (Windows) spreads the arrival over seven days: one more group each day. If a problem shows up, put the previous list back online, kept in `liste-precedente`: the others will not receive it. `HUMALIS_URGENTE=oui` or `-Urgente` does the opposite: a serious fix goes to everyone at once."
         texte "Good to know: outside the Mac App Store, an application for Macs other than yours needs a \"Developer ID\" certificate and notarization. On Windows, the installer asks for the person's approval."
+        texte "#### Through the Microsoft Store"
+        texte "The Microsoft Store signs the application itself: no certificate to buy, and no warning on first launch. It also handles updates."
+        liste numerotee :
+            texte "In `site :`, write `nom`, `version "1.0.0"` and `logo "./logo.png"` (a square PNG of at least 256×256). The store refuses a version that starts with 0."
+            texte "In your Microsoft Store account (Partner Center), reserve the same name, then look for the application's identity (\"Product identity\"): three values to copy exactly as written."
+            texte "Make the package. The command works on Windows, Mac and Linux, with the .NET 10 SDK:"
+        code terminal :
+            humalis compile boutique.humalis --cible windows --sortie boutique-windows
+            humalis paquet-magasin boutique-windows --nom 12345Example.Shop --editeur "CN=0A1B2C3D-0000-1111-2222-333344445555" --editeur-affiche "My company" --architecture x64,arm64
+        liste numerotee :
+            texte "Upload the `.msix` files from `boutique-windows/publication` to Partner Center. They are not signed: this is expected, the store signs them after its review."
+        texte "The store asks why the application has the `runFullTrust` permission: it is a desktop program (WPF) and needs it to open."
+        texte "The same project gives both the store package and the `.msi` installer. Installed by the store, the application behaves slightly differently:"
+        liste :
+            texte "`mises a jour depuis` looks for nothing: the store takes care of it;"
+            texte "`en arriere plan` runs every fifteen minutes, as long as the application is open;"
+            texte "`lancer au demarrage de l'ordinateur` starts after the person has opened it once; before Windows 10 2004, `avec discret` still opens the window;"
+            texte "a file that only has a `menu clic droit` also offers the application in \"Open with\", and opening it that way runs the menu command;"
+            texte "`quand on partage vers l'application` does not receive anything yet;"
+            texte "there is nothing to remove with `--desinstaller`: Windows removes everything with the application."
         texte "#### On Android and iPhone"
         texte "A phone only installs through its store. On Android, Google Play can do the work while the person uses the application:"
         code humalis :
@@ -13344,6 +13511,20 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
             humalis verifier-magasin course.humalis --cible apple
         texte "Tu peux choisir `apple`, `android`, `windows` ou `web`. La commande compile en mémoire et vérifie le nom, les deux réglages, l’icône, le poids des médias, les permissions et les options de débogage. Elle renvoie 0 si aucun point ne bloque et 1 si un point doit être corrigé. Les avertissements de taille sont indicatifs. Compare le numéro au dernier envoi avant de publier."
         texte "Prépare un logo PNG carré d’au moins 1024×1024 pour Apple ou 512×512 pour Android. Sur Windows, le même PNG carré est réduit à 256×256 à la compilation (un ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024×1024 sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins 512×512 ou un SVG carré."
+        texte "Le poids réel d'une application n'existe qu'une fois construite, par Xcode, Gradle ou .NET. Pèse-la à ce moment-là :"
+        code terminal :
+            humalis peser build/Boutique.app
+        texte "`peser` lit un `.app`, un `.ipa`, un `.apk`, un `.aab`, un `.exe`, un `.zip` ou le dossier d'un site. La commande donne le poids par morceau (code, bibliothèques, extensions, images, polices, sons et vidéos) et montre ce qui est à regarder : le débogage oublié dans une version publiée, un fichier présent deux fois, une extension qui a reçu une copie du code de l'application, un code Android dont rien n'a été retiré. Rien n'est envoyé."
+        texte "Pour suivre le poids d'une version à l'autre, garde une référence avec ton projet :"
+        code terminal :
+            humalis peser build/Boutique.app --accepter "première version publiée"
+        texte "Elle se range dans `poids/macos.json` (ou `ios`, `android`, `windows`, `web`). Ensuite, `humalis peser` compare : au-delà de 10 % et d'un million d'octets de plus, il avertit. Il ne compare que ce qui se compare : la même plateforme, le même format, les mêmes processeurs et les mêmes extensions. Un fichier `poids.json` à côté règle les seuils, et peut bloquer (la commande renvoie alors 1) :"
+        code texte :
+            {
+              "android": { "avertir": 10, "bloquer": 25, "maximum": "30 Mo" },
+              "ios": { "avertir": 5 }
+            }
+        texte "`--limite "80 Mo"` donne un maximum pour une fois, `--exiger` bloque aussi sur un avertissement, et `--json rapport.json` écrit le rapport pour un autre outil. Une application plus légère n'est pas forcément une application qui marche : ouvre-la et essaie-la."
         texte "Humalis dit lui-même quelques phrases : une session expirée, un champ oublié, un serveur qui ne répond pas. Elles disent « vous ». `ton familier` les fait passer au « tu » :"
         code humalis :
             site :
@@ -13370,6 +13551,21 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
             page "accueil" :
                 titre "Boutique"
         texte "L'application installée cherche ses nouvelles versions à cette adresse au lancement, les télécharge en arrière-plan et les installe à la fermeture. L'adresse est en `https`, sans mot de passe ; elle passe avant celle du bloc `site`. Sans l'une ni l'autre, l'application ne se met pas à jour seule : elle garde son moteur d'origine, et la commande le dit à la compilation."
+        texte "#### Le logo du Mac : clair, sombre, verre"
+        texte "macOS montre les icônes en clair, en sombre, en verre ou teintées, selon le réglage de la personne. Un PNG n'a qu'une version. `sur macos` donne au Mac un document d'Icon Composer (fourni avec Xcode), qui les a toutes :"
+        code humalis :
+            site :
+                nom "Le Comptoir"
+                logo "./logo.png"
+                logo "./Comptoir.icon" sur macos
+
+            page "accueil" :
+                titre "Bienvenue"
+                texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi."
+        liste :
+            texte "Le premier `logo` reste celui du site, des téléphones et de Windows. Sans la deuxième ligne, le Mac le prend aussi."
+            texte "`Comptoir.icon` est un dossier, à côté du programme : son `icon.json` et ses images."
+            texte "L'application pour Mac doit se construire avec Xcode 26 ou plus récent (`--cible apple`)."
         texte "#### Sur Mac et Windows, en natif"
         texte "La même phrase met à jour les applications natives (`--cible apple` pour le Mac, `--cible windows`). Une nouvelle version est du code qui s'exécute : elle doit être signée par toi. Crée ta clé une seule fois :"
         code :
@@ -13385,6 +13581,26 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
         texte "Dépose le contenu de `mises-a-jour` à l'adresse du programme. Sur Windows, publie une fois par processeur (`-Architecture arm64` pour les PC ARM)."
         texte "{accent "Arriver peu à peu."} `HUMALIS_PROGRESSIF=7` (Mac) ou `-Progressif 7` (Windows) étale l'arrivée sur sept jours : un groupe de plus chaque jour. Si un problème apparaît, remets en ligne la liste d'avant, gardée dans `liste-precedente` : les autres ne la reçoivent pas. `HUMALIS_URGENTE=oui` ou `-Urgente` fait l'inverse : une correction grave part chez tout le monde."
         texte "À savoir : hors du Mac App Store, une application pour d'autres Mac que les tiens demande un certificat « Developer ID » et la notarisation. Sur Windows, l'installateur demande l'accord de la personne."
+        texte "#### Par le Microsoft Store"
+        texte "Le Microsoft Store signe l'application lui-même : aucun certificat à acheter, et aucun avertissement au premier lancement. Il fait aussi les mises à jour."
+        liste numerotee :
+            texte "Dans « site : », écris `nom`, `version "1.0.0"` et `logo "./logo.png"` (un PNG carré d'au moins 256×256). Le magasin refuse une version qui commence par 0."
+            texte "Dans ton compte du Microsoft Store (Partner Center), réserve le même nom, puis cherche l'identité de l'application (« Product identity ») : trois valeurs à recopier à la lettre près."
+            texte "Fais le paquet. La commande marche sur Windows, Mac et Linux, avec le SDK .NET 10 :"
+        code terminal :
+            humalis compile boutique.humalis --cible windows --sortie boutique-windows
+            humalis paquet-magasin boutique-windows --nom 12345Exemple.Boutique --editeur "CN=0A1B2C3D-0000-1111-2222-333344445555" --editeur-affiche "Mon entreprise" --architecture x64,arm64
+        liste numerotee :
+            texte "Dépose les fichiers `.msix` de `boutique-windows/publication` dans Partner Center. Ils ne sont pas signés : c'est normal, le magasin le fait après son contrôle."
+        texte "Le magasin demande pourquoi l'application a l'autorisation `runFullTrust` : c'est un programme de bureau (WPF), qui en a besoin pour s'ouvrir."
+        texte "Le même projet donne le paquet du magasin et l'installateur `.msi`. Installée par le magasin, l'application se comporte un peu autrement :"
+        liste :
+            texte "`mises a jour depuis` ne cherche rien : le magasin s'en charge ;"
+            texte "`en arriere plan` tourne tous les quarts d'heure, tant que l'application est ouverte ;"
+            texte "`lancer au demarrage de l'ordinateur` commence après une première ouverture par la personne ; avant Windows 10 2004, `avec discret` ouvre quand même la fenêtre ;"
+            texte "un fichier qui n'a qu'un `menu clic droit` propose aussi l'application dans « Ouvrir avec », et l'ouvrir ainsi lance la commande du menu ;"
+            texte "`quand on partage vers l'application` ne reçoit encore rien ;"
+            texte "il n'y a rien à retirer avec `--desinstaller` : Windows enlève tout avec l'application."
         texte "#### Sur Android et iPhone"
         texte "Le téléphone ne s'installe que par son magasin. Sur Android, Google Play peut faire le travail pendant que la personne se sert de l'application :"
         code humalis :
@@ -13520,12 +13736,12 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
                 texte "Arriving in 10 minutes"
 
             raccourcis de l'icone :
-                raccourci "My account" vers "compte" avec icone "user"
+                raccourci "My account" vers "compte" avec icone "utilisateur"
 
             commande vocale "My balance" :
                 dire "Your balance is {solde} €"
 
-            tuile "Clock in" avec icone "clock" :
+            tuile "Clock in" avec icone "horloge" :
                 afficher "Clocked in"
 
             clavier "Quick replies" :
@@ -13539,7 +13755,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
         tableau "Sentence, What it is, Platforms" :
             colonnes "Sentence", "What it is", "Platforms"
             rangee "`widget "…" :`", "a widget (`avec taille petite`, `moyenne`, `grande`; `vers "page"`; `actualiser toutes les 30 minutes`, 15 at least)", "iPhone, iPad, Mac, Android"
-            rangee "`page "…" dans la barre du systeme avec icone "…" :`", "the Mac menu bar, the notification area", "Mac, Windows, Linux"
+            rangee "`page "…" dans la barre du systeme avec icone "…" :` (`et nombre reste`: a shared variable, written next to the icon; zero shows nothing; not with Electron)", "the Mac menu bar, the notification area", "Mac, Windows, Linux"
             rangee "`quand on partage vers l'application :`", "other apps' Share button (`partage.texte`, `partage.lien`, `partage.fichier`)", "iPhone, Mac, Android, Windows"
             rangee "`page "…" sur montre :`, `page "…" sur tele :`", "the watch app, the TV app", "Apple Watch, Wear OS, Apple TV, Android TV"
             rangee "`clavier "…" :` with `touche "…" ecrit "…"`", "a custom keyboard", "iPhone, iPad, Android"
@@ -13556,11 +13772,11 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "`menu clic droit "…" pour les fichiers ".jpg" :`", "right click in Explorer and Finder", "Windows, Mac, Linux"
         texte "On a target where a form makes no sense (a widget on the website), it is ignored, and the compiler says so once. These forms are written target by target: where a form is planned but not produced yet, compilation stops and says where it is available."
         texte "#### On Apple"
-        texte "The Xcode project stays single: the forms add their targets to it (widgets, share, keyboard, Apple Watch, Apple TV, App Clip), which reuse the app's pages and shared variables. Compile with `--equipe`: values go from the app to its widgets and extensions through an app group, which only a team can open. Only the values a form reads are copied there; the others stay in the app."
+        texte "The Xcode project stays single: the forms add their targets to it (widgets, share, keyboard, Apple Watch, Apple TV, App Clip), which reuse the app's pages and shared variables. Compile with `--equipe`: values go from the app to its widgets and extensions through an app group, which only a team can open. Only the values a form reads are copied there; the others stay in the app. Widgets only receive the code and images they use: they add very little to the size of the app."
         tableau "Form, On Apple, Limit" :
             colonnes "Form", "On Apple", "Limit"
             rangee "widget", "WidgetKit, small, medium and large; in a drawn app it follows the project's CSS, light and dark (`.humalis-widget` is its block, `100vh` its height); redrawn as soon as a shared variable changes", "at least 15 minutes between refreshes"
-            rangee "system bar", "`MenuBarExtra` on Mac", "Mac only"
+            rangee "system bar", "`MenuBarExtra` on Mac; the small window takes the height of its page", "Mac only"
             rangee "share received", "share extension, iPhone and Mac", "on iPhone, read when returning to the app"
             rangee "watch, TV", "watchOS app bundled in the iPhone app; tvOS app (`-scheme …Tele`)", "no clipboard, share sheet or external link"
             rangee "keyboard", "keyboard extension, with the globe to switch keyboards", "iPhone and iPad"
@@ -13568,7 +13784,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "icon shortcuts", "`UIApplicationShortcutItems`", "iPhone and iPad"
             rangee "voice command", "App Intents and `AppShortcuts`; `dire` is Siri's answer, elsewhere the device's voice", "Siri asks for a `{…}` right after the phrase"
             rangee "file opened", "document types, read in place", " "
-            rangee "startup", "`SMAppService`; `discret` closes the window at startup", "Mac only"
+            rangee "startup", "`SMAppService`; `discret` closes the window at startup. With a page in the system bar, the app stays there: without a window, it leaves the Dock; ⌘Q closes its windows; \"Quit\", under the icon, stops it", "Mac only"
             rangee "notification buttons", "categories `humalis.boutons.Accepter|Refuser`", " "
             rangee "system search", "Core Spotlight, on the title", " "
             rangee "tile", "Control Center `ControlWidget`", "iOS 18 or later"
@@ -13625,8 +13841,114 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             texte "Offline, or when the server is down, pages show what they have kept, and a message says when it dates from."
             texte "After something is sent (a deleted record, a form), the page gives the server time to answer before showing what it had kept."
             texte "A button that reads the server, and `recharger`, always ask for a fresh answer."
+            texte "`relire apres` (read again after) gives how long a revisited page asks the server nothing."
         texte "What was read is encrypted, stored per account, and erased on sign-out or when the account changes. A withdrawn right or a deleted record erases what was kept. A `Cache-Control: no-store` answer, the sign-in routes and reads from an API without a session are never kept. At most 400 reads and 40 MB remain, for 30 days."
         texte "The sentence applies to iPhone, iPad, Mac, Android and Windows applications. On the website, a page already shows the last known answer of a source while the tab is open."
+        texte "To avoid calling the server on every visit, give a duration. `relire la page` (read the page again) forces it:"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+
+            pages gardees sur l'appareil :
+                preparer "commandes"
+                relire apres 30 secondes
+
+            page "commandes" :
+                titre "Orders"
+                variable commandes = []
+                bouton "Refresh"
+                quand l'utilisateur clique sur "Refresh" :
+                    relire la page
+                quand la page se charge :
+                    envoyer requete vers "commandes" de la source "atelier" dans commandes
+                pour chaque c dans commandes :
+                    texte c.numero
+        liste :
+            texte "The duration is yours, from one second to 24 hours: `30 secondes`, `5 minutes`, `1 heure`. It applies to every page, in the applications and on the website."
+            texte "Revisited before that, the page shows what it kept and asks nothing. Revisited later, it shows it too, and the server answers behind."
+            texte "After something is sent, the page always asks again, even before the duration is over."
+            texte "`relire la page` loads the open page and its components again, with fresh answers; the screen keeps what it shows meanwhile. It is written in an event, with or without kept pages."
+        texte "With `pages gardees sur l'appareil`, the application notices by itself that the server can no longer be reached, even while someone is using it. There is nothing to write:"
+        liste :
+            texte "The device has no network at all: offline at once. Otherwise it takes three failures in a row without an answer, within thirty seconds. Calls that fail together count as one. A refusal from the server is an answer; a relay answering 502, 503 or 504 in its place is not."
+            texte "From the first failure, a small question goes to the server after one second, then after three. A real outage therefore shows in about five seconds; a short gap does not show at all."
+            texte "Offline, each page shows at once what is kept, without waiting. The question goes again after 5 seconds, 15 seconds, then every 30; and at once when the network is back or when the person returns to the application. Nothing is sent in the background."
+            texte "On return, the kept changes leave first, then the open page is read again, once. The message stays at least five seconds, so that it does not flicker."
+        texte "On the website and in the desktop application, this applies to a `session astratra` source."
+        texte "The application then shows a message: “The server is not answering. Data from …”. To say it your own way, write `si hors ligne :` (“if offline”). The message no longer shows:"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+
+            pages gardees sur l'appareil
+
+            page "accueil" :
+                titre "Home"
+                si hors ligne :
+                    si derniere lecture est rien :
+                        texte "Offline"
+                    sinon :
+                        texte "Offline · last read at {heure de derniere lecture}"
+        liste :
+            texte "`si hors ligne :` is true when the server no longer answers; `sinon :` is its opposite. The condition can be written wherever a test can: `"gris" si hors ligne sinon "noir"`."
+            texte "`derniere lecture` (“last read”) is the moment of the last successful read, to the minute. It is the same on every page. It is `rien` (“nothing”) if the server never answered, and is erased with the session."
+            texte "Both require `pages gardees sur l'appareil`."
+            texte "On the website, a reserved page opened during the outage waits for the server before showing. The message stays for that page only: it cannot say anything yet."
+        soustitre "Changes made offline"
+        texte "Someone changes their name in a tunnel, or reads a notification while the server is down: the screen changes at once, and the change leaves when the server is back. Change the screen first, then end the request with `hors ligne`:"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+                donnee personne :
+                    nom : texte
+                donnee dossier :
+                    profil : personne
+                donnee avis :
+                    titre : texte
+                    lue : booleen
+                route "profil" :
+                    lire un dossier
+                    modifier personne
+                route "avis" :
+                    lire une liste de avis
+                route "avis/:id/lue" :
+                    creer avis
+
+            pages gardees sur l'appareil
+
+            page "accueil" :
+                titre "Mon profil"
+                variable compte = rien
+                variable avis_recus = []
+                quand la page se charge :
+                    envoyer requete vers "profil" de la source "atelier" dans compte
+                    envoyer requete vers "avis" de la source "atelier" dans avis_recus
+                si compte n'est pas rien :
+                    texte compte.profil.nom
+                    champ "Nom"
+                    bouton "Enregistrer"
+                    quand l'utilisateur clique sur "Enregistrer" :
+                        calcul moi = compte.profil
+                        changer compte.profil.nom par champ "Nom"
+                        modifier moi dans "profil" de la source "atelier" avec nom = champ "Nom" hors ligne
+                pour chaque recu dans avis_recus :
+                    texte recu.titre
+                    bouton "Lu"
+                    quand l'utilisateur clique sur "Lu" :
+                        changer recu.lue par vrai
+                        envoyer requete vers "avis/{recu.id}/lue" de la source "atelier" hors ligne
+        liste :
+            texte "The change stays on the device, even with the application closed. Reopened without a network, the kept pages show the new value, everywhere this record appears: a list, a profile, a home page."
+            texte "Humalis remembers what the event changed on the screen {accent "before"} sending: a field of a record read from the API, a record added to or removed from a list, a counter. A function has its own memory: it changes the screen and sends by itself."
+            texte "When the server is back, what is waiting leaves first, in the order of the gestures, and pages are read again afterwards: the old value does not come back, even for a moment."
+            texte "Only a cut puts a request on hold (no answer, or a relay answering 502, 503 or 504 in place of the server). A refusal is shown, and the page reads what the server says. A server error on return (500) is tried eight times, further and further apart, then told."
+            texte "Each request belongs to the account that made it. Someone else signs in: nothing leaves in their name, and nothing shows on their side. The first person returns: their requests leave. After 30 days they are erased, and the person is told."
+            texte "Only the addresses written `hors ligne` in the program can leave the queue. In applications it is encrypted, with the key in the system's vault; in a browser it is stored per account and is not encrypted. A typed password and a `memorisee en secret` variable never enter it: Humalis refuses `hors ligne` on such a request. When the account is deleted, its queue goes with it."
+        texte "A request can arrive twice, when its answer is lost on the way. It therefore always carries the same key, in the `Idempotency-Key` header: an API that reads it does the work only once. If yours does not, keep `hors ligne` for what can be redone without effect (a name, a setting, “read”), never for a payment, an order or a message. On a website calling an API at another address, the API must also allow this header."
+        texte "`hors ligne` with an existing API works on the website, the desktop application, iPhone, iPad, Mac, Android and Windows, with `envoyer requete`, `modifier` and `supprimer`. `supprimer tout` is not kept: by then the list may hold what the person has never seen."
         soustitre "Data on the device"
         texte "Local data lives in a real database on the device (SQLite in apps, IndexedDB in the browser): it stays there without a network and after a restart. In pages, it reads and changes like a list."
         code humalis :
@@ -13872,12 +14194,12 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
                 texte "Arrivée dans 10 minutes"
 
             raccourcis de l'icone :
-                raccourci "Mon compte" vers "compte" avec icone "user"
+                raccourci "Mon compte" vers "compte" avec icone "utilisateur"
 
             commande vocale "Mon solde" :
                 dire "Votre solde est de {solde} €"
 
-            tuile "Pointer" avec icone "clock" :
+            tuile "Pointer" avec icone "horloge" :
                 afficher "Pointé"
 
             clavier "Réponses rapides" :
@@ -13891,7 +14213,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
         tableau "Phrase, Ce que c'est, Plateformes" :
             colonnes "Phrase", "Ce que c'est", "Plateformes"
             rangee "`widget "…" :`", "un widget (`avec taille petite`, `moyenne`, `grande` ; `vers "page"` ; `actualiser toutes les 30 minutes`, 15 au moins)", "iPhone, iPad, Mac, Android"
-            rangee "`page "…" dans la barre du systeme avec icone "…" :`", "la barre des menus du Mac, la zone de notification", "Mac, Windows, Linux"
+            rangee "`page "…" dans la barre du systeme avec icone "…" :` (`et nombre reste` : une variable partagée, écrite à côté de l'icône ; zéro ne montre rien ; pas avec Electron)", "la barre des menus du Mac, la zone de notification", "Mac, Windows, Linux"
             rangee "`quand on partage vers l'application :`", "le bouton « Partager » des autres applications (`partage.texte`, `partage.lien`, `partage.fichier`)", "iPhone, Mac, Android, Windows"
             rangee "`page "…" sur montre :`, `page "…" sur tele :`", "l'application de la montre, de la télévision", "Apple Watch, Wear OS, Apple TV, Android TV"
             rangee "`clavier "…" :` avec `touche "…" ecrit "…"`", "un clavier personnalisé", "iPhone, iPad, Android"
@@ -13908,11 +14230,11 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "`menu clic droit "…" pour les fichiers ".jpg" :`", "le clic droit dans l'Explorateur et le Finder", "Windows, Mac, Linux"
         texte "Sur une cible où une forme n'a pas de sens (un widget sur le site), elle est ignorée, et la compilation le dit une fois. Ces formes s'écrivent cible par cible : là où une forme est prévue sans être encore produite, la compilation s'arrête et dit où elle est disponible."
         texte "#### Sur Apple"
-        texte "Le projet Xcode reste unique : les formes y ajoutent leurs cibles (widgets, partage, clavier, Apple Watch, Apple TV, App Clip), qui reprennent les pages et les variables partagées de l'application. Compilez avec `--equipe` : les valeurs passent de l'application à ses widgets et à ses extensions par un groupe d'applications, que seule une équipe peut ouvrir. Seules les valeurs qu'une forme lit y sont copiées ; les autres restent dans l'application."
+        texte "Le projet Xcode reste unique : les formes y ajoutent leurs cibles (widgets, partage, clavier, Apple Watch, Apple TV, App Clip), qui reprennent les pages et les variables partagées de l'application. Compilez avec `--equipe` : les valeurs passent de l'application à ses widgets et à ses extensions par un groupe d'applications, que seule une équipe peut ouvrir. Seules les valeurs qu'une forme lit y sont copiées ; les autres restent dans l'application. Les widgets ne reçoivent que le code et les images dont ils se servent : ils ajoutent très peu au poids de l'application."
         tableau "Forme, Sur Apple, Limite" :
             colonnes "Forme", "Sur Apple", "Limite"
             rangee "widget", "WidgetKit, petite, moyenne et grande taille ; dans une application dessinée, il suit le CSS du projet, en clair et en sombre (`.humalis-widget` est son bloc, `100vh` sa hauteur) ; se redessine dès qu'une variable partagée change", "15 minutes au moins entre deux actualisations"
-            rangee "barre du système", "`MenuBarExtra` sur Mac", "Mac seulement"
+            rangee "barre du système", "`MenuBarExtra` sur Mac ; la petite fenêtre prend la hauteur de sa page", "Mac seulement"
             rangee "partage reçu", "extension de partage, iPhone et Mac", "sur iPhone, lu au retour dans l'application"
             rangee "montre, télé", "application watchOS rangée dans celle de l'iPhone ; application tvOS (`-scheme …Tele`)", "pas de presse-papier, de feuille de partage ni de lien externe"
             rangee "clavier", "extension clavier, avec le globe pour changer de clavier", "iPhone et iPad"
@@ -13920,7 +14242,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "raccourcis de l'icône", "`UIApplicationShortcutItems`", "iPhone et iPad"
             rangee "commande vocale", "App Intents et `AppShortcuts` ; `dire` est la réponse de Siri, ailleurs la voix de l'appareil", "Siri demande un `{…}` juste après la phrase"
             rangee "fichier ouvert", "types de documents, lus là où ils sont", " "
-            rangee "démarrage", "`SMAppService` ; `discret` ferme la fenêtre au démarrage", "Mac seulement"
+            rangee "démarrage", "`SMAppService` ; `discret` ferme la fenêtre au démarrage. Avec une page dans la barre du système, l'application y reste : sans fenêtre, elle quitte le Dock ; ⌘Q ferme ses fenêtres ; « Quitter », sous l'icône, l'arrête", "Mac seulement"
             rangee "boutons de notification", "catégories `humalis.boutons.Accepter|Refuser`", " "
             rangee "recherche du système", "Core Spotlight, sur le titre", " "
             rangee "tuile", "`ControlWidget` du Centre de contrôle", "iOS 18 au moins"
@@ -13977,8 +14299,114 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             texte "Hors ligne, ou quand le serveur est en panne, les pages montrent ce qu'elles ont gardé, et un message dit de quand il date."
             texte "Après un envoi (une fiche supprimée, un formulaire), la page laisse au serveur le temps de répondre avant de montrer ce qu'elle avait gardé."
             texte "Un bouton qui lit le serveur, et `recharger`, demandent toujours une réponse neuve."
+            texte "`relire apres` donne la durée pendant laquelle une page revue ne demande rien au serveur."
         texte "Les lectures sont chiffrées, rangées par compte, et effacées à la déconnexion ou au changement de compte. Un droit retiré ou une fiche supprimée efface ce qui était gardé. Une réponse `Cache-Control: no-store`, les routes de connexion et les lectures d'une API sans session ne sont jamais gardées. Il reste au plus 400 lectures et 40 Mo, pendant 30 jours."
         texte "La phrase vaut dans les applications iPhone, iPad, Mac, Android et Windows. Sur le site, une page montre déjà la dernière réponse connue d'une source, tant que l'onglet est ouvert."
+        texte "Pour ne pas rappeler le serveur à chaque passage, donne une durée. `relire la page` la force :"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+
+            pages gardees sur l'appareil :
+                preparer "commandes"
+                relire apres 30 secondes
+
+            page "commandes" :
+                titre "Commandes"
+                variable commandes = []
+                bouton "Actualiser"
+                quand l'utilisateur clique sur "Actualiser" :
+                    relire la page
+                quand la page se charge :
+                    envoyer requete vers "commandes" de la source "atelier" dans commandes
+                pour chaque c dans commandes :
+                    texte c.numero
+        liste :
+            texte "La durée est celle que tu veux, d'une seconde à 24 heures : `30 secondes`, `5 minutes`, `1 heure`. Elle vaut pour toutes les pages, sur les applications et sur le site."
+            texte "Revue avant, la page montre ce qu'elle a gardé et ne demande rien. Revue après, elle le montre aussi, et le serveur répond derrière."
+            texte "Après un envoi, la page redemande toujours, même si la durée n'est pas passée."
+            texte "`relire la page` refait le chargement de la page ouverte et de ses composants, avec des réponses neuves ; l'écran garde ce qu'il montre en attendant. Elle s'écrit dans un événement, avec ou sans pages gardées."
+        texte "Avec `pages gardees sur l'appareil`, l'application s'aperçoit seule que le serveur n'est plus atteint, même pendant qu'on s'en sert. Il n'y a rien à écrire :"
+        liste :
+            texte "L'appareil n'a aucun réseau : hors ligne tout de suite. Sinon, il faut trois échecs de suite sans réponse, en trente secondes. Des appels ratés ensemble comptent pour un. Un refus du serveur est une réponse ; un relais qui répond 502, 503 ou 504 à sa place n'en est pas une."
+            texte "Dès le premier échec, une petite question part au serveur au bout d'une seconde, puis de trois. Une vraie panne se voit donc en cinq secondes environ ; un petit trou ne se voit pas."
+            texte "Hors ligne, chaque page montre aussitôt ce qui est gardé, sans attendre. La question repart après 5 secondes, 15 secondes, puis toutes les 30 ; et tout de suite quand le réseau revient ou quand la personne revient sur l'application. Rien ne part en arrière-plan."
+            texte "Au retour, les modifications gardées partent d'abord, puis la page ouverte se relit, une fois. Le message reste au moins cinq secondes, pour ne pas clignoter."
+        texte "Sur le site et l'application de bureau, cela vaut pour une source `session astratra`."
+        texte "L'application affiche alors un message : « Le serveur ne répond pas. Données du … ». Pour le dire à ta façon, écris `si hors ligne :`. Le message ne se montre plus :"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+
+            pages gardees sur l'appareil
+
+            page "accueil" :
+                titre "Accueil"
+                si hors ligne :
+                    si derniere lecture est rien :
+                        texte "Hors ligne"
+                    sinon :
+                        texte "Hors ligne · dernière lecture à {heure de derniere lecture}"
+        liste :
+            texte "`si hors ligne :` est vrai quand le serveur ne répond plus ; `sinon :` est son contraire. La condition s'écrit partout où un test s'écrit : `"gris" si hors ligne sinon "noir"`."
+            texte "`derniere lecture` est l'instant de la dernière lecture réussie, à la minute. Il est le même sur toutes les pages. Il vaut `rien` si le serveur n'a jamais répondu, et s'efface avec la session."
+            texte "Les deux demandent `pages gardees sur l'appareil`."
+            texte "Sur le site, une page réservée ouverte pendant la panne attend le serveur avant de se montrer. Le message reste, pour elle seule : la page ne peut encore rien dire."
+        soustitre "Les modifications faites hors ligne"
+        texte "Quelqu'un change son nom dans un tunnel, ou lit une notification pendant que le serveur est en panne : l'écran change tout de suite, et la modification part quand le serveur revient. Il suffit de changer l'écran d'abord, puis de finir l'envoi par `hors ligne` :"
+        code humalis :
+            source "atelier" :
+                adresse "https://api.exemple.fr"
+                session astratra
+                donnee personne :
+                    nom : texte
+                donnee dossier :
+                    profil : personne
+                donnee avis :
+                    titre : texte
+                    lue : booleen
+                route "profil" :
+                    lire un dossier
+                    modifier personne
+                route "avis" :
+                    lire une liste de avis
+                route "avis/:id/lue" :
+                    creer avis
+
+            pages gardees sur l'appareil
+
+            page "accueil" :
+                titre "Mon profil"
+                variable compte = rien
+                variable avis_recus = []
+                quand la page se charge :
+                    envoyer requete vers "profil" de la source "atelier" dans compte
+                    envoyer requete vers "avis" de la source "atelier" dans avis_recus
+                si compte n'est pas rien :
+                    texte compte.profil.nom
+                    champ "Nom"
+                    bouton "Enregistrer"
+                    quand l'utilisateur clique sur "Enregistrer" :
+                        calcul moi = compte.profil
+                        changer compte.profil.nom par champ "Nom"
+                        modifier moi dans "profil" de la source "atelier" avec nom = champ "Nom" hors ligne
+                pour chaque recu dans avis_recus :
+                    texte recu.titre
+                    bouton "Lu"
+                    quand l'utilisateur clique sur "Lu" :
+                        changer recu.lue par vrai
+                        envoyer requete vers "avis/{recu.id}/lue" de la source "atelier" hors ligne
+        liste :
+            texte "La modification reste sur l'appareil, même application fermée. À la réouverture sans réseau, les pages gardées montrent la nouvelle valeur, partout où cette fiche apparaît : une liste, un profil, un accueil."
+            texte "Humalis retient ce que l'événement a changé à l'écran {accent "avant"} l'envoi : un champ d'une fiche lue sur l'API, une fiche ajoutée ou retirée d'une liste, un compteur. Une fonction a sa propre mémoire : elle change l'écran et envoie elle-même."
+            texte "Au retour du serveur, ce qui attend part d'abord, dans l'ordre des gestes, et les pages se relisent ensuite : l'ancienne valeur ne revient pas, même un instant."
+            texte "Seule une coupure met un envoi en attente (pas de réponse, ou un relais qui répond 502, 503 ou 504 à la place du serveur). Un refus s'affiche, et la page relit ce que dit le serveur. Une erreur du serveur au retour (500) est réessayée huit fois, de plus en plus espacées, puis dite."
+            texte "Chaque envoi appartient au compte qui l'a fait. Une autre personne se connecte : rien ne part à sa place, et rien ne se voit chez elle. La première revient : ses envois partent. Au bout de 30 jours, ils sont effacés, et elle le lit."
+            texte "Seules les adresses écrites `hors ligne` dans le programme peuvent partir de la file. Dans les applications, elle est chiffrée, avec la clé au coffre du système ; dans un navigateur, elle est rangée par compte et n'est pas chiffrée. Un mot de passe tapé et une variable `memorisee en secret` n'y entrent jamais : Humalis refuse `hors ligne` sur leur envoi. Le compte supprimé, sa file part avec lui."
+        texte "Un envoi peut arriver deux fois, quand sa réponse se perd en route. Il porte donc toujours la même clé, dans l'en-tête `Idempotency-Key` : une API qui la lit ne fait le travail qu'une fois. Si la tienne ne la lit pas, garde `hors ligne` pour ce qui peut se refaire sans effet (un nom, un réglage, « lu »), jamais pour un paiement, une commande ou un message. Sur un site qui appelle une API d'une autre adresse, l'API doit aussi autoriser cet en-tête."
+        texte "`hors ligne` vers une API existante vaut sur le site, l'application de bureau, l'iPhone, l'iPad, le Mac, Android et Windows, avec `envoyer requete`, `modifier` et `supprimer`. `supprimer tout` ne se garde pas : d'ici là, la liste peut contenir ce que la personne n'a jamais vu."
         soustitre "Les données sur l'appareil"
         texte "Une donnée locale vit dans une vraie base sur l'appareil (SQLite dans les applications, IndexedDB dans le navigateur) : elle reste là sans réseau et après un redémarrage. Dans les pages, elle se lit et se change comme une liste."
         code humalis :
@@ -14166,6 +14594,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis verifier <file>`", "shows errors and warnings"
             rangee "`humalis verifier <file> --exigeant`", "treats accessibility, translation and publication warnings as errors (before going live)"
             rangee "`humalis verifier <file> --cible web --statique`", "also says what this target would refuse or ignore, without writing anything"
+            rangee "`humalis peser <application>`", "says what a built application weighs, and what changed"
             rangee "`humalis verifier <file> --json`", "the same messages as JSON, with a stable code, for AI agents"
             rangee "`humalis formater <file>`", "reformats the file"
             rangee "`humalis tester`", "runs the `*.test.humalis` tests"
@@ -14176,6 +14605,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
         texte "`--cible android` generates a native Android project, in Kotlin and Jetpack Compose, built by Gradle: no embedded browser and no JavaScript. The application runs on Android 8.0 and later. Open the folder in Android Studio, or build it with `gradle assembleDebug`. `--identifiant com.example.application` sets its identifier."
         texte "`--cible windows` generates a .NET project in C# and WPF: a native application for Windows 10 and 11, with no embedded browser. It builds with the .NET 10 SDK, on Windows but also on macOS or Linux (`dotnet build`), and publishes as a single `.exe` file (see \"The Windows application\" in chapter 33)."
         texte "With `humalis developper`, every element of the page carries its Humalis file and line: in the browser's inspector, a heading shows for example `data-humalis-source="pages/accueil.humalis:12"` (the path starts from the main file, the line is the one in that file). Hold the Alt key (Option on Mac) and hover over an element: a small label shows the same reference next to the cursor. `humalis compile` adds none of this: the published site stays identical."
+        texte "Compilation writes only the `Humalis` mark, with no version and no data: `<meta name="generator" content="Humalis">` in the `<head>` of HTML pages, `HumalisGenerator` in `Info.plist` on Apple, `dev.humalis.generator` in `AndroidManifest.xml` on Android, and `AssemblyMetadata` (`Generator`) in the Windows project."
         soustitre "Error messages"
         texte "Messages are in French, with the line number, and often suggest the fix:"
         code :
@@ -14456,6 +14886,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis verifier <fichier>`", "affiche les erreurs et les avertissements"
             rangee "`humalis verifier <fichier> --exigeant`", "traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne)"
             rangee "`humalis verifier <fichier> --cible web --statique`", "dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire"
+            rangee "`humalis peser <application>`", "dit ce que pèse une application construite, et ce qui a changé"
             rangee "`humalis verifier <fichier> --json`", "les mêmes messages en JSON, avec un code stable, pour les agents d'IA"
             rangee "`humalis formater <fichier>`", "remet le fichier en forme"
             rangee "`humalis tester`", "lance les tests `*.test.humalis`"
@@ -14466,6 +14897,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
         texte "`--cible android` produit un projet Android natif, en Kotlin et Jetpack Compose, construit par Gradle : sans navigateur embarqué ni JavaScript. L'application tourne à partir d'Android 8.0. Ouvre le dossier dans Android Studio, ou construis-le avec `gradle assembleDebug`. `--identifiant com.exemple.application` choisit son identifiant."
         texte "`--cible windows` produit un projet .NET en C# et WPF : une application native pour Windows 10 et 11, sans navigateur embarqué. Elle se construit avec le SDK .NET 10, sur Windows mais aussi sur macOS ou Linux (`dotnet build`), et se publie en un seul fichier `.exe` (voir « L'application Windows » au chapitre 33)."
         texte "Avec `humalis developper`, chaque élément de la page porte son fichier Humalis et sa ligne : dans l'inspecteur du navigateur, un titre montre par exemple `data-humalis-source="pages/accueil.humalis:12"` (le chemin part du fichier principal, la ligne est celle de ce fichier). Tiens la touche Alt (Option sur Mac) et survole un élément : une petite étiquette affiche ce même repère près du curseur. `humalis compile` n'ajoute rien de tout cela : le site publié reste identique."
+        texte "La compilation inscrit seulement la marque `Humalis`, sans version ni aucune donnée : `<meta name="generator" content="Humalis">` dans le `<head>` des pages HTML, `HumalisGenerator` dans `Info.plist` sur Apple, `dev.humalis.generator` dans `AndroidManifest.xml` sur Android et `AssemblyMetadata` (`Generator`) dans le projet Windows."
         soustitre "Les messages d'erreur"
         texte "Les messages sont en français, avec la ligne, et proposent souvent la correction :"
         code :
@@ -14772,7 +15204,9 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
         liste :
             texte "`memorisee` values stay on the device; `memorisee en secret` and the session go through a vault encrypted by the Android Keystore."
             texte "From the emulator, the computer is called `10.0.2.2`: a server started on `http://localhost:3000` is reached automatically. Otherwise only `https://` is allowed."
-            texte "The application tabs are a bar at the bottom of the screen."
+            texte "The application tabs are a bar at the bottom of the screen. At the root of a tab, going back returns to the previous tab; from the first one, it leaves the application. On iPhone, in a drawn page, swiping from the left edge does the same."
+            texte "The icon comes from the site's `logo` (a PNG): a background that reaches the edge, and the drawing in the middle. Each phone cuts it to its own shape, and Android 13 can show it in the theme colours."
+            texte "The published application (`gradle bundleRelease`) keeps only the code and images it uses. Errors still give their Humalis line. `-Phumalis.alleger=non` keeps everything, to compare."
         texte "The whole language works on Android, as on Apple:"
         liste :
             texte "{accent "Languages and fonts"}: the application starts in the device's language when the site has it; `selecteur de langue` and `changer langue par …` change it. Theme fonts shipped as `.ttf` or `.otf` are loaded."
@@ -14824,16 +15258,16 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             texte "`payer total pour r` opens the payment page in the browser; back in the app, the page reads its data again, and the paid record shows up."
             texte "AI and agents: `demander a ia` (plain, named, `comme <donnee>`, `avec l'image …`), `classer`, `les N plus proches`, `parler a agent` (streaming, WPF approval cards, resume after decision, pending reload), `ia … sur l'appareil` (llama.cpp `.gguf` and ONNX Runtime `.onnx` via P/Invoke, bounded SHA-256 download, server fallback), on-device agents, `transcrire` (local decoding and whisper.cpp via P/Invoke) and `lire a voix haute`."
             texte "Not on Windows yet: signing in with Apple, invitations, notifications sent by the server. Compilation stops and says which line needs them."
-        texte "The app-specific forms work without an MSIX package: the app registers itself with Windows at each launch, for the signed-in person, without administrator rights. It only runs once: an opened file, a right-click or a notification button is passed to the window already open."
+        texte "The app-specific forms work with nothing to install: the app registers itself with Windows at each launch, for the signed-in person, without administrator rights (installed by the Microsoft Store, its package does it: see \"Through the Microsoft Store\"). It only runs once: an opened file, a right-click or a notification button is passed to the window already open."
         liste :
-            texte "`page "…" dans la barre du systeme`: an icon in the notification area. A click opens the page in a small window next to the icon; right-click offers Open and Quit. Closing the app's window hides it without stopping it."
+            texte "`page "…" dans la barre du systeme`: an icon in the notification area. A click opens the page in a small window next to the icon; right-click offers Open and Quit. Closing the app's window hides it without stopping it. `et nombre reste` puts the value in a badge on the icon, and in its tooltip."
             texte "`raccourcis de l'icone`: the jump list of the taskbar button."
             texte "`quand on ouvre un fichier`: the app appears in \"Open with\" for these extensions. Windows 10 and 11 let the person choose the default app."
             texte "`lancer au demarrage de l'ordinateur`: shown in Task Manager (\"Startup apps\"); `avec discret`, only in the notification area."
             texte "`quand l'utilisateur touche "…" dans une notification`: Windows notifications with their buttons; a button answers without opening the window."
             texte "`menu clic droit`: the File Explorer right-click. On Windows 11 the command is under \"Show more options\" (or Shift+F10), as for any unpackaged app."
-            texte "`quand on partage vers l'application`: the Windows \"Share\" panel only accepts packaged (MSIX) apps. Without a package, the app is in the right-click \"Send to\" menu: `partage.fichier` is the file path, `partage.texte` the text of a `.txt`, `partage.lien` the address of an Internet shortcut. The compiler reminds you."
-        texte "`Application.exe --desinstaller` removes everything the app registered: run it before deleting the `.exe` file."
+            texte "`quand on partage vers l'application`: the Windows \"Share\" panel does not open the app yet. The app is in the right-click \"Send to\" menu: `partage.fichier` is the file path, `partage.texte` the text of a `.txt`, `partage.lien` the address of an Internet shortcut. The compiler reminds you."
+        texte "Uninstalled from Windows Settings, the app removes what it registered by itself. Without an installer, `Application.exe --desinstaller` does it: run it before deleting the `.exe` file."
         texte "Without code signing, Windows shows a warning (SmartScreen) on first launch: \"More info\", then \"Run anyway\"."
         soustitre "The Humalis rendering engine"
         texte "The website is produced by the Humalis engine: it is the default."
@@ -14900,7 +15334,9 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
         liste :
             texte "Les valeurs `memorisee` restent sur l'appareil ; `memorisee en secret` et la session passent par un coffre chiffré par le Keystore d'Android."
             texte "Depuis l'émulateur, l'ordinateur s'appelle `10.0.2.2` : un serveur lancé sur `http://localhost:3000` y est appelé tout seul. Sinon, seul `https://` est permis."
-            texte "Les onglets de l'application sont une barre en bas de l'écran."
+            texte "Les onglets de l'application sont une barre en bas de l'écran. À la racine d'un onglet, le retour ramène à l'onglet d'avant ; depuis le premier, il quitte l'application. Sur iPhone, dans une page dessinée, glisser depuis le bord gauche fait de même."
+            texte "L'icône se tire du `logo` du site (un PNG) : un fond qui va jusqu'au bord, et le dessin au milieu. Chaque téléphone la découpe à sa forme, et Android 13 peut la montrer aux couleurs du thème."
+            texte "L'application publiée (`gradle bundleRelease`) ne garde que le code et les images qu'elle emploie. Les erreurs disent toujours leur ligne Humalis. `-Phumalis.alleger=non` garde tout, pour comparer."
         texte "Tout le langage passe sur Android, comme sur Apple :"
         liste :
             texte "{accent "Langues et polices"} : l'application démarre dans la langue de l'appareil si le site l'a ; `selecteur de langue` et `changer langue par …` la changent. Les polices du thème livrées en `.ttf` ou `.otf` sont chargées."
@@ -14952,16 +15388,16 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             texte "`payer total pour r` ouvre la page de paiement dans le navigateur ; de retour dans l'application, la page relit ses données, et la fiche payée apparaît."
             texte "IA et agents : `demander a ia` (simple, nommée, `comme <donnee>`, `avec l'image …`), `classer`, `les N plus proches`, `parler a agent` (flux, cartes d'accord WPF, reprise après décision, rechargement), `ia … sur l'appareil` (llama.cpp `.gguf` et ONNX Runtime `.onnx` par P/Invoke, téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil, `transcrire` (décodage local et whisper.cpp par P/Invoke) et `lire a voix haute`."
             texte "Pas encore sur Windows : connexion avec Apple, invitations, notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin."
-        texte "Les formes propres aux applications marchent sans paquet MSIX : l'application s'inscrit dans Windows à chaque lancement, pour la personne connectée, sans droits d'administrateur. Elle ne se lance qu'une fois : un fichier ouvert, un clic droit ou un bouton de notification est passé à la fenêtre déjà ouverte."
+        texte "Les formes propres aux applications marchent sans rien installer : l'application s'inscrit dans Windows à chaque lancement, pour la personne connectée, sans droits d'administrateur (installée par le Microsoft Store, c'est son paquet qui le fait : voir « Par le Microsoft Store »). Elle ne se lance qu'une fois : un fichier ouvert, un clic droit ou un bouton de notification est passé à la fenêtre déjà ouverte."
         liste :
-            texte "`page "…" dans la barre du systeme` : une icône dans la zone de notification. Un clic ouvre la page dans une petite fenêtre près de l'icône ; le clic droit propose Ouvrir et Quitter. Fermer la fenêtre de l'application la cache, sans l'arrêter."
+            texte "`page "…" dans la barre du systeme` : une icône dans la zone de notification. Un clic ouvre la page dans une petite fenêtre près de l'icône ; le clic droit propose Ouvrir et Quitter. Fermer la fenêtre de l'application la cache, sans l'arrêter. `et nombre reste` pose la valeur dans une pastille sur l'icône, et dans son aide."
             texte "`raccourcis de l'icone` : la liste de raccourcis (Jump List) du bouton de la barre des tâches."
             texte "`quand on ouvre un fichier` : l'application apparaît dans « Ouvrir avec » pour ces extensions. Windows 10 et 11 laissent la personne choisir l'application par défaut."
             texte "`lancer au demarrage de l'ordinateur` : visible dans le Gestionnaire des tâches (« Applications de démarrage ») ; `avec discret`, seulement dans la zone de notification."
             texte "`quand l'utilisateur touche "…" dans une notification` : les notifications de Windows avec leurs boutons ; un bouton répond sans ouvrir la fenêtre."
             texte "`menu clic droit` : le clic droit de l'Explorateur. Sous Windows 11, la commande est sous « Afficher d'autres options » (ou Maj+F10), comme pour toute application non empaquetée."
-            texte "`quand on partage vers l'application` : le panneau « Partager » de Windows n'accepte que les applications empaquetées (MSIX). Sans paquet, l'application est dans « Envoyer vers » du clic droit : `partage.fichier` est le chemin du fichier, `partage.texte` le texte d'un `.txt`, `partage.lien` l'adresse d'un raccourci Internet. La compilation le rappelle."
-        texte "`Application.exe --desinstaller` retire tout ce que l'application a inscrit : à faire avant de supprimer le fichier `.exe`."
+            texte "`quand on partage vers l'application` : le panneau « Partager » de Windows n'ouvre pas encore l'application. Elle est dans « Envoyer vers » du clic droit : `partage.fichier` est le chemin du fichier, `partage.texte` le texte d'un `.txt`, `partage.lien` l'adresse d'un raccourci Internet. La compilation le rappelle."
+        texte "Désinstallée par les Paramètres de Windows, l'application retire elle-même ce qu'elle a inscrit. Sans installateur, `Application.exe --desinstaller` le fait : à lancer avant de supprimer le fichier `.exe`."
         texte "Sans signature de code, Windows affiche un avertissement (SmartScreen) au premier lancement : « Informations complémentaires », puis « Exécuter quand même »."
         soustitre "Le moteur de rendu de Humalis"
         texte "Le site web est produit par le moteur de Humalis : c'est le défaut."
@@ -15242,9 +15678,23 @@ page "documentation_35" dans "documentation" adresse "/documentation/enregistrer
         liste :
             texte "The rest of the event waits for the end: the next line has the file. It is sent like a chosen file (`envoyer fichier note vers …`)."
             texte "`arreter l'enregistrement` ends it and hands over the file; `si un enregistrement est en cours :` (or `n'est pas en cours`) changes the page meanwhile. One recording at a time, ten minutes at most."
+            texte "`annuler l'enregistrement` (cancel the recording) throws it all away: the variable does not change, nothing is kept or sent."
+            texte "`onde du micro` (wave of the mic) draws the voice during the recording or the dictation, with the time passing. Otherwise it takes no room. It is drawn on the web and desktop; the other targets ignore it, with a warning."
             texte "Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused. Leaving the page throws the recording away and turns the mic off."
             texte "The mic only opens on a gesture from the person: never when the page opens, nor from a timer."
             texte "{accent "Targets"}: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows, with the same rules. The file is an `.m4a` on the last three. On a phone, an incoming call or the app going to the background ends the recording, and the file is handed over. Games refuse the sentence, with its line."
+        code humalis :
+            page "message" :
+                titre "Message"
+                variable note = rien
+                bouton "Speak"
+                quand l'utilisateur clique sur "Speak" :
+                    enregistrer audio dans note sans fenetre
+                si un enregistrement est en cours :
+                    onde du micro
+                    bouton "Discard"
+                    quand l'utilisateur clique sur "Discard" :
+                        annuler l'enregistrement
         soustitre "Dictating into a field"
         texte "A \"mic\" button writes what the person says, {accent "as they speak"}. Write `dicter dans champ "…"`."
         code humalis :
@@ -15322,9 +15772,23 @@ page "documentation_35" dans "documentation" adresse "/documentation/enregistrer
         liste :
             texte "La suite de l'événement attend la fin : la ligne d'après a le fichier. Il s'envoie comme un fichier choisi (`envoyer fichier note vers …`)."
             texte "`arreter l'enregistrement` finit et rend le fichier ; `si un enregistrement est en cours :` (ou `n'est pas en cours`) change la page pendant ce temps. Un seul enregistrement à la fois, dix minutes au plus."
+            texte "`annuler l'enregistrement` jette tout : la variable ne change pas, rien n'est gardé ni envoyé."
+            texte "`onde du micro` dessine la voix pendant l'enregistrement ou la dictée, avec le temps qui passe. Le reste du temps, elle ne prend aucune place. Elle est dessinée sur le web et le bureau ; les autres cibles l'ignorent, avec un avertissement."
             texte "Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé. Quitter la page jette l'enregistrement et éteint le micro."
             texte "Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie."
             texte "{accent "Cibles"} : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne."
+        code humalis :
+            page "message" :
+                titre "Message"
+                variable note = rien
+                bouton "Parler"
+                quand l'utilisateur clique sur "Parler" :
+                    enregistrer audio dans note sans fenetre
+                si un enregistrement est en cours :
+                    onde du micro
+                    bouton "Jeter"
+                    quand l'utilisateur clique sur "Jeter" :
+                        annuler l'enregistrement
         soustitre "Dicter dans un champ"
         texte "Un bouton « micro » écrit ce que la personne dit, {accent "au fil de sa voix"}. Écrivez `dicter dans champ "…"`."
         code humalis :
