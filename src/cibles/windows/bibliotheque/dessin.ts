@@ -79,6 +79,9 @@ public sealed partial class StyleDessine
     /// <summary>« scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin.</summary>
     public bool Accroche;
     public string? AccrochePar;
+    /// <summary>« anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence.</summary>
+    public string? NomDAncre, Ancre;
+    public double?[]? PartsDAncre;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
@@ -130,6 +133,8 @@ public sealed partial class StyleDessine
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
+        NomDAncre = T("nx"); Ancre = T("xa");
+        if (j.TryGetProperty("xc", out var parts)) PartsDAncre = parts.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null).ToArray();
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Gardes = B("eg"); Coupure = T("cm");
     }
 
@@ -857,12 +862,22 @@ public static class Dessin
             new Effet(() => AutomationProperties.SetName(carte, titre()));
             if (description is not null) new Effet(() => AutomationProperties.SetHelpText(carte, description()));
             KeyboardNavigation.SetTabNavigation(carte, KeyboardNavigationMode.Cycle);
+            var nomme = Effet.SansSuivre(() => boite().Ancre);
+            var contre = new Signal(nomme is null ? null : AncresDuCss.Cadre(nomme, FenetrePrincipale.Courante?.Couche));
+            Rect? Contre() => contre.Lire() as Rect?;
             var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
             var pile = new Grid();
             pile.Children.Add(fond);
             // Plus haute que l'écran (un petit portable, un grand texte), elle défile, comme sur le site.
-            pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite()), new object?[] { carte }), Focusable = false });
+            pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite(), Contre()), new object?[] { carte }), Focusable = false });
             var voile = new Border { Background = Brushes.Transparent, Child = pile };
+            // « position-anchor » : la fenêtre suit l'élément nommé, qui bouge avec la page ou la taille de la fenêtre.
+            if (nomme is not null)
+            {
+                void Suivre(object? _, EventArgs e) { var la = AncresDuCss.Cadre(nomme, FenetrePrincipale.Courante?.Couche); if (!Equals(la, contre.Valeur)) contre.Ecrire(la); }
+                voile.Loaded += (_, _) => voile.LayoutUpdated += Suivre;
+                voile.Unloaded += (_, _) => voile.LayoutUpdated -= Suivre;
+            }
             if (!obligatoire)
             {
                 voile.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == voile) Fermer(); };
@@ -880,10 +895,15 @@ public static class Dessin
             return t;
         }
         // Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui.
-        static StyleDessine Coin(StyleDessine s)
+        static StyleDessine Coin(StyleDessine s, Rect? contre)
         {
             var x = ContexteSuivi;
-            double? Au(MesureDessin? bord, int i, double taille) => s.Ma is { } m && m[i] is null ? null : bord?.En(taille, x) is { } v ? v + (s.Ma?[i]?.En(x.VueL, x) ?? 0) : null;
+            // Où commence un bord mesuré sur l'élément nommé ; rien : il n'est pas à l'écran.
+            double? Depart(int i) => s.PartsDAncre?[i] is not { } part ? 0 : contre is not { } c ? null : i switch
+            {
+                0 => c.Top + part * c.Height, 2 => x.VueH - c.Top - part * c.Height, 1 => x.VueL - c.Left - part * c.Width, _ => c.Left + part * c.Width,
+            };
+            double? Au(MesureDessin? bord, int i, double taille) => s.Ma is { } m && m[i] is null ? null : Depart(i) is { } d && bord?.En(taille, x) is { } v ? d + v + (s.Ma?[i]?.En(x.VueL, x) ?? 0) : null;
             double? gauche = Au(s.Le, 3, x.VueL), droite = Au(s.Ri, 1, x.VueL), haut = Au(s.To, 0, x.VueH), bas = Au(s.Bo, 2, x.VueH);
             string Ou(double? debut, double? fin) => debut is not null && fin is null ? "s" : fin is not null && debut is null ? "e" : "c";
             var (h, v) = (Ou(gauche, droite), Ou(haut, bas));
@@ -926,6 +946,26 @@ public static class Dessin
         IPorteBoite { Boite: var dedans } => dedans.LigneDeBase(l, h),
         _ => Mesurer(e, l, h).H,
     };
+}
+
+/// <summary>« anchor-name » : les éléments contre lesquels une fenêtre se pose.</summary>
+internal static class AncresDuCss
+{
+    private static readonly Dictionary<string, List<WeakReference<FrameworkElement>>> nommes = new();
+    internal static void Nommer(FrameworkElement e, string? nom)
+    {
+        foreach (var l in nommes.Values) l.RemoveAll(r => !r.TryGetTarget(out var la) || la == e);
+        if (nom is not null) { if (!nommes.TryGetValue(nom, out var liste)) nommes[nom] = liste = new(); liste.Add(new(e)); }
+    }
+    /// <summary>La place, dans l'écran, du dernier élément de ce nom qui se voit ; rien s'il n'y en a pas.</summary>
+    internal static Rect? Cadre(string nom, Visual? ecran)
+    {
+        if (ecran is null || !nommes.TryGetValue(nom, out var liste)) return null;
+        for (var i = liste.Count - 1; i >= 0; i--)
+            if (liste[i].TryGetTarget(out var e) && e.IsVisible && PresentationSource.FromVisual(e) is { } source && source == PresentationSource.FromVisual(ecran))
+                return e.TransformToVisual(ecran).TransformBounds(new Rect(e.RenderSize));
+        return null;
+    }
 }
 
 /// <summary>« scroll-snap-align » : une rangée qui défile s'ouvre sur l'élément accroché, puis suit celui qui le devient ; entre les deux, la personne défile librement.</summary>
@@ -1016,6 +1056,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             if (ReferenceEquals(s, this.style)) return;
             var defilait = this.style.Defile || this.style.DefileCote;
             this.style = s;
+            AncresDuCss.Nommer(this, s.NomDAncre);
             if (defilait != (s.Defile || s.DefileCote)) Composer();
             else if (deroule is not null) { deroule.style = Deroule(s); MontrerBarre(); }
             Changer(this);

@@ -155,6 +155,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -703,6 +704,9 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
     BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, menu, contenu)
 }
 
+/** « anchor-name » : où se trouvent, dans l'écran, les éléments contre lesquels une fenêtre se pose. */
+private object AncresDuCss { val places = mutableStateMapOf<String, Pair<Any, Rect>>() }
+
 /** Où en est chaque menu qui défile : le même composant, sur une autre page, s'ouvre à cette place. */
 private object PlacesDesMenus { val places = HashMap<String, Int>() }
 
@@ -942,6 +946,11 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     val par = style.accrochePar
     if (autour != null && par != null) DisposableEffect(autour, par) { onDispose { autour.places.remove(noeud) } }
     var m = (if (autour != null && par != null) Modifier.onGloballyPositioned { autour.poser(noeud, it, par) } else Modifier).then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    val nom = style.nomDAncre
+    if (nom != null) {
+        DisposableEffect(nom) { onDispose { if (AncresDuCss.places[nom]?.first === noeud) AncresDuCss.places.remove(nom) } }
+        m = Modifier.onGloballyPositioned { val p = it.positionInWindow(); val ici = Rect(p, Size(it.size.width.toFloat(), it.size.height.toFloat())); if (AncresDuCss.places[nom]?.second != ici) AncresDuCss.places[nom] = noeud to ici }.then(m)
+    }
     if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
     val rangee = if (style.defileCote && style.accroche) remember { RangeeAccrochee() } else null
     if (style.defile || style.defileCote) {
@@ -1495,12 +1504,15 @@ private fun CoucheDessinee(fermer: () -> Unit, contenu: @Composable () -> Unit) 
 fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obligatoire: Boolean, boite: StyleDessine, partie: (String) -> StyleDessine, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) = CoucheDessinee({ if (!obligatoire) fermer() }) {
     val x = LocalContexteDessin.current
     val dehors = remember { MutableInteractionSource() }
+    // « position-anchor » : l'élément nommé, que la fenêtre suit.
+    val contre = boite.ancre?.let { AncresDuCss.places[it]?.second }
+    val cotes = cotesDeLEcran(true)
     val voile = partie("voile")
     RacineDessinee(remember(voile) { voile.avec("d" to "block", "ma" to null, "pa" to null, "fo" to (voile.j.opt("fo") ?: org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]"))) }, Modifier.jusquAuxCotes().fillMaxSize().clickable(dehors, null) { if (!obligatoire) fermer() }.clearAndSetSemantics { }) {}
     // Plus haute que l'écran (une tablette couchée, un grand texte, le clavier ouvert), elle défile, comme sur le site.
     val defilement = rememberScrollState()
     val partir by rememberUpdatedState(fermer)
-    RacineDessinee(remember(boite, x) { coinDeFenetre(boite, x) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
+    RacineDessinee(remember(boite, x, contre, cotes.first) { coinDeFenetre(boite, x, contre?.translate(-cotes.first.toFloat(), 0f)) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
         BoiteDessinee(remember(boite) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null) }, modifier.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
             BoiteDessinee(partie("contenu")) {
                 BoiteDessinee(remember(partie("titre")) { partie("titre") }, Modifier.titreDessin()) { TexteDessine(partie("titre"), titre) }
@@ -1513,8 +1525,18 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
 }
 
 /** Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui. */
-private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin): StyleDessine {
-    fun au(bord: MesureDessin?, i: Int, taille: Double): Double? = if (s.ma != null && s.ma[i] == null) null else bord?.en(taille, x)?.let { it + (s.ma?.get(i)?.en(x.vueL, x) ?: 0.0) }
+private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin, contre: Rect?): StyleDessine {
+    /** Où commence un bord mesuré sur l'élément nommé ; rien : il n'est pas à l'écran. */
+    fun depart(i: Int): Double? {
+        val part = s.partsDAncre?.get(i) ?: return 0.0
+        if (contre == null) return null
+        return when (i) { 0 -> contre.top + part * contre.height; 2 -> x.vueH - contre.top - part * contre.height; 1 -> x.vueL - contre.left - part * contre.width; else -> contre.left + part * contre.width }
+    }
+    fun au(bord: MesureDessin?, i: Int, taille: Double): Double? {
+        if (s.ma != null && s.ma[i] == null) return null
+        val d = depart(i) ?: return null
+        return bord?.en(taille, x)?.let { d + it + (s.ma?.get(i)?.en(x.vueL, x) ?: 0.0) }
+    }
     val gauche = au(s.le, 3, x.vueL)
     val droite = au(s.ri, 1, x.vueL)
     val haut = au(s.to, 0, x.vueH)

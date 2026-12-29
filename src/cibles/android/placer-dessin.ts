@@ -77,6 +77,8 @@ open class BoiteDuStyle(j: JSONObject) {
     /** « overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite. */
     val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx")
     /** « scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin. */
+    /** « anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence. */
+    val nomDAncre = j.mot("nx"); val ancre = j.mot("xa"); val partsDAncre: List<Double?>? = j.optJSONArray("xc")?.let { l -> List(4) { (l.opt(it) as? Number)?.toDouble() } }
     val accroche = j.vrai("sp"); val accrochePar = j.mot("sa")
     /** « overscroll-behavior: contain » : au bout du défilement, la page derrière ne bouge pas. */
     val retientLeGeste = j.vrai("rd")

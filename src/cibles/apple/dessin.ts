@@ -128,11 +128,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
+    var nx: String?, xa: String?, xc: [CGFloat?]?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -232,6 +233,9 @@ struct StyleHumalis: Codable, Hashable {
     var sx: Bool? { get { stockage.v.sx } set { ecrire { $0.sx = newValue } } }
     var sp: Bool? { stockage.v.sp }
     var sa: String? { stockage.v.sa }
+    var nx: String? { stockage.v.nx }
+    var xa: String? { stockage.v.xa }
+    var xc: [CGFloat?]? { stockage.v.xc }
     var fx: Bool? { get { stockage.v.fx } set { ecrire { $0.fx = newValue } } }
     var sk: MesureHumalis? { get { stockage.v.sk } set { ecrire { $0.sk = newValue } } }
     var or: Int? { get { stockage.v.or } set { ecrire { $0.or = newValue } } }
@@ -2006,6 +2010,35 @@ struct ParOuAccrocherHumalis: ViewModifier {
             .layoutValue(key: CleItemHumalis.self, value: s)
     }
 }
+/** « anchor-name » : où se trouvent, dans l'écran, les éléments contre lesquels une fenêtre se pose. */
+@MainActor @Observable final class AncresDuCssHumalis {
+    static let commun = AncresDuCssHumalis()
+    private var places: [String: [(cle: UUID, cadre: CGRect)]] = [:]
+    /** De plusieurs éléments du même nom, le dernier arrivé. */
+    func cadre(_ nom: String) -> CGRect? { places[nom]?.last?.cadre }
+    func poser(_ nom: String, _ cle: UUID, _ cadre: CGRect) {
+        if let i = places[nom]?.firstIndex(where: { $0.cle == cle }) { places[nom]![i].cadre = cadre } else { places[nom, default: []].append((cle, cadre)) }
+    }
+    func oter(_ nom: String, _ cle: UUID) { places[nom]?.removeAll { $0.cle == cle } }
+}
+/** Un élément nommé : il dit où il est, et une fenêtre ouverte le suit. */
+struct AncreDuCssHumalis: ViewModifier {
+    let s: StyleHumalis
+    @State private var cle = UUID()
+    @State private var cadre: CGRect?
+    init(_ s: StyleHumalis) { self.s = s }
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cadre = $0; if let nom = s.nx { AncresDuCssHumalis.commun.poser(nom, cle, $0) } }
+            .onChange(of: s.nx) { avant, nom in
+                if let avant { AncresDuCssHumalis.commun.oter(avant, cle) }
+                if let nom, let cadre { AncresDuCssHumalis.commun.poser(nom, cle, cadre) }
+            }
+            .onDisappear { if let nom = s.nx { AncresDuCssHumalis.commun.oter(nom, cle) } }
+            // Suivre sa place l'emballe : la boîte qui le contient doit encore lire son style.
+            .layoutValue(key: CleItemHumalis.self, value: s)
+    }
+}
 /** À l'ouverture, puis quand un autre élément est accroché ; entre les deux, la personne défile librement. */
 private struct DefilementAccrocheHumalis<Contenu: View>: View {
     let vue: CGFloat?
@@ -3230,11 +3263,25 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     @State private var id = UUID()
     #endif
 
-    /** « position: fixed » avec un bord choisi (« inset: auto auto 82px 14px ») : la fenêtre se pose là, sinon au milieu. */
-    private func place(_ x: ContexteDessin, _ t: CGSize) -> (Alignment, EdgeInsets) {
+    /** Où commence un bord mesuré sur un élément nommé (« bottom: anchor(top) ») ; rien : il n'est pas à l'écran. 0 pour un bord de l'écran. */
+    private func depart(_ i: Int, _ t: CGSize, _ origine: CGPoint) -> CGFloat? {
+        guard let part = boite.xc?[i] else { return 0 }
+        guard let cadre = boite.xa.flatMap({ AncresDuCssHumalis.commun.cadre($0) }) else { return nil }
+        let ici = i == 0 || i == 2 ? cadre.minY - origine.y + part * cadre.height : cadre.minX - origine.x + part * cadre.width
+        return i == 2 ? t.height - ici : i == 1 ? t.width - ici : ici
+    }
+
+    /**
+     * « position: fixed » avec un bord choisi (« inset: auto auto 82px 14px ») : la fenêtre se pose là, sinon au milieu. « position-anchor » :
+     * contre l'élément nommé, qu'elle suit.
+     */
+    private func place(_ x: ContexteDessin, _ t: CGSize, _ origine: CGPoint) -> (Alignment, EdgeInsets) {
         let libre = { (i: Int) in boite.ma?[i].auto != true }
         // Le bord, puis la marge : « margin-top: 12vh; margin-bottom: auto » pose la fenêtre en haut.
-        let au = { (bord: MesureHumalis?, i: Int, taille: CGFloat) in libre(i) ? bord?.en(taille, x).map { $0 + (boite.ma?[i].m?.en(t.width, x) ?? 0) } : nil }
+        let au = { (bord: MesureHumalis?, i: Int, taille: CGFloat) -> CGFloat? in
+            guard libre(i), let d = depart(i, t, origine), let m = bord?.en(taille, x) else { return nil }
+            return d + m + (boite.ma?[i].m?.en(t.width, x) ?? 0)
+        }
         let gauche = au(boite.le, 3, t.width), droite = au(boite.ri, 1, t.width), haut = au(boite.to, 0, t.height), bas = au(boite.bo, 2, t.height)
         let h: HorizontalAlignment = gauche != nil && droite == nil ? .leading : droite != nil && gauche == nil ? .trailing : .center
         let v: VerticalAlignment = haut != nil && bas == nil ? .top : bas != nil && haut == nil ? .bottom : .center
@@ -3252,7 +3299,12 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             let vue = g.size
             let x = ContexteDessin(z: z, vue: vue)
             #endif
-            let (coin, marges) = place(x, vue)
+            let ici = g.frame(in: .global).origin
+            #if os(iOS)
+            let (coin, marges) = place(x, vue, CGPoint(x: ici.x, y: zoneHaut > 0 ? 0 : ici.y))
+            #else
+            let (coin, marges) = place(x, vue, ici)
+            #endif
             ZStack {
                 VoileHumalis(style: styles["voile"], fermer: obligatoire ? nil : { ouverte = false })
                 #if os(macOS)

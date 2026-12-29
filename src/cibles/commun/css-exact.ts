@@ -93,6 +93,14 @@ export interface StyleJ {
   fx?: boolean;
   /** « position: sticky » : le haut où il s'arrête. */
   sk?: Mesure;
+  /** « anchor-name » : le nom sous lequel une fenêtre le trouve. */
+  nx?: string;
+  /**
+   * « position-anchor » d'une fenêtre : l'élément contre lequel elle se pose. xc : pour chaque bord (haut, droite, bas, gauche) mesuré sur lui
+   * (« bottom: calc(anchor(top) + 10px) »), la part de l'élément où ce bord commence (0 : son haut ou sa gauche, 1 : son bas ou sa droite) ;
+   * `to`, `ri`, `bo`, `le` gardent ce qui s'y ajoute.
+   */
+  xa?: string; xc?: (number | null)[];
   /** « order », « text-decoration: underline », « pointer-events: none ». */
   or?: number; td?: string; pe?: boolean;
   /** Windows : « text-underline-offset », en pixels sous la ligne de base. */
@@ -980,7 +988,11 @@ function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v
 }
 
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+
+/** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
+const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
+const PARTS_ANCRE: Record<string, number> = { top: 0, left: 0, start: 0, center: 0.5, bottom: 1, right: 1, end: 1 };
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -1032,6 +1044,7 @@ export class CssExact {
   /** Les styles, et les choix, qui suivent l'écran ou le défilement (« fixed », « sticky »). */
   private readonly colles = new Set<string>();
   private readonly accroches = new Set<string>();
+  private readonly ancres = new Set<string>();
   /** Ceux dont la boîte s'efface (« display: contents »), dans une variante au moins. */
   private readonly effaces = new Set<string>();
   readonly iconesDeMasque: IconeDessinee[] = [];
@@ -1185,6 +1198,10 @@ export class CssExact {
   /** Vrai si l'un de ces styles accroche l'élément à sa rangée (« scroll-snap-align »). */
   estAccroche(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.accroches.has(nom));
+  }
+  /** Vrai si l'un de ces styles donne un nom à l'élément pour qu'une fenêtre se pose contre lui (« anchor-name »). */
+  estAncre(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.ancres.has(nom));
   }
   /** Vrai si l'un de ces styles suit l'écran ou le défilement (« fixed », « sticky »). */
   estColle(code: string): boolean {
@@ -1732,6 +1749,7 @@ export class CssExact {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
       if (codes.some((c) => this.accroches.has(c))) this.accroches.add(nom);
+      if (codes.some((c) => this.ancres.has(c))) this.ancres.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
       if (codes.some((c) => this.animes.has(c))) this.animes.add(nom);
@@ -1751,6 +1769,7 @@ export class CssExact {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
       if (cle.includes('"sa":')) this.accroches.add(nom);
+      if (cle.includes('"nx":')) this.ancres.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"dz":')) this.auDoigt.add(nom);
       if (cle.includes('"ka":')) this.animes.add(nom);
@@ -3018,8 +3037,17 @@ export class CssExact {
     }
     return true;
   }
+  /** « anchor(…) » hors d'une fenêtre : ces bords ne sont pas lus, l'élément garde sa place. */
+  private sansAncre(b: Boite, lu: { style: StyleJ; herite: Herite }): { style: StyleJ; herite: Herite } {
+    if (!lu.style.xc || b.tag === 'dialog') return lu;
+    this.noter('anchor(…)', 'seule une fenêtre (« fenetre ») se pose contre un élément nommé');
+    const style = { ...lu.style };
+    (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { if (style.xc![i] !== null) delete style[k]; });
+    delete style.xc; delete style.xa;
+    return { style, herite: lu.herite };
+  }
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
-    const ecrit = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
+    const ecrit = this.sansAncre(b, this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block'));
     const lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
     const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
     const accent = lu.herite.aa && (lu.style.sys || (b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
@@ -3210,6 +3238,19 @@ export class CssExact {
       // Une espace, une marge, un rayon : une seule mesure ; une taille ou une place garde le plus grand ou le plus petit.
       return m && !/^((min-|max-)?(width|height)|top|right|bottom|left|inset|flex-basis|(margin|padding)(-.*)?)$/.test(propriete) ? uneSeule(m) : m;
     };
+    // Un bord, mesuré sur l'écran ou sur l'élément nommé (« anchor(top) »).
+    const cote = (k: 'to' | 'ri' | 'bo' | 'le', v: string) => {
+      const rang = { to: 0, ri: 1, bo: 2, le: 3 }[k], ancre = ANCRE.exec(v);
+      if (s.xc) s.xc[rang] = null;
+      if (v === 'auto') { delete s[k]; return; }
+      const m = lg(ancre ? v.replace(ANCRE, '0px') : v);
+      if (!m) return;
+      s[k] = m;
+      if (!ancre) return;
+      (s.xc ??= [null, null, null, null])[rang] = PARTS_ANCRE[ancre[2]!.toLowerCase()]!;
+      if (ancre[1]) nomDirect = ancre[1];
+    };
+    let nomDirect: string | undefined;
     const mg = (v: string): Marge | undefined => (v === 'auto' ? 'auto' : lg(v));
     const bords: ([number, CouleurJ] | null)[] = [null, null, null, null];
     let boiteAuBord = false;
@@ -3349,11 +3390,13 @@ export class CssExact {
           if (v === 'relative') s.re = true; else delete s.re;
           if (v === 'sticky' || v === '-webkit-sticky') s.sk = {}; else delete s.sk;
           break;
-        case 'top': if (v === 'auto') delete s.to; else { const m = lg(v); if (m) s.to = m; } break;
-        case 'right': if (v === 'auto') delete s.ri; else { const m = lg(v); if (m) s.ri = m; } break;
-        case 'bottom': if (v === 'auto') delete s.bo; else { const m = lg(v); if (m) s.bo = m; } break;
-        case 'left': if (v === 'auto') delete s.le; else { const m = lg(v); if (m) s.le = m; } break;
-        case 'inset': { const q = quatre(parEspaces(v).map(lg)); if (q) { [s.to, s.ri, s.bo, s.le] = q as [Mesure, Mesure, Mesure, Mesure]; } break; }
+        case 'top': cote('to', v); break;
+        case 'right': cote('ri', v); break;
+        case 'bottom': cote('bo', v); break;
+        case 'left': cote('le', v); break;
+        case 'inset': { const q = quatre(parEspaces(v)); if (q) (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { delete s[k]; cote(k, q[i]!); }); break; }
+        case 'anchor-name': { const n = parVirgules(v)[0]!.trim(); if (n.startsWith('--')) s.nx = n; else delete s.nx; break; }
+        case 'position-anchor': if (v.startsWith('--')) s.xa = v; else delete s.xa; break;
         case 'z-index': if (v === 'auto') delete s.z; else s.z = Number(v); break;
         case 'flex': {
           if (v === 'none') { s.fg = 0; s.fs = 0; delete s.fb; break; }
@@ -3529,6 +3572,13 @@ export class CssExact {
       for (const k of ['la', 'lm', 'lM'] as const) if (s[k]) s[k] = ajouter(s[k], enLargeur);
       for (const k of ['ha', 'hm', 'hM'] as const) if (s[k]) s[k] = ajouter(s[k], enHauteur);
     }
+    if (nomDirect) s.xa = nomDirect;
+    if (s.xc?.every((x) => x === null)) delete s.xc;
+    if (s.xc) {
+      // Sans élément nommé, ou sans « position: fixed » : ce bord ne vaut rien, comme dans un navigateur qui ne le trouve pas.
+      if (!s.fx || !s.xa) { (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { if (s.xc![i] !== null) delete s[k]; }); delete s.xc; }
+    }
+    if (!s.xc) delete s.xa;
     // Le texte : tout est écrit sur chaque élément, l'héritage est déjà fait.
     s.t = h.t; s.g = h.g; s.c = h.c;
     if (h.f) s.f = h.f;
