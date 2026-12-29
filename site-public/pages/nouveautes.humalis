@@ -14,8 +14,22 @@ page "nouveautes" a l'adresse "/nouveautes" :
             colonne avec style "frise" et animation montee au defilement et en cascade :
                 bloc avec style "version version-recente" :
                     ligne avec style "version-tete" :
-                        texte "4.2.0" sans traduction avec style "version-numero"
+                        texte "4.2.1" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
+                        texte "29 décembre 2026" en anglais "December 29, 2026" avec style "version-date"
+                    deroulant "Détails de la version 4.2.1" en anglais "Version 4.2.1 details" avec ouvert et style "version-detail" :
+                        soustitre "Avant tout : une application à republier" en anglais "First: an app to publish again"
+                        liste :
+                            texte "{accent "Ton application Mac propose la connexion avec Google"} ? Recompile-la avec la 4.2.1 et republie-la : elle pouvait se fermer au retour du navigateur." en anglais "{accent "Does your Mac app offer signing in with Google"}? Compile it again with 4.2.1 and publish it again: it could close when coming back from the browser."
+                        soustitre "Des applications plus légères" en anglais "Lighter apps"
+                        liste :
+                            texte "Une grande application pèse moins sur Mac, iPhone, iPad, Android et Windows. Rien à changer dans ton projet : recompile-le." en anglais "A large app weighs less on Mac, iPhone, iPad, Android and Windows. Nothing to change in your project: compile it again."
+                        soustitre "Corrections" en anglais "Fixes"
+                        liste :
+                            texte "Une application Mac distribuée hors de l’App Store se signe sans le droit « Se connecter avec Apple », qu’Apple y refuse." en anglais "A Mac app distributed outside the App Store is signed without the “Sign in with Apple” right, which Apple refuses there."
+                bloc avec style "version" :
+                    ligne avec style "version-tete" :
+                        texte "4.2.0" sans traduction avec style "version-numero"
                         texte "29 décembre 2026" en anglais "December 29, 2026" avec style "version-date"
                     deroulant "Détails de la version 4.2.0" en anglais "Version 4.2.0 details" avec ouvert et style "version-detail" :
                         soustitre "Avant tout : des projets à remettre en ligne" en anglais "First: projects to put online again"
@@ -368,7 +382,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
         colonne avec style "nouveautes-aside" et animation montee au defilement et en cascade :
             bloc avec style "aside-carte aside-vive" :
                 texte "Version actuelle" en anglais "Current version" avec style "aside-etiquette"
-                texte "4.2.0" sans traduction avec style "aside-version"
+                texte "4.2.1" sans traduction avec style "aside-version"
                 texte "Pour mettre à jour Humalis sur ta machine :" en anglais "To update Humalis on your machine:"
                 ligne avec style "install-command" :
                     texte "npm install -g humalis" sans traduction avec style "install-code"
@@ -379,7 +393,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                 texte "En bref" en anglais "At a glance" avec style "aside-etiquette"
                 ligne avec style "aside-chiffres" :
                     colonne avec style "aside-chiffre" :
-                        texte "5" sans traduction avec style "aside-nombre"
+                        texte "6" sans traduction avec style "aside-nombre"
                         texte "versions" sans traduction
                     colonne avec style "aside-chiffre" :
                         texte "12" sans traduction avec style "aside-nombre"
