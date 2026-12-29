@@ -65,7 +65,7 @@ public static class CollageHumalis
             else return new();
             return new() { FicheDe(chemin) };
         }
-        catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException) { Messages.Afficher("Ce que vous collez n'a pas pu être lu.", "erreur"); return new(); }
+        catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException) { Messages.Afficher("Le fichier n'a pas pu être lu.", "erreur"); return new(); }
     }
 
     private static Fiche FicheDe(string chemin)
