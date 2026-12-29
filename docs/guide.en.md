@@ -4030,6 +4030,16 @@ files), Humalis says so; check it, then remove its line from the lock file to ac
 In a package, `interne fonction …` and `interne type …` (internal) keep a name for the package: the project
 that uses it cannot use that name, and the package can change it without breaking anything.
 
+```humalis
+paquet "prices" version "1.0.0"
+
+interne fonction rounded avec p :
+    rendre arrondi de (p * 100) / 100
+
+fonction price_with_tax avec p :
+    rendre rounded(p * 1,2)
+```
+
 ### A value that may be missing: « ou rien »
 
 A received or returned value that may be missing is written `ou rien` (or nothing): `(client ou rien)`,
@@ -4038,6 +4048,23 @@ too. In a function, an event or a program, it is checked before one of its field
 compiler refuses: read it under `si c est different de rien :`, or leave earlier with `si c est rien :`
 then `rendre`, `refuser` or `arreter`. After `envoyer requete … dans c`, `c` has its value. In the page
 itself, a missing value shows as empty.
+
+```humalis
+type customer :
+    name : texte
+    city : texte
+
+fonction find avec customers (liste de customers) et name (texte) rend customer ou rien :
+    pour chaque c dans customers :
+        si c.name est egal a name :
+            rendre c
+    rendre rien
+
+fonction city_of avec c (customer ou rien) rend texte :
+    si c est rien :
+        rendre "unknown"
+    rendre c.city
+```
 
 ### Whole numbers
 
@@ -4089,6 +4116,11 @@ You can also use `en decimal de` to recover the exact value.
 `(liste de quelque chose) rend la meme chose` (a list of something, returns the same thing) writes a
 function that works for a list of anything and returns the same kind: called with a list of texts, it
 returns a text. `autre chose` (something else) names a second kind.
+
+```humalis
+fonction last_of avec l (liste de quelque chose) rend la meme chose :
+    rendre element (nombre de l) de l
+```
 
 ### A type for every kind: « type boite de quelque chose »
 
@@ -8142,6 +8174,24 @@ comparing sentences, which change with the language. It is `rien` when there was
 server is stopped), or when the error does not come from a server: `si erreur.statut est 429 :`,
 `si erreur.statut est rien :`.
 
+```humalis
+page "order_busy" :
+    variable waiting = faux
+    titre "Order"
+    champ "Name"
+    bouton "Send"
+    quand l'utilisateur clique sur "Send" :
+        essayer :
+            envoyer requete vers "orders" avec champ "Name"
+        si erreur :
+            si erreur.statut est 429 :
+                changer waiting par vrai
+            sinon :
+                afficher erreur "{raison}"
+    si waiting :
+        texte "Many people right now. Try again in a minute."
+```
+
 Without `essayer`, a refused request shows its reason and the rest of the event does not run: never "Order sent"
 after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the
 account actions, on every target.
@@ -8294,8 +8344,37 @@ This sentence exists on Mac and Windows only. If the same page is also used on t
 `se connecter avec champ … et champ …` sends the email and the password. An API may want more ("stay signed in"), a
 second code, or return the session after a sign-up. The request then goes like any other, and
 `ouvrir la session avec reponse` ("open the session with the answer") opens the session that the answer contains:
-`envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" … dans reponse`, then
-`ouvrir la session avec reponse`.
+
+```humalis
+source "api" :
+    adresse "https://api.example.org"
+    session astratra
+
+source "entries" :
+    adresse "https://api.example.org"
+    enveloppe "data"
+    erreur dans "message"
+    donnee opening :
+        token : texte
+        refreshToken : texte
+    route "auth/login" :
+        creer opening
+
+page "sign_in" :
+    variable reponse = rien
+    titre "Sign in"
+    champ email "Email"
+    champ mot de passe "Password"
+    case a cocher "Stay signed in"
+    bouton "Enter"
+    quand l'utilisateur clique sur "Enter" :
+        essayer :
+            envoyer requete vers "auth/login" de la source "entries" avec email = champ "Email" et password = champ "Password" et stay = champ "Stay signed in" dans reponse
+            ouvrir la session avec reponse
+            afficher "Welcome."
+        si erreur :
+            afficher erreur "{raison}"
+```
 
 - The answer carries `token`, and `refreshToken` if the person stays signed in. Declare both in the data type, under
   these names.
@@ -9933,6 +10012,28 @@ Does an API want the content inside JSON? `en base64 de file` gives it as text, 
 `file.type` is only its family (`image`): `envoyer requete vers "files" de la source "api" avec content = en base64 de file`.
 The file is read just before the action, 25 MB at most; a missing or unreadable file stops the event like a refused
 request, or goes to `si erreur`. This is written in an action of an event, not in a condition nor in what the page shows.
+
+```humalis
+source "api" :
+    adresse "https://api.example.com"
+    donnee attachment :
+        name : texte
+        content : texte
+    route "attachments" :
+        creer attachment
+
+page "message" :
+    variable file = rien
+    titre "Attach a file"
+    fichier "Attach" dans file accepte images ou pdf avec maximum 5 Mo
+    bouton "Send"
+    quand l'utilisateur clique sur "Send" :
+        si file n'est pas rien :
+            essayer :
+                envoyer requete vers "attachments" de la source "api" avec name = file.nom et content = en base64 de file
+            si erreur :
+                afficher erreur "{raison}"
+```
 
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.
@@ -12167,7 +12268,28 @@ serveur "boutique" :
 
 ## 35. Recording and cropping media
 
-Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.
+Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans invoice`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.
+
+```humalis
+page "memo" :
+    titre "Memo"
+    variable note = rien
+    variable clip = rien
+    variable invoice = rien
+    variable photo = rien
+    bouton "Audio"
+    quand l'utilisateur clique sur "Audio" :
+        enregistrer audio dans note
+    bouton "Video"
+    quand l'utilisateur clique sur "Video" :
+        enregistrer video dans clip
+    bouton "Document"
+    quand l'utilisateur clique sur "Document" :
+        scanner document dans invoice
+    bouton "Crop"
+    quand l'utilisateur clique sur "Crop" :
+        recadrer photo
+```
 
 Each recording opens a screen with the duration, Start, Stop, playback, Start over, Confirm, and Cancel. By target:
 

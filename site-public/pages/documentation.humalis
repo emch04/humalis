@@ -4678,8 +4678,31 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
         texte "A Humalis package gathers functions and types for several projects. `humalis paquet nouveau dates-fr` creates `paquets/dates-fr/`, with `paquet.humalis` (starting with `paquet "dates-fr" version "1.0.0"`), a `package.json` to publish it on npm, and its guide. A project uses it with `utiliser paquet "dates-fr"`: Humalis looks in `paquets/` next to the project, then in `node_modules/` (after `npm install dates-fr`). `humalis tester paquets/dates-fr` runs its tests."
         texte "`utiliser paquet "dates-fr" version "1.2"` asks for a version: `1.2` accepts 1.2.0, 1.2.1…, `1` any 1.x version, `1.2.3` only that one. `humalis compile` writes `humalis.verrou.json` next to the project: the exact version and fingerprint of each package used. If a package changes later (another version, or its files), Humalis says so; check it, then remove its line from the lock file to accept it."
         texte "In a package, `interne fonction …` and `interne type …` (internal) keep a name for the package: the project that uses it cannot use that name, and the package can change it without breaking anything."
+        code humalis :
+            paquet "prices" version "1.0.0"
+
+            interne fonction rounded avec p :
+                rendre arrondi de (p * 100) / 100
+
+            fonction price_with_tax avec p :
+                rendre rounded(p * 1,2)
         soustitre "A value that may be missing: « ou rien »"
         texte "A received or returned value that may be missing is written `ou rien` (or nothing): `(client ou rien)`, `rend client ou rien`. A variable `= rien`, or filled by a function that `rend … ou rien`, may be missing too. In a function, an event or a program, it is checked before one of its fields is read, otherwise the compiler refuses: read it under `si c est different de rien :`, or leave earlier with `si c est rien :` then `rendre`, `refuser` or `arreter`. After `envoyer requete … dans c`, `c` has its value. In the page itself, a missing value shows as empty."
+        code humalis :
+            type customer :
+                name : texte
+                city : texte
+
+            fonction find avec customers (liste de customers) et name (texte) rend customer ou rien :
+                pour chaque c dans customers :
+                    si c.name est egal a name :
+                        rendre c
+                rendre rien
+
+            fonction city_of avec c (customer ou rien) rend texte :
+                si c est rien :
+                    rendre "unknown"
+                rendre c.city
         soustitre "Whole numbers"
         texte "`(nombre entier)` and `rend nombre entier` expect a number without decimals: a position, a counter. A decimal number written as is is refused at compile time; a computed value is checked at run time, with a message in French. `nombre` stays the everyday number. On iPhone, iPad, Mac, Android and Windows a whole number is a real 64-bit integer (`Int` in Swift, `Long` in Kotlin, `long` in C#): `+`, `-`, `*`, `quotient de` and `reste de` between whole numbers stay exact well beyond 2⁵³, going past the largest integer is an error that says so, and the integer is displayed digit for digit. `/` always gives a decimal number. A value passed to a function is checked by the caller, with the function name in the message. The C target stores it as an integer too; elsewhere it is a number checked to have no decimals, exact up to 2⁵³."
         soustitre "Exact decimals"
@@ -4697,6 +4720,9 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
         texte "Comparisons use the exact values. To use a `nombre` and a `decimal` in the same calculation, convert one of them with `en decimal de` or `en nombre de`. `en decimal de` also accepts text such as `"12,50"`. Display formatting groups thousands and uses a comma as the decimal separator. `en euros` displays two decimal places. In JSON, a decimal is a canonical string with a decimal point, such as `"0.3"`. A slot declared as `decimal` checks and converts the result of `lire json`. You can also use `en decimal de` to recover the exact value."
         soustitre "A function for every kind: « quelque chose »"
         texte "`(liste de quelque chose) rend la meme chose` (a list of something, returns the same thing) writes a function that works for a list of anything and returns the same kind: called with a list of texts, it returns a text. `autre chose` (something else) names a second kind."
+        code humalis :
+            fonction last_of avec l (liste de quelque chose) rend la meme chose :
+                rendre element (nombre de l) de l
         soustitre "A type for every kind: « type boite de quelque chose »"
         texte "A type can also leave a kind to choose: `type boite de quelque chose :`, then fields of type `quelque chose`. Where it is used, the kind is chosen: `boite de nombres` (a box of numbers), `liste de boites de textes`. Created with `boite avec contenu 3 et …`, the value is a box of numbers, and the compiler refuses to give it where a box of texts is expected. `type paire de quelque chose et autre chose :` declares two kinds, chosen in order: `paire de nombres et textes`. A generic type can have several forms and methods: a method that `rend quelque chose` returns the chosen kind."
         code humalis :
@@ -10369,6 +10395,22 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                         afficher erreur "The order was not sent: {raison}"
         texte "`essayer` means \"try\"; inside `si erreur :` (\"if error\"), `raison` says what went wrong. In a form, the fields stay filled in, whatever was tried; only a password is cleared, as soon as the sign-in starts. The error is handled: what follows `essayer` runs, for example `changer en_route par faux`."
         texte "`erreur.statut` gives the status of the refused answer (401, 429, 503…): the page decides what to do without comparing sentences, which change with the language. It is `rien` when there was no answer (the network is down, the server is stopped), or when the error does not come from a server: `si erreur.statut est 429 :`, `si erreur.statut est rien :`."
+        code humalis :
+            page "order_busy" :
+                variable waiting = faux
+                titre "Order"
+                champ "Name"
+                bouton "Send"
+                quand l'utilisateur clique sur "Send" :
+                    essayer :
+                        envoyer requete vers "orders" avec champ "Name"
+                    si erreur :
+                        si erreur.statut est 429 :
+                            changer waiting par vrai
+                        sinon :
+                            afficher erreur "{raison}"
+                si waiting :
+                    texte "Many people right now. Try again in a minute."
         texte "Without `essayer`, a refused request shows its reason and the rest of the event does not run: never \"Order sent\" after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the account actions, on every target."
         liste :
             texte "In a loop, the next rounds are not sent. In `en meme temps`, the other actions finish, then the event stops."
@@ -10467,7 +10509,36 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
             texte "If the person gives up, or waits more than five minutes, it is an error that `essayer` catches. Without `essayer`, a message says it and the event stops."
         texte "This sentence exists on Mac and Windows only. If the same page is also used on the web or on a phone, put it inside `sur macos et windows :`, and keep `se connecter avec google` elsewhere."
         soustitre "A session returned by an existing API"
-        texte "`se connecter avec champ … et champ …` sends the email and the password. An API may want more (\"stay signed in\"), a second code, or return the session after a sign-up. The request then goes like any other, and `ouvrir la session avec reponse` (\"open the session with the answer\") opens the session that the answer contains: `envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" … dans reponse`, then `ouvrir la session avec reponse`."
+        texte "`se connecter avec champ … et champ …` sends the email and the password. An API may want more (\"stay signed in\"), a second code, or return the session after a sign-up. The request then goes like any other, and `ouvrir la session avec reponse` (\"open the session with the answer\") opens the session that the answer contains:"
+        code humalis :
+            source "api" :
+                adresse "https://api.example.org"
+                session astratra
+
+            source "entries" :
+                adresse "https://api.example.org"
+                enveloppe "data"
+                erreur dans "message"
+                donnee opening :
+                    token : texte
+                    refreshToken : texte
+                route "auth/login" :
+                    creer opening
+
+            page "sign_in" :
+                variable reponse = rien
+                titre "Sign in"
+                champ email "Email"
+                champ mot de passe "Password"
+                case a cocher "Stay signed in"
+                bouton "Enter"
+                quand l'utilisateur clique sur "Enter" :
+                    essayer :
+                        envoyer requete vers "auth/login" de la source "entries" avec email = champ "Email" et password = champ "Password" et stay = champ "Stay signed in" dans reponse
+                        ouvrir la session avec reponse
+                        afficher "Welcome."
+                    si erreur :
+                        afficher erreur "{raison}"
         liste :
             texte "The answer carries `token`, and `refreshToken` if the person stays signed in. Declare both in the data type, under these names."
             texte "The session is read again on the server before going on. Without a token, or if the server does not recognise it, the sentence goes to `si erreur`; outside `essayer`, a message is shown and the rest does not run."
@@ -12906,6 +12977,26 @@ page "documentation_25" dans "documentation" adresse "/documentation/choisir-et-
                     texte attachment.nom
         texte "The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`, `envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and `attachment.taille`. On a phone or a tablet, the picture comes from \"Paste\" in the menu that opens on the field, or from the one the keyboard suggests; on a computer, from the shortcut, the menu or a right-click."
         texte "Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for `empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while `file.type` is only its family (`image`): `envoyer requete vers "files" de la source "api" avec content = en base64 de file`. The file is read just before the action, 25 MB at most; a missing or unreadable file stops the event like a refused request, or goes to `si erreur`. This is written in an action of an event, not in a condition nor in what the page shows."
+        code humalis :
+            source "api" :
+                adresse "https://api.example.com"
+                donnee attachment :
+                    name : texte
+                    content : texte
+                route "attachments" :
+                    creer attachment
+
+            page "message" :
+                variable file = rien
+                titre "Attach a file"
+                fichier "Attach" dans file accepte images ou pdf avec maximum 5 Mo
+                bouton "Send"
+                quand l'utilisateur clique sur "Send" :
+                    si file n'est pas rien :
+                        essayer :
+                            envoyer requete vers "attachments" de la source "api" avec name = file.nom et content = en base64 de file
+                        si erreur :
+                            afficher erreur "{raison}"
         texte "`avec icone "photo"` shows the icon alone on the button; the label is still read by screen readers and shown on hover."
         texte "`accepte` knows `images`, `audio`, `videos`, `pdf` and `documents`. For other files, write their extensions in quotes, with their dot: the file is then recognised by its name, and `f.type` gives its extension (`cbz`). Both can be mixed: `accepte images ou ".heic"`. An extension that could carry script (`.svg`, `.html`, `.js`…) is refused."
         code humalis :
@@ -15648,10 +15739,29 @@ page "documentation_34" dans "documentation" adresse "/documentation/capturer-le
 
 page "documentation_35" dans "documentation" adresse "/documentation/enregistrer-et-recadrer-des-medias" :
     apercu :
-        description "Dans un événement, déclarez une variable de fichier avec rien, puis utilisez :" en anglais "Inside an event, declare a file variable with rien, then use enregistrer audio dans note, enregistrer video dans clip, scanner document dans facture, or…"
+        description "Dans un événement, déclarez une variable de fichier avec rien, puis utilisez :" en anglais "Inside an event, declare a file variable with rien, then use enregistrer audio dans note, enregistrer video dans clip, scanner document dans invoice, or…"
     titre "35. Enregistrer et recadrer des médias" en anglais "35. Recording and cropping media"
     si langue est anglais :
-        texte "Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time."
+        texte "Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans invoice`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time."
+        code humalis :
+            page "memo" :
+                titre "Memo"
+                variable note = rien
+                variable clip = rien
+                variable invoice = rien
+                variable photo = rien
+                bouton "Audio"
+                quand l'utilisateur clique sur "Audio" :
+                    enregistrer audio dans note
+                bouton "Video"
+                quand l'utilisateur clique sur "Video" :
+                    enregistrer video dans clip
+                bouton "Document"
+                quand l'utilisateur clique sur "Document" :
+                    scanner document dans invoice
+                bouton "Crop"
+                quand l'utilisateur clique sur "Crop" :
+                    recadrer photo
         texte "Each recording opens a screen with the duration, Start, Stop, playback, Start over, Confirm, and Cancel. By target:"
         liste :
             texte "{accent "Apple"}: sound is an `.m4a` file and video a `.mov` in H.264. The microphone and camera are declared in the project only when used. `scanner document` uses the iPhone and iPad scanner; a Mac has none, so the person picks images or a PDF."
