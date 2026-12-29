@@ -7,10 +7,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { codeDuMessage } from '../src/analyse/codes.js';
 import { verifierOptimPourLaCible } from '../src/cibles/optim-refus.js';
@@ -19,6 +19,7 @@ import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { octetsAEcrire } from '../src/cibles/binaire.js';
 import { dossierCacheOptim, lireHighsWeb } from '../src/cibles/commun/optim-natif.js';
+import { preparerPaquetOrTools } from '../src/cibles/commun/optim-ortools-installer.js';
 import { lireOrToolsWasm, VERSION_ORTOOLS_WASM } from '../src/cibles/commun/optim-ortools-wasm.js';
 import { playwright } from './aide-godot-rendu.js';
 import { BASES, surBase } from './aide-bases.js';
@@ -472,6 +473,10 @@ console.log(JSON.stringify(r));
 `;
 
 describe.each(BASES)('Optimisation Z6 O5 — vrai serveur produit (%s)', (_nom, base) => {
+  // Le moteur de cette machine, préparé ici : l'essai ne compte pas sur ce qu'un autre a laissé dans le cache.
+  let paquet = '';
+  beforeAll(() => { paquet = preparerPaquetOrTools(); }, 600_000);
+
   it('exécute HiGHS (worker_threads) et OR-Tools async, respecte les droits de route, ne bloque pas HTTP et borne la file', () => {
     const { application, diagnostics } = compiler(SOURCE_SERVEUR_OPTIM);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -489,6 +494,7 @@ describe.each(BASES)('Optimisation Z6 O5 — vrai serveur produit (%s)', (_nom, 
     expect(fichiers.has('optim/highs/highs.wasm')).toBe(true);
     expect(fichiers.get('.env.exemple')).toContain('HUMALIS_OPTIM_FILS=');
     ecrireProjet(dossier, fichiers);
+    cpSync(paquet, join(dossier, 'optim', 'ortools', `${process.platform}-${process.arch}`), { recursive: true });
 
     writeFileSync(join(dossier, 'scenario.mjs'), surBase(SCENARIO_SERVEUR, base));
     installerSiBesoin(dossier);

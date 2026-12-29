@@ -155,9 +155,9 @@ function trouverCliOrToolsServeur() {
   const exe = platform() === 'win32' ? 'humalis-ortools-cli.exe' : 'humalis-ortools-cli';
   const ici = dirname(fileURLToPath(import.meta.url));
   const candidats = [
-    join(ici, '..', '..', '..', 'optim', 'ortools', exe),
-    join(ici, '..', '..', 'optim', 'ortools', exe),
-    join(process.cwd(), 'optim', 'ortools', exe),
+    join(ici, '..', '..', '..', 'optim', 'ortools', platform() + '-' + arch(), exe),
+    join(ici, '..', '..', 'optim', 'ortools', platform() + '-' + arch(), exe),
+    join(process.cwd(), 'optim', 'ortools', platform() + '-' + arch(), exe),
   ];
   if (process.env.HUMALIS_ORTOOLS_CLI) candidats.push(process.env.HUMALIS_ORTOOLS_CLI);
   const dossierOr = join(dossierCacheOptimServeur(), 'ortools');
@@ -178,7 +178,37 @@ function trouverCliOrToolsServeur() {
   for (const c of candidats) {
     if (existsSync(c)) return c;
   }
-  throw new Error("le moteur OR-Tools (humalis-ortools-cli) est introuvable sur le serveur.");
+  throw orToolsAbsent("le moteur OR-Tools (humalis-ortools-cli) est introuvable sur le serveur.");
+}
+
+/** Le moteur manque ou ne se lance pas ici : le serveur n'a pas planté, ce calcul est indisponible (503). */
+function orToolsAbsent(message) {
+  return Object.assign(new Error(message), { statut: 503 });
+}
+
+/** Au démarrage : null si OR-Tools répond sur cette machine, sinon ce qui manque et la commande qui l'installe. */
+export async function verifierOrToolsServeur() {
+  let cause;
+  try {
+    const cli = trouverCliOrToolsServeur();
+    cause = await new Promise((fin) => {
+      const enfant = spawn(cli, [], { stdio: ['pipe', 'pipe', 'pipe'], timeout: 30000, killSignal: 'SIGKILL' });
+      let sortie = '';
+      let plainte = '';
+      enfant.stdout.on('data', (m) => { if (sortie.length < 10000) sortie += m; });
+      enfant.stderr.on('data', (m) => { if (plainte.length < 10000) plainte += m; });
+      enfant.on('error', (e) => fin(e.message));
+      enfant.on('close', () => {
+        try { JSON.parse(sortie); fin(null); } catch { fin(plainte.trim().slice(0, 300) || 'aucune réponse'); }
+      });
+      enfant.stdin.on('error', () => {});
+      enfant.stdin.end('{}');
+    });
+  } catch (e) {
+    cause = e.message;
+  }
+  if (cause === null) return null;
+  return "OR-Tools ne répond pas sur cette machine (" + platform() + '-' + arch() + ') : ' + cause + " Les tournées, les emplois du temps et les contraintes logiques répondront 503. Pour l'installer ici, dans le dossier du serveur : npm run ortools";
 }
 
 const CODE_WORKER_HIGHS_SERVEUR = ${JSON.stringify(CODE_WORKER_SERVEUR_HIGHS)};
@@ -235,7 +265,7 @@ function appelerHighsServeur(requete, delaiSec) {
   }));
 }
 
-function appelerOrToolsServeur(requete, delaiSec) {
+export function appelerOrToolsServeur(requete, delaiSec) {
   return executerDansFileOptimServeur(() => new Promise((resolveFn, rejectFn) => {
     const cli = trouverCliOrToolsServeur();
     const debut = performance.now();
@@ -286,17 +316,19 @@ function appelerOrToolsServeur(requete, delaiSec) {
       if (fini) return;
       fini = true;
       clearTimeout(minuteur);
-      rejectFn(new Error("impossible de lancer le moteur OR-Tools : " + err.message));
+      rejectFn(orToolsAbsent("impossible de lancer le moteur OR-Tools : " + err.message));
     });
 
-    enfant.on('close', () => {
+    enfant.on('close', (code) => {
       if (fini) return;
       fini = true;
       clearTimeout(minuteur);
       const brut = Buffer.concat(morceaux).toString('utf8').trim();
       if (!brut) {
         const errTxt = Buffer.concat(erreurs).toString('utf8').trim().slice(0, 200);
-        return rejectFn(new Error("le moteur OR-Tools n'a renvoyé aucune réponse" + (errTxt ? ' (' + errTxt + ')' : '') + '.'));
+        const message = "le moteur OR-Tools n'a renvoyé aucune réponse" + (errTxt ? ' (' + errTxt + ')' : '') + '.';
+        // 126 et 127 : le système n'a pas pu lancer le programme (autre machine, bibliothèque absente).
+        return rejectFn(code === 126 || code === 127 ? orToolsAbsent(message) : new Error(message));
       }
       try {
         const rep = JSON.parse(brut);

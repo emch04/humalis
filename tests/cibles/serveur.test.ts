@@ -10,6 +10,7 @@ const serveur = fichiers.get('src/serveur.ts')!;
 describe('cible serveur — projet produit', () => {
   it('écrit un projet Node complet', () => {
     expect([...fichiers.keys()].sort()).toEqual([
+      '.dockerignore',
       '.env.exemple', '.gitignore', '.humalis-projet', 'LISEZMOI.md',
       'deploiement/Caddyfile', 'deploiement/Dockerfile', 'deploiement/boutique-sauvegarde.service', 'deploiement/boutique-sauvegarde.timer', 'deploiement/boutique.service',
       'humalis-cartes.mjs', 'openapi.json', 'package.json', 'scripts/bases/documents.mjs', 'scripts/bases/mysql.mjs', 'scripts/restaurer.mjs', 'scripts/sauvegarder.mjs', 'scripts/verifier-donnees.mjs',

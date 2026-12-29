@@ -4527,6 +4527,15 @@ serveur "atelier" :
 | Windows (`--cible windows`) | `humalis-optim.dll` toute prête, par P/Invoke (`Task.Run`) | `humalis-ortools.dll` toute prête, par P/Invoke (`Task.Run`) |
 | Site statique (`--statique`), `carte`, `godot`, `ros2` | Refusé (`HUM-4091`) | Refusé (`HUM-4091`) |
 
+**OR-Tools et la machine du serveur** : HiGHS marche partout tel quel. OR-Tools, lui, est un programme propre à chaque système : celui que `humalis compile` met dans `optim/ortools/` vaut pour la machine qui a compilé. Compilé sur un Mac et installé sur un serveur Linux, le projet a besoin du sien :
+
+```sh
+apt-get install g++     # Debian, Ubuntu : le compilateur C++
+npm run ortools         # dans le dossier du serveur, une fois
+```
+
+La commande télécharge la version officielle, vérifie son empreinte SHA-256 et range le programme avec ses bibliothèques dans `optim/ortools/linux-x64/` (ou `linux-arm64`). Ce dossier se copie entre deux machines du même système. L'image de `deploiement/Dockerfile` l'installe toute seule. S'il manque, le serveur le dit au démarrage, et seules les demandes qui l'emploient répondent 503. Alpine n'est pas possible : prends un système à glibc, comme Debian ou Ubuntu.
+
 **Sécurité et plafonds** : avant d'appeler le solveur, Humalis borne le nombre de variables (`HUMALIS_OPTIM_MAX_VARS`, 50 000 sur serveur/web), de contraintes (`HUMALIS_OPTIM_MAX_ROWS`, 100 000), d'arrêts (`HUMALIS_OPTIM_MAX_ARRETS`, 500), de tâches (`HUMALIS_OPTIM_MAX_TACHES`, 2 000) et la taille des fichiers `.lp`/`.mps` (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 Mo, confinés dans `HUMALIS_DOSSIER_MODELES` sur serveur, sans `..` ni liens symboliques sortants).
 
 Voir l'exemple complet « La Boulangerie-Livraison » dans [exemples/optimisation/](../exemples/optimisation/LISEZMOI.md) : [boulangerie-production.humalis](../exemples/optimisation/boulangerie-production.humalis), [boulangerie-tournees.humalis](../exemples/optimisation/boulangerie-tournees.humalis), [boulangerie-atelier.humalis](../exemples/optimisation/boulangerie-atelier.humalis) et [boulangerie.humalis](../exemples/optimisation/boulangerie.humalis), ainsi que les exemples courts [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis) et [atelier.humalis](../exemples/optimisation/atelier.humalis).

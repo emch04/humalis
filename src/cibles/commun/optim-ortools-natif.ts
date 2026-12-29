@@ -23,7 +23,7 @@ import {
 export const VERSION_ORTOOLS = '9.15.6755';
 export const TAG_ORTOOLS = 'v9.15';
 
-interface ArchiveOrTools {
+export interface ArchiveOrTools {
   nomArchive: string;
   dossierExtrait: string;
   url: string;
@@ -44,11 +44,11 @@ const ARCHIVES_ORTOOLS: Record<string, ArchiveOrTools> = {
     sha256: 'd2d36482727520ccaff979eba16f53e6b2cabf40b6fd1126e4d3b34fad2fe851',
   },
   'linux-x64': {
-    nomArchive: `or-tools_amd64_ubuntu-24.04_cpp_v${VERSION_ORTOOLS}.tar.gz`,
-    // L'archive s'appelle « amd64_ubuntu », son dossier « x86_64_Ubuntu ».
-    dossierExtrait: `or-tools_x86_64_Ubuntu-24.04_cpp_v${VERSION_ORTOOLS}`,
-    url: `https://github.com/google/or-tools/releases/download/${TAG_ORTOOLS}/or-tools_amd64_ubuntu-24.04_cpp_v${VERSION_ORTOOLS}.tar.gz`,
-    sha256: '6f389320672cee00b78aacefb2bde33fef0bb988c3b2735573b9fffd1047fbda',
+    // AlmaLinux 8 (glibc 2.28) : la même archive tourne sur Debian, Ubuntu et l'image node:24-slim ; celle d'Ubuntu 24.04, non.
+    nomArchive: `or-tools_x86_64_AlmaLinux-8.10_cpp_v${VERSION_ORTOOLS}.tar.gz`,
+    dossierExtrait: `or-tools_x86_64_AlmaLinux-8.10_cpp_v${VERSION_ORTOOLS}`,
+    url: `https://github.com/google/or-tools/releases/download/${TAG_ORTOOLS}/or-tools_x86_64_AlmaLinux-8.10_cpp_v${VERSION_ORTOOLS}.tar.gz`,
+    sha256: 'c43b473b0d141cee253659e8e9e9f46255b7a5edd3839abe7bf4c42a7910a1e9',
   },
   'linux-arm64': {
     nomArchive: `or-tools_aarch64_AlmaLinux-8.10_cpp_v${VERSION_ORTOOLS}.tar.gz`,
@@ -76,6 +76,9 @@ export interface EnveloppeOrToolsPrete {
 export function archiveOrToolsPlateforme(plat = platform(), architecture = arch()): ArchiveOrTools | undefined {
   return ARCHIVES_ORTOOLS[`${plat}-${architecture}`];
 }
+
+/** Toutes les archives officielles, par système et processeur. */
+export const archivesOrTools = (): Readonly<Record<string, ArchiveOrTools>> => ARCHIVES_ORTOOLS;
 
 /** Cherche une installation native existante d'OR-Tools (`HUMALIS_ORTOOLS_C`, `ORTOOLS_C`, ou le cache Humalis). */
 export function trouverOrToolsNatif(options?: { cache?: string }): InstallationOrToolsNative | undefined {

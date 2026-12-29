@@ -8,6 +8,7 @@ import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { verifierSymboliquePourLaCible } from './cibles/symbolique-refus.js';
 import { lireHighsWeb, preparerHighsAndroidNdk, preparerHighsNpm, preparerHighsXcframework, preparerLibHighsNative, trouverHighsXcframework, trouverLibHighsNative, trouverNdkAndroid } from './cibles/commun/optim-natif.js';
 import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
+import { preparerPaquetOrTools } from './cibles/commun/optim-ortools-installer.js';
 import { lireOrToolsWasm } from './cibles/commun/optim-ortools-wasm.js';
 import {
   lireSymboliqueWasm,
@@ -1669,15 +1670,44 @@ function optimPourLesPages(
   return resultat;
 }
 
-/** HiGHS WASM, fichiers .lp/.mps et exécutable OR-Tools natif pour un serveur produit. */
+/** Le paquet OR-Tools de cette machine, à la place de l'ancien. */
+function copierPaquetOrTools(paquet: string, destination: string): void {
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(dirname(destination), { recursive: true });
+  cpSync(paquet, destination, { recursive: true });
+}
+
+/** OR-Tools de cette machine dans un serveur produit (rien pour « --a-blanc », ni sans tournées ou contraintes logiques). */
+function poserOrTools(paquet: string | undefined, sortie: string): void {
+  if (paquet && !aBlanc) copierPaquetOrTools(paquet, join(sortie, 'optim', 'ortools', `${process.platform}-${process.arch}`));
+}
+
+/** Les moteurs de calcul d'un serveur (optimisation et calcul symbolique) ; null, et l'erreur dite, si l'un ne se prépare pas. */
+function moteursPourLeServeur(
+  serveur: Application['serveurs'][number],
+  chemin: string,
+): { fichiers: { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; symboliqueWeb?: Map<string, Buffer> }; paquetOrTools?: string } | null {
+  const optim = optimPourLeServeur(serveur, chemin);
+  if (optim === null) return null;
+  const { paquetOrTools, ...fichiers } = optim;
+  if (!utiliseSymbolique(serveur)) return { fichiers, paquetOrTools };
+  try {
+    return { fichiers: { ...fichiers, symboliqueWeb: lireSymboliqueWasm({ dire: (m) => console.error(m) }) }, paquetOrTools };
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
+/** HiGHS WASM, fichiers .lp/.mps et OR-Tools de cette machine pour un serveur produit. */
 function optimPourLeServeur(
   serveur: Application['serveurs'][number],
   cheminFichier: string,
-): { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; ortoolsCli?: string } | null {
+): { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; paquetOrTools?: string } | null {
   const aHighs = utiliseHighs(serveur);
   const aOrTools = utiliseOrTools(serveur);
   if (!aHighs && !aOrTools) return {};
-  const resultat: { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; ortoolsCli?: string } = {};
+  const resultat: { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; paquetOrTools?: string } = {};
   if (aHighs) {
     try {
       resultat.highsWeb = lireHighsWeb({ dire: (m) => console.error(m) });
@@ -1688,8 +1718,7 @@ function optimPourLeServeur(
   }
   if (aOrTools) {
     try {
-      const env = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
-      resultat.ortoolsCli = env.binaireCli;
+      resultat.paquetOrTools = preparerPaquetOrTools({ dire: (m) => console.error(m) });
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return null;
@@ -3032,10 +3061,8 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
     writeFileSync(join(dossierSym, 'humalis-symbolique.wasm'), readFileSync(paquetSym.wasm));
   }
   if (!aBlanc && utiliseOrTools([application.programme, application.fonctions])) {
-    const envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
-    const dossierOr = join(sortie, 'ortools');
-    mkdirSync(dossierOr, { recursive: true });
-    cpSync(envOr.binaireCli, join(dossierOr, basename(envOr.binaireCli)));
+    // Le programme et ses bibliothèques : le dossier produit marche aussi sur une autre machine du même système.
+    copierPaquetOrTools(preparerPaquetOrTools({ dire: (m) => console.error(m) }), join(sortie, 'ortools'));
   }
   console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
@@ -3252,36 +3279,19 @@ function compileServeur(application: Application, chemin: string, sortie: string
     return 1;
   }
   if (!dossierLibre(sortie, MARQUE_SERVEUR)) return 1;
-  const optimSrv = optimPourLeServeur(application.serveurs[0], chemin);
-  if (optimSrv === null) return 1;
-  let symSrv: Map<string, Buffer> | undefined;
-  if (utiliseSymbolique(application.serveurs[0])) {
-    try {
-      symSrv = lireSymboliqueWasm({ dire: (m) => console.error(m) });
-    } catch (erreur) {
-      console.error(`Erreur : ${(erreur as Error).message}`);
-      return 1;
-    }
-  }
+  const moteurs = moteursPourLeServeur(application.serveurs[0], chemin);
+  if (moteurs === null) return 1;
   const fichiers = genererProjetServeur(application.serveurs[0], {
     nom: application.serveurs[0].nom,
     source: basename(chemin),
     chemins: cheminsDesPages(application),
     // Les commentaires « # » au-dessus des routes, données et actions décrivent openapi.json.
     textesSources,
-    ...(optimSrv.highsWeb ? { highsWeb: optimSrv.highsWeb } : {}),
-    ...(optimSrv.fichiersModelesOptim ? { fichiersModelesOptim: optimSrv.fichiersModelesOptim } : {}),
-    ...(symSrv ? { symboliqueWeb: symSrv } : {}),
+    ...moteurs.fichiers,
   });
   if (!joindreDonneesDuServeur(application.serveurs[0], chemin, fichiers)) return 1;
   ecrire(sortie, fichiers);
-  if (optimSrv.ortoolsCli) {
-    const destOr = join(sortie, 'optim', 'ortools');
-    mkdirSync(destOr, { recursive: true });
-    const cibleCli = join(destOr, basename(optimSrv.ortoolsCli));
-    writeFileSync(cibleCli, readFileSync(optimSrv.ortoolsCli));
-    chmodSync(cibleCli, 0o755);
-  }
+  poserOrTools(moteurs.paquetOrTools, sortie);
   console.error(`Serveur écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : cd ${sortie} && npm install && npm test && npm run build && npm start (voir LISEZMOI.md)`);
   return 0;
@@ -3310,9 +3320,12 @@ function compileServices(application: Application, chemin: string, sortie: strin
     const marque = join(dossierDe(s.nom), MARQUE_SERVEUR);
     const politiqueParDefaut = politiqueDuDossier(existsSync(marque) ? readFileSync(marque, 'utf8') : undefined);
     if (politiqueParDefaut.politique === 'transition') console.error(`Service « ${s.nom} » : produit avant les signatures hybrides, il passe en transition jusqu'au ${politiqueParDefaut.jusqua} (voir LISEZMOI.md : donner à chaque service ses deux clés).`);
-    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources, politiqueParDefaut });
+    const moteurs = moteursPourLeServeur(s, chemin);
+    if (moteurs === null) return 1;
+    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources, politiqueParDefaut, ...moteurs.fichiers });
     if (!joindreDonneesDuServeur(s, chemin, fichiers)) return 1;
     ecrire(dossierDe(s.nom), fichiers);
+    poserOrTools(moteurs.paquetOrTools, dossierDe(s.nom));
     console.error(`Service « ${s.nom} » écrit dans « ${dossierDe(s.nom)} » (${fichiers.size} fichiers).`);
   }
   if (service === undefined) {

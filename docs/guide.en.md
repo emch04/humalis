@@ -4531,6 +4531,15 @@ serveur "atelier" :
 | Windows (`--cible windows`) | prebuilt `humalis-optim.dll`, via P/Invoke (`Task.Run`) | prebuilt `humalis-ortools.dll`, via P/Invoke (`Task.Run`) |
 | Static site (`--statique`), `carte`, `godot`, `ros2` | Rejected (`HUM-4091`) | Rejected (`HUM-4091`) |
 
+**OR-Tools and the server's machine**: HiGHS runs anywhere as is. OR-Tools is a program built for one system: the one `humalis compile` puts in `optim/ortools/` is for the machine that compiled the project. A project compiled on a Mac and installed on a Linux server needs its own:
+
+```sh
+apt-get install g++     # Debian, Ubuntu: the C++ compiler
+npm run ortools         # in the server's folder, once
+```
+
+The command downloads the official release, checks its SHA-256 digest and stores the program with its libraries in `optim/ortools/linux-x64/` (or `linux-arm64`). That folder can be copied between two machines running the same system. The image in `deploiement/Dockerfile` installs it by itself. If it is missing, the server says so at startup, and only the requests that use it answer 503. Alpine is not possible: use a glibc system such as Debian or Ubuntu.
+
 **Security and bounds**: before invoking any solver, Humalis enforces upper bounds on variables (`HUMALIS_OPTIM_MAX_VARS`, 50,000 on server/web), constraints (`HUMALIS_OPTIM_MAX_ROWS`, 100,000), route stops (`HUMALIS_OPTIM_MAX_ARRETS`, 500), scheduled tasks (`HUMALIS_OPTIM_MAX_TACHES`, 2,000), and `.lp`/`.mps` file size (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 MB, confined to `HUMALIS_DOSSIER_MODELES` on the server, rejecting `..` and escaping symlinks).
 
 See the complete "Bakery & Delivery" example in [exemples/optimisation/](../exemples/optimisation/LISEZMOI.md): [boulangerie-production.humalis](../exemples/optimisation/boulangerie-production.humalis), [boulangerie-tournees.humalis](../exemples/optimisation/boulangerie-tournees.humalis), [boulangerie-atelier.humalis](../exemples/optimisation/boulangerie-atelier.humalis), and [boulangerie.humalis](../exemples/optimisation/boulangerie.humalis), as well as the short examples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis), and [atelier.humalis](../exemples/optimisation/atelier.humalis).
