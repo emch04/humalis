@@ -62,7 +62,8 @@ public sealed partial class StyleDessine
     public double? Opacite, Plan;
     public double Rotation;
     /// <summary>« scale(…) », et son point fixe en pour cent.</summary>
-    public double[]? Echelle, PointFixe;
+    /// <summary>Matrice : « skew(…) », « matrix(…) », en a, b, c, d.</summary>
+    public double[]? Echelle, PointFixe, Matrice;
     public bool Cache, Traverse, DecoupeTexte;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
@@ -161,7 +162,7 @@ public sealed partial class StyleDessine
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
-        Echelle = Deux("ec"); PointFixe = Deux("oo");
+        Echelle = Deux("ec"); PointFixe = Deux("oo"); Matrice = Deux("mt");
         Cache = B("cach"); Traverse = B("pe"); DecoupeTexte = B("bct");
         ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitEpais = N("tde"); TraitTeinte = C("tdc"); TraitGenre = T("tds"); Retrait = N("ti") ?? 0; Equilibre = B("ba"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
@@ -592,10 +593,10 @@ public static class Dessin
                 Panel.SetZIndex(element, plan);
                 (element.GetValue(HoteProperty) as BoiteDessinee)?.Ordonner();
             }
-            if (s.Rotation != 0 || s.Echelle is not null)
+            if (s.Rotation != 0 || s.Echelle is not null || s.Matrice is not null)
             {
                 element.RenderTransformOrigin = s.PointFixe is { } o ? new Point(o[0] / 100, o[1] / 100) : new Point(0.5, 0.5);
-                element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
+                element.RenderTransform = new TransformGroup { Children = { new MatrixTransform(s.Matrice is { } mt ? new Matrix(mt[0], mt[1], mt[2], mt[3], 0, 0) : Matrix.Identity), new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
             }
             else element.ClearValue(UIElement.RenderTransformProperty);
             FiltresEtFusionDessin.ReglerEffetMateriel(element, s, ContexteSuivi.Z);

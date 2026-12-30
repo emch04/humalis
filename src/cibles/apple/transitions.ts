@@ -38,7 +38,7 @@ struct PassageHumalis<Contenu: View>: View {
     }
 
     private var repos: [String: Any] {
-        ["ec": [1,1], "tx": ["p":0], "ty": ["p":0], "ro2":0, "op":1, "ar":[0,0,0,0], "pa":[0,0,0,0], "fo":[["c":[0,0,0,0]]]]
+        ["ec": [1,1], "mt": [1,0,0,1], "tx": ["p":0], "ty": ["p":0], "ro2":0, "op":1, "ar":[0,0,0,0], "pa":[0,0,0,0], "fo":[["c":[0,0,0,0]]]]
     }
     private func valeurs(_ s: StyleHumalis) -> [String: Any] {
         guard let d = try? JSONEncoder().encode(s) else { return [:] }

@@ -138,11 +138,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var tdc: [Double]?, tds: String?, tde: CGFloat?, uo: CGFloat?, ti: CGFloat?, ba: Bool?
     var xs: [String: String]?, ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
-    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
+    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.deforme ? 'mt: [CGFloat]?, ' : ''}${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.deforme ? 'mt, ' : ''}${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -323,6 +323,8 @@ struct StyleHumalis: Codable, Hashable {
     var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
+${css?.deforme ? '    var mt: [CGFloat]? { get { stockage.v.mt } set { ecrire { $0.mt = newValue } } }\n' : ''}    /** Le point fixe d'une taille, d'une rotation ou d'une inclinaison. */
+    var pointFixe: UnitPoint { UnitPoint(x: (oo?[0] ?? 50) / 100, y: (oo?[1] ?? 50) / 100) }
     ${css?.passages.size ? 'var pas: [String: [Double]]? { stockage.v.pas }\n    ' : ''}${css?.contours ? 'var anneau: [Double]? { stockage.v.anneau }\n    ' : ''}${css?.ornementsControles ? 'var ornementsDuControle: [StyleHumalis]? { stockage.v.ornementsDuControle }\n    ' : ''}${css?.selection ? 'var choisiFond: [Double]? { stockage.v.choisiFond }\n    var choisiTexte: [Double]? { stockage.v.choisiTexte }\n    ' : ''}${css?.redimensionnable ? 'var vertical: Bool? { stockage.v.vertical }\n    ' : ''}var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
     var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
@@ -2686,15 +2688,26 @@ ${css?.aDuTexteDecoupe !== false ? '            .modifier(BoiteDecoupeeHumalis(s
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
-            .rotationEffect(.degrees(s.ro2 ?? 0))
-            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
+${css?.deforme ? '            .modifier(InclinaisonHumalis(m: s.mt, fixe: s.pointFixe))\n' : ''}            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: s.pointFixe)
+            .rotationEffect(.degrees(s.ro2 ?? 0), anchor: s.pointFixe)
             .modifier(FiltresEtFusionHumalis(filtres: s.ft, fusion: s.mb, z: z))
             .allowsHitTesting(s.cach != true && s.pe != true)
             .modifier(SourisHumalis(curseur: s.cu, copiable: s.se))
     }
 }
 
-/** « cursor » et « user-select: text » : le curseur de la souris sur Mac, et un texte qui se sélectionne et se copie. */
+${css?.deforme ? `/** « skew(…) », « matrix(…) » : la matrice du CSS (a, b, c, d) autour du point fixe ; le doigt suit la forme inclinée. */
+struct InclinaisonHumalis: GeometryEffect {
+    let m: [CGFloat]?
+    let fixe: UnitPoint
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        guard let m, m.count == 4 else { return ProjectionTransform() }
+        let x = size.width * fixe.x, y = size.height * fixe.y
+        return ProjectionTransform(CGAffineTransform(translationX: -x, y: -y).concatenating(CGAffineTransform(a: m[0], b: m[1], c: m[2], d: m[3], tx: x, ty: y)))
+    }
+}
+
+` : ''}/** « cursor » et « user-select: text » : le curseur de la souris sur Mac, et un texte qui se sélectionne et se copie. */
 struct SourisHumalis: ViewModifier {
     let curseur: String?
     let copiable: Bool

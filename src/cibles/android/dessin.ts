@@ -833,6 +833,16 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
         s.echelle?.let { scaleX = it[0].toFloat(); scaleY = it[1].toFloat() }
         s.pointFixe?.let { transformOrigin = androidx.compose.ui.graphics.TransformOrigin((it[0] / 100).toFloat(), (it[1] / 100).toFloat()) }
     }
+    // Une couche de Compose déplace, tourne et change la taille, sans incliner : la matrice s'applique à la toile, au plus près de l'élément.
+    s.matrice?.let { a ->
+        m = m.drawWithContent {
+            val x0 = size.width * ((s.pointFixe?.get(0) ?: 50.0) / 100).toFloat(); val y0 = size.height * ((s.pointFixe?.get(1) ?: 50.0) / 100).toFloat()
+            val f = androidx.compose.ui.graphics.Matrix()
+            f[0, 0] = a[0].toFloat(); f[0, 1] = a[1].toFloat(); f[1, 0] = a[2].toFloat(); f[1, 1] = a[3].toFloat()
+            f[3, 0] = x0 - a[0].toFloat() * x0 - a[2].toFloat() * y0; f[3, 1] = y0 - a[1].toFloat() * x0 - a[3].toFloat() * y0
+            drawContext.canvas.save(); drawContext.canvas.concat(f); drawContent(); drawContext.canvas.restore()
+        }
+    }
     val vers = s.auDefilement
     val etat = LocalDefilementDessin.current
     // L'échelle, la place et l'opacité suivent le doigt sans refaire la mise en page.

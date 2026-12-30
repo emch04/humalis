@@ -231,6 +231,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     }
     /** « scale(…) », et son point fixe en pour cent. */
     val echelle: DoubleArray? = j.optJSONArray("ec")?.let { doubleArrayOf(it.optDouble(0, 1.0), it.optDouble(1, 1.0)) }
+    /** « skew(…) », « matrix(…) » : a, b, c, d. */
+    val matrice: DoubleArray? = j.optJSONArray("mt")?.let { m -> DoubleArray(4) { m.optDouble(it, if (it % 3 == 0) 1.0 else 0.0) } }
     val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }
     /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
     val transition: TransitionDessin? = j.optJSONObject("tn")?.let { t -> TransitionDessin(t.optDouble("d"), t.optDouble("r", 0.0), t.optJSONArray("c")?.let { c -> FloatArray(4) { i -> c.optDouble(i).toFloat() } } ?: floatArrayOf(0.25f, 0.1f, 0.25f, 1f)) }

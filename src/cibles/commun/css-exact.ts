@@ -9,6 +9,7 @@ import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js
 import { estLaBranche, seCompletent, seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
+import { composer, etapesDeTransform, type EtapeDeTransformation } from './transformation-css.js';
 import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, depuisOklch, enLineaire, enSrgb, hslDepuis, oklabDepuis, oklchDepuis, remplacerCouleursSystemeCss } from './couleurs-css.js';
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
 import { defilementDe } from './fil.js';
@@ -59,7 +60,7 @@ export interface StyleJ {
   /** « -apple-visual-effect: -apple-system-glass-material » : le verre d'Apple, qui répond au doigt (1) ou non (2). */ lg?: number;
   /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels, et ses autres filtres (« saturate », « brightness »…). */ bl?: number; bf?: FiltreJ[];
   /** « filter » et « mix-blend-mode ». */ ft?: FiltreJ[]; mb?: string;
-  tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
+  tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number]; /** « skew(…) », « matrix(…) » : a, b, c, d, au plus près de l'élément. */ mt?: [number, number, number, number];
   /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
   /** « animation » : ses étapes (la part du trajet et le style entier), sa durée, son attente, sa courbe, son nombre de fois (0 : sans fin), son sens, ce qui reste avant et après. */
   ka?: { d: number; r?: number; c?: [number, number, number, number]; n?: number; v?: string; f?: string; e: { p: number; s: StyleJ }[] };
@@ -1407,6 +1408,8 @@ export class CssExact {
   get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":') || json.includes('"bf":')); }
   /** Vrai si un texte découpe le fond de sa boîte (« background-clip: text »). */
   get aDuTexteDecoupe(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bct":true')); }
+  /** Vrai si un style incline un élément ou lui donne une matrice (« skew », « matrix »). */
+  get deforme(): boolean { return [...this.styles.keys()].some((json) => json.includes('"mt":')); }
   /** Vrai si un style rencontré emploie un rayon de flou en direct (« backdrop-filter: blur(…) » ou « filter: blur(…) »). */
   get aDuFlou(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":') || /"ft":\[[^\]]*"b":/.test(json)); }
   /** Vrai si une règle suit le sens du défilement de la page. */
@@ -3862,7 +3865,9 @@ export class CssExact {
       const cote = /^border-(top|right|bottom|left)-/.exec(propriete)?.[1], mots = parEspaces(v);
       if (cote) faire(bords[COTES.indexOf(cote as 'top')]!, v); else quatre(mots)?.forEach((m, i) => faire(bords[i]!, m));
     };
-    const tourne = (v: string) => { const a = angleCss(v.trim()); if (a !== undefined) s.ro2 = arrondir(a); return a !== undefined; };
+    // « translate », « rotate », « scale », puis « transform » : le CSS les applique dans cet ordre, quel que soit celui des règles.
+    const forme: Record<'translate' | 'rotate' | 'scale' | 'transform', EtapeDeTransformation[]> = { translate: [], rotate: [], scale: [], transform: [] };
+    let formeEcrite = '';
     let tailles: string[] | undefined, places: string[] | undefined;
     let cellule = false, placeEnHauteur = '';
     let repetitions: ('r' | 'x' | 'y' | 'n')[] | undefined;
@@ -4163,18 +4168,9 @@ export class CssExact {
           break;
         }
         case 'transform': {
-          delete s.ec;
-          if (v === 'none') { delete s.tx; delete s.ty; delete s.ro2; break; }
-          for (const f of v.matchAll(/([a-zA-Z]+)\(([^)]*)\)/g)) {
-            const a = parVirgules(f[2]);
-            const nom = f[1].toLowerCase();
-            if (nom === 'translate') { const x = lg(a[0]); const y = a[1] ? lg(a[1]) : undefined; if (x) s.tx = x; if (y) s.ty = y; }
-            else if (nom === 'translatex') { const x = lg(a[0]); if (x) s.tx = x; }
-            else if (nom === 'translatey') { const y = lg(a[0]); if (y) s.ty = y; }
-            else if (/^rotate(z)?$/.test(nom)) tourne(a[0]!);
-            else if (/^scale[xy]?$/.test(nom)) { const [x, y = x] = a.map(facteur); if (x !== undefined && y !== undefined) s.ec = nom === 'scalex' ? [x, 1] : nom === 'scaley' ? [1, x] : [x, y]; }
-            else if (!/^-?0[a-z]*$/.test(a.at(-1)!.trim())) dire(`transform: ${v}`, `le dessin déplace, tourne dans le plan et change la taille : « ${f[1]}() » n'est pas repris`);
-          }
+          const { etapes, horsDuPlan } = etapesDeTransform(v, lg, angleCss, facteur);
+          for (const nom of horsDuPlan) dire(`transform: ${v}`, `le dessin déplace, tourne, incline et change la taille dans le plan : « ${nom}() » n'est pas repris`);
+          forme.transform = etapes; formeEcrite = `transform: ${v}`;
           break;
         }
         case 'filter': {
@@ -4208,10 +4204,10 @@ export class CssExact {
           if (this.courant.os === 'ios' || this.courant.os === 'macos') s.lg = /subdued/.test(v) ? 2 : 1;
           break;
         }
-        case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); if (x === undefined || y === undefined) delete s.ec; else s.ec = [x, y]; break; }
-        case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
+        case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); forme.scale = x === undefined || y === undefined ? [] : [{ g: 'e', x, y }]; break; }
+        case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); forme.translate = x || y ? [{ g: 't', x, y }] : []; break; }
         case 'transform-origin': { const o = placeFond(v, ctx); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; pointFixe = [o.x, o.y]; break; }
-        case 'rotate': if (!tourne(v)) delete s.ro2; break;
+        case 'rotate': { const a = angleCss(v.trim()); forme.rotate = a === undefined ? [] : [{ g: 'r', a }]; break; }
         case 'transition': case 'transition-duration': case 'transition-timing-function': case 'transition-delay': case 'transition-property':
           (transitions ??= new Transitions()).lire(p, parVirgules(v).map(x => parEspaces(x.trim())));
           if (this.suitLeDefilement && p !== 'transition-property' && p !== 'transition-delay') { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
@@ -4295,6 +4291,9 @@ export class CssExact {
       if (large !== undefined && haute !== undefined) s.ar[i] = arrondir((Math.min(large, haute) * part) / 100);
       else if ([...this.declareesParLeProjet].some((d) => d.includes('radius') && d.includes(`${part}%`))) this.noter(`border-radius: ${part}%`, 'un arrondi en pour cent se calcule sur une boîte dont la largeur et la hauteur sont données en pixels ; « 50% » marche toujours');
     });
+    const { approche, ...transformation } = composer([...forme.translate, ...forme.rotate, ...forme.scale, ...forme.transform]);
+    Object.assign(s, transformation);
+    if (approche && this.declareesParLeProjet.has(formeEcrite)) this.noter(formeEcrite, 'un déplacement en part de l’élément, écrit après une rotation ou une inclinaison, se fait sans elle ; écris-le avant');
     if (pointFixe?.some((m) => m.p)) {
       if (large && haute) s.oo = pointFixe.map((m, i) => arrondir((m.c ?? 0) + ((m.p ?? 0) * 100) / [large, haute][i]!)) as [number, number];
       else this.noter('transform-origin', 'un point fixe en pixels demande une largeur et une hauteur en pixels ; sinon, donne-le en part de l’élément (« 50% 100% », « bottom »)');
