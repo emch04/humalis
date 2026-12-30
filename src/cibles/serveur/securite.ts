@@ -672,7 +672,12 @@ export function creerSecurite({
   const appareilRecu = (req: Request): unknown => {
     if (estUneApplication(req)) return (req.body as { appareil?: unknown } | undefined)?.appareil;
     const trouve = /(?:^|;\s*)humalis_appareil=([^;]+)/.exec(req.headers.cookie ?? '');
-    return trouve ? decodeURIComponent(trouve[1]!) : undefined;
+    if (!trouve) return undefined;
+    try {
+      return decodeURIComponent(trouve[1]!);
+    } catch {
+      return undefined;
+    }
   };
   /** Le navigateur garde l'appareil dans un cookie que la page ne lit pas ; une application le reçoit pour son trousseau. */
   const rendreAppareil = (req: Request, res: Response, valeur: string | null): { appareil?: string } => {

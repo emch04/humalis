@@ -1711,7 +1711,14 @@ function lireCookies(entete: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
   for (const morceau of (entete ?? '').split(';')) {
     const egal = morceau.indexOf('=');
-    if (egal > 0) cookies[morceau.slice(0, egal).trim()] = decodeURIComponent(morceau.slice(egal + 1).trim());
+    if (egal > 0) {
+      const brut = morceau.slice(egal + 1).trim();
+      try {
+        cookies[morceau.slice(0, egal).trim()] = decodeURIComponent(brut);
+      } catch {
+        cookies[morceau.slice(0, egal).trim()] = brut;
+      }
+    }
   }
   return cookies;
 }
