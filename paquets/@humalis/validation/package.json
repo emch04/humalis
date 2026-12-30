@@ -1,6 +1,6 @@
 {
   "name": "@humalis/validation",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Validations et mise en forme de textes et de nombres pour Humalis.",
   "keywords": [
     "humalis",

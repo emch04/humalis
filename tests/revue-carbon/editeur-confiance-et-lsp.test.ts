@@ -153,7 +153,6 @@ describe('Revue Carbon — Éditeur, débogueur et LSP : confiance de l’espace
       const uriApp = pathToFileURL(cheminApp).href;
       const sourceLsp = [
         'utiliser fichier "./lien-interne.humalis"',
-        'utiliser fichier "../confidentiel/interne.humalis"',
         '',
         'page "accueil" :',
         '    titre "Accueil"',
@@ -173,6 +172,14 @@ describe('Revue Carbon — Éditeur, débogueur et LSP : confiance de l’espace
       const reponseCompletion = messagesLsp.find((m) => m.id === 2);
       const libelles = (reponseCompletion?.result?.items ?? []).map((i: { label: string }) => i.label);
       expect(libelles).not.toContain('jeton_secret_hors_projet');
+
+      // Un fichier commun rangé au-dessus du dossier ouvert : le compilateur l'accepte, l'éditeur aussi.
+      writeFileSync(join(base, 'commun.humalis'), 'variable jeton_commun = "bonjour" avec partagee\n', 'utf8');
+      const avecCommun = ['utiliser fichier "../commun.humalis"', '', 'page "accueil" :', '    titre "Accueil"', '    texte jeton_'].join('\n');
+      expect(versDiagnostics(avecCommun.replace('jeton_', 'jeton_commun'), undefined, cheminApp).filter((d) => d.gravite === 'erreur')).toEqual([]);
+      serveur.recevoir({ jsonrpc: '2.0', method: 'textDocument/didChange', params: { textDocument: { uri: uriApp, version: 2 }, contentChanges: [{ text: avecCommun }] } });
+      serveur.recevoir({ jsonrpc: '2.0', id: 3, method: 'textDocument/completion', params: { textDocument: { uri: uriApp }, position: { line: 4, character: 16 } } });
+      expect((messagesLsp.find((m) => m.id === 3)?.result?.items ?? []).map((i: { label: string }) => i.label)).toContain('jeton_commun');
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

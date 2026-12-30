@@ -19,13 +19,8 @@ const DELAI_MS = 250;
 const lireOuvert = (chemin: string) =>
   vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && d.uri.fsPath === chemin)?.getText();
 
-const racinesEspace = (): string[] =>
-  ((vscode.workspace as { workspaceFolders?: readonly { uri: { scheme: string; fsPath: string } }[] }).workspaceFolders ?? [])
-    .filter((f) => f.uri.scheme === 'file')
-    .map((f) => f.uri.fsPath);
-
 const cheminDe = (document: vscode.TextDocument) => (document.uri.scheme === 'file' ? document.uri.fsPath : undefined);
-const lecteurPour = (chemin?: string) => creerLecteurEditeur(chemin, { lireDisque: lireSurLeDisque, lister: listerSurLeDisque, lireOuvert, racinesEspace: racinesEspace() });
+const lecteurPour = (chemin?: string) => creerLecteurEditeur(chemin, { lireDisque: lireSurLeDisque, lister: listerSurLeDisque, lireOuvert });
 const indexDe = (document: vscode.TextDocument) => {
   const chemin = cheminDe(document);
   const ctx = lecteurPour(chemin);
@@ -84,7 +79,7 @@ export function activate(contexte: vscode.ExtensionContext): void {
   activerDebogage(contexte);
   const collection = vscode.languages.createDiagnosticCollection(LANGAGE);
   const minuteries = new Map<string, ReturnType<typeof setTimeout>>();
-  const verification = verifierAvec(lireSurLeDisque, listerSurLeDisque, { lireOuvert, racinesEspace });
+  const verification = verifierAvec(lireSurLeDisque, listerSurLeDisque, { lireOuvert });
   const aPart = new VerificationAPart(join(__dirname, 'fil-de-verification.js'), ({ source, chemin }) => versDiagnostics(source, verification, chemin));
   contexte.subscriptions.push({ dispose: () => aPart.fermer() });
 
@@ -92,7 +87,7 @@ export function activate(contexte: vscode.ExtensionContext): void {
     if (document.languageId !== LANGAGE) return;
     const { version } = document;
     const ouverts = new Map(vscode.workspace.textDocuments.filter((d) => d.languageId === LANGAGE && d.uri.scheme === 'file').map((d) => [d.uri.fsPath, d.getText()]));
-    aPart.demander(document.uri.toString(), { source: document.getText(), chemin: cheminDe(document), ouverts, racinesEspace: racinesEspace() }, (trouves) => {
+    aPart.demander(document.uri.toString(), { source: document.getText(), chemin: cheminDe(document), ouverts }, (trouves) => {
       // Fermé, ou changé depuis : une autre vérification suit.
       if (!document.isClosed && document.version === version) montrer(document, trouves);
     });

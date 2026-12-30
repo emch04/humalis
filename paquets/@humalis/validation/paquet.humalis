@@ -1,4 +1,4 @@
-paquet "@humalis/validation" version "1.0.0"
+paquet "@humalis/validation" version "1.0.1"
 
 # Validations et mise en forme de textes et de nombres, en Humalis pur.
 # Compatible avec toutes les cibles (web, statique, serveur, Apple, Android, Windows, programme, C).
@@ -125,10 +125,16 @@ fonction est_nom_de_personne avec valeur (texte) rend booleen :
     variable erreur = erreur_de_nom(valeur, "Le nom")
     rendre longueur de erreur est egal a 0
 
-interne fonction est_caractere_local_email avec c (texte) rend booleen :
-    si est_lettre_ascii(c) ou est_chiffre(c) :
+# Une lettre de toute langue qui distingue ses majuscules : « é », « ü », « ж ». Un signe invisible ou un guillemet n'en est pas une.
+interne fonction est_lettre_accentuee avec c (texte) rend booleen :
+    si (minuscules de c) est different de (majuscules de c) :
         rendre vrai
-    si ".+_%-!#$&*=?^|~" contient c :
+    rendre faux
+
+interne fonction est_caractere_local_email avec c (texte) rend booleen :
+    si est_lettre_ascii(c) ou est_chiffre(c) ou est_lettre_accentuee(c) :
+        rendre vrai
+    si ".+_%-!#$&*=?^|~'" contient c :
         rendre vrai
     rendre faux
 
@@ -139,7 +145,7 @@ interne fonction est_etiquette_domaine avec m (texte) rend booleen :
         rendre faux
     pour chaque i de 1 a longueur de m :
         variable c = caractere i de m
-        si non (est_lettre_ascii(c) ou est_chiffre(c) ou c est egal a "-") :
+        si non (est_lettre_ascii(c) ou est_chiffre(c) ou est_lettre_accentuee(c) ou c est egal a "-") :
             rendre faux
     rendre vrai
 
@@ -184,9 +190,9 @@ interne fonction est_ipv4_valide avec morceaux (liste de texte) rend booleen :
     rendre vrai
 
 interne fonction est_caractere_uri_sur avec c (texte) rend booleen :
-    si est_lettre_ascii(c) ou est_chiffre(c) :
+    si est_lettre_ascii(c) ou est_chiffre(c) ou est_lettre_accentuee(c) :
         rendre vrai
-    si "-._~:/?#[]@!$&()*+,;=%" contient c :
+    si "-._~:/?#[]@!$&()*+,;=%'" contient c :
         rendre vrai
     rendre faux
 

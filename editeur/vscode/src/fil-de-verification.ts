@@ -4,14 +4,11 @@ import { lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics } fro
 import type { DemandeDeVerification, ReponseDeVerification } from './verification-a-part.js';
 
 let ouverts = new Map<string, string>();
-let racines: readonly string[] = [];
 const verifier = verifierAvec(lireSurLeDisque, listerSurLeDisque, {
   lireOuvert: (chemin) => ouverts.get(chemin),
-  racinesEspace: () => racines,
 });
 
 parentPort?.on('message', (demande: DemandeDeVerification) => {
   ouverts = demande.ouverts;
-  racines = demande.racinesEspace ?? [];
   parentPort!.postMessage({ numero: demande.numero, diagnostics: versDiagnostics(demande.source, verifier, demande.chemin) } satisfies ReponseDeVerification);
 });

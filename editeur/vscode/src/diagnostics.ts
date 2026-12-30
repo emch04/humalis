@@ -1,5 +1,5 @@
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
 import type { Diagnostic } from '../../../src/analyse/erreurs.js';
 import { creerLecteurProjet } from '../../../src/fichier-au-dessus.js';
 import { compilerProjet, type LecteurMorceau } from '../../../src/fichiers.js';
@@ -38,21 +38,15 @@ export const listerSurLeDisque: Lister = (dossier) => {
   }
 };
 
-function sousRacine(racine: string, cible: string): boolean {
-  const rel = relative(racine, cible);
-  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
-}
-
 export interface OptionsLecteurEditeur {
   lireDisque?: (chemin: string) => string | undefined;
   lister?: Lister;
   lireOuvert?: (chemin: string) => string | undefined;
-  racinesEspace?: readonly string[];
 }
 
 /**
- * Construit pour un document de l'éditeur (VS Code ou LSP) un lecteur confiné au dossier racine de son projet
- * (et, si l'éditeur a ouvert un espace de travail précis, ne remontant pas au-dessus de cet espace).
+ * Construit pour un document de l'éditeur (VS Code ou LSP) un lecteur confiné au dossier racine de son projet, avec la règle du
+ * compilateur : au-dessus du projet, seul un fichier Humalis nommé par le programme se lit (« utiliser fichier "../commun.humalis" »).
  * Lorsqu'un lecteur simulé en mémoire (`lireDisque !== lireSurLeDisque`) est fourni par les tests unitaires, il est
  * conservé tel quel sans accès au disque.
  */
@@ -80,29 +74,7 @@ export function creerLecteurEditeur(
   }
 
   const docAbsolu = resolve(cheminDocument);
-  const borneEspace = options.racinesEspace
-    ?.map((r) => resolve(r))
-    .find((r) => sousRacine(r, docAbsolu));
-  let borneReelle: string | undefined;
-  if (borneEspace) {
-    try { borneReelle = realpathSync(borneEspace); } catch { borneReelle = undefined; }
-  }
-
-  const dansBorneEspace = (cible: string): boolean => {
-    if (!borneEspace) return true;
-    const abs = resolve(cible);
-    if (!sousRacine(borneEspace, abs)) return false;
-    if (!borneReelle) return true;
-    try { return sousRacine(borneReelle, realpathSync(abs)); } catch { return true; }
-  };
-
-  const lirePourPrincipal = (c: string): string | undefined => {
-    if (!dansBorneEspace(c)) return undefined;
-    return lireOuvert?.(c) ?? lireSurLeDisque(c);
-  };
-  const listerConfine: Lister = (d) => (dansBorneEspace(d) ? listerBase(d) : []);
-
-  const racineTrouvee = principalQuiUtilise(cheminDocument, lirePourPrincipal, listerConfine);
+  const racineTrouvee = principalQuiUtilise(cheminDocument, (c) => lireOuvert?.(c) ?? lireDisque(c), listerBase);
   const dossierProjet = dirname(resolve(racineTrouvee ?? cheminDocument));
   const lecteurProjet = creerLecteurProjet(dossierProjet);
 
@@ -112,7 +84,7 @@ export function creerLecteurEditeur(
       const ouvertDoc = lireOuvert?.(c) ?? lireOuvert?.(abs);
       if (ouvertDoc !== undefined) return ouvertDoc;
     }
-    const reel = lecteurProjet.resoudreAutorise(c, dansBorneEspace(c));
+    const reel = lecteurProjet.resoudreAutorise(c);
     if (!reel) return undefined;
     const ouvert = lireOuvert?.(c) ?? lireOuvert?.(abs) ?? (reel !== abs ? lireOuvert?.(reel) : undefined);
     if (ouvert !== undefined) return ouvert;
@@ -123,7 +95,7 @@ export function creerLecteurEditeur(
     racineProjet: racineTrouvee,
     lire: lireConfine,
     lireMorceau: lecteurProjet.lireMorceau,
-    lister: listerConfine,
+    lister: listerBase,
   };
 }
 
@@ -160,13 +132,12 @@ function diagnosticsDuProjet(racine: string, lire: (chemin: string) => string | 
 export const verifierAvec = (
   lire: (chemin: string) => string | undefined,
   lister: Lister = listerSurLeDisque,
-  options?: { lireOuvert?: (chemin: string) => string | undefined; racinesEspace?: () => readonly string[] },
+  options?: { lireOuvert?: (chemin: string) => string | undefined },
 ): Verification => (source, chemin) => {
   const contexte = creerLecteurEditeur(chemin, {
     lireDisque: lire,
     lister,
     lireOuvert: options?.lireOuvert,
-    racinesEspace: options?.racinesEspace?.(),
   });
   const racine = contexte.racineProjet;
   if (racine !== undefined && chemin !== undefined) {

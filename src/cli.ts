@@ -414,6 +414,12 @@ function verifierVerrou(chemin: string, resultat: ReturnType<typeof compilerProj
       change = true;
       continue;
     }
+    // Un verrou d'avant la 4.2.1 : ses fichiers Humalis sont les mêmes, l'empreinte complète prend la place de l'ancienne.
+    if (garde.version === paquet.version && garde.empreinte && paquet.empreinte && garde.empreinte === paquet.empreinteAvant && garde.empreinte !== paquet.empreinte) {
+      verrou[paquet.nom] = { version: paquet.version, empreinte: paquet.empreinte };
+      change = true;
+      continue;
+    }
     if (garde.version !== paquet.version || (garde.empreinte && paquet.empreinte && garde.empreinte !== paquet.empreinte)) {
       const quoi = garde.version !== paquet.version ? `de la version ${garde.version} à la ${paquet.version}` : `sans changer de version (${paquet.version}), ses fichiers ont changé`;
       resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `le paquet « ${paquet.nom} » a changé depuis humalis.verrou.json, ${quoi}. Vérifiez ce changement, puis retirez sa ligne du verrou pour l'accepter.` });

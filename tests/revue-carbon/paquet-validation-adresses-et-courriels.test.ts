@@ -46,10 +46,13 @@ describe('Revue Carbon — @humalis/validation : est_email et est_adresse_web fa
       'afficher est_email("camille@b<svg>.fr")',
       'afficher est_email("a\\"onclick=alert(1)@exemple.fr")',
       'afficher est_email("admin@127.0.0.1/../../etc.fr")',
-      'afficher est_email("camille\'injection@exemple.fr")',
+      'afficher est_email("camille\u202e@exemple.fr")',
       'afficher est_email("prenom.nom+liste@sous-domaine.exemple.co.uk")',
+      // Des adresses valables qui étaient acceptées et doivent le rester.
+      'afficher est_email("camille.o\'brien@exemple.fr")',
+      'afficher est_email("contact@école.fr")',
     ]);
-    expect(lignes).toEqual(['faux', 'faux', 'faux', 'faux', 'faux', 'vrai']);
+    expect(lignes).toEqual(['faux', 'faux', 'faux', 'faux', 'faux', 'vrai', 'vrai', 'vrai']);
   });
 
   it('est_adresse_web refuse l’usurpation d’hôte par @, les antislashs, # sur hôte invalide, ports invalides et injections HTML', () => {
@@ -64,7 +67,8 @@ describe('Revue Carbon — @humalis/validation : est_email et est_adresse_web fa
       'afficher est_adresse_web("https://humalis.dev/guide?page=2&tri=nom#installation")',
       'afficher est_adresse_web("http://localhost:3000/api/sante")',
       'afficher est_adresse_web("http://127.0.0.1:8080/api")',
+      'afficher est_adresse_web("https://exemple.fr/été/l\'atelier")',
     ]);
-    expect(lignes).toEqual(['faux', 'faux', 'faux', 'faux', 'faux', 'faux', 'faux', 'vrai', 'vrai', 'vrai']);
+    expect(lignes).toEqual(['faux', 'faux', 'faux', 'faux', 'faux', 'faux', 'faux', 'vrai', 'vrai', 'vrai', 'vrai']);
   });
 });

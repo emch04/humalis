@@ -122,7 +122,6 @@ export class ServeurLangage {
    */
   private survolEnTexte = false;
   private symbolesAPlat = false;
-  private racinesEspace: string[] = [];
 
   private garder(uri: string, texte: string): void {
     if (texte.includes('\r\n')) this.finsWindows.add(uri);
@@ -152,7 +151,6 @@ export class ServeurLangage {
       lireDisque: this.lireDisque,
       lister: listerSurLeDisque,
       lireOuvert: this.lireOuvert,
-      racinesEspace: this.racinesEspace,
     });
   }
 
@@ -204,21 +202,6 @@ export class ServeurLangage {
   private traiter(method: string, params: any): unknown {
     switch (method) {
       case 'initialize': {
-        const racines = new Set<string>();
-        if (typeof params?.rootUri === 'string') {
-          const r = cheminDe(params.rootUri);
-          if (r) racines.add(r);
-        }
-        if (typeof params?.rootPath === 'string' && params.rootPath) racines.add(params.rootPath);
-        if (Array.isArray(params?.workspaceFolders)) {
-          for (const dossier of params.workspaceFolders) {
-            if (typeof dossier?.uri === 'string') {
-              const r = cheminDe(dossier.uri);
-              if (r) racines.add(r);
-            }
-          }
-        }
-        this.racinesEspace = [...racines];
         const capacites = params?.capabilities?.textDocument;
         const formats: unknown = capacites?.hover?.contentFormat;
         this.survolEnTexte = Array.isArray(formats) && formats.length > 0 && !formats.includes('markdown');
@@ -336,7 +319,6 @@ export class ServeurLangage {
     const lignes = texte.split('\n');
     const verifier = verifierAvec(this.lireDisque, listerSurLeDisque, {
       lireOuvert: this.lireOuvert,
-      racinesEspace: () => this.racinesEspace,
     });
     const diagnostics = versDiagnostics(texte, verifier, cheminDe(uri)).map((d) => {
       const index = Math.max(0, Math.min(d.ligne - 1, lignes.length - 1));

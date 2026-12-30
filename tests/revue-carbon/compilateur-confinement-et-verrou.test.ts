@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -257,5 +258,19 @@ describe('C21 — Confinement des fichiers, liens symboliques et verrou de paque
     writeFileSync(join(projet2, 'paquets', 'tarifs', 'natif.c'), 'double doubler_c(double x) { return x * 99.0; }\n');
     const rCompile2 = lancerCli(['compile', join(projet2, 'app.humalis'), '--cible', 'c', '--sans-construire', '--sortie', join(racine, 'sortie-c3')]);
     expect(rCompile2.stderr).toContain('le paquet « tarifs » a changé depuis humalis.verrou.json');
+
+    // Un verrou écrit par une version jusqu'à la 4.2.0 (empreinte des seuls fichiers Humalis) reste juste : pas de fausse alerte, et
+    // l'empreinte complète prend sa place. Un paquet changé depuis est toujours signalé.
+    const verrouDeux = join(projet2, 'humalis.verrou.json');
+    const sha = (nom: string) => 'sha256-' + createHash('sha256').update(readFileSync(join(projet2, 'paquets', nom, 'paquet.humalis'), 'utf8')).digest('base64');
+    writeFileSync(verrouDeux, JSON.stringify({ constructor: { version: '1.0.0', empreinte: sha('constructor') }, tarifs: { version: '1.0.0', empreinte: sha('tarifs') } }));
+    const compiler2 = (n: string) => lancerCli(['compile', join(projet2, 'app.humalis'), '--cible', 'c', '--sans-construire', '--sortie', join(racine, n)]);
+    expect(compiler2('sortie-c4').stderr).not.toContain('a changé depuis');
+    const repris = JSON.parse(readFileSync(verrouDeux, 'utf8')) as Record<string, { empreinte?: string }>;
+    expect(repris.tarifs!.empreinte).not.toBe(sha('tarifs'));
+    writeFileSync(join(projet2, 'paquets', 'tarifs', 'natif.c'), 'double doubler_c(double x) { return x * 7.0; }\n');
+    expect(compiler2('sortie-c5').stderr).toContain('le paquet « tarifs » a changé depuis');
+    writeFileSync(verrouDeux, JSON.stringify({ tarifs: { version: '1.0.0', empreinte: sha('constructor') } }));
+    expect(compiler2('sortie-c6').stderr).toContain('le paquet « tarifs » a changé depuis');
   }, 60_000);
 });

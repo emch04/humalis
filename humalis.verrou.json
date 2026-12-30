@@ -1,14 +1,14 @@
 {
   "@humalis/validation": {
-    "version": "1.0.0",
-    "empreinte": "sha256-FcasDhovR/b+Jm+0huFnrSNDiX4sJIlEuev12TAFfxs="
+    "version": "1.0.1",
+    "empreinte": "sha256-oFDlo/yoYnHkZLFQqG/f3DwLH/r3QasQrxZWBFsi8Zo="
   },
   "@humalis/calcul": {
     "version": "1.0.0",
-    "empreinte": "sha256-WwZDZIbKQEec6EJ4ExWVd8E7V9ZnIPDg56oQraICECQ="
+    "empreinte": "sha256-CjIQCCLjv7wHFbxtL6viNCmz7lI9MJhWMSPCtjLuYTg="
   },
   "@humalis/robotique": {
     "version": "2.0.0",
-    "empreinte": "sha256-dyVYaC0VFOM+zcF+GExn2UuNGs2EZaroLcuTEZd0Rnk="
+    "empreinte": "sha256-OKF8qwxPBBZDBmTjhwv2aIg41ox41E0x1JntOp2eSWQ="
   }
 }

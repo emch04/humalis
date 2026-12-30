@@ -33,8 +33,11 @@ export interface ResultatCompilation {
   fichiers?: string[];
   /** Les textes Humalis, dans le même ordre que les fichiers et leurs décalages de ligne. */
   textesSources?: string[];
-  /** Les paquets Humalis employés : leur version écrite et l'empreinte de leurs fichiers (pour humalis.verrou.json). */
-  paquets?: { nom: string; version: string; empreinte?: string }[];
+  /**
+   * Les paquets Humalis employés : leur version écrite et l'empreinte de leurs fichiers (pour humalis.verrou.json). « empreinteAvant » :
+   * celle qu'écrivaient les versions jusqu'à la 4.2.0, sur les seuls fichiers Humalis ; un verrou qui la porte est encore juste.
+   */
+  paquets?: { nom: string; version: string; empreinte?: string; empreinteAvant?: string }[];
 }
 
 /** « version "1.2" » demandée : 1.2.x convient ; « 1 » : 1.x.x ; « 1.2.3 » : celle-là seulement. */
@@ -146,7 +149,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et les morceaux hachés de chaque paquet. */
   const paquetDuFichier: string[] = [];
   const dossiersDesPaquets = new Map<string, string>();
-  const textesDesPaquets = new Map<string, { version: string; textes: string[] }>();
+  const textesDesPaquets = new Map<string, { version: string; textes: string[]; sources: string[] }>();
   const paquetDeLObjet = new WeakMap<object, string>();
   const ajouterMorceauPaquet = (paquet: string, etiquette: string, contenu: string): void => {
     if (!paquet) return;
@@ -168,6 +171,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     if (paquet) {
       const racinePaquet = dossiersDesPaquets.get(paquet) ?? dossier(chemin);
       ajouterMorceauPaquet(paquet, relatif(racinePaquet, chemin) || nomFichier(chemin), source);
+      textesDesPaquets.get(paquet)?.sources.push(source);
     }
     let programme: Programme;
     try {
@@ -334,7 +338,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `le paquet « ${paquet.nom} » trouvé (${nomDe(cible)}) est en version ${entete[2]} ; ce projet demande la version ${paquet.version}${paquet.version.split('.').length < 3 ? '.x' : ''}. Installez une version qui convient, ou changez « version "${paquet.version}" ».` });
         continue;
       }
-      textesDesPaquets.set(paquet.nom, { version: entete[2]!, textes: [] });
+      textesDesPaquets.set(paquet.nom, { version: entete[2]!, textes: [], sources: [] });
       dossiersDesPaquets.set(paquet.nom, dossier(cible));
       charger(cible, texte, paquet.nom);
     }
@@ -369,9 +373,9 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
 
   verifierInternes(programmes, paquetDuFichier, diagnostics);
   const fin = (): ResultatCompilation => {
-    const paquets = [...textesDesPaquets].map(([nom, { version, textes }]) => {
-      const empreinte = empreinteDe(textes.join('\n'));
-      return { nom, version, ...(empreinte ? { empreinte } : {}) };
+    const paquets = [...textesDesPaquets].map(([nom, { version, textes, sources }]) => {
+      const empreinte = empreinteDe(textes.join('\n')), empreinteAvant = empreinteDe(sources.join('\n'));
+      return { nom, version, ...(empreinte ? { empreinte } : {}), ...(empreinteAvant ? { empreinteAvant } : {}) };
     });
     return {
       diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
