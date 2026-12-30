@@ -177,6 +177,8 @@ public sealed partial class StyleDessine
     public double? Fg, Fs, Rt;
     /// <summary>« display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas.</summary>
     public double[]? Espaces;
+    /// <summary>À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas.</summary>
+    public int Papier;
     public bool Joints, ColonnesFixes, EnBas;
     /// <summary>L'épaisseur des quatre bords.</summary>
     public double[] BordsEp = new double[4];
@@ -226,7 +228,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
-            Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
+            Papier = E("pj") ?? 0, Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
             Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
         };
         if (j.TryGetProperty("bd", out var bords))

@@ -207,6 +207,14 @@ private struct SurLePapierHumalis: ViewModifier {
 }
 
 #if os(macOS)
+/** « Fichier », « Imprimer… » (⌘P) : la page affichée. */
+struct CommandeImprimerHumalis: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .printItem) {
+            Button("Imprimer…") { Task { await ImpressionHumalis.commune.imprimer(NSApplication.shared.keyWindow?.title ?? "") } }.keyboardShortcut("p", modifiers: .command)
+        }
+    }
+}
 /** Une vue vide derrière la page : elle retrouve la couche où SwiftUI l'a dessinée. */
 @MainActor final class VueDeRepereHumalis: NSView {
     var visible: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor && enclosingScrollView.map { !$0.visibleRect.isEmpty } ?? false }
@@ -243,4 +251,264 @@ private struct RepereDeLaPageHumalis: UIViewRepresentable {
     func updateUIView(_ v: VueDeRepereHumalis, context: Context) {}
 }
 #endif
+`;
+
+export const IMPRESSION_KT = String.raw`
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfDocument
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
+import android.view.PixelCopy
+import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import java.io.FileOutputStream
+import java.lang.ref.WeakReference
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+${FEUILLES_KT}
+/** L'impression de la page affichée. Elle prend un instant la largeur du papier, puis revient ; la personne garde son image sous les yeux. */
+internal object ImpressionHumalis {
+    /** La place du papier, en pixels du CSS, le temps de tirer la page ; rien : la page est à l'écran. */
+    var papier by mutableStateOf<Size?>(null)
+        private set
+    var cliche by mutableStateOf<ImageBitmap?>(null)
+        private set
+    /** La page affichée : sa boîte, ce qu'elle dessine, et sa vue. */
+    var racine: NoeudBoite? = null
+    var calque: GraphicsLayer? = null
+    var vue: WeakReference<View>? = null
+    private var enCours = false
+
+    /** Ce qui ne se coupe pas, et où commence une feuille neuve ; en pixels de l'écran. */
+    private class Reperes { val entiers = mutableListOf<BandeDeFeuille>(); val sauts = mutableListOf<Double>(); var bas = 0.0 }
+    private fun reperer(n: ElementDessin, y: Double, r: Reperes) {
+        val c = (n as? NoeudDessin)?.cadre ?: return
+        val haut = y + c.y
+        val bas = haut + c.h
+        if (c.h <= 0.5 || c.l <= 0.5) return
+        val saut = n.style?.papier ?: 0
+        if (saut and 1 != 0) r.sauts += haut
+        if (saut and 2 != 0) r.sauts += bas
+        val entier = saut and 4 != 0 || n.style?.d == "rangee"
+        if (entier) r.entiers += BandeDeFeuille(haut, bas)
+        r.bas = maxOf(r.bas, bas)
+        val dedans = n.cellules()
+        val lignes = n.lignesDuTexte()
+        if (lignes != null) for ((de, a) in lignes) r.entiers += BandeDeFeuille(haut + de, haut + a)
+        else if (dedans.isEmpty() && !entier) r.entiers += BandeDeFeuille(haut, bas)
+        for (e in dedans) reperer(e, haut, r)
+    }
+
+    private suspend fun photo(vue: View): ImageBitmap? {
+        val fenetre = activite(vue.context)?.window ?: return null
+        val image = Bitmap.createBitmap(maxOf(1, vue.width), maxOf(1, vue.height), Bitmap.Config.ARGB_8888)
+        val ou = IntArray(2).also { vue.getLocationInWindow(it) }
+        val faite = suspendCancellableCoroutine { suite ->
+            try { PixelCopy.request(fenetre, android.graphics.Rect(ou[0], ou[1], ou[0] + vue.width, ou[1] + vue.height), image, { suite.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper())) }
+            catch (e: IllegalArgumentException) { suite.resume(false) }
+        }
+        return if (faite) image.asImageBitmap() else null
+    }
+
+    fun activite(c: Context?): Activity? = when (c) { is Activity -> c; is ContextWrapper -> activite(c.baseContext); else -> null }
+
+    /** La page affichée en PDF, sur des feuilles de cette taille, en points d'imprimeur. Rien : aucune page à imprimer. */
+    suspend fun pdf(large: Int, haute: Int): PdfDocument? {
+        val vue = vue?.get() ?: return null
+        if (enCours || racine == null) return null
+        enCours = true
+        // La marge d'un navigateur, un peu plus d'un centimètre ; un pixel du CSS vaut trois quarts de point.
+        val marge = 30f
+        val place = Size((large - 2 * marge) / 0.75f, (haute - 2 * marge) / 0.75f)
+        try {
+            cliche = photo(vue)
+            papier = place
+            // La page se place, puis ses images et ses textes se dessinent.
+            delay(400)
+            val r = Reperes()
+            val densite = vue.resources.displayMetrics.density
+            for (e in racine?.cellules().orEmpty()) reperer(e, 0.0, r)
+            val dessin = calque ?: return null
+            val document = PdfDocument()
+            decouperEnFeuilles(r.bas, place.height * densite.toDouble(), r.entiers, r.sauts).forEachIndexed { i, b ->
+                val feuille = document.startPage(PdfDocument.PageInfo.Builder(large, haute, i + 1).create())
+                val c = feuille.canvas
+                c.translate(marge, marge)
+                c.scale(0.75f / densite, 0.75f / densite)
+                c.clipRect(0f, 0f, place.width * densite, (b.a - b.de).toFloat())
+                c.translate(0f, -b.de.toFloat())
+                CanvasDrawScope().draw(Density(densite), LayoutDirection.Ltr, Canvas(c), Size(place.width * densite, r.bas.toFloat())) { drawLayer(dessin) }
+                document.finishPage(feuille)
+            }
+            return document
+        } finally {
+            papier = null
+            cliche = null
+            enCours = false
+        }
+    }
+
+    fun imprimer(titre: String) {
+        val activite = activite(vue?.get()?.context) ?: return
+        val service = activite.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
+        service.print(titre, Feuilles(titre), PrintAttributes.Builder().setMinMargins(PrintAttributes.Margins.NO_MARGINS).build())
+    }
+
+    /** Android demande la page à chaque papier que la personne choisit. */
+    private class Feuilles(private val titre: String) : PrintDocumentAdapter() {
+        private val portee = CoroutineScope(Dispatchers.Main)
+        private var travail: Job? = null
+        private var document: PdfDocument? = null
+
+        override fun onLayout(avant: PrintAttributes?, voulus: PrintAttributes, annulation: CancellationSignal, reponse: LayoutResultCallback, options: Bundle?) {
+            travail?.cancel()
+            travail = portee.launch {
+                val papier = voulus.mediaSize ?: PrintAttributes.MediaSize.ISO_A4
+                val neuf = pdf(papier.widthMils * 72 / 1000, papier.heightMils * 72 / 1000)
+                if (annulation.isCanceled) { neuf?.close(); reponse.onLayoutCancelled(); return@launch }
+                if (neuf == null) { reponse.onLayoutFailed(null); return@launch }
+                document?.close()
+                document = neuf
+                reponse.onLayoutFinished(PrintDocumentInfo.Builder(titre.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_") + ".pdf").setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(neuf.pages.size).build(), avant != voulus)
+            }
+        }
+
+        override fun onWrite(pages: Array<out PageRange>, sortie: ParcelFileDescriptor, annulation: CancellationSignal, reponse: WriteResultCallback) {
+            try {
+                FileOutputStream(sortie.fileDescriptor).use { document?.writeTo(it) }
+                reponse.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+            } catch (e: java.io.IOException) { reponse.onWriteFailed(e.message) }
+        }
+
+        override fun onFinish() { travail?.cancel(); document?.close(); document = null }
+    }
+}
+`;
+
+export const IMPRESSION_CS = String.raw`// Produit par Humalis : l'impression d'une page dessinée.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace Humalis;
+${FEUILLES_CS}
+/// <summary>L'impression de la page affichée. Elle prend un instant la largeur du papier, puis revient ; tout se passe avant l'image suivante.</summary>
+public static class ImpressionHumalis
+{
+    /// <summary>La marge d'un navigateur : un centimètre.</summary>
+    private const double Marge = 38;
+
+    public static void Imprimer(string titre)
+    {
+        if (FenetrePrincipale.Courante is not { } fenetre || Page(fenetre) is not { } page) return;
+        var choix = new PrintDialog();
+        if (choix.ShowDialog() != true) return;
+        var feuille = new Size(choix.PrintableAreaWidth, choix.PrintableAreaHeight);
+        page.SurPapier(new Size(Math.Max(100, feuille.Width - 2 * Marge), Math.Max(100, feuille.Height - 2 * Marge)), racine => choix.PrintDocument(new Feuilles(racine, feuille), titre));
+    }
+
+    /// <summary>La page dessinée visible, s'il y en a une.</summary>
+    private static PageDessinee? Page(DependencyObject d)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var e = VisualTreeHelper.GetChild(d, i);
+            if (e is PageDessinee { IsVisible: true } p) return p;
+            if (Page(e) is { } dedans) return dedans;
+        }
+        return null;
+    }
+
+    /// <summary>Les feuilles d'une page : chacune en montre une bande, en traits et en lettres, pas en image.</summary>
+    internal sealed class Feuilles : DocumentPaginator
+    {
+        private readonly FrameworkElement racine;
+        private readonly List<(double De, double A)> bandes;
+        public Feuilles(FrameworkElement racine, Size feuille)
+        {
+            this.racine = racine;
+            PageSize = feuille;
+            var entiers = new List<(double, double)>();
+            var sauts = new List<double>();
+            double bas = 0;
+            Reperer(racine, entiers, sauts, ref bas);
+            bandes = FeuillesHumalis.Decouper(bas, feuille.Height - 2 * Marge, entiers, sauts);
+        }
+
+        /// <summary>Ce qui ne se coupe pas (une rangée, une ligne de texte, une image), et où commence une feuille neuve.</summary>
+        private void Reperer(DependencyObject d, List<(double, double)> entiers, List<double> sauts, ref double bas)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                if (VisualTreeHelper.GetChild(d, i) is not UIElement { IsVisible: true } e || e.RenderSize is not { Width: > 0.5, Height: > 0.5 } taille) continue;
+                var haut = e.TransformToAncestor(racine).Transform(default).Y;
+                var fin = haut + taille.Height;
+                var s = Dessin.StyleDe(e);
+                if (e == racine || VisualTreeHelper.GetParent(e) == racine) { Reperer(e, entiers, sauts, ref bas); continue; }
+                bas = Math.Max(bas, fin);
+                if ((s?.Papier & 1) == 1) sauts.Add(haut);
+                if ((s?.Papier & 2) == 2) sauts.Add(fin);
+                if ((s?.Papier & 4) == 4 || s?.D == "rangee") { entiers.Add((haut, fin)); continue; }
+                if (e is TexteDessine t)
+                {
+                    var ligne = TexteDessine.HauteurDeLigne(t.Allure, Dessin.Contexte.Z);
+                    var lignes = Math.Max(1, (int)Math.Round(taille.Height / Math.Max(1, ligne)));
+                    for (var k = 0; k < lignes; k++) entiers.Add((haut + k * taille.Height / lignes, haut + (k + 1) * taille.Height / lignes));
+                }
+                else if (VisualTreeHelper.GetChildrenCount(e) == 0) entiers.Add((haut, fin));
+                else Reperer(e, entiers, sauts, ref bas);
+            }
+        }
+
+        public override DocumentPage GetPage(int numero)
+        {
+            var (de, a) = bandes[numero];
+            var dessin = new DrawingVisual();
+            using (var dc = dessin.RenderOpen())
+            {
+                var large = racine.RenderSize.Width;
+                var place = new Rect(Marge, Marge, large, a - de);
+                dc.PushClip(new RectangleGeometry(place));
+                dc.DrawRectangle(new VisualBrush(racine) { Viewbox = new Rect(0, de, large, a - de), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, place);
+                dc.Pop();
+            }
+            return new DocumentPage(dessin, PageSize, new Rect(PageSize), new Rect(PageSize));
+        }
+        public override bool IsPageCountValid => true;
+        public override int PageCount => bandes.Count;
+        public override Size PageSize { get; set; }
+        public override IDocumentPaginatorSource? Source => null;
+    }
+}
 `;

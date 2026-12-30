@@ -221,6 +221,8 @@ internal abstract class NoeudDessin : ElementDessin {
     /** Lu pendant la mise en page : il change quand l'élément est à mesurer de nouveau. */
     val tour = mutableIntStateOf(0)
     open fun oublier() {}
+    /** Le haut et le bas de chaque ligne d'un texte, pour le papier ; rien : ce n'est pas un texte. */
+    open fun lignesDuTexte(): List<Pair<Double, Double>>? = null
     override fun contenir(largeur: Double?) {}
 
     /** L'élément a changé : lui, et les boîtes qui le contiennent, se mesurent de nouveau. */
@@ -412,6 +414,7 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
     var pose: TextLayoutResult? by mutableStateOf(null)
 
     override fun oublier() { coupes.clear(); plusLongMot = -1.0 }
+    override fun lignesDuTexte() = pose?.let { t -> (0 until t.lineCount).map { t.getLineTop(it).toDouble() to t.getLineBottom(it).toDouble() } }
     private fun couper(l: Double?): TextLayoutResult {
         // Comme dans un navigateur : un mot plus long que sa place reste entier et dépasse, sauf si le CSS le coupe (« overflow-wrap »).
         val large = if (l == null) Constraints.Infinity else ceil(max(l, if (allure.uneLigne || allure.j.has("cm")) 0.0 else motLePlusLong()) - 0.01).toInt().coerceIn(0, 200000)
@@ -523,14 +526,16 @@ object Dessin {
     private val variante = mutableIntStateOf(0)
     /** La place de la page, en points : sa largeur, sa hauteur et son sens choisissent les règles de « @media ». */
     @Composable
-    internal fun Regler(largeur: Double, hauteur: Double) {
+    internal fun Regler(largeur: Double, hauteur: Double, surPapier: Boolean = false) {
         val debut = max(0, StylesDessines.plages.indexOfLast { it <= largeur })
         // « (orientation: portrait) » : au moins aussi haut que large.
         val plage = if (StylesDessines.orientation) debut * 2 + (if (hauteur >= largeur) 1 else 0) else debut
-        val suite = if (StylesDessines.sombre) plage * 2 + (if (Apparence.sombre()) 1 else 0) else plage
+        val suite = if (StylesDessines.sombre) plage * 2 + (if (!surPapier && Apparence.sombre()) 1 else 0) else plage
         // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
         val rang = max(0, StylesDessines.hauteurs.indexOfFirst { it <= hauteur })
-        val v = rang * StylesDessines.plages.size * (if (StylesDessines.orientation) 2 else 1) * (if (StylesDessines.sombre) 2 else 1) + suite
+        val parHauteur = StylesDessines.plages.size * (if (StylesDessines.orientation) 2 else 1) * (if (StylesDessines.sombre) 2 else 1)
+        // Les règles de « @media print » viennent après toutes celles de l'écran.
+        val v = rang * parHauteur + suite + if (surPapier && StylesDessines.impression) max(1, StylesDessines.hauteurs.size) * parHauteur else 0
         if (variante.intValue != v) variante.intValue = v
     }
     /** Un widget se dessine hors de la page : la façon de la voir lui est rendue ensuite. */
@@ -1540,8 +1545,9 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val bords = bordsDePage(constraints.maxHeight.toDouble(), ecran.surHaut, ecran.surBas, clavier.toDouble(), sousLaBarre, jusquEnBas)
         val haut = entier(bords.depart)
         val h = entier(bords.hauteur)
-        val x = ecran.copy(vueH = bords.hauteur, surHaut = bords.haut, surBas = bords.bas)
-        Dessin.Regler(l / d.density.toDouble(), constraints.maxHeight / d.density.toDouble())
+        val papier = if (StylesDessines.imprimable) ImpressionHumalis.papier else null
+        val x = if (papier != null) ecran.copy(vueL = papier.width * d.density.toDouble(), vueH = papier.height * d.density.toDouble(), surHaut = 0.0, surBas = 0.0) else ecran.copy(vueH = bords.hauteur, surHaut = bords.haut, surBas = bords.bas)
+        if (papier != null) Dessin.Regler(papier.width.toDouble(), papier.height.toDouble(), true) else Dessin.Regler(l / d.density.toDouble(), constraints.maxHeight / d.density.toDouble())
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
@@ -1551,12 +1557,25 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(gauche, haut, l, h).quitterLaSaisie(h).garderLImage(derriere)) {
-                    RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement), defilement, x.vueH) { BoiteDessinee(page(), contenu = contenu) }
+                Box(Modifier.placeDessin(gauche, haut, if (papier != null) entier(x.vueL) else l, h).quitterLaSaisie(h).garderLImage(derriere)) {
+                    RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
                 }
             }
             CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(gauche, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
         }
+        if (papier != null) ImpressionHumalis.cliche?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
+    }
+}
+
+/** Garde ce que la page dessine, entière, le temps de l'impression. */
+@Composable
+private fun Modifier.surLePapier(actif: Boolean): Modifier {
+    val calque = rememberGraphicsLayer()
+    val vue = LocalView.current
+    SideEffect { ImpressionHumalis.calque = calque; ImpressionHumalis.vue = java.lang.ref.WeakReference(vue) }
+    return drawWithContent {
+        if (actif) calque.record { this@drawWithContent.drawContent() }
+        drawContent()
     }
 }
 
@@ -1597,9 +1616,10 @@ private fun memoireDesEcritures(): TextMeasurer {
 
 /** La boîte la plus haute : Compose lui donne sa place. */
 @Composable
-private fun RacineDessinee(style: StyleDessine, modifier: Modifier, defilement: ScrollState? = null, haute: Double? = null, contenu: @Composable () -> Unit) {
+private fun RacineDessinee(style: StyleDessine, modifier: Modifier, defilement: ScrollState? = null, haute: Double? = null, imprimee: Boolean = false, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
     val noeud = remember { NoeudBoite() }
+    if (imprimee) SideEffect { ImpressionHumalis.racine = noeud }
     noeud.allure = if (haute != null) remember(style, haute, x) { style.avec("hm" to org.json.JSONObject().put("p", haute / x.z)) } else style
     noeud.contexte = x
     noeud.defilement = defilement

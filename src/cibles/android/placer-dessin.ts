@@ -81,6 +81,8 @@ open class BoiteDuStyle(j: JSONObject) {
     val motsDOrnement = j.mot("ct")
     val visee = j.optJSONArray("oj")?.let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
     val tirets = j.mot("bt")
+    /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas. */
+    val papier = j.nombre("pj")?.toInt() ?: 0
     /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
     val espaces = j.optJSONArray("es")?.nombres(); val joints = j.vrai("cl"); val colonnesFixes = j.vrai("tf"); val enBas = j.vrai("cb")
     val curseur = j.mot("cu"); val copiable = j.vrai("se")

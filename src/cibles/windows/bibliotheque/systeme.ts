@@ -317,6 +317,7 @@ public static class Dessinees
     public static Action<string, string, double, bool, string?, Func<Task>?>? Message;
     public static Func<string, string, string, Task<bool>>? Question;
     public static Func<FrameworkElement>? Couche;
+    public static Action? Imprimer;
 }
 
 public static class Messages
@@ -1196,6 +1197,8 @@ public sealed class FenetrePrincipale : Window
         if (touche is Key.Add or Key.OemPlus || signe == "plus") Agrandir(1);
         else if (touche is Key.Subtract or Key.OemMinus || signe == "moins") Agrandir(-1);
         else if (touche is Key.NumPad0 or Key.D0) Agrandir(0);
+        // « Ctrl + P » : la page affichée, si elle peut aller sur le papier.
+        else if (touche == Key.P && Keyboard.Modifiers == ModifierKeys.Control && Dessinees.Imprimer is { } imprimer) imprimer();
         else return false;
         return true;
     }

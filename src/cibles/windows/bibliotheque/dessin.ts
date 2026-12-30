@@ -296,14 +296,18 @@ public static class Dessin
     private static readonly Signal variante = new(0.0);
     /// <summary>« (orientation: portrait) » : une règle change quand la fenêtre est au moins aussi haute que large.</summary>
     public static bool Orientation;
-    internal static void Regler(Size fenetre)
+    /// <summary>« @media print » a ses règles ; la page peut aller sur le papier (Ctrl + P).</summary>
+    public static bool Impression, Imprimable;
+    internal static void Regler(Size fenetre, bool surPapier = false)
     {
         var debut = Math.Max(0, Array.FindLastIndex(Plages, d => d <= fenetre.Width));
         var plage = Orientation ? debut * 2 + (fenetre.Height >= fenetre.Width ? 1 : 0) : debut;
-        var suite = Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage;
+        var suite = Sombre ? plage * 2 + (!surPapier && Apparence.Sombre ? 1 : 0) : plage;
         // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
         var rang = Math.Max(0, Array.FindIndex(Hauteurs, h => h <= fenetre.Height));
-        variante.Ecrire((double)(rang * Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1) + suite));
+        var parHauteur = Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1);
+        // Les règles de « @media print » viennent après toutes celles de l'écran.
+        variante.Ecrire((double)(rang * parHauteur + suite + (surPapier && Impression ? Math.Max(1, Hauteurs.Length) * parHauteur : 0)));
     }
     /// <summary>La plage de largeur (et le mode) en cours ; la lire fait suivre ses changements.</summary>
     internal static int PlageEnCours() => (int)V.N(variante.Lire());
@@ -1842,8 +1846,33 @@ public sealed class PageDessinee : Grid
         ZoneDefilanteHumalis.SuivreLaHauteur(this);
     }
 
+    private Size? papier;
+    /// <summary>La page à la largeur du papier, le temps de « faire » ; elle revient à l'écran avant l'image suivante.</summary>
+    internal void SurPapier(Size place, Action<FrameworkElement> faire)
+    {
+        papier = place;
+        try { vue = default; InvalidateMeasure(); UpdateLayout(); faire(racine); }
+        finally { papier = null; vue = default; InvalidateMeasure(); UpdateLayout(); }
+    }
+
+    /// <summary>Une page à l'échelle s'y tient aussi sur le papier : son dessin entier dans la largeur de la feuille.</summary>
+    private Size MesurerSurPapier(Size place)
+    {
+        if (place != vue)
+        {
+            vue = place;
+            Dessin.Contexte = new ContexteDessin(pleine ? 1 : place.Width / largeur, place.Width, place.Height);
+            Dessin.Regler(place, true);
+            Rafraichir(this);
+        }
+        var toute = new Size(place.Width, racine.MesurerExact(place.Width, null).H);
+        foreach (UIElement e in InternalChildren) e.Measure(e == Fixes ? place : toute);
+        return toute;
+    }
+
     protected override Size MeasureOverride(Size dispo)
     {
+        if (papier is { } feuille) return MesurerSurPapier(feuille);
         var haute = double.IsInfinity(dispo.Height) ? ZoneDefilanteHumalis.Page?.ViewportHeight ?? hauteur : dispo.Height;
         var ici = new Size(double.IsInfinity(dispo.Width) ? largeur : dispo.Width, haute);
         if (ici != vue)
@@ -1864,6 +1893,7 @@ public sealed class PageDessinee : Grid
 
     protected override Size ArrangeOverride(Size taille)
     {
+        if (papier is not null) { foreach (UIElement e in InternalChildren) e.Arrange(e == Fixes ? new Rect(vue) : new Rect(e.DesiredSize)); return taille; }
         foreach (UIElement e in InternalChildren) e.Arrange(e == Fixes ? new Rect(vue) : new Rect(taille));
         return taille;
     }

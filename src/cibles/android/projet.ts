@@ -1,4 +1,5 @@
 import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { IMPRESSION_KT } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_KT } from '../commun/tableau-de-donnees-dessine.js';
 import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
 import { partagerLesVariantes, type EcritureDesVariantes } from '../commun/variantes-partagees.js';
@@ -320,6 +321,9 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne(`const val orientation = ${css.aDuPortrait}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne(`const val floute = ${css.floute}`);
+    e.ligne('/** « @media print » a ses règles ; la page peut aller sur le papier. */');
+    e.ligne(`const val impression = ${css.aDeLImpression}`);
+    e.ligne(`const val imprimable = ${css.imprimable}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
     e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
     e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');
@@ -1362,6 +1366,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT + (widgets.length ? WIDGET_DESSINE_KT : '')));
     ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));
+    ecrireCode('Impression.kt', `package ${paquet}\n${IMPRESSION_KT}`);
     ecrireCode('StylesDessines.kt', stylesDessinesKotlin(paquet, application, app.dessin.css, policesNommees(application.theme, policesLues)));
     if (app.dessin.css.nonRepris.size > 0) {
       fichiers.set('DESSIN-SUR-ANDROID.md', rapportDuDessin(app.dessin.css.nonRepris, 'Android'));

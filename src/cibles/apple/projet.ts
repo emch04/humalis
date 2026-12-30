@@ -1066,7 +1066,7 @@ function inscrirePolices(polices: { fichier: string; nom: string; graisse?: numb
     : '';
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { appels?: string[]; dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; envoisSources?: boolean; arrierePlan?: boolean; voile?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: OngletApple[]; ongletsLus?: boolean; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { appels?: string[]; dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; envoisSources?: boolean; arrierePlan?: boolean; voile?: boolean; preparations?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: OngletApple[]; ongletsLus?: boolean; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number; imprimable?: boolean } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -1158,14 +1158,15 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             }`).join('');
   // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire.
   const commandesEcrites = menu || menusEcrits;
+  const imprimer = fonds.imprimable ? '\n            CommandeImprimerHumalis()' : '';
   // Sans menu écrit, iPhone et iPad n'ont aucune commande : un « .commands » vide n'y compile pas avant iOS 27.
   const commandes = `${commandesEcrites ? '' : `
         #if os(macOS)`}
         .commands {${commandesEcrites ? `
             #if os(macOS)
-            CommandesAgrandirHumalis()
+            CommandesAgrandirHumalis()${imprimer}
             #endif` : `
-            CommandesAgrandirHumalis()`}${menu ? `
+            CommandesAgrandirHumalis()${imprimer}`}${menu ? `
             CommandMenu("Aller à") {
                 ForEach(entreesDuMenu.prefix(9)) { entree in
                     Button(entree.titre) { Routeur.commun.allerAuMenu(entree.route) }
@@ -1783,7 +1784,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
   if (aUneConnexion(application)) ecrire('Humalis/Voile.swift', VOILE_SWIFT);
   const appels = [...new Set([...JSON.stringify([application.ecrans, application.composants, application.disposition ?? null]).matchAll(/"partout":true,(?:"ligne":\d+,)?"activite":"([^"\\]+)"/g)].map((m) => m[1]!))];
-  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, envoisSources: application.envoisGardes !== undefined, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift, ...(textesDesOnglets ? { ongletsLus: true } : {}) } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}), ...(aUneConnexion(application) ? { voile: true } : {}), ...(appels.length ? { appels } : {}) });
+  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, envoisSources: application.envoisGardes !== undefined, arrierePlan: avecArrierePlan, preparations: !!application.preparations?.length, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift, ...(textesDesOnglets ? { ongletsLus: true } : {}) } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}), ...(aUneConnexion(application) ? { voile: true } : {}), ...(appels.length ? { appels } : {}), ...(cssExact?.imprimable ? { imprimable: true } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
     // La page en cours, pour « erreur.page » : dans le « didSet » que la pile des pages a déjà (Swift n'en accepte qu'un).
