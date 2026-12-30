@@ -2625,7 +2625,7 @@ export class GenerateurPage implements HotePage {
         : sorte === 'liste'
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
-            ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
+            ? `DateDessineeHumalis(s: ${s}, libelle: ${libelle}, texte: ${lien}, genre: .${sorte}${obligatoire})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
         if (lu!.avant) e.ligne(this.pseudoExact(lu!.avant));

@@ -4624,6 +4624,74 @@ ${css?.radios ? RADIOS_SWIFT : ''}struct ListeDessineeHumalis: View {
 }
 
 /**
+ * Une date ou une heure dans une page dessinée : la saisie du site, avec sa taille, son bord et ses lettres ; on y touche, et le
+ * calendrier ou l'horloge du système s'ouvre à côté. Rien n'est choisi tant que la personne n'a rien choisi.
+ */
+struct DateDessineeHumalis: View {
+    let s: StyleHumalis
+    let libelle: String
+    @Binding var texte: String
+    let genre: GenreDate
+    var obligatoire = false
+    @State private var ouvert = false
+
+    /** « 2026-11-08 », « 14:30 » : la forme gardée, la même dans tous les pays et tous les calendriers. */
+    private var forme: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = genre == .date ? "yyyy-MM-dd" : "HH:mm"
+        return f
+    }
+    private var choisie: Date? { forme.date(from: texte) }
+    private var ecrite: String? {
+        choisie.map { d in genre == .date ? d.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year()) : d.formatted(.dateTime.hour().minute()) }
+    }
+    private var indice: String { genre == .date ? "Choisir une date" : "Choisir une heure" }
+
+    var body: some View {
+        Button { ouvert = true } label: {
+            BoiteHumalis(s) {
+                HStack(spacing: 6) {
+                    Text(verbatim: ecrite ?? indice).modifier(StyleTexteHumalis(s)).opacity(ecrite == nil ? 0.65 : 1)
+                    Spacer(minLength: 0)
+                    Image(systemName: genre == .date ? "calendar" : "clock").font(.system(size: 13)).foregroundStyle(couleurHumalis(s)).accessibilityHidden(true)
+                }
+                .itemHumalis(StyleHumalis.plein)
+            }
+        }
+        .buttonStyle(BoutonDessineHumalis())
+        .accessibilityLabel(Text(verbatim: libelle))
+        .accessibilityValue(Text(verbatim: ecrite ?? indice))
+        .popover(isPresented: $ouvert) { choix.presentationCompactAdaptation(.popover) }
+        .itemHumalis(s)
+    }
+
+    private var choix: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let lien = Binding(get: { choisie ?? Date() }, set: { texte = forme.string(from: $0) })
+            if genre == .date {
+                DatePicker(libelle, selection: lien, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+            } else {
+                #if os(macOS)
+                DatePicker(libelle, selection: lien, displayedComponents: .hourAndMinute).datePickerStyle(.stepperField).labelsHidden()
+                #else
+                DatePicker(libelle, selection: lien, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
+                #endif
+            }
+            HStack {
+                if !obligatoire && choisie != nil { Button("Effacer", role: .destructive) { texte = ""; ouvert = false } }
+                Spacer(minLength: 16)
+                Button(genre == .date ? "Aujourd'hui" : "Maintenant") { texte = forme.string(from: Date()); ouvert = false }
+            }
+        }
+        .padding(16)
+        .frame(minWidth: genre == .date ? 280 : 200)
+        .environment(\.calendar, Calendar(identifier: .gregorian))
+    }
+}
+
+/**
  * La boîte main.humalis-page. Sur le site, le CSS laisse à gauche la place d'une barre latérale fixe ;
  * dans la coquille, la barre est déjà à côté : la marge gauche perd sa largeur (sans passer sous zéro).
  */

@@ -257,6 +257,7 @@ struct ChampDateHumalis: View {
     private var format: DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = genre == .date ? "yyyy-MM-dd" : "HH:mm"
         return f
     }
@@ -2018,7 +2019,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   const emploie = (motif: RegExp) => motif.test(code);
   const fichiers = new Map<string, string>();
   fichiers.set('Humalis/Blocs.swift', BLOCS);
-  if (emploie(/\b(suiviHumalis|ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ChoixDessineHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
+  if (emploie(/\b(suiviHumalis|ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ChoixDessineHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis|DateDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
   if (emploie(/\b(BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis)\b/)) fichiers.set('Humalis/Widgets.swift', WIDGETS);
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
