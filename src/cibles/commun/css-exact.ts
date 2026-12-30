@@ -300,7 +300,7 @@ const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'foc
 export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' | 'largeur'; /** « @container » : la mesure du bloc et sa limite, en pixels. */ limite?: string }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
 /** Les parties du code d'un texte mis en forme, dans l'ordre où les applications les reçoivent. */
-export const PARTIES_DU_CODE = ['pre', 'code', 'ajoute', 'retire', 'mot'] as const;
+export const PARTIES_DU_CODE = ['pre', 'code', 'ajoute', 'retire', 'mot', 'p'] as const;
 export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : lu.etat === 'largeur' ? `largeur${lu.numero}.${lu.limite}` : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
 /** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
 const deLaPage = (e: EtatVue): boolean => e.numero < 0;
