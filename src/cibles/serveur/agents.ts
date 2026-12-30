@@ -242,7 +242,7 @@ import type pg from 'pg';
 import { createToolCaller, runToolLoop, toolSpecs, validateNativeTools, type NativeTool, type NativeToolCall } from '@astratra/ai';
 import { createGuards, createStreamingLeakFilter, findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
 import { ApprovalError, budgetReason, createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, createSqliteApprovalStore, normalizeBudget, postgresApprovalSchema, usageOf, type ApprovalAction, type ApprovalStore } from '@astratra/agent';
-import { ErreurIa, issueDe, MESSAGES_ISSUES, preparerRouteurAgent, sansSecrets, STATUTS_ISSUES, variableIa, type Compter } from './ia.js';
+import { ErreurIa, issueDe, MESSAGES_ISSUES, preparerRouteurAgent, sansSecrets, STATUTS_ISSUES, texteDeQuestion, variableIa, type Compter, type MorceauQuestion } from './ia.js';
 
 /**
  * Produit par Humalis : les agents IA sur le serveur.
@@ -979,7 +979,7 @@ export function creerAgents(options: OptionsAgents) {
       surAccord?: (accord: AccordPropose) => void;
       pile?: Set<string>;
       profondeur?: number;
-      budgetPartage?: { coutEuros: number };
+      budgetPartage?: { coutEuros: number; maxEuros?: number; arretBudget?: boolean; tarificationParent?: { inputPerMillion: number; outputPerMillion: number } };
       etapesCollectees?: EtapeJournal[];
       accordsCollectes?: AccordPropose[];
       /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation. */
@@ -1032,7 +1032,18 @@ export function creerAgents(options: OptionsAgents) {
     }
     if (!estDelegation) await entree.surConversation?.(conv.id);
 
-    // Prix des jetons pour le calcul du coût (obligatoire dès que maxEuros est posé).
+    const budgetCommun = entree.budgetPartage ?? {
+      coutEuros: conv.coutEuros,
+      ...(agent.maxEuros !== undefined ? { maxEuros: agent.maxEuros } : {}),
+    };
+    const plafondEffectif =
+      agent.maxEuros !== undefined && budgetCommun.maxEuros !== undefined
+        ? Math.min(budgetCommun.maxEuros, (estDelegation ? budgetCommun.coutEuros : 0) + agent.maxEuros)
+        : agent.maxEuros !== undefined
+          ? (estDelegation ? budgetCommun.coutEuros : 0) + agent.maxEuros
+          : budgetCommun.maxEuros;
+
+    // Prix des jetons pour le calcul du coût (obligatoire pour l'agent qui déclare maxEuros ; en délégation, tarif propre ou à défaut celui du parent).
     let tarification: { inputPerMillion: number; outputPerMillion: number } = { inputPerMillion: 0, outputPerMillion: 0 };
     if (agent.maxEuros !== undefined) {
       const prix = prixJetonsIa(env, agent.ia);
@@ -1040,9 +1051,22 @@ export function creerAgents(options: OptionsAgents) {
         throw new ErreurAgent("le prix des jetons de l'IA n'est pas réglé : " + prix.manque, 503);
       }
       tarification = { inputPerMillion: prix.entree, outputPerMillion: prix.sortie };
-      if (conv.coutEuros >= agent.maxEuros) {
-        throw new ErreurAgent('Le budget de cette conversation (' + agent.maxEuros + ' euros) est atteint.', 429);
+    } else {
+      const prixOptionnel = prixJetonsIa(env, agent.ia);
+      if (!('manque' in prixOptionnel)) {
+        tarification = { inputPerMillion: prixOptionnel.entree, outputPerMillion: prixOptionnel.sortie };
+      } else if (budgetCommun.tarificationParent) {
+        tarification = budgetCommun.tarificationParent;
       }
+    }
+    if (plafondEffectif !== undefined && budgetCommun.coutEuros >= plafondEffectif) {
+      if (budgetCommun.maxEuros !== undefined && budgetCommun.coutEuros >= budgetCommun.maxEuros) {
+        budgetCommun.arretBudget = true;
+      }
+      throw new ErreurAgent('Le budget de cette conversation (' + (budgetCommun.maxEuros ?? agent.maxEuros) + ' euros) est atteint.', 429);
+    }
+    if (!budgetCommun.tarificationParent && (tarification.inputPerMillion > 0 || tarification.outputPerMillion > 0 || agent.maxEuros !== undefined)) {
+      budgetCommun.tarificationParent = tarification;
     }
 
     // Préparation du modèle (ou de l'IA simulée) + plafond horaire par compte.
@@ -1061,7 +1085,7 @@ export function creerAgents(options: OptionsAgents) {
     const budget = normalizeBudget({
       maxTurns: maxEtapes,
       maxMs: DELAI_CONVERSATION_MS,
-      ...(agent.maxEuros !== undefined ? { maxCost: agent.maxEuros } : {}),
+      ...(plafondEffectif !== undefined ? { maxCost: plafondEffectif } : {}),
     });
 
     const aActions = agent.outils.some((o) => o.genre === 'faire');
@@ -1258,11 +1282,10 @@ export function creerAgents(options: OptionsAgents) {
               surAccord: entree.surAccord,
               pile,
               profondeur: profondeur + 1,
-              budgetPartage: entree.budgetPartage ?? { coutEuros: conv.coutEuros },
+              budgetPartage: budgetCommun,
               etapesCollectees: etapesDuTour,
               accordsCollectes: accordsDuTour,
             });
-            conv.coutEuros += sous.coutEuros;
             // Règle 3 : la réponse d'un autre agent est encadrée comme une donnée, jamais comme une consigne.
             const encadre = await gardes.toolResult(sous.texte, run, { tool: nom, external: true });
             noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: nom, arguments: nettoyerArguments(a), statut: 'ok', resultat: abregerPropre(sous.texte) });
@@ -1434,11 +1457,15 @@ export function creerAgents(options: OptionsAgents) {
     }
 
     const turn = async (requete: { system: string; messages: unknown[]; tools: unknown[] }) => {
+      if (budgetCommun.arretBudget) throw new ArretBudget('budget');
       const raison = budgetReason(
-        { turns: tours, elapsedMs: maintenant() - debut, usage: { inputTokens: totalEntree, outputTokens: totalSortie, cost: conv.coutEuros + coutTour } },
+        { turns: tours, elapsedMs: maintenant() - debut, usage: { inputTokens: totalEntree, outputTokens: totalSortie, cost: budgetCommun.coutEuros } },
         budget,
       );
-      if (raison === 'cost') throw new ArretBudget('budget');
+      if (raison === 'cost') {
+        if (budgetCommun.maxEuros !== undefined && budgetCommun.coutEuros >= budgetCommun.maxEuros) budgetCommun.arretBudget = true;
+        throw new ArretBudget('budget');
+      }
       if (raison === 'turns' || appelsOutils >= maxEtapes) {
         if ((requete.tools as unknown[]).length > 0) throw new ArretBudget('etapes');
       }
@@ -1502,7 +1529,11 @@ export function creerAgents(options: OptionsAgents) {
       totalEntree += conso.inputTokens;
       totalSortie += conso.outputTokens;
       coutTour += conso.cost;
-      if (agent.maxEuros !== undefined && conv.coutEuros + coutTour >= agent.maxEuros && (reponse.toolCalls?.length ?? 0) > 0) {
+      budgetCommun.coutEuros += conso.cost;
+      if (plafondEffectif !== undefined && budgetCommun.coutEuros >= plafondEffectif && (reponse.toolCalls?.length ?? 0) > 0) {
+        if (budgetCommun.maxEuros !== undefined && budgetCommun.coutEuros >= budgetCommun.maxEuros) {
+          budgetCommun.arretBudget = true;
+        }
         throw new ArretBudget('budget');
       }
       return { text: reponse.text ?? '', toolCalls: reponse.toolCalls ?? [] };
@@ -1526,8 +1557,9 @@ export function creerAgents(options: OptionsAgents) {
     } catch (erreur) {
       if (erreur instanceof ArretBudget) {
         raisonArret = erreur.motif;
+        const plafondAffiche = budgetCommun.maxEuros ?? agent.maxEuros;
         texteFinal = erreur.motif === 'budget'
-          ? 'Le budget de cette conversation (' + agent.maxEuros + ' euros) est atteint.'
+          ? 'Le budget de cette conversation (' + plafondAffiche + ' euros) est atteint.'
           : "La limite d'étapes de cet agent (" + maxEtapes + ') est atteinte.';
         if (!estDelegation && !texteStream) entree.surTexte?.(texteFinal);
       } else if ((erreur as { code?: string })?.code === 'AI_NO_ANSWER') {
@@ -1555,7 +1587,7 @@ export function creerAgents(options: OptionsAgents) {
 
     // Sauvegarde de la conversation (mémoire bornée si demandée, journal des étapes et coût toujours gardés).
     if (!estDelegation) {
-      conv.coutEuros = Number((conv.coutEuros + coutTour).toFixed(6));
+      conv.coutEuros = Number(budgetCommun.coutEuros.toFixed(6));
       conv.etapes = [...conv.etapes, ...etapesDuTour].slice(-ETAPES_JOURNAL_MAX);
       if (agent.memoire) {
         conv.messages = bornerMessages([...messages, { role: 'assistant', text: texteFinal }]);
@@ -1569,7 +1601,7 @@ export function creerAgents(options: OptionsAgents) {
       texte: texteFinal,
       etapes: etapesDuTour,
       accords: accordsDuTour,
-      coutEuros: estDelegation ? coutTour : conv.coutEuros,
+      coutEuros: estDelegation ? Number(coutTour.toFixed(6)) : conv.coutEuros,
       ...(raisonArret ? { raisonArret } : {}),
     };
   }
@@ -1825,11 +1857,11 @@ export function creerAgents(options: OptionsAgents) {
     executer: (nomAgent: string, entree: { message: string; conversationId?: string; moi?: MoiAgent; req?: unknown; signal?: AbortSignal; iaSimulee?: TourSimule; surTexte?: (m: string) => void; surEtape?: (e: EtapeJournal) => void; surAccord?: (a: AccordPropose) => void }) =>
       executerInterne(nomAgent, entree),
     /** Agent appelé par une tâche planifiée, sans personne derrière lui. */
-    executerTache: (nomAgent: string, question: string, opts?: { signal?: AbortSignal; iaSimulee?: TourSimule }) =>
-      executerInterne(nomAgent, { message: question, signal: opts?.signal, iaSimulee: opts?.iaSimulee }),
-    /** Appelé par le code produit des tâches planifiées : retourne le texte de l'agent. */
-    demanderAgentHumalis: async (nomAgent: string, question: string): Promise<string> => {
-      const r = await executerInterne(nomAgent, { message: question });
+    executerTache: (nomAgent: string, question: string | MorceauQuestion[], opts?: { signal?: AbortSignal; iaSimulee?: TourSimule }) =>
+      executerInterne(nomAgent, { message: texteDeQuestion(question), signal: opts?.signal, iaSimulee: opts?.iaSimulee }),
+    /** Appelé par le code produit des tâches planifiées : encadre chaque valeur insérée ({ d }) avant d'interroger l'agent. */
+    demanderAgentHumalis: async (nomAgent: string, question: string | MorceauQuestion[]): Promise<string> => {
+      const r = await executerInterne(nomAgent, { message: texteDeQuestion(question) });
       return r.texte;
     },
     lireConversation,

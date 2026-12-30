@@ -731,7 +731,7 @@ class Ecriture {
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = ${appel};`;
       }
       case 'demandeAgent':
-        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await demanderAgentHumalis(${chaine(i.agent)}, enTexte(${valeur(i.question)}));`;
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await demanderAgentHumalis(${chaine(i.agent)}, ${this.morceauxQuestion(i.question)});`;
       case 'classerIa':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await classerIaHumalis(enTexte(${valeur(i.valeur)}), ${JSON.stringify(i.etiquettes)}, ${this.requete()});`;
       // « transcrire memo.audio dans dit » : le service réglé dans le .env ; un échec est un refus, rien n'est rangé.
