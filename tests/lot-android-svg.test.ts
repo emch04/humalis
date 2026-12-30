@@ -134,6 +134,12 @@ fun main() {
     // 4. Un PNG binaire n'est pas confondu avec un SVG
     out.put("pngEstSvg", estSvgHumalis(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
 
+    // Un dessin piégé venu de l'extérieur : illisible, ou lu sans fin, mais jamais une application qui se ferme.
+    out.put("apresZ", JSONObject(jsonDepuisSvgHumalis("<svg viewBox='0 0 9 9'><path d='M0 0L5 5Z5 6 7'/></svg>")!!).getJSONArray("traces").length())
+    out.put("groupes", jsonDepuisSvgHumalis("<svg viewBox='0 0 9 9'>" + "<g>".repeat(20000) + "<path d='M0 0L1 1'/></svg>") == null)
+    out.put("freres", jsonDepuisSvgHumalis("<svg viewBox='0 0 9 9'>" + "<g></g>".repeat(5000) + "<path d='M0 0L1 1'/></svg>") != null)
+    out.put("lourd", jsonDepuisSvgHumalis("<svg viewBox='0 0 9 9'><path d='M0 0" + "L1 1".repeat(600000) + "'/></svg>") == null)
+
     println(out.toString())
 }
 `,
@@ -152,6 +158,7 @@ fun main() {
       expect(res.b64EstSvg).toBe(true);
       expect(res.j3Degrade).toBe(true);
       expect(res.pngEstSvg).toBe(false);
+      expect(res).toMatchObject({ apresZ: 1, groupes: true, freres: true, lourd: true });
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

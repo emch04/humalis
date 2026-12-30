@@ -4,6 +4,7 @@
  * sort, que le moteur de mise en page de la cible applique au point près : Dessin.swift sur Apple.
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
+import { SvgIllisible } from '../../svg-lecture.js';
 import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
 import { estLaBranche, seCompletent, seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
@@ -1474,12 +1475,22 @@ export class CssExact {
     if (!paliers.includes(largeur) || this.regles.some(({ condition: c }) => c.min === largeur || (c.max !== undefined && arrondir(c.max + 0.01) === largeur)) || this.aDesLettresEnLargeur(vue, cadre, os)) return largeur;
     return this.debutsDesPlages(os).filter((d) => d < largeur && !paliers.includes(d)).at(-1) ?? largeur;
   }
+  /**
+   * Les classes qu'une boîte de cette page peut porter : celles de l'arbre et de ses conditions, et celles des boîtes que le calcul ajoute
+   * lui-même (le bouton radio et sa version cochée, l'option cochée, la ligne sous la souris, la poignée). Une règle qui n'en vise aucune
+   * autre ne change rien ici ; en oublier une ferait servir le style d'une largeur d'écran à une autre.
+   */
+  private classesPossibles(arbre: ArbrePage): Set<string> {
+    const presentes = new Set<string>(['humalis-actif', COCHE, SURVOL, typeDeSaisie('radio'), 'humalis-largeur', ...this.valeursDesBarres.map(valeurDeBarre)]);
+    const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
+    parcourir(arbre.html);
+    for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+    return presentes;
+  }
   private aDesLettresEnLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): boolean {
     const arbre = this.arbreDe(vue, cadre, os);
     return (arbre.lettresEnLargeur ??= (() => {
-      const presentes = new Set<string>(['humalis-actif', ...this.valeursDesBarres.map(valeurDeBarre)]), parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
-      parcourir(arbre.html);
-      for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+      const presentes = this.classesPossibles(arbre);
       return this.regles.some((r) => r.declarations.some(([p, v]) => (p === 'font-size' || p === 'font') && this.suitLaLargeur(v)) && r.selecteur.parties.every((x) => x.classes.every((c) => presentes.has(c))));
     })());
   }
@@ -1518,10 +1529,7 @@ export class CssExact {
   private reglesDeLargeur(vue: NoeudVue[], cadre: Cadre, os: Appareil): Regle[] {
     const arbre = this.arbreDe(vue, cadre, os);
     if (arbre.deLargeur) return arbre.deLargeur;
-    const presentes = new Set<string>(['humalis-actif', ...this.valeursDesBarres.map(valeurDeBarre)]);
-    const parcourir = (b: Boite): void => { for (const c of b.classes) presentes.add(c); b.enfants.forEach(parcourir); };
-    parcourir(arbre.html);
-    for (const { classes } of arbre.conditions) for (const c of classes) presentes.add(c);
+    const presentes = this.classesPossibles(arbre);
     return (arbre.deLargeur = this.regles.filter((r) => (r.condition.min !== undefined || r.condition.max !== undefined || r.condition.hauteurMin !== undefined || r.condition.hauteurMax !== undefined || r.condition.portrait !== undefined) && r.selecteur.parties.every((p) => p.classes.every((c) => presentes.has(c)))));
   }
 
@@ -3148,8 +3156,13 @@ export class CssExact {
   }
   private readonly imagesLues = new Map<string, number | undefined>();
   private lireImageDeFond(valeur: string, masque: boolean): number | undefined {
-    const icone = iconeDUnMasque(valeur, this.fichiers, masque);
     const nom = /url\(\s*(["']?)(?!data:)([^)]*?)\1\s*\)/i.exec(valeur)?.[2];
+    let icone: IconeDessinee | undefined;
+    try { icone = iconeDUnMasque(valeur, this.fichiers, masque); } catch (e) {
+      if (!(e instanceof SvgIllisible)) throw e;
+      this.noter(`url("${nom ?? 'data:'}")`, e.message);
+      return undefined;
+    }
     if (!icone && nom && !this.fichiers?.photo(nom)) this.noter(`url("${nom}")`, "cette image n'est pas dans l'application : « utiliser dossier \"./images\" » l'y met");
     if (!icone) return undefined;
     // Ce que le SVG demande et que le dessin ne reprend pas (un texte, un filtre d'ombre…) : dit dans le rapport.

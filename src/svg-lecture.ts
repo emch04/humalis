@@ -21,12 +21,19 @@ export function lireAttributs(source: string): Map<string, string> {
   return attrs;
 }
 
+/** Au-delà, un SVG n'est plus une image : le lire épuiserait la pile ou la mémoire. */
+const ELEMENTS_AU_PLUS = 50_000, PROFONDEUR_AU_PLUS = 200;
+export class SvgIllisible extends Error {}
+
 /** Les éléments d'un morceau de SVG, en arbre, sous une racine donnée. */
 export function arbreSvg(contenu: string, racine: NoeudSvg): NoeudSvg {
   const propre = contenu.replace(/<!--[\s\S]*?-->/g, '').replace(/<\?[\s\S]*?\?>/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
   let courant = racine;
   const balise = /<style\b([^>]*)>([\s\S]*?)<\/style>|<(\/?)([\w:-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
+  let elements = 0, profondeur = 0;
   for (const m of propre.matchAll(balise)) {
+    if (++elements > ELEMENTS_AU_PLUS) throw new SvgIllisible(`ce SVG a plus de ${ELEMENTS_AU_PLUS} éléments`);
+    if (profondeur > PROFONDEUR_AU_PLUS) throw new SvgIllisible(`ce SVG a plus de ${PROFONDEUR_AU_PLUS} groupes l'un dans l'autre`);
     if (m[2] !== undefined) {
       courant.enfants.push({ tag: 'style', attrs: lireAttributs(m[1] ?? ''), enfants: [], parent: courant, texte: m[2].replace(/<!\[CDATA\[|\]\]>/g, '') });
       continue;
@@ -34,11 +41,13 @@ export function arbreSvg(contenu: string, racine: NoeudSvg): NoeudSvg {
     const tag = m[4]!.toLowerCase().replace(/^svg:/, '');
     if (m[3] === '/') {
       for (let n: NoeudSvg | undefined = courant; n && n !== racine; n = n.parent) if (n.tag.toLowerCase() === tag) { courant = n.parent ?? racine; break; }
+      profondeur = 0;
+      for (let n: NoeudSvg | undefined = courant; n && n !== racine; n = n.parent) profondeur++;
       continue;
     }
     const noeud: NoeudSvg = { tag: tag === 'lineargradient' ? 'linearGradient' : tag === 'radialgradient' ? 'radialGradient' : tag === 'fegaussianblur' ? 'feGaussianBlur' : tag, attrs: lireAttributs(m[5] ?? ''), enfants: [], parent: courant };
     courant.enfants.push(noeud);
-    if (m[6] !== '/') courant = noeud;
+    if (m[6] !== '/') { courant = noeud; profondeur++; }
   }
   return racine;
 }

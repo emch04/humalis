@@ -133,10 +133,11 @@ export function lireChemin(d: string): { commandes: string; valeurs: number[] } 
   let x = 0, y = 0, departX = 0, departY = 0, controleX = 0, controleY = 0;
   let cmd = '';
   let precedente = '';
-  const nombre = (): number => Number(jetons[i++]);
+  const nombre = (): number => (i < jetons.length ? Number(jetons[i++]) || 0 : 0);
   // Les drapeaux d'un arc peuvent être collés : « a1 1 0 01.5 2 ».
   const drapeau = (): boolean => {
     const j = jetons[i];
+    if (j === undefined) return false;
     if (j === '0' || j === '1') { i++; return j === '1'; }
     const v = j[0] === '1';
     jetons[i] = j.slice(1);
@@ -149,6 +150,7 @@ export function lireChemin(d: string): { commandes: string; valeurs: number[] } 
   };
   while (i < jetons.length) {
     if (/^[a-zA-Z]$/.test(jetons[i])) cmd = jetons[i++];
+    else if (!cmd) { i++; continue; }
     const rel = cmd === cmd.toLowerCase();
     const ox = rel ? x : 0;
     const oy = rel ? y : 0;
@@ -187,7 +189,9 @@ export function lireChemin(d: string): { commandes: string; valeurs: number[] } 
       }
       case 'Z':
         commandes += 'Z'; x = departX; y = departY;
-        break;
+        // Un nombre après « Z » ne veut rien dire : sans cela, il se relirait sans fin.
+        precedente = 'Z'; cmd = '';
+        continue;
       default:
         i++;
     }

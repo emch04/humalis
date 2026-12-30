@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lireIconesSvg } from '../src/icones-svg.js';
+import { lireChemin, lireIconesSvg } from '../src/icones-svg.js';
 
 /**
  * Défauts 84 et 85 : un SVG est lu comme un navigateur le lit. Un groupe transmet sa couleur, son trait et sa place ;
@@ -116,5 +116,12 @@ describe('ce qu’une icône emprunte au reste du fichier', () => {
     expect(i!.svg).toMatch(/^<style>\.t\{.*<\/style><defs><linearGradient id="g" href="#h"><\/linearGradient><linearGradient id="h"><stop/s);
     expect(i!.svg).not.toContain('libre');
     expect(seule!.svg).toBe('<path d="M0 0L1 1"/>');
+  });
+  it('un tracé piégé se lit quand même, et un dessin sans fond se refuse en français', () => {
+    // Un nombre après « Z » se relisait sans fin ; un arc coupé arrêtait la commande.
+    expect(lireChemin('M0 0L5 5Z5 6 7')).toEqual({ commandes: 'MLZ', valeurs: [0, 0, 5, 5] });
+    expect(lireChemin('5 6M1 1').commandes).toBe('M');
+    expect(() => lireChemin('M0 0a1 1 0')).not.toThrow();
+    expect(() => lireIconesSvg(`<svg><symbol id="a" viewBox="0 0 9 9">${'<g>'.repeat(20_000)}</symbol></svg>`)).toThrow(/plus de 200 groupes l'un dans l'autre/);
   });
 });

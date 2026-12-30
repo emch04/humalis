@@ -1,4 +1,5 @@
 /** « dessinee pour » sur Android : les styles, les fonds, les bords, les ombres et les dessins (PeindreDessin.kt), peints par Compose. */
+import { SvgIllisible } from '../../svg-lecture.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { chaineKotlin } from './noms.js';
 import { EFFETS_DESSIN_KT } from './effets-dessin.js';
@@ -28,7 +29,9 @@ export function lireSvgComplet(nom: string, svg: string): IconeDessinee | undefi
     const w = l ?? h ?? 24, he = h ?? l ?? 24;
     attrs += ` viewBox="0 0 ${w} ${he}"`;
   }
-  const lu = lireIconesSvg(`<svg><symbol id="svg" ${attrs}>${interieur}</symbol></svg>`)[0];
+  let lu: IconeDessinee | undefined;
+  // Un dessin démesuré n'est pas préparé ici ; l'application montrera sa description.
+  try { lu = lireIconesSvg(`<svg><symbol id="svg" ${attrs}>${interieur}</symbol></svg>`)[0]; } catch (e) { if (!(e instanceof SvgIllisible)) throw e; }
   return lu ? { ...lu, nom } : undefined;
 }
 
@@ -920,7 +923,8 @@ private fun lireCheminSvgDyn(d: String): Pair<String, DoubleArray> {
                 val rx = nb(); val ry = nb(); val ang = nb(); val grand = drap(); val sens = drap(); val f = ox + nb(); val g = oy + nb()
                 for (c in arcEnCourbesSvgDyn(x, y, rx, ry, ang, grand, sens, f, g)) courbe(c[0], c[1], c[2], c[3], c[4], c[5])
             }
-            "Z" -> { commandes.append('Z'); x = departX; y = departY }
+            // Un nombre après « Z » ne veut rien dire : sans cela, il se relirait sans fin.
+            "Z" -> { commandes.append('Z'); x = departX; y = departY; prec = "Z"; cmd = ""; continue }
             else -> i++
         }
         prec = cmd.uppercase(java.util.Locale.ROOT)
@@ -965,7 +969,13 @@ private fun declsCssSvgDyn(texte: String): List<Pair<String, String>> =
         }
     }
 
+/** Un dessin venu de l'extérieur : au-delà, ce n'est plus une image, et le lire remplirait la mémoire ou la pile de l'application. */
+private const val SVG_LETTRES = 2_000_000
+private const val SVG_ELEMENTS = 20_000
+private const val SVG_PROFONDEUR = 200
+
 internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
+    if (texteSvg.length > SVG_LETTRES) return null
     val propre = texteSvg.removePrefix("\uFEFF")
         .replace(Regex("<!--[\\s\\S]*?-->"), "")
         .replace(Regex("<\\?[\\s\\S]*?\\?>"), "")
@@ -976,7 +986,10 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
     val racine = NoeudSvgDyn("svg", attrsRacine)
     var courant = racine
     val motifBalise = Regex("<style\\b([^>]*)>([\\s\\S]*?)</style>|<(/?)([\\w:-]+)((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>", RegexOption.IGNORE_CASE)
+    var elements = 0
+    var profondeur = 0
     for (m in motifBalise.findAll(corps)) {
+        if (++elements > SVG_ELEMENTS || profondeur > SVG_PROFONDEUR) return null
         if (m.groups[2] != null) {
             courant.enfants.add(NoeudSvgDyn("style", lireAttributsSvgDyn(m.groupValues[1]), courant, m.groupValues[2].replace("<!\\[CDATA\\[|\\]\\]>".toRegex(), "")))
             continue
@@ -986,11 +999,12 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
         if (m.groupValues[3] == "/") {
             var n: NoeudSvgDyn? = courant
             while (n != null && n !== racine) { if (n.tag.equals(tag, ignoreCase = true)) { courant = n.parent ?: racine; break }; n = n.parent }
+            profondeur = generateSequence(courant) { it.parent }.count()
             continue
         }
         val noeud = NoeudSvgDyn(tag, lireAttributsSvgDyn(m.groupValues[5]), courant)
         courant.enfants.add(noeud)
-        if (m.groupValues[6] != "/") courant = noeud
+        if (m.groupValues[6] != "/") { courant = noeud; profondeur++ }
     }
 
     fun dim(cle: String): Double? {

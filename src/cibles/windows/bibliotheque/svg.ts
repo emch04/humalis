@@ -77,9 +77,10 @@ public static class Svg
     {
         try
         {
+            if (flux.CanSeek && flux.Length > 10_000_000) return null;
             var document = XDocument.Load(flux);
             var racine = document.Root;
-            if (racine is null) return null;
+            if (racine is null || Demesure(racine)) return null;
             var groupe = new DrawingGroup();
             Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, 1, DegradesDe(racine), Brushes.Black));
             // La boîte de dessin (viewBox) fixe la taille et l'origine.
@@ -97,6 +98,23 @@ public static class Svg
             return image;
         }
         catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// Plus de deux cents groupes l'un dans l'autre, ou cinquante mille éléments : ce n'est plus une image. Windows ne rattrape pas une pile
+    /// épuisée, l'application se fermerait ; le compte se fait donc sans s'appeler soi-même.
+    /// </summary>
+    private static bool Demesure(XElement racine)
+    {
+        var reste = new Stack<(XElement Element, int Profondeur)>();
+        reste.Push((racine, 0));
+        for (var n = 0; reste.Count > 0; n++)
+        {
+            var (e, p) = reste.Pop();
+            if (n > 50_000 || p > 200) return true;
+            foreach (var enfant in e.Elements()) reste.Push((enfant, p + 1));
+        }
+        return false;
     }
 
     /// <summary>Trace l'intérieur d'une icône (un carré de 24, au trait de 2 comme sur le site) dans un carré de ce côté.</summary>

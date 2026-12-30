@@ -1846,6 +1846,11 @@ internal suspend fun chargerImageOuSvg(source: String): Pair<Bitmap?, IconeDessi
         image?.also { if (Session.fins == fins) imagesLues[source] = it } to null
     } catch (e: Exception) {
         null to null
+    } catch (e: StackOverflowError) {
+        // Une image abîmée ou piégée laisse sa description : elle ne ferme pas l'application.
+        null to null
+    } catch (e: OutOfMemoryError) {
+        null to null
     }
 }
 

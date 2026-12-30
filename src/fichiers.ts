@@ -10,6 +10,7 @@ import { langueDuStyle, nomsDesStylesNatifs } from './cibles/commun/styles-natif
 import { ErreurLexicale } from './lexer/types.js';
 import { analyserSyntaxe, avecTypesDuProjet } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
+import { SvgIllisible } from './svg-lecture.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
 import { deplierEntreFichiers } from './parser/fonctionsActions.js';
 import { ajouterAuServeur, finirServeurs } from './reunir-serveurs.js';
@@ -427,7 +428,12 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   for (const fichier of programme.fichiersIcones ?? []) {
     const contenu = lire(joindre(base, fichier.chemin));
     if (contenu === undefined) continue;
-    const icones = lireIconesSvg(contenu);
+    let icones: ReturnType<typeof lireIconesSvg>;
+    try { icones = lireIconesSvg(contenu); } catch (e) {
+      if (!(e instanceof SvgIllisible)) throw e;
+      diagnostics.push({ gravite: 'erreur', message: `« ${fichier.chemin} » ne se lit pas : ${e.message}.`, ligne: fichier.ligne });
+      continue;
+    }
     if (icones.length === 0 && contenu.includes('<svg')) diagnostics.push({ gravite: 'erreur', message: `« ${fichier.chemin} » ne contient aucune icône : chaque dessin s'écrit <symbol id="nom" viewBox="0 0 24 24">…</symbol>.`, ligne: fichier.ligne });
     (programme.iconesDessinees ??= []).push(...icones);
   }
