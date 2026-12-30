@@ -149,6 +149,27 @@ function noterCompte(id) {
   compteVu = id;
   try { if (id === null) sessionStorage.removeItem(COMPTE_VU); else sessionStorage.setItem(COMPTE_VU, id); } catch { /* La mémoire suffit. */ }
 }
+function purgerAgentsAppareil() {
+  try {
+    const cles = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('humalis:agents:')) cles.push(k);
+    }
+    for (const k of cles) localStorage.removeItem(k);
+  } catch { /* Le stockage peut être interdit. */ }
+}
+function verifierProprietaireAgents(id) {
+  try {
+    const marque = 'humalis:agents:compte';
+    const garde = localStorage.getItem(marque) ?? '';
+    const actuel = id === null || id === undefined ? '' : String(id);
+    if (garde === actuel) return;
+    if (garde !== '') purgerAgentsAppareil();
+    if (actuel !== '') localStorage.setItem(marque, actuel);
+    else localStorage.removeItem(marque);
+  } catch { /* Le stockage peut être interdit. */ }
+}
 /**
  * La session est finie : les variables partagées lues sur le serveur reprennent leur valeur de départ (partages.js). « partie » : quelqu'un
  * était là. Les autres variables partagées repartent alors de zéro aussi ; un visiteur qui se connecte garde ce qu'il avait choisi.
@@ -156,6 +177,7 @@ function noterCompte(id) {
 function finirDonneesPrivees() {
   const partie = compteVu !== null;
   if (partie) { finsDeSession++; noterCompte(null); }
+  purgerAgentsAppareil();
   globalThis.dispatchEvent?.(new CustomEvent('humalis:fin-de-session', { detail: { partie } }));
 }
 globalThis.addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });
@@ -915,6 +937,7 @@ export async function relireSession({ doux = false, recue = false, sortie = fals
   if (apres !== ici) oublierSessionLectures();
   // Un autre compte que celui d'avant, même avant un rechargement de la page : ce qui était à l'ancien s'efface.
   if (avant !== null && String(apres) !== String(avant)) finirDonneesPrivees();
+  verifierProprietaireAgents(apres);
   if (apres !== null) noterCompte(String(apres));
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: apres }));
   if (TRACER_SESSION && personne.v) tracer(true);

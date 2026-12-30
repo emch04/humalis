@@ -101,9 +101,31 @@ export function oublierAgentsAppareil() {
   for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k && k.startsWith(PREFIXE)) cles.push(k); }
   for (const k of cles) s.removeItem(k);
 }
+const MARQUE_COMPTE = PREFIXE + 'compte';
+/** La mémoire et le journal appartiennent au compte qui les a écrits : dès qu'un autre compte est là, ou plus personne, ils s'effacent. */
+function verifierProprietaireAgents(id) {
+  const s = stockage();
+  let garde = '';
+  try { garde = s.getItem(MARQUE_COMPTE) ?? ''; } catch { garde = ''; }
+  const actuel = id === null || id === undefined || id === 'appareil' ? '' : String(id);
+  if (garde === actuel) return;
+  if (garde !== '') oublierAgentsAppareil();
+  try {
+    if (actuel !== '') s.setItem(MARQUE_COMPTE, actuel);
+    else s.removeItem(MARQUE_COMPTE);
+  } catch { /* plein ou interdit */ }
+}
 let compteAgents = 'appareil';
-globalThis.addEventListener?.('humalis:session', (e) => { compteAgents = e?.detail === null || e?.detail === undefined ? 'appareil' : String(e.detail); });
-globalThis.addEventListener?.('humalis:cache-session-vide', () => { compteAgents = 'appareil'; oublierAgentsAppareil(); });
+globalThis.addEventListener?.('humalis:session', (e) => {
+  compteAgents = e?.detail === null || e?.detail === undefined ? 'appareil' : String(e.detail);
+  verifierProprietaireAgents(e?.detail);
+});
+globalThis.addEventListener?.('humalis:fin-de-session', (e) => {
+  if (!e?.detail || e.detail.partie) { compteAgents = 'appareil'; oublierAgentsAppareil(); }
+});
+for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime']) {
+  globalThis.addEventListener?.(fin, () => { compteAgents = 'appareil'; oublierAgentsAppareil(); });
+}
 
 function cleMemoire(agent, compte) {
   return PREFIXE + 'memoire:' + agent + ':' + compte;
@@ -289,6 +311,7 @@ export async function parlerAgentAppareil(nom, message, surTexte, outils, dansUn
   if (!def) return refuser("L'agent « " + nom + " » n'est pas déclaré.", dansUnEssai);
   const texte = String(message ?? '').trim();
   if (!texte) return refuser("Écrivez un message à l'agent.", dansUnEssai);
+  if (compteAgents !== 'appareil') verifierProprietaireAgents(compteAgents);
   const simule = globalThis.__humalisMoteurAgentSimule;
   const moteur = simule && typeof simule.ouvrir === 'function' ? simule : { ouvrir: (c) => ouvrirConversationIa(def.ia, c) };
   let resultat;
