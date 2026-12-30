@@ -730,7 +730,7 @@ export class GenerateurPage implements HoteActions {
       // « defilement interne » : la page dit sa hauteur visible (sous la barre, au-dessus du clavier) à ses zones.
       const visible = this.ecran.vue.some(contientZoneDefilante) ? '.mesureVisibleHumalis()' : '';
       const racine = disposition
-        ? 'ColonneHumalis(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {'
+        ? `ColonneHumalis(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).regionHumalis(${chaineKotlin(this.nomFonction === 'EnteteSite' ? 'entete' : 'pied')})) {`
         : this.parametres
         ? 'ColonneHumalis {'
         : this.ecran.parent !== undefined
@@ -1442,8 +1442,7 @@ export class GenerateurPage implements HoteActions {
 
   /** Un message de Humalis (« Fermer »), dans chaque langue du site s'il en a plusieurs. */
   private fixe(fr: string): string {
-    const versions = this.app.langues ? messageEnLangues(fr, this.app.langues) : undefined;
-    return versions ? `t(mapOf(${versions.map((v) => `${chaineKotlin(v.code)} to ${chaineKotlin(v.texte)}`).join(', ')}))` : chaineKotlin(fr);
+    return this.app.langues ? messageKotlin(fr, { langues: this.app.langues.map((code) => ({ code })) } as never) : chaineKotlin(fr);
   }
 
   /** La description d'un élément : son texte avec ses valeurs, sinon le texte fixe dans la langue courante. */
@@ -1909,7 +1908,8 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '');
+    const regionOrdinaire = ['menu', 'entete', 'pied'].includes(noeud.genre) ? `.regionHumalis(${chaineKotlin(noeud.genre)})` : '';
+    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + regionOrdinaire + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { portee.launch { ${this.appelFonction(gestes![s]!)} } }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
@@ -2132,9 +2132,10 @@ export class GenerateurPage implements HoteActions {
       const valeurs = `${liste}.map { v -> ${s.valeur !== undefined ? `champ(v, ${chaineKotlin(cleJson(s.valeur))})` : 'v'}?.let { nombre(it) } }`;
       return `SerieGraphe(${this.enLangues(s.nom, s.nomLangues)}, ${valeurs}${s.couleur ? `, ${chaineKotlin(s.couleur)}` : ''})`;
     });
+    const nomEtiquettes = noeud.nomEtiquettes !== 'Libellé' ? `, nomEtiquettes = ${this.enLangues(noeud.nomEtiquettes, noeud.nomEtiquettesLangues)}` : '';
     return {
       donnees: `${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})`,
-      reglages: `${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${noeud.proportions ? `, proportions = Pair(${noeud.proportions.map((n) => nombreKt(n)).join(', ')})` : ''}${noeud.adoucie ? ', adoucie = true' : ''}`,
+      reglages: `${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${noeud.proportions ? `, proportions = Pair(${noeud.proportions.map((n) => nombreKt(n)).join(', ')})` : ''}${noeud.adoucie ? ', adoucie = true' : ''}${nomEtiquettes}`,
     };
   }
 

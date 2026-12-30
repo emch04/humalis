@@ -131,6 +131,11 @@ public static class Apparence
 
     private static bool LireSystemeSombre()
     {
+        if (SystemParameters.HighContrast)
+        {
+            var c = SystemColors.WindowColor;
+            return 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B < 128;
+        }
         try
         {
             using var cle = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");

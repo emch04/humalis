@@ -76,7 +76,7 @@ public sealed partial class StyleDessine
     /// <summary>« mask-image » fait d'un dégradé : il efface ce qui est peint.</summary>
     public FondDessin? Voile;
     /// <summary>« appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte ; « appearance: auto » (« sys ») : l'interrupteur du système.</summary>
-    public bool SansAllure, AuContenu, Systeme;
+    public bool SansAllure, AuContenu, Systeme, CouleursGardees;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
     public bool SansBarre;
     /// <summary>« fixed », sous un voisin au « z-index » plus grand : il reste dans la page.</summary>
@@ -142,7 +142,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
+        ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));
@@ -278,42 +278,63 @@ public static class Dessin
     {
         if (echelleTexteEcoutee) return;
         echelleTexteEcoutee = true;
-        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) =>
+        // Windows annonce ainsi beaucoup d'autres réglages : la page ne se refait que pour ceux-ci.
+        var avant = (LireEchelleTexte(), SystemParameters.HighContrast, SystemParameters.ClientAreaAnimation);
+        void ActualiserAccessibilite()
         {
             void Verifier()
             {
                 var nouvelle = LireEchelleTexte();
-                if (Math.Abs(nouvelle - V.N(echelleTexte.Valeur)) < 0.001) return;
-                echelleTexte.Ecrire(nouvelle);
+                var ici = (nouvelle, SystemParameters.HighContrast, SystemParameters.ClientAreaAnimation);
+                if (ici == avant) return;
+                avant = ici;
+                if (Math.Abs(nouvelle - V.N(echelleTexte.Valeur)) >= 0.001) echelleTexte.Ecrire(nouvelle);
+                if (derniereFenetre.Width > 0 && derniereFenetre.Height > 0) Regler(derniereFenetre);
                 PageDessinee.RafraichirTout();
             }
             if (System.Windows.Application.Current?.Dispatcher is { } fil && !fil.CheckAccess()) fil.BeginInvoke(Verifier);
             else Verifier();
+        }
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => ActualiserAccessibilite();
+        SystemParameters.StaticPropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SystemParameters.HighContrast) or nameof(SystemParameters.ClientAreaAnimation)) ActualiserAccessibilite();
         };
     }
 
-    // ─── Les variantes : la largeur (« @media ») et le mode sombre ───
+    // ─── Les variantes : la largeur (« @media »), le mode sombre et l'accessibilité ───
 
     /// <summary>Le début de chaque plage de largeur ; « sombre » : une règle change en mode sombre.</summary>
     public static double[] Plages = { 0 };
     /// <summary>Le début de chaque plage de hauteur (« max-height »), de la plus haute à la plus basse.</summary>
     public static double[] Hauteurs = { 0 };
-    public static bool Sombre;
+    public static bool Sombre, Contraste, CouleursForcees, MouvementReduit;
     private static readonly Signal variante = new(0.0);
+    private static Size derniereFenetre;
     /// <summary>« (orientation: portrait) » : une règle change quand la fenêtre est au moins aussi haute que large.</summary>
     public static bool Orientation;
     /// <summary>« @media print » a ses règles ; la page peut aller sur le papier (Ctrl + P).</summary>
     public static bool Impression, Imprimable;
     internal static void Regler(Size fenetre, bool surPapier = false)
     {
+        EcouterEchelleTexte();
+        derniereFenetre = fenetre;
         var debut = Math.Max(0, Array.FindLastIndex(Plages, d => d <= fenetre.Width));
         var plage = Orientation ? debut * 2 + (fenetre.Height >= fenetre.Width ? 1 : 0) : debut;
         var suite = Sombre ? plage * 2 + (!surPapier && Apparence.Sombre ? 1 : 0) : plage;
         // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
         var rang = Math.Max(0, Array.FindIndex(Hauteurs, h => h <= fenetre.Height));
-        var parHauteur = Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1);
-        // Les règles de « @media print » viennent après toutes celles de l'écran.
-        variante.Ecrire((double)(rang * parHauteur + suite + (surPapier && Impression ? Math.Max(1, Hauteurs.Length) * parHauteur : 0)));
+        var nBase = Plages.Length * (Orientation ? 2 : 1) * (Sombre ? 2 : 1);
+        var idx = rang * nBase + suite;
+        var cap = Hauteurs.Length * nBase;
+        var contraste = SystemParameters.HighContrast;
+        var mouvementReduit = !SystemParameters.ClientAreaAnimation;
+        if (Contraste) { if (contraste) idx += cap; cap *= 2; }
+        if (CouleursForcees) { if (contraste) idx += cap; cap *= 2; }
+        if (MouvementReduit) { if (mouvementReduit) idx += cap; cap *= 2; }
+        // Les règles de « @media print » viennent après toutes celles de l'écran ; le papier ne suit que sa taille.
+        if (surPapier && Impression) idx = cap + rang * nBase + suite;
+        variante.Ecrire((double)idx);
     }
     /// <summary>La plage de largeur (et le mode) en cours ; la lire fait suivre ses changements.</summary>
     internal static int PlageEnCours() => (int)V.N(variante.Lire());
@@ -644,6 +665,7 @@ public static class Dessin
     }
 
     public static T Nommer<T>(T element, string id) where T : FrameworkElement { AutomationProperties.SetAutomationId(element, id); return element; }
+    public static T Region<T>(T element, string genre) where T : FrameworkElement => UI.MarquerRegion(element, genre);
 
     // ─── Les éléments ───
 
@@ -1847,8 +1869,10 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     private sealed class Pair(BoiteDessinee b) : FrameworkElementAutomationPeer(b)
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
-        protected override bool IsControlElementCore() => AutomationProperties.GetName(Owner).Length > 0 || AutomationProperties.GetAutomationId(Owner).Length > 0;
+        protected override bool IsControlElementCore() => AutomationProperties.GetName(Owner).Length > 0 || AutomationProperties.GetAutomationId(Owner).Length > 0 || UI.GetGenreRegion(Owner) is not null;
         protected override bool IsContentElementCore() => IsControlElementCore();
+        protected override string GetLocalizedControlTypeCore() => UI.GetGenreRegion(Owner) is { } genre ? UI.NomRegion(genre) : base.GetLocalizedControlTypeCore();
+        protected override string GetClassNameCore() => UI.GetGenreRegion(Owner) is { } genre ? UI.BaliseRegion(genre) : base.GetClassNameCore();
         /// <summary>« Qu'y a-t-il sous ce point ? » : une boîte que le Narrateur ne lit pas laisse répondre ce qui est derrière elle.</summary>
         protected override AutomationPeer GetPeerFromPointCore(Point point) => base.GetPeerFromPointCore(point) is { } trouve && (trouve != this || IsControlElementCore()) ? trouve : null!;
     }
@@ -1869,6 +1893,7 @@ public sealed class BoutonDessine : Button, IPorteBoite
     ${css?.appuis.size ? 'internal Signal? Appui;\n    ' : ''}private static readonly ControlTemplate nu = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
         "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"><ContentPresenter/></Border></ControlTemplate>");
     private readonly bool lien;
+    internal bool EstLien => lien;
     public BoiteDessinee Boite { get; }
 
     public BoutonDessine(BoiteDessinee boite, bool lien)

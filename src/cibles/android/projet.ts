@@ -63,7 +63,7 @@ import { limitesKotlin } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { tableKotlin } from '../lignes-humalis.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { MESSAGES, versionDe } from '../../i18n/messages.js';
+import { messagesNatifsDe } from '../commun/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, ThemeRI } from '../../ri/types.js';
@@ -321,6 +321,9 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne('/** Le début de chaque plage de hauteur (« max-height »), de la plus haute à la plus basse. */');
     e.ligne(`val hauteurs = doubleArrayOf(${css.debutsDesHauteurs('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val orientation = ${css.aDuPortrait}`);
+    e.ligne(`const val contraste = ${css.aDuContraste}`);
+    e.ligne(`const val couleursForcees = ${css.aDesCouleursForcees}`);
+    e.ligne(`const val mouvementReduit = ${css.aDuMouvementReduit}`);
     e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne(`const val floute = ${css.floute}`);
     e.ligne('/** « @media print » a ses règles ; la page peut aller sur le papier. */');
@@ -2036,7 +2039,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     const codes = app.langues;
     ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
-    const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
+    const messages = messagesNatifsDe(codes);
     // Toute la bibliothèque, sauf ce qui porte les mots du programme (ses pages, ses fonctions, ses variables, ses widgets).
     const duProgramme = /^(Page[A-Z0-9]|Composant|VueWidget|Widget|Tuile|Boutons|Voiture|Recherche|Fonctions|Partage|Preparations|StylesDessines|HumalisLignes|Configuration)/;
     for (const [chemin, code] of [...fichiers]) {

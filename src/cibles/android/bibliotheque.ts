@@ -1372,11 +1372,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -2099,6 +2103,21 @@ data class CouleurHumalis(val clair: Long, val sombre: Long) {
 @Composable
 fun ColonneHumalis(modifier: Modifier = Modifier, espacement: Dp = 12.dp, alignement: Alignment.Horizontal = Alignment.Start, contenu: @Composable ColumnScope.() -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(espacement), horizontalAlignment = alignement, content = contenu)
+}
+
+val RegionNavigationHumalis = SemanticsPropertyKey<String>("HumalisLandmark")
+var SemanticsPropertyReceiver.regionNavigationHumalis by RegionNavigationHumalis
+
+/** Un repère de navigation (<nav>, <header>, <footer>, <section>) distinct pour TalkBack. */
+fun Modifier.regionHumalis(genre: String): Modifier = semantics {
+    isTraversalGroup = true
+    regionNavigationHumalis = genre
+    stateDescription = when (genre) {
+        "menu" -> "Navigation"
+        "entete" -> "En-tête"
+        "pied" -> "Pied de page"
+        else -> "Section"
+    }
 }
 `;
 
@@ -3521,13 +3540,15 @@ fun SelecteurLangueHumalis(modifier: Modifier = Modifier) {
  */
 export function traduireMessagesKotlin(code: string, codes: string[], messages: { fr: string; versions: Record<string, string> }[]): string {
   let resultat = code;
+  const echapperKt = (t: string) => t.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$');
+  const unique = codes.length === 1 ? codes[0] : undefined;
   for (const m of messages) {
     if (m.fr.includes('${')) continue;
-    const litteral = `"${m.fr.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')}"`;
+    const litteral = `"${echapperKt(m.fr)}"`;
     if (!resultat.includes(litteral)) continue;
-    const traduit = `t(mapOf(${codes.map((c) => `"${c}" to "${(m.versions[c] ?? m.fr).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')}"`).join(', ')}))`;
+    const traduit = unique ? `"${echapperKt(m.versions[unique] ?? m.fr)}"` : `t(mapOf(${codes.map((c) => `"${c}" to "${echapperKt(m.versions[c] ?? m.fr)}"`).join(', ')}))`;
     // Une constante (« const val ») ne peut pas appeler t() : elle devient une propriété relue à chaque fois.
-    resultat = resultat.split('\n').map((l) => (l.endsWith(` = ${litteral}`) ? l.replace(/^(\s*(?:private |internal )?)const val (\w+) = .*$/, (_, avant: string, nom: string) => `${avant}val ${nom}: String get() = ${litteral}`) : l)).join('\n');
+    if (!unique) resultat = resultat.split('\n').map((l) => (l.endsWith(` = ${litteral}`) ? l.replace(/^(\s*(?:private |internal )?)const val (\w+) = .*$/, (_, avant: string, nom: string) => `${avant}val ${nom}: String get() = ${litteral}`) : l)).join('\n');
     resultat = resultat.split(litteral).join(traduit);
   }
   return resultat;

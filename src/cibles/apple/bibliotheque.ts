@@ -2621,4 +2621,31 @@ struct GrilleHumalis<Contenu: View>: View {
         }
     }
 }
+
+/** Un repère de navigation (<nav>, <header>, <footer>, <section>) exposé au rotor « Repères » de VoiceOver. */
+enum GenreRegionHumalis: String {
+    case menu, entete, pied, section
+    var nom: String {
+        switch self {
+        case .menu: return "Navigation"
+        case .entete: return "En-tête"
+        case .pied: return "Pied de page"
+        case .section: return "Section"
+        }
+    }
+}
+
+struct RegionHumalis: ViewModifier {
+    let genre: GenreRegionHumalis
+    @Namespace private var repere
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(verbatim: genre.nom))
+            .accessibilityRotorEntry(id: "region", in: repere)
+            .accessibilityRotor(.landmarks) {
+                AccessibilityRotorEntry(Text(verbatim: genre.nom), id: "region", in: repere)
+            }
+    }
+}
 `;

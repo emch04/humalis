@@ -483,7 +483,7 @@ export class GenerateurBloc implements HoteActions {
     const dessinee = this.genre === 'page' && ecran.dessin && this.ctx.css ? this.ctx.css.resoudreVariantes(ecran.vue, ecran.dessin, 'windows') : this.dessin;
     const ecrivain = dessinee ? new EcrivainDessin(this.hoteDessin(dessinee), this.genre === 'composant', this.recues) : undefined;
     const contenuDessine = ecrivain?.contenu(ecran.vue);
-    const vue = ecrivain ? '' : this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);
+    const vue = ecrivain ? '' : this.racine ? `UI.Region(${this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc')}, ${chaineCs(ecran.nom)})` : this.vue(ecran.vue, [], undefined);
 
     e.ligne('// Produit par Humalis : ne pas modifier à la main, recompiler le fichier .humalis.');
     e.ligne('using System;');
@@ -1463,6 +1463,7 @@ export class GenerateurBloc implements HoteActions {
       const bouton = `UI.Bouton(() => ${chaineCs(bas.g.bouton ?? 'Voir plus')}, ${bas.methode.nom}, ${chaineCs(`${n.id}_voir_plus`)})`;
       code = appel('UI.Pile', [code, bas.g.tantQue ? `UI.Si(() => ${this.x.condition(bas.g.tantQue)}, () => ${bouton})` : bouton]);
     }
+    if (['menu', 'entete', 'pied'].includes(n.genre)) code = `UI.Region(${code}, ${chaineCs(n.genre)})`;
     return code;
   }
 

@@ -50,7 +50,7 @@ object GeometrieGraphique {
     private fun raccourcir(t: String, maximum: Int) = if (t.length > maximum) t.take(maximum - 1) + "…" else t
     private fun pourcentage(part: Double) = floor(part * 100 + 0.5).toInt().toString() + "\u00a0%"
 
-    private fun repere(forme: String, x: Double, y: Double, couleur: String): FormeGraphe {
+    fun repere(forme: String, x: Double, y: Double, couleur: String): FormeGraphe {
         if (forme == "rond") return FormeGraphe("cercle", "repere", couleur, arrondir(x), arrondir(y), 4.5)
         if (forme == "carre") return FormeGraphe("rect", "repere", couleur, arrondir(x - 4), arrondir(y - 4), 8.0, 8.0)
         val coins = if (forme == "triangle") listOf(0.0 to -5.5, 5.5 to 4.5, -5.5 to 4.5) else listOf(0.0 to -5.5, 5.5 to 0.0, 0.0 to 5.5, -5.5 to 0.0)
@@ -82,15 +82,15 @@ object GeometrieGraphique {
         return d
     }
 
-    fun calculer(genre: String, etiquettes: List<String>, series: List<SerieGraphe>, proportions: Pair<Double, Double>?, douce: Boolean, formater: (Double) -> String, largeur: Double): Graphe {
+    fun calculer(genre: String, etiquettes: List<String>, series: List<SerieGraphe>, proportions: Pair<Double, Double>?, douce: Boolean, formater: (Double) -> String, largeur: Double, nomEtiquettes: String = "Libellé", nomPart: String = "Part"): Graphe {
         val (pl, ph) = proportions ?: if (largeur >= 640) 16.0 to 9.0 else 4.0 to 3.0
         val g = Graphe(largeur, floor(largeur * ph / pl + 0.5))
         val couleurs = series.mapIndexed { i, s -> s.couleur.ifEmpty { PALETTE[i % PALETTE.size] } }
         val reperes = series.indices.map { REPERES[it % REPERES.size] }
         val valeurs = series.map { s -> etiquettes.indices.map { i -> s.valeurs.getOrNull(i)?.takeIf { it.isFinite() } } }
         val libelles = etiquettes.mapIndexed { i, e -> e.ifEmpty { (i + 1).toString() } }
-        if (genre == "camembert") return camembert(g, series.firstOrNull()?.nom ?: "", libelles, valeurs.firstOrNull() ?: emptyList(), formater)
-        g.entetes = listOf("Libellé") + series.map { it.nom }
+        if (genre == "camembert") return camembert(g, series.firstOrNull()?.nom ?: "", libelles, valeurs.firstOrNull() ?: emptyList(), formater, nomEtiquettes, nomPart)
+        g.entetes = listOf(nomEtiquettes) + series.map { it.nom }
         g.lignes = libelles.mapIndexed { i, l -> listOf(l) + valeurs.map { v -> v[i]?.let(formater) ?: "—" } }
         val presentes = valeurs.flatten().filterNotNull()
         if (presentes.none { it != 0.0 }) { g.vide = true; return g }
@@ -138,10 +138,10 @@ object GeometrieGraphique {
     }
 
     /** Le camembert : une part par valeur positive, depuis le haut, dans le sens des aiguilles d'une montre. */
-    private fun camembert(g: Graphe, nom: String, libelles: List<String>, valeurs: List<Double?>, formater: (Double) -> String): Graphe {
+    private fun camembert(g: Graphe, nom: String, libelles: List<String>, valeurs: List<Double?>, formater: (Double) -> String, nomEtiquettes: String, nomPart: String): Graphe {
         val total = valeurs.sumOf { max(0.0, it ?: 0.0) }
         fun part(v: Double?) = if (v != null && v > 0) pourcentage(v / total) else null
-        g.entetes = listOf("Libellé", nom, "Part")
+        g.entetes = listOf(nomEtiquettes, nom, nomPart)
         g.lignes = libelles.mapIndexed { i, l -> listOf(l, valeurs[i]?.let(formater) ?: "—", part(valeurs[i]) ?: "—") }
         if (total <= 0) { g.vide = true; return g }
         val cx = g.largeur / 2
@@ -203,12 +203,14 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 @Composable
-fun GraphiqueDessine(boite: StyleDessine, genre: String, titre: String, description: String, etiquettes: List<String>, series: List<SerieGraphe>, styles: Map<String, StyleDessine>, devise: String? = null, proportions: Pair<Double, Double>? = null, adoucie: Boolean = false, modifier: Modifier = Modifier) {
+fun GraphiqueDessine(boite: StyleDessine, genre: String, titre: String, description: String, etiquettes: List<String>, series: List<SerieGraphe>, styles: Map<String, StyleDessine>, devise: String? = null, proportions: Pair<Double, Double>? = null, adoucie: Boolean = false, nomEtiquettes: String? = null, modifier: Modifier = Modifier) {
     val z = LocalContexteDessin.current.z
     val ecrire: (Double) -> String = { v -> if (devise != null) formaterArgent(v, devise) else formaterNombre(v) }
-    // Le dessin d'une largeur, gardé tant que les données ne changent pas.
-    val gardes = remember(genre, etiquettes, series.map { it.valeurs }, proportions, adoucie) { HashMap<Pair<Double, Pair<Double, Double>?>, Graphe>() }
-    fun calculer(unites: Double, p: Pair<Double, Double>?) = gardes.getOrPut(unites to p) { GeometrieGraphique.calculer(genre, etiquettes, series, p, adoucie, ecrire, unites) }
+    val libelleEntete = nomEtiquettes ?: "Libellé"
+    val partEntete = "Part"
+    // Le dessin d'une largeur, gardé tant que les données et la langue ne changent pas.
+    val gardes = remember(genre, etiquettes, series.map { it.nom to it.valeurs }, proportions, adoucie, libelleEntete, partEntete, ecrire(1.5)) { HashMap<Pair<Double, Pair<Double, Double>?>, Graphe>() }
+    fun calculer(unites: Double, p: Pair<Double, Double>?) = gardes.getOrPut(unites to p) { GeometrieGraphique.calculer(genre, etiquettes, series, p, adoucie, ecrire, unites, libelleEntete, partEntete) }
     // Sous 34rem, le site prend le dessin étroit, si le CSS le laisse voir.
     fun etroit(large: Double): Boolean {
         val petit = large / z <= 544
@@ -241,7 +243,7 @@ fun GraphiqueDessine(boite: StyleDessine, genre: String, titre: String, descript
         if (g.legende.size > 1 && legende != null && !legende.absent) BoiteDessinee(styles["legende-liste"] ?: StyleDessine.racine) {
             for (l in g.legende) BoiteDessinee(legende) {
                 val teinte = styles["l:repere:" + l.couleur]?.remplissage ?: legende.encre
-                BoiteDessinee(pastille, Modifier.drawBehind { drawCircle(teinte) })
+                BoiteDessinee(pastille, Modifier.drawBehind { repereLegende(l.repere, teinte) })
                 TexteDessine(legende, l.nom)
             }
         }
@@ -253,7 +255,18 @@ fun GraphiqueDessine(boite: StyleDessine, genre: String, titre: String, descript
         }
     }
 }
-private val pastille = StyleDessine.lire("{\"d\":\"block\",\"ix\":true,\"la\":{\"p\":10},\"ha\":{\"p\":10}}")
+private val pastille = StyleDessine.lire("{\"d\":\"block\",\"ix\":true,\"la\":{\"p\":13.6},\"ha\":{\"p\":13.6},\"fs\":0}")
+
+/** Le repère d'une série dans la légende : sa forme (rond, carré, triangle ou losange) et sa couleur. */
+private fun DrawScope.repereLegende(forme: String, teinte: Color) {
+    val k = minOf(size.width, size.height) / 12f
+    val f = GeometrieGraphique.repere(forme, 6.0, 6.0, "")
+    when (f.type) {
+        "cercle" -> drawCircle(teinte, f.x2.toFloat() * k, Offset(f.x.toFloat() * k, f.y.toFloat() * k))
+        "rect" -> drawRect(teinte, Offset(f.x.toFloat() * k, f.y.toFloat() * k), Size(f.x2.toFloat() * k, f.y2.toFloat() * k))
+        else -> drawPath(chemin(f.d, k), teinte)
+    }
+}
 
 private fun DrawScope.forme(f: FormeGraphe, g: Graphe, cle: String, k: Float, styles: Map<String, StyleDessine>, mesureur: TextMeasurer) {
     val s = styles[cle + ":" + f.role + ":" + f.couleur] ?: styles[cle + ":" + f.role]

@@ -87,6 +87,16 @@ export class EcrivainDessin {
   readonly rangs: string[] = [];
   /** Le menu à ouvrir depuis l'élément qui s'écrit, et ses options. */
   private menu?: { ouvert: string; options: string };
+  private titreVu = false;
+
+  private niveauTitre(n: Element): number {
+    if (n.genre === 'titre') {
+      const lu = n.niveau ?? (this.titreVu ? 2 : 1);
+      this.titreVu = true;
+      return Math.min(6, Math.max(1, lu));
+    }
+    return Math.min(6, Math.max(1, n.niveau ?? 2));
+  }
 
   constructor(private readonly h: HoteDessin, private readonly recues?: ConditionsRecues) {
     if (recues) this.rangs.push('placeDessin.first, placeDessin.second');
@@ -264,7 +274,10 @@ export class EcrivainDessin {
       e.ligne(`val ${nom}: Any? = ${valeur(p.nom)}`);
       return [p.nom, nom];
     });
+    const titreAvant = this.titreVu;
+    this.titreVu = false;
     this.h.avecVariables(variables, () => this.h.corps(e, vue));
+    this.titreVu = titreAvant;
   }
 
   private fenetre(e: EcrivainKotlin, n: Fenetre): void {
@@ -298,7 +311,8 @@ export class EcrivainDessin {
       const toucher = menuBloc
         ? (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.menuOptionsDessin(${menuBloc.options}, clic = { ${action} }) { ${menuBloc.ouvert} = true }` : `.menuOptionsDessin(${menuBloc.options}) { ${menuBloc.ouvert} = true }`)
         : (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.auClicDessin { ${action} }` : '');
-      const m = suivi + this.autour(n) + toucher + this.h.gestes(n.id);
+      const region = n.classes.includes('humalis-barre-laterale') ? 'entete' : ['menu', 'entete', 'pied'].includes(n.genre) ? n.genre : undefined;
+      const m = suivi + this.autour(n) + (region ? `.regionDessin(${chaineKotlin(region)})` : '') + toucher + this.h.gestes(n.id);
       const fil = defilementDe(n.options)?.depuisLeBas ? `, depuisLeBas = true${this.h.fil(n.id) ? `, suiviPar = ${this.h.fil(n.id)}` : ''}` : '';
       const menu = menuGarde(recu);
       e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}${fil}${menu ? `, menu = ${chaineKotlin(menu)}` : ''}) {`, () => this.avecOrnements(e, entree, () => {
@@ -333,6 +347,7 @@ export class EcrivainDessin {
     const entree = this.h.exact.de(n);
     if (!entree) { this.ordinaire(e, n); return; }
     if (entree.masque) return;
+    const niveau = n.genre === 'titre' || n.genre === 'soustitre' ? this.niveauTitre(n) : 0;
     this.avecEtat(e, n, (suivi) => {
       const autour = suivi + this.autour(n);
       switch (n.genre) {
@@ -341,7 +356,7 @@ export class EcrivainDessin {
           const toucher = menu
             ? `.menuOptionsDessin(${menu.options}${clic ? `, clic = { ${clic} }` : ''}) { ${menu.ouvert} = true }`
             : (clic ? `.auClicDessin { ${clic} }` : '');
-          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.titreDessin()') + (entree.texteCache ? `.semantics { contentDescription = ${this.h.texteDe(n)} }` : '') + toucher;
+          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : `.titreDessin(${niveau})`) + (entree.texteCache ? `.semantics { contentDescription = ${this.h.texteDe(n)} }` : '') + toucher;
           e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style), menu));
           return;
         }

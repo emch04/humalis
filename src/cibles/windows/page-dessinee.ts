@@ -88,6 +88,7 @@ export class EcrivainDessin {
   private readonly rangs: string[] = [];
   /** Dans un composant écrit à la place de son appel : ses variables de boucle prennent un nom à elles. */
   private profondeur = 0;
+  private titreVu = false;
 
   constructor(private readonly h: HoteDessin, dansUnComposant = false, private readonly recues?: ConditionsRecues) {
     if (dansUnComposant) this.rangs.push('placeDessin.Item1, placeDessin.Item2');
@@ -298,10 +299,12 @@ export class EcrivainDessin {
     }
     // Sans données à lui : son contenu est écrit ici, ses paramètres lus là où il est appelé.
     const lieux = composant.parametres.map((p): [string, Lieu] => [p.nom, { lire: `(${valeur(p.nom)})` }]);
+    const titreAvant = this.titreVu;
+    this.titreVu = false;
     this.profondeur++;
     try {
       return this.x.avec(lieux, () => this.elements(contenuDeLAppel(n, composant), boucles, formulaire));
-    } finally { this.profondeur--; }
+    } finally { this.profondeur--; this.titreVu = titreAvant; }
   }
 
   private bloc(recu: Bloc, boucles: string[], formulaire?: string): string | undefined {
@@ -321,6 +324,8 @@ export class EcrivainDessin {
     if (signal) code = appel('Dessin.Reglable', [lu, `() => ${signal}.Lire()`, `n => ${signal}.Ecrire(n)`, String(n.largeurDeDepart ?? 'null'), `() => ${n.nomDuBord ? this.x.enTexte(n.nomDuBord) : this.h.message('Régler la largeur')}`, chaineCs(`largeur_ligne_${n.ligne}`), `(style, bord) => ${code}`, ...(trait ? [`trait: () => ${this.code(trait)}`] : []), ...(n.aideDuBord ? [`aide: () => ${this.x.enTexte(n.aideDuBord)}`] : [])]);
     if (bouton) code = appel('Dessin.Cliquable', [code, this.h.texteDe(bouton), this.h.clics(bouton.id) ?? 'null', chaineCs(bouton.id)]);
     else if (n.id !== undefined) code = `Dessin.Nommer(${code}, ${chaineCs(n.id)})`;
+    const region = n.classes.includes('humalis-barre-laterale') ? 'entete' : ['menu', 'entete', 'pied'].includes(n.genre) ? n.genre : undefined;
+    if (region) code = `Dessin.Region(${code}, ${chaineCs(region)})`;
     const gestes = this.h.gestes(n.id);
     if (gestes) code = `UI.Glisser(${code}, ${gestes})`;
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
@@ -352,7 +357,12 @@ export class EcrivainDessin {
   }
 
   private titre(n: Element): number {
-    return n.genre === 'titre' ? 1 : n.genre === 'soustitre' ? (n.niveau ?? 2) : 0;
+    if (n.genre === 'titre') {
+      const lu = n.niveau ?? (this.titreVu ? 2 : 1);
+      this.titreVu = true;
+      return Math.min(6, Math.max(1, lu));
+    }
+    return n.genre === 'soustitre' ? Math.min(6, Math.max(1, n.niveau ?? 2)) : 0;
   }
 
   private element(n: Element, formulaire?: string): string | undefined {
@@ -360,8 +370,9 @@ export class EcrivainDessin {
     if (n.genre === 'champ') return this.champ(n, formulaire);
     if (!entree) return this.ordinaire(n, [], formulaire)[0];
     if (entree.masque) return undefined;
+    const niveauTitre = this.titre(n);
     const style = this.style(entree, n.id), id = chaineCs(n.id), clics = this.h.clics(n.id), survols = this.h.survols(n.id);
-    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, ${this.miseEnForme(n, id)})` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${this.titre(n) ? `, titre: ${this.titre(n)}` : ''})`])];
+    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, ${this.miseEnForme(n, id)})` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${niveauTitre ? `, titre: ${niveauTitre}` : ''})`])];
     const nu = this.style(entree);
     let code: string;
     switch (n.genre) {

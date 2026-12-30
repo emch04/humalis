@@ -1,5 +1,27 @@
-import { MESSAGES, messageEnLangues } from '../../i18n/messages.js';
+import { MESSAGES, versionDe, type Versions } from '../../i18n/messages.js';
 import type { Application } from '../../ri/types.js';
+
+/** Les messages propres aux bibliothèques natives qui s'ajoutent à la table commune (l'en-tête « Part » d'un camembert, les repères de navigation). */
+const PLUS_NATIFS: { fr: string; versions: Record<string, string> }[] = [
+  { fr: 'Part', versions: { fr: 'Part', en: 'Share', es: 'Parte', pt: 'Parte', sw: 'Sehemu', ln: 'Eteni' } },
+  { fr: 'Navigation', versions: { fr: 'Navigation', en: 'Navigation', es: 'Navegación', pt: 'Navegação', sw: 'Urambazaji', ln: 'Botamboli' } },
+  { fr: 'En-tête', versions: { fr: 'En-tête', en: 'Header', es: 'Encabezado', pt: 'Cabeçalho', sw: 'Kijajuu', ln: 'Motó ya lokasa' } },
+  { fr: 'Pied de page', versions: { fr: 'Pied de page', en: 'Footer', es: 'Pie de página', pt: 'Rodapé', sw: 'Kijachini', ln: 'Nse ya lokasa' } },
+  { fr: 'Section', versions: { fr: 'Section', en: 'Section', es: 'Sección', pt: 'Secção', sw: 'Sehemu', ln: 'Eteni' } },
+  { fr: 'Niveau', versions: { fr: 'Niveau', en: 'Level', es: 'Nivel', pt: 'Nível', sw: 'Kiwango', ln: 'Bokóli' } },
+];
+
+function texteNatif(m: Versions | (typeof PLUS_NATIFS)[number], code: string): string {
+  return 'versions' in m ? (m.versions[code] ?? m.fr) : versionDe(m, code);
+}
+
+/** Tous les messages fixes des bibliothèques natives, dans chacune des langues demandées. */
+export function messagesNatifsDe(codes: string[]): { fr: string; versions: Record<string, string> }[] {
+  return [...MESSAGES, ...PLUS_NATIFS].map((m) => ({
+    fr: m.fr,
+    versions: Object.fromEntries(codes.map((c) => [c, texteNatif(m, c)])),
+  }));
+}
 
 /** « erreurs pendant 2 secondes » du bloc site : le modèle des messages avec cette durée. Sans la ligne, il ne change pas. */
 export function avecDureeDesErreurs(modele: string, application: Application): string {
@@ -18,8 +40,11 @@ export const REPLI_AGENT = "L'IA de l'appareil n'est pas disponible : l'agent r�
  * (Le web passe tous ses fichiers par `traduireMessages`.)
  */
 export function messageNatif(fr: string, application: Pick<Application, 'langues'>, ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string }): string {
-  const versions = messageEnLangues(fr, (application.langues ?? []).map((l) => l.code));
-  return versions ? ecrire.langues(versions) : ecrire.chaine(fr);
+  const codes = (application.langues ?? []).map((l) => l.code);
+  const message = [...MESSAGES, ...PLUS_NATIFS].find((m) => m.fr === fr);
+  if (!message || !codes.some((c) => c !== 'fr')) return ecrire.chaine(fr);
+  if (codes.length === 1) return ecrire.chaine(texteNatif(message, codes[0]!));
+  return ecrire.langues(codes.map((code) => ({ code, texte: texteNatif(message, code) })));
 }
 
 /**
@@ -32,19 +57,20 @@ export function traduireLaBibliotheque(
   codes: string[],
   ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string; constantes: (code: string, litteral: string) => string },
 ): string {
+  if (!codes.some((c) => c !== 'fr')) return code;
   let resultat = code;
+  const unique = codes.length === 1 ? codes[0] : undefined;
   // Mis de côté d'abord : la version d'un message peut être le texte d'un autre.
   const appels: string[] = [];
-  for (const m of MESSAGES) {
+  for (const m of [...MESSAGES, ...PLUS_NATIFS]) {
     if (m.fr.includes('${')) continue;
     const litteral = ecrire.chaine(m.fr);
     // Déjà dans un appel de langues (« "fr": "…" ») : la bibliothèque l'a écrit elle-même.
     const seul = new RegExp(`(?<!"\\w{2}"[:,] )${litteral.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g');
     if (!seul.test(resultat)) continue;
-    const versions = messageEnLangues(m.fr, codes);
-    if (!versions) continue;
-    const rang = appels.push(ecrire.langues(versions)) - 1;
-    resultat = ecrire.constantes(resultat, litteral).replace(seul, () => `\u0000${rang}\u0000`);
+    const remplacement = unique ? ecrire.chaine(texteNatif(m, unique)) : ecrire.langues(codes.map((c) => ({ code: c, texte: texteNatif(m, c) })));
+    const rang = appels.push(remplacement) - 1;
+    resultat = (unique ? resultat : ecrire.constantes(resultat, litteral)).replace(seul, () => `\u0000${rang}\u0000`);
   }
   return appels.length === 0 ? code : resultat.replace(/\u0000(\d+)\u0000/g, (_, rang: string) => appels[Number(rang)]!);
 }

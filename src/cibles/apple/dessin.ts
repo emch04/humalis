@@ -376,28 +376,34 @@ func rangAlterneHumalis(_ i: Int, _ n: Int, _ seule: StyleHumalis, _ premiere: S
     /** Ce qui est écrit avant la page (son fond) a encore l'ancienne variante. */
     @ObservationIgnored private var aDire = false
     /** Posée pendant l'écriture de la page : la première image a déjà la bonne variante. */
-    func regler(_ taille: CGSize, _ sombre: Bool) {
-        let i = Self.indexPour(taille, sombre)
+    func regler(_ taille: CGSize, _ sombre: Bool, contraste: Bool = false, couleursForcees: Bool = false, mouvementReduit: Bool = false) {
+        let i = Self.indexPour(taille, sombre, contraste: contraste, couleursForcees: couleursForcees, mouvementReduit: mouvementReduit)
         if i != posee { posee = i; index = i; aDire = true }
     }
     /** Après la mise à jour : un changement fait pendant l'écriture peut ne réveiller personne. */
     func confirmer() { if aDire { aDire = false; tour &+= 1 } }
     /** La place du papier, le temps d'une impression : elle choisit alors les styles à la place de la fenêtre, en clair. */
     nonisolated(unsafe) static var papier: CGSize?
-    nonisolated static func indexPour(_ taille: CGSize, _ sombre: Bool) -> Int {
-        guard PlagesDessinees.imprimable, let papier else { return aLEcran(taille, sombre) }
+    nonisolated static func indexPour(_ taille: CGSize, _ sombre: Bool, contraste: Bool = false, couleursForcees: Bool = false, mouvementReduit: Bool = false) -> Int {
+        guard PlagesDessinees.imprimable, let papier else { return aLEcran(taille, sombre, contraste, couleursForcees, mouvementReduit) }
         // Les règles de « @media print » viennent après toutes celles de l'écran.
-        let toutes = max(1, PlagesDessinees.hauteurs.count) * PlagesDessinees.debuts.count * (PlagesDessinees.orientation ? 2 : 1) * (PlagesDessinees.sombre ? 2 : 1)
-        return (PlagesDessinees.impression ? toutes : 0) + aLEcran(papier, false)
+        let toutes = max(1, PlagesDessinees.hauteurs.count) * PlagesDessinees.debuts.count * [PlagesDessinees.orientation, PlagesDessinees.sombre, PlagesDessinees.contraste, PlagesDessinees.couleursForcees, PlagesDessinees.mouvementReduit].reduce(1) { $1 ? $0 * 2 : $0 }
+        return (PlagesDessinees.impression ? toutes : 0) + aLEcran(papier, false, false, false, false)
     }
-    nonisolated private static func aLEcran(_ taille: CGSize, _ sombre: Bool) -> Int {
+    nonisolated private static func aLEcran(_ taille: CGSize, _ sombre: Bool, _ contraste: Bool, _ couleursForcees: Bool, _ mouvementReduit: Bool) -> Int {
         let debut = PlagesDessinees.debuts.lastIndex { $0 <= taille.width } ?? 0
         // « (orientation: portrait) » : au moins aussi haut que large.
         let plage = PlagesDessinees.orientation ? debut * 2 + (taille.height >= taille.width ? 1 : 0) : debut
         let suite = PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
         // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
         let rang = PlagesDessinees.hauteurs.firstIndex { $0 <= taille.height } ?? 0
-        return rang * PlagesDessinees.debuts.count * (PlagesDessinees.orientation ? 2 : 1) * (PlagesDessinees.sombre ? 2 : 1) + suite
+        let nBase = PlagesDessinees.debuts.count * (PlagesDessinees.orientation ? 2 : 1) * (PlagesDessinees.sombre ? 2 : 1)
+        var idx = rang * nBase + suite
+        var cap = PlagesDessinees.hauteurs.count * nBase
+        if PlagesDessinees.contraste { if contraste { idx += cap }; cap *= 2 }
+        if PlagesDessinees.couleursForcees { if couleursForcees { idx += cap }; cap *= 2 }
+        if PlagesDessinees.mouvementReduit { if mouvementReduit { idx += cap } }
+        return idx
     }
 }
 
@@ -3451,6 +3457,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contraste
+    @Environment(\.accessibilityReduceMotion) private var mouvementReduit
     #if os(macOS)
     var body: some View {
         // Comme sur iPhone : la page a sa propre navigation. Le bouton retour du système doublait la hauteur de la barre de titre,
@@ -3461,7 +3469,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
         let agrandi = AgrandissementHumalis.commun.facteur
         let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
         return GeometryReader { g in
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .surLePapierHumalis(papier)
@@ -3481,14 +3489,14 @@ struct PageDessineeHumalis<Contenu: View>: View {
         }
         .overlay(alignment: .topLeading) { if papier != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() } }
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit))) } }
     }
     private var aLEchelle: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
         let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
@@ -3511,14 +3519,14 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .background(FenetreMacDessineeHumalis())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .modifier(SansTitreHumalis())
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit))) } }
     }
     #else
     @State private var barre: CGFloat?
     var body: some View {
         GeometryReader { g in
-            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark) : ()
-            let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark)) ?? pleinEcran
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
+            let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit)) ?? pleinEcran
             let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: plein && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
             let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
             ScrollView(.vertical) {
@@ -3548,7 +3556,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
         .modifier(SondeDuBasHumalis(barre: $barre))
         .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
-        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark))) } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;
         // la barre, même transparente, ajoutait un bouton retour et comptait dans la zone sûre (un grand vide en haut).
         // Le balayage depuis le bord gauche ramène toujours à la page d'avant.
@@ -4437,6 +4445,8 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     @ViewBuilder let barre: () -> Barre
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.colorScheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contraste
+    @Environment(\.accessibilityReduceMotion) private var mouvementReduit
     @State private var largeurBarre: CGFloat = 0
     var body: some View {
         GeometryReader { g in
@@ -4447,7 +4457,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             let agrandi: CGFloat = 1
             let z: CGFloat = 1
             #endif
-            let _ = VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark)
+            let _ = VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit)
             BoiteHumalis(StyleHumalis.lire(#"{"d":"flex","ai":"x"}"#)) {
                 // Sur iPad, le fond de la barre passe sous l'heure et sous la barre du bas ; son contenu, non.
                 if !sansBarre {
@@ -4465,7 +4475,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             .environment(\.vueHumalis, g.size)
             .modifier(RepereEssaiHumalis(taille: g.size, z: z))
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark)))
+            .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit)))
         }
         #if os(macOS)
         .ignoresSafeArea(edges: pleineFenetre ? [] : .all)

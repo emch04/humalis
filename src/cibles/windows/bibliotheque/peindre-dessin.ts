@@ -57,12 +57,36 @@ public static class PeintreDessin
     private static Brush Pinceau(Color c) => StyleDessine.Geler(new SolidColorBrush(c));
     private static Color Opaque(Color c, double part) => Color.FromArgb((byte)Math.Clamp(Math.Round(255 * part), 0, 255), c.R, c.G, c.B);
 
+    /// <summary>Vrai quand le thème Contraste élevé de Windows remplace les couleurs du CSS par les couleurs système choisies par la personne.</summary>
+    internal static bool EnContraste(StyleDessine s) => SystemParameters.HighContrast && !s.CouleursGardees;
+
+    private static bool EstCouleurSelection(Color c) =>
+        (c.R == 0x00 && c.G == 0x78 && c.B == 0xD7) || (c.R == 0x1A && c.G == 0xEB && c.B == 0xFF) || (c.R == 0x4C && c.G == 0xC2 && c.B == 0xFF);
+
+    internal static Color FondContraste(Color c) => c.A == 0 ? Colors.Transparent : EstCouleurSelection(c) ? SystemColors.HighlightColor : SystemColors.WindowColor;
+
+    internal static Color BordContraste(Color c, StyleDessine s) =>
+        c.A == 0 ? Colors.Transparent : (s.Opacite ?? 1) < 0.55 ? SystemColors.GrayTextColor : EstCouleurSelection(c) ? SystemColors.HighlightColor : SystemColors.WindowTextColor;
+
+    internal static Brush PinceauTexteContraste(StyleDessine s, DependencyObject? hote)
+    {
+        for (var p = hote; p is not null; p = VisualTreeHelper.GetParent(p))
+        {
+            if (p is UIElement { IsEnabled: false }) return Pinceau(SystemColors.GrayTextColor);
+            if (p is BoutonDessine b) return Pinceau(b.EstLien ? SystemColors.HotTrackColor : SystemColors.ControlTextColor);
+        }
+        if ((s.Opacite ?? 1) < 0.55) return Pinceau(SystemColors.GrayTextColor);
+        if (EstCouleurSelection(s.Encre)) return Pinceau(SystemColors.HighlightColor);
+        return Pinceau(SystemColors.WindowTextColor);
+    }
+
     /// <summary>
     /// Les ombres portées. WPF ne sait flouter qu'un élément entier : l'ombre est peinte en couches, de la plus large à la plus
     /// serrée, dont les opacités réunies suivent la courbe du flou d'un navigateur. Rien n'est peint sous la boîte.
     /// </summary>
     public static void Ombres(DrawingContext dc, StyleDessine s, Rect r, double z)
     {
+        if (EnContraste(s)) return;
         foreach (var o in s.Ombres.Reverse())
         {
             if (o.Dedans || o.C.A == 0) continue;
@@ -96,6 +120,7 @@ public static class PeintreDessin
 
     private static void OmbresDedans(DrawingContext dc, StyleDessine s, Rect r, double z)
     {
+        if (EnContraste(s)) return;
         foreach (var o in s.Ombres.Where(o => o.Dedans && o.C.A > 0).Reverse())
         {
             var forme = Forme(r, s.Coins, z);
@@ -125,10 +150,14 @@ public static class PeintreDessin
         var z = x.Z;
         if (ombres) Ombres(dc, s, r, z);
         var forme = Forme(r, s.Coins, z);
-        if (s.Masque is { } m && m < IconesDessinees.Masques.Length) IconesDessinees.Masques[m].Peindre(dc, s.IconeFond is null && s.PlaceIcone is { } ou ? Cadre(ou, new Size(IconesDessinees.Masques[m].Largeur, IconesDessinees.Masques[m].Hauteur), r, x) : r, Pinceau(s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre));
+        if (s.Masque is { } m && m < IconesDessinees.Masques.Length)
+        {
+            var teinteMasque = EnContraste(s) ? SystemColors.WindowTextColor : (s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre);
+            IconesDessinees.Masques[m].Peindre(dc, s.IconeFond is null && s.PlaceIcone is { } ou ? Cadre(ou, new Size(IconesDessinees.Masques[m].Largeur, IconesDessinees.Masques[m].Hauteur), r, x) : r, Pinceau(teinteMasque));
+        }
         else
         {
-            if (s.Voile is { } voile && Degrade(voile, r, z) is { } efface) { dc.PushOpacityMask(efface); Fonds(dc, s, r, x, forme); dc.Pop(); }
+            if (!EnContraste(s) && s.Voile is { } voile && Degrade(voile, r, z) is { } efface) { dc.PushOpacityMask(efface); Fonds(dc, s, r, x, forme); dc.Pop(); }
             else Fonds(dc, s, r, x, forme);
         }
         // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
@@ -136,7 +165,7 @@ public static class PeintreDessin
         {
             var icone = IconesDessinees.Masques[fi];
             dc.PushClip(forme);
-            icone.Peindre(dc, s.PlaceIcone is { } place ? Cadre(place, new Size(icone.Largeur, icone.Hauteur), r, x) : r, s.Pinceau);
+            icone.Peindre(dc, s.PlaceIcone is { } place ? Cadre(place, new Size(icone.Largeur, icone.Hauteur), r, x) : r, EnContraste(s) ? Pinceau(SystemColors.WindowTextColor) : s.Pinceau);
             dc.Pop();
         }
         OmbresDedans(dc, s, r, z);
@@ -145,6 +174,20 @@ public static class PeintreDessin
 
     private static void Fonds(DrawingContext dc, StyleDessine s, Rect r, ContexteDessin x, Geometry forme)
     {
+        if (EnContraste(s))
+        {
+            var couleur = s.Fonds.FirstOrDefault(f => f.C is { A: > 0 })?.C;
+            if (couleur is { } cf) dc.DrawGeometry(Pinceau(FondContraste(cf)), null, forme);
+            else if (s.Fonds.Any(f => f.Lineaire is not null || f.Radial is not null)) dc.DrawGeometry(Pinceau(SystemColors.WindowColor), null, forme);
+            foreach (var f in s.Fonds)
+                if (f.Image is { } i && Photo(i.N) is { } photo)
+                {
+                    dc.PushClip(forme);
+                    dc.DrawImage(photo, Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x));
+                    dc.Pop();
+                }
+            return;
+        }
         foreach (var f in s.Fonds)
         {
             if (f.C is { } c) { if (c.A > 0) dc.DrawGeometry(Pinceau(c), null, forme); }
@@ -239,9 +282,10 @@ public static class PeintreDessin
         double Ep(double v) => v <= 0 ? 0 : Math.Max(1, Math.Floor(v * z * pixels + 0.01)) / pixels;
         var e = s.BordsEp.Select(Ep).ToArray();
         if (e.All(v => v == 0)) return;
-        if (e.All(v => v == e[0]) && s.BordsC.All(c => c == s.BordsC[0]))
+        var bordsC = EnContraste(s) ? s.BordsC.Select(c => BordContraste(c, s)).ToArray() : s.BordsC;
+        if (e.All(v => v == e[0]) && bordsC.All(c => c == bordsC[0]))
         {
-            var pen = new Pen(Pinceau(s.BordsC[0]), e[0]);
+            var pen = new Pen(Pinceau(bordsC[0]), e[0]);
             // Comme un navigateur : deux épaisseurs de trait, une de vide ; des ronds, espacés d'autant.
             if (s.Tirets == "t") { pen.DashStyle = new DashStyle(new double[] { 2, 1 }, 0); pen.DashCap = PenLineCap.Flat; }
             else if (s.Tirets == "p") { pen.DashStyle = new DashStyle(new double[] { 0, 2 }, 0); pen.DashCap = PenLineCap.Round; }
@@ -261,12 +305,12 @@ public static class PeintreDessin
             Size Coin(int i) => new(Math.Max(0, c[i] - e[cotes[i].Item1]), Math.Max(0, c[i] - e[cotes[i].Item2]));
             var anneau = new CombinedGeometry(GeometryCombineMode.Exclude, Contour(r, Dehors(0), Dehors(1), Dehors(2), Dehors(3)), Contour(dedans, Coin(0), Coin(1), Coin(2), Coin(3)));
             anneau.Freeze();
-            if (vus.All(i => s.BordsC[i] == s.BordsC[vus[0]])) { if (s.BordsC[vus[0]].A > 0) dc.DrawGeometry(Pinceau(s.BordsC[vus[0]]), null, anneau); return; }
-            foreach (var i in vus.Where(i => s.BordsC[i].A > 0)) { dc.PushClip(PartDuCote(i, r, e)); dc.DrawGeometry(Pinceau(s.BordsC[i]), null, anneau); dc.Pop(); }
+            if (vus.All(i => bordsC[i] == bordsC[vus[0]])) { if (bordsC[vus[0]].A > 0) dc.DrawGeometry(Pinceau(bordsC[vus[0]]), null, anneau); return; }
+            foreach (var i in vus.Where(i => bordsC[i].A > 0)) { dc.PushClip(PartDuCote(i, r, e)); dc.DrawGeometry(Pinceau(bordsC[i]), null, anneau); dc.Pop(); }
             return;
         }
         dc.PushClip(forme);
-        void Cote(int i, Rect cote) { if (e[i] > 0 && s.BordsC[i].A > 0) dc.DrawRectangle(Pinceau(s.BordsC[i]), null, cote); }
+        void Cote(int i, Rect cote) { if (e[i] > 0 && bordsC[i].A > 0) dc.DrawRectangle(Pinceau(bordsC[i]), null, cote); }
         Cote(0, new Rect(r.X, r.Y, r.Width, e[0]));
         Cote(1, new Rect(r.Right - e[1], r.Y, e[1], r.Height));
         Cote(2, new Rect(r.X, r.Bottom - e[2], r.Width, e[2]));
@@ -418,17 +462,18 @@ public sealed class IconeTracee : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var place = new Rect(RenderSize);
-        if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, encre); return; }
+        var teinte = SystemParameters.HighContrast ? PeintreDessin.PinceauTexteContraste(StyleDessine.Racine, this) : encre;
+        if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, teinte); return; }
         var cote = Math.Min(place.Width, place.Height);
         if (cote <= 0) return;
         if (IconesDessinees.Site.TryGetValue(nom, out var svg))
         {
             dc.PushTransform(new TranslateTransform((place.Width - cote) / 2, (place.Height - cote) / 2));
-            Svg.Tracer(dc, svg, encre, cote);
+            Svg.Tracer(dc, svg, teinte, cote);
             dc.Pop();
             return;
         }
-        var glyphe = new FormattedText(Icones.Glyphe(nom), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Icones.Police, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), cote, encre, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var glyphe = new FormattedText(Icones.Glyphe(nom), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Icones.Police, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), cote, teinte, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(glyphe, new Point((place.Width - glyphe.Width) / 2, (place.Height - glyphe.Height) / 2));
     }
 }
@@ -450,6 +495,20 @@ public sealed class CaseTracee : FrameworkElement
         var cote = Math.Min(ActualWidth, ActualHeight);
         if (cote <= 2) return;
         var r = new Rect((ActualWidth - cote) / 2 + 0.5, (ActualHeight - cote) / 2 + 0.5, cote - 1, cote - 1);
+        if (PeintreDessin.EnContraste(style))
+        {
+            if (!cochee)
+            {
+                dc.DrawRoundedRectangle(StyleDessine.Geler(new SolidColorBrush(SystemColors.WindowColor)), new Pen(StyleDessine.Geler(new SolidColorBrush(SystemColors.ControlTextColor)), 1.5), r, 2, 2);
+                return;
+            }
+            dc.DrawRoundedRectangle(StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightColor)), new Pen(StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightColor)), 1), r, 2, 2);
+            var penContraste = new Pen(StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightTextColor)), cote / 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            Point Pc(double x, double y) => new(r.X + x * r.Width, r.Y + y * r.Height);
+            dc.DrawLine(penContraste, Pc(0.22, 0.52), Pc(0.42, 0.72));
+            dc.DrawLine(penContraste, Pc(0.42, 0.72), Pc(0.78, 0.30));
+            return;
+        }
         var accent = StyleDessine.Geler(new SolidColorBrush(style.Accent ?? Color.FromRgb(0x00, 0x75, 0xFF)));
         if (!cochee)
         {
@@ -495,10 +554,11 @@ public sealed class AnneauTrace : FrameworkElement
         var epais = Cote * 0.16;
         var r = (Cote - epais) / 2;
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
-        dc.DrawEllipse(null, new Pen(Piste, epais), c, r, r);
+        var contraste = PeintreDessin.EnContraste(style);
+        dc.DrawEllipse(null, new Pen(contraste ? StyleDessine.Geler(new SolidColorBrush(SystemColors.GrayTextColor)) : Piste, epais), c, r, r);
         Point Sur(double degres) => new(c.X + r * Math.Cos(degres * Math.PI / 180), c.Y + r * Math.Sin(degres * Math.PI / 180));
         var quart = new PathGeometry(new[] { new PathFigure(Sur(-135), new PathSegment[] { new ArcSegment(Sur(-45), new Size(r, r), 0, false, SweepDirection.Clockwise, true) }, false) });
-        dc.DrawGeometry(null, new Pen(style.Pinceau, epais), quart);
+        dc.DrawGeometry(null, new Pen(contraste ? StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightColor)) : style.Pinceau, epais), quart);
     }
 }
 
@@ -531,6 +591,23 @@ public sealed class GlissiereTracee : FrameworkElement
         if (l <= 4 || h <= 4) return;
         var r = new Rect(0.5, 0.5, l - 1, h - 1);
         var rayon = r.Height / 2;
+        if (PeintreDessin.EnContraste(style))
+        {
+            var d = Math.Max(2, h * 0.6);
+            var marge = (h - d) / 2;
+            var bord = new Pen(StyleDessine.Geler(new SolidColorBrush(SystemColors.ControlTextColor)), 1.5);
+            if (allume)
+            {
+                dc.DrawRoundedRectangle(StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightColor)), bord, r, rayon, rayon);
+                dc.DrawEllipse(StyleDessine.Geler(new SolidColorBrush(SystemColors.HighlightTextColor)), null, new Point(l - marge - d / 2, h / 2), d / 2, d / 2);
+            }
+            else
+            {
+                dc.DrawRoundedRectangle(StyleDessine.Geler(new SolidColorBrush(SystemColors.WindowColor)), bord, r, rayon, rayon);
+                dc.DrawEllipse(StyleDessine.Geler(new SolidColorBrush(SystemColors.ControlTextColor)), null, new Point(marge + d / 2, h / 2), d / 2, d / 2);
+            }
+            return;
+        }
         if (allume)
         {
             var accent = style.Accent is { } ac ? StyleDessine.Geler(new SolidColorBrush(ac)) : Apparence.Accent;
@@ -580,11 +657,13 @@ public sealed class TexteDessine : FrameworkElement
     /// <summary>La hauteur d'une ligne (« line-height »), ou celle de la police.</summary>
     public static double HauteurDeLigne(StyleDessine s, double z) => s.HauteurLigne is { } p ? p * z : s.Interligne is { } i ? i * s.Taille * z : Naturelle(s) * s.Taille * z;
 
+    private Brush EncreEffective => PeintreDessin.EnContraste(allure) ? PeintreDessin.PinceauTexteContraste(allure, this) : allure.Pinceau;
+
     private FormattedText Mettre(string t)
     {
         // Une phrase écrite de droite à gauche garde ses signes et ses nombres à leur place.
         if (allure.DeDroite) t = '\u202B' + t + '\u202C';
-        var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), allure.Pinceau, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), EncreEffective, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (allure.Trait == "u") f.SetTextDecorations(TextDecorations.Underline);
         else if (allure.Trait == "b") f.SetTextDecorations(TextDecorations.Strikethrough);
         return f;
@@ -747,16 +826,17 @@ public sealed class TexteDessine : FrameworkElement
             var (police, rangs, avances) = lettres;
             var t = allure.Taille * Z;
             var ppp = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            dc.DrawGlyphRun(allure.Pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
+            var pinceau = EncreEffective;
+            dc.DrawGlyphRun(pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
             var fin = x + avances.Sum();
             if (allure.Trait == "u")
             {
                 var epais = Math.Max(Z, t / 10);
                 var sous = LettresDessin.PlaceDuTrait(allure.SousLeTexte, epais / Z) * Z;
                 foreach (var (de, a) in LettresDessin.Morceaux(x, fin, Jambages(police, rangs, avances, x, t, sous, epais), epais))
-                    dc.DrawRectangle(allure.Pinceau, null, new Rect(de, pied + sous, a - de, epais));
+                    dc.DrawRectangle(pinceau, null, new Rect(de, pied + sous, a - de, epais));
             }
-            else if (allure.Trait == "b") dc.DrawRectangle(allure.Pinceau, null, new Rect(x, pied - Math.Abs(police.StrikethroughPosition) * t, Math.Max(0, fin - x), Math.Max(police.StrikethroughThickness * t, 1 / ppp)));
+            else if (allure.Trait == "b") dc.DrawRectangle(pinceau, null, new Rect(x, pied - Math.Abs(police.StrikethroughPosition) * t, Math.Max(0, fin - x), Math.Max(police.StrikethroughThickness * t, 1 / ppp)));
             return;
         }
         var f = Mettre(ligne);

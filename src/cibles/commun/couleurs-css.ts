@@ -70,3 +70,54 @@ export function couleurEnFonction(valeur: string): [number, number, number, numb
   else rvb = depuisOklch([nombre(a, 1), nombre(b, 0.4), teinte(c)]);
   return [...rvb, force].some(Number.isNaN) ? undefined : [...rvb, force].map((n) => Math.max(0, Math.min(1, n))) as [number, number, number, number];
 }
+
+/** Les couleurs système du CSS (CSS Color 4 et synonymes CSS2), en mode clair puis en mode sombre. */
+export const COULEURS_SYSTEME_CSS: Readonly<Record<string, readonly [string, string]>> = {
+  canvas: ['#ffffff', '#000000'],
+  canvastext: ['#000000', '#ffffff'],
+  linktext: ['#0000ee', '#9e9eff'],
+  visitedtext: ['#551a8b', '#d0adf0'],
+  activetext: ['#ff0000', '#ff6b6b'],
+  buttonface: ['#f0f0f0', '#2b2b2b'],
+  buttontext: ['#000000', '#ffffff'],
+  buttonborder: ['#767676', '#ffffff'],
+  field: ['#ffffff', '#000000'],
+  fieldtext: ['#000000', '#ffffff'],
+  highlight: ['#0078d7', '#1aebff'],
+  highlighttext: ['#ffffff', '#000000'],
+  selecteditem: ['#0078d7', '#1aebff'],
+  selecteditemtext: ['#ffffff', '#000000'],
+  mark: ['#ffff00', '#ffff00'],
+  marktext: ['#000000', '#000000'],
+  graytext: ['#6d6d6d', '#a6a6a6'],
+  accentcolor: ['#0078d7', '#4cc2ff'],
+  accentcolortext: ['#ffffff', '#000000'],
+  window: ['#ffffff', '#000000'],
+  windowtext: ['#000000', '#ffffff'],
+  windowframe: ['#767676', '#ffffff'],
+  menutext: ['#000000', '#ffffff'],
+  menu: ['#ffffff', '#000000'],
+  captiontext: ['#000000', '#ffffff'],
+  infobackground: ['#ffffff', '#000000'],
+  infotext: ['#000000', '#ffffff'],
+  threedface: ['#f0f0f0', '#2b2b2b'],
+  threedshadow: ['#767676', '#a6a6a6'],
+  threeddarkshadow: ['#000000', '#ffffff'],
+  threedhighlight: ['#ffffff', '#767676'],
+  threedlightshadow: ['#f0f0f0', '#2b2b2b'],
+};
+
+/** Une adresse (« url(canvas.png) ») et un texte entre guillemets ne changent pas. */
+const MOTIF_COULEUR_SYSTEME = new RegExp(`url\\([^)]*\\)|"[^"]*"|'[^']*'|(?<![\\w-])(?:${Object.keys(COULEURS_SYSTEME_CSS).join('|')})(?![\\w-(])`, 'gi');
+
+/** Remplace les couleurs système CSS (Canvas, CanvasText, Highlight…) par leur valeur en mode clair ou sombre. */
+export function remplacerCouleursSystemeCss(valeur: string, sombre: boolean): { texte: string; change: boolean } {
+  let change = false;
+  const texte = valeur.replace(MOTIF_COULEUR_SYSTEME, (mot) => {
+    const paire = COULEURS_SYSTEME_CSS[mot.toLowerCase()];
+    if (!paire) return mot;
+    change = true;
+    return paire[sombre ? 1 : 0];
+  });
+  return { texte, change };
+}

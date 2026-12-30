@@ -8,7 +8,7 @@ import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js
 import { estLaBranche, seCompletent, seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
-import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, depuisOklch, enLineaire, enSrgb, hslDepuis, oklabDepuis, oklchDepuis } from './couleurs-css.js';
+import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, depuisOklch, enLineaire, enSrgb, hslDepuis, oklabDepuis, oklchDepuis, remplacerCouleursSystemeCss } from './couleurs-css.js';
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
 import { defilementDe } from './fil.js';
 import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
@@ -142,6 +142,8 @@ export interface StyleJ {
   /** Android, Windows : le style d'un <option> de la liste ouverte, et celui du choix coché (« option:checked »). */ choixListe?: StyleJ; choixCoche?: StyleJ;
   /** « accent-color » : la couleur d'une case cochée, ou de l'action vers la droite d'une ligne qui glisse. */
   aa?: CouleurJ;
+  /** « forced-color-adjust: none » : garde ses couleurs propres même en mode Contraste élevé. */
+  fc?: true;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
   st?: CouleurJ; sw?: number; fl?: CouleurJ; /** « vector-effect: non-scaling-stroke » : l'épaisseur du trait ne suit pas l'échelle du dessin. */ ve?: true;
   // Texte
@@ -182,11 +184,11 @@ export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
 /** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
 const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
-interface Condition { /** « @container » : les marques du bloc qui se mesure. */ conteneurs?: string[]; /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; /** « (max-height: 500px) » : la hauteur de l'écran. */ hauteurMin?: number; hauteurMax?: number; /** « (orientation: portrait) » : plus haut que large, ou carré. */ portrait?: boolean; sombre?: boolean; /** « @media print », ou « @media screen ». */ impression?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
+interface Condition { /** « @container » : les marques du bloc qui se mesure. */ conteneurs?: string[]; /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; /** « (max-height: 500px) » : la hauteur de l'écran. */ hauteurMin?: number; hauteurMax?: number; /** « (orientation: portrait) » : plus haut que large, ou carré. */ portrait?: boolean; sombre?: boolean; /** « (prefers-contrast: more) » : contraste accru demandé. */ contraste?: boolean; /** « (forced-colors: active) » : palette de contraste élevé forcée par le système. */ couleursForcees?: boolean; /** « (prefers-reduced-motion: reduce) » : animations réduites demandées. */ mouvementReduit?: boolean; /** « @media print », ou « @media screen ». */ impression?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
 
-/** Une façon de voir la page : une largeur d'écran, une hauteur, debout ou couché si une règle le demande, en clair ou en sombre. */
-export interface Variante { largeur: number; sombre: boolean; portrait?: boolean; hauteur?: number; /** Sur le papier. */ impression?: true }
-interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
+/** Une façon de voir la page : une largeur d'écran, une hauteur, debout ou couché si une règle le demande, en clair ou en sombre, et selon les préférences d'accessibilité. */
+export interface Variante { largeur: number; sombre: boolean; portrait?: boolean; hauteur?: number; contraste?: boolean; couleursForcees?: boolean; mouvementReduit?: boolean; /** Sur le papier. */ impression?: true }
+interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition; projet?: boolean }
 
 const avecSouris = (os: Appareil): boolean => !auDoigt(os);
 
@@ -200,11 +202,31 @@ export function conditionMedia(requete: string): Condition | undefined {
     const support = /^(?:only\s+)?(screen|print)$/.exec(m)?.[1];
     if (support) { c.impression = support === 'print'; continue; }
     const theme = /^\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/.exec(m);
-    if (theme) { c.sombre = theme[1] === 'dark'; continue; }
+    if (theme) { if (c.sombre !== undefined && c.sombre !== (theme[1] === 'dark')) return undefined; c.sombre = theme[1] === 'dark'; continue; }
+    const contraste = /^\(\s*prefers-contrast\s*:\s*(more|less|no-preference|custom)\s*\)$/.exec(m)?.[1];
+    if (contraste) {
+      if (contraste === 'less') return undefined;
+      const voulue = contraste === 'more' || contraste === 'custom';
+      if (c.contraste !== undefined && c.contraste !== voulue) return undefined;
+      c.contraste = voulue;
+      continue;
+    }
+    const forcees = /^\(\s*forced-colors\s*:\s*(active|none)\s*\)$/.exec(m)?.[1];
+    if (forcees) {
+      const voulue = forcees === 'active';
+      if (c.couleursForcees !== undefined && c.couleursForcees !== voulue) return undefined;
+      c.couleursForcees = voulue;
+      continue;
+    }
+    const mouvement = /^\(\s*prefers-reduced-motion\s*:\s*(reduce|no-preference)\s*\)$/.exec(m)?.[1];
+    if (mouvement) {
+      const voulue = mouvement === 'reduce';
+      if (c.mouvementReduit !== undefined && c.mouvementReduit !== voulue) return undefined;
+      c.mouvementReduit = voulue;
+      continue;
+    }
     // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
     const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
-    // « Réduire les animations » est un réglage de l'appareil : l'application le suit elle-même.
-    if (/^\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)$/.test(m)) continue;
     if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
     const sens = /^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/.exec(m)?.[1];
     if (sens) { if (c.portrait !== undefined && c.portrait !== (sens === 'portrait')) return undefined; c.portrait = sens === 'portrait'; continue; }
@@ -362,7 +384,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -1081,8 +1103,10 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
+/** Une propriété où « Menu » ou « Canvas » nomme une couleur du système, et non une place de grille, une police ou un texte. */
+const PORTE_UNE_COULEUR = /color|^background|^border|^outline|shadow|^fill$|^stroke$|^text-decoration$|^column-rule/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1104,7 +1128,7 @@ const PREFIXE_VALEUR = '§valeur:';
 function valeurDeBarre(v: number | string): string { return PREFIXE_VALEUR + Number(v); }
 const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
 /** Une condition que la largeur ou le sens de la fenêtre, ou celle d'un conteneur, peut changer. */
-const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.hauteurMin !== undefined || c.hauteurMax !== undefined || c.portrait !== undefined || c.conteneurMax !== undefined || c.impression !== undefined;
+const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.hauteurMin !== undefined || c.hauteurMax !== undefined || c.portrait !== undefined || c.conteneurMax !== undefined || c.contraste !== undefined || c.couleursForcees !== undefined || c.mouvementReduit !== undefined || c.impression !== undefined;
 /** Les règles qui peuvent viser un élément : toujours, ou selon le cas et la place. `fixesLues` : leurs déclarations, s'il n'y a que des premières. */
 interface Tri { fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
 /** Les tris communs à tous les éléments d'un même chemin : par règles, par taille d'écran, et ceux qui valent pour toutes les tailles. */
@@ -1168,8 +1192,8 @@ export class CssExact {
   /** Un titre a déjà été posé dans la page en cours : les suivants sont des <h2>, comme sur le site. */
   private titreVu = false;
 
-  /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
-  private courant: { largeur: number; sombre: boolean; impression?: boolean | undefined; portrait?: boolean; hauteur?: number; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
+  /** Le dessin en cours : sa largeur, son appareil et ses préférences d'accessibilité choisissent les règles. */
+  private courant: { largeur: number; sombre: boolean; portrait?: boolean; hauteur?: number; contraste?: boolean; couleursForcees?: boolean; mouvementReduit?: boolean; impression?: boolean | undefined; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
 
   /**
    * « base » : la feuille que le site pose avant celles du projet (styles.css de Humalis et le thème) ;
@@ -1204,7 +1228,7 @@ export class CssExact {
           if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
           if (lus.some((lu) => lu?.parties.length === 1 && (lu.parties[0]!.tag === 'html' || lu.parties[0]!.racine)) && declarations.some(([p, v]) => /^container(-type)?$/.test(p) && /\bscroll-state\b/.test(v))) this.pageConteneur = true;
           for (const ecritLu of lus) if (ecritLu) { const lu = condition.conteneurs ? { ...ecritLu, parties: ecritLu.parties.map((p, i, l) => (i === l.length - 1 ? { ...p, conteneurs: condition.conteneurs } : p)) } : ecritLu; this.ajouterRegle({ selecteur: condition.defile ? sousLaPage(lu, condition.defile) : lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
-            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition }); }
+            specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition, ...(projet ? { projet: true } : {}) }); }
         }
       }
     }
@@ -1227,12 +1251,16 @@ export class CssExact {
       if (selecteur.startsWith('@media')) {
         for (const c of conditionsMedia(selecteur)) {
           const sombre = c.sombre ?? condition.sombre, portrait = c.portrait ?? condition.portrait;
+          const contraste = c.contraste ?? condition.contraste, couleursForcees = c.couleursForcees ?? condition.couleursForcees, mouvementReduit = c.mouvementReduit ?? condition.mouvementReduit;
           if (c.portrait !== undefined && condition.portrait !== undefined && c.portrait !== condition.portrait) continue;
           const impression = c.impression ?? condition.impression;
           if (c.impression !== undefined && condition.impression !== undefined && c.impression !== condition.impression) continue;
+          if (c.contraste !== undefined && condition.contraste !== undefined && c.contraste !== condition.contraste) continue;
+          if (c.couleursForcees !== undefined && condition.couleursForcees !== undefined && c.couleursForcees !== condition.couleursForcees) continue;
+          if (c.mouvementReduit !== undefined && condition.mouvementReduit !== undefined && c.mouvementReduit !== condition.mouvementReduit) continue;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { ...(condition.os ? { os: condition.os } : {}), ...(condition.defile ? { defile: condition.defile } : {}), ...(condition.conteneurs ? { conteneurs: condition.conteneurs } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...enHauteur(condition, c), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...(impression !== undefined ? { impression } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.os ? { os: condition.os } : {}), ...(condition.defile ? { defile: condition.defile } : {}), ...(condition.conteneurs ? { conteneurs: condition.conteneurs } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...enHauteur(condition, c), ...(portrait !== undefined ? { portrait } : {}), ...(sombre !== undefined ? { sombre } : {}), ...(impression !== undefined ? { impression } : {}), ...(contraste !== undefined ? { contraste } : {}), ...(couleursForcees !== undefined ? { couleursForcees } : {}), ...(mouvementReduit !== undefined ? { mouvementReduit } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
@@ -1281,6 +1309,12 @@ export class CssExact {
   /** Vrai si une page peut aller sur le papier : le programme l'imprime, ou son CSS a des règles pour lui. */
   get imprimable(): boolean { return this.imprime || this.aDeLImpression; }
   get aDeLImpression(): boolean { return this.regles.some((r) => r.condition.impression === true); }
+  /** Vrai si une règle du projet change quand la personne demande plus de contraste (« prefers-contrast »). */
+  get aDuContraste(): boolean { return this.regles.some((r) => r.projet && r.condition.contraste !== undefined); }
+  /** Vrai si une règle du projet change quand le système force une palette à contraste élevé (« forced-colors »). */
+  get aDesCouleursForcees(): boolean { return this.regles.some((r) => r.projet && r.condition.couleursForcees !== undefined); }
+  /** Vrai si une règle du projet donne un style alternatif quand la personne réduit les animations (« prefers-reduced-motion »). */
+  get aDuMouvementReduit(): boolean { return this.regles.some((r) => r.projet && r.condition.mouvementReduit !== undefined); }
   /** Vrai si une règle change en mode sombre : la page se résout alors deux fois. */
   get aDuSombre(): boolean {
     const theme = (c: Compose): boolean => c.theme !== undefined || c.non.some(theme) || (c.ou?.some(theme) ?? false);
@@ -1473,9 +1507,12 @@ export class CssExact {
     // Couché, puis debout.
     const base: Variante[] = !this.aDuPortrait ? largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })))
       : largeurs.flatMap((largeur) => [false, true].flatMap((debout) => sombres.map((sombre) => ({ largeur, sombre, portrait: libre ? debout : dessin.hauteur >= dessin.largeur }))));
-    const ecran = hauteurs.length === 1 ? base : hauteurs.flatMap((h) => base.map((v) => ({ ...v, hauteur: libre ? h : dessin.hauteur })));
+    let resultat = hauteurs.length === 1 ? base : hauteurs.flatMap((h) => base.map((v) => ({ ...v, hauteur: libre ? h : dessin.hauteur })));
+    if (this.aDuContraste) resultat = [false, true].flatMap((contraste) => resultat.map((v) => ({ ...v, contraste })));
+    if (this.aDesCouleursForcees) resultat = [false, true].flatMap((couleursForcees) => resultat.map((v) => ({ ...v, couleursForcees })));
+    if (this.aDuMouvementReduit) resultat = [false, true].flatMap((mouvementReduit) => resultat.map((v) => ({ ...v, mouvementReduit })));
     // Les mêmes sur le papier, à la suite : l'écran garde ses numéros.
-    return this.aDeLImpression ? [...ecran, ...ecran.map((v) => ({ ...v, sombre: false, impression: true as const }))] : ecran;
+    return this.aDeLImpression ? [...resultat, ...resultat.map((v) => ({ ...v, sombre: false, impression: true as const }))] : resultat;
   }
 
   /**
@@ -1489,12 +1526,12 @@ export class CssExact {
     const lues = variantes.map((ecrite) => {
       const v = { ...ecrite, largeur: this.largeurUtile(ecrite.largeur, vue, cadre, os) };
       const taille = { largeur: v.largeur, hauteur: dessin.hauteur };
-      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, hauteur: v.hauteur, os, impression: v.impression };
-      const cle = `${v.sombre} ${v.impression ?? false} ${this.reglesDeLargeur(vue, cadre, os).filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ')}`;
+      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, hauteur: v.hauteur, contraste: v.contraste, couleursForcees: v.couleursForcees, mouvementReduit: v.mouvementReduit, os, impression: v.impression };
+      const cle = `${v.sombre} ${v.impression ?? false} ${v.contraste ?? false} ${v.couleursForcees ?? false} ${v.mouvementReduit ?? false} ${this.reglesDeLargeur(vue, cadre, os).filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ')}`;
       const faite = faites.get(cle) ?? faites.get(`${v.largeur} ${cle}`);
       if (faite) return faite;
       this.tailleLue = false;
-      const lue = this.resoudre(vue, taille, cadre, os, v.sombre, v.portrait, v.hauteur, v.impression);
+      const lue = this.resoudre(vue, taille, cadre, os, v.sombre, v.portrait, v.hauteur, { contraste: v.contraste, couleursForcees: v.couleursForcees, mouvementReduit: v.mouvementReduit, impression: v.impression });
       // Un style qui lit la taille de l'écran ne vaut que pour cette largeur.
       faites.set(this.tailleLue ? `${v.largeur} ${cle}` : cle, lue);
       return lue;
@@ -1690,7 +1727,7 @@ export class CssExact {
   }
   private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
     // Un lien a aussi son style de page ouverte (« .humalis-actif »), que ses propres règles ne disent pas : relu à chaque taille.
-    const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.portrait} ${this.courant.sombre} ${this.courant.hauteur} ${this.courant.impression ?? false}` : '';
+    const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.portrait} ${this.courant.sombre} ${this.courant.hauteur} ${this.courant.contraste ?? false} ${this.courant.couleursForcees ?? false} ${this.courant.mouvementReduit ?? false} ${this.courant.impression ?? false}` : '';
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
     return [lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
   }
@@ -1731,8 +1768,8 @@ export class CssExact {
    * Résout une page : à chaque nœud, ses styles. Comme sur le web : html > body > div (la racine),
    * puis main.humalis-page pour une page, ou directement la barre latérale (header.humalis-entete).
    */
-  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false, portrait = false, hauteur = dessin.hauteur, impression?: true): ResolutionPage {
-    this.courant = { largeur: dessin.largeur, sombre, portrait, hauteur, os, impression };
+  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false, portrait = false, hauteur = dessin.hauteur, acces?: { contraste?: boolean; couleursForcees?: boolean; mouvementReduit?: boolean; impression?: true }): ResolutionPage {
+    this.courant = { largeur: dessin.largeur, sombre, portrait, hauteur, ...acces, os };
     this.zoneHautLue = false;
     const { html, body, racine, page, rangees, conditionnee } = this.arbreDe(vue, cadre, os);
     const resolution = new ResolutionPage();
@@ -1852,7 +1889,7 @@ export class CssExact {
   systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil): Map<string, string> {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => {
-      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, hauteur: v.hauteur, os, impression: v.impression };
+      this.courant = { largeur: v.largeur, sombre: v.sombre, portrait: v.portrait, hauteur: v.hauteur, contraste: v.contraste, couleursForcees: v.couleursForcees, mouvementReduit: v.mouvementReduit, os, impression: v.impression };
       const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
       const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
       const sous = (tag: string, classes: string[], parent: Boite): Boite => { const b: Boite = { tag, classes: new Set(classes), parent, enfants: [], branches: [] }; parent.enfants.push(b); return b; };
@@ -3057,7 +3094,14 @@ export class CssExact {
     if (c.jamais || hauteur < (c.hauteurMin ?? 0) || hauteur > (c.hauteurMax ?? Infinity)) return false;
     if (c.conteneurMax !== undefined && !this.courant.conteneurEtroit) return false;
     if (c.impression !== undefined && c.impression !== (this.courant.impression ?? false)) return false;
-    return (c.os === undefined || c.os === os) && (c.portrait === undefined || c.portrait === (this.courant.portrait ?? false)) && (c.souris === undefined || c.souris === avecSouris(os)) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
+    return (c.os === undefined || c.os === os)
+      && (c.portrait === undefined || c.portrait === (this.courant.portrait ?? false))
+      && (c.contraste === undefined || c.contraste === (this.courant.contraste ?? false))
+      && (c.couleursForcees === undefined || c.couleursForcees === (this.courant.couleursForcees ?? false))
+      && (c.mouvementReduit === undefined || c.mouvementReduit === (this.courant.mouvementReduit ?? false))
+      && (c.souris === undefined || c.souris === avecSouris(os))
+      && (c.sombre === undefined || c.sombre === sombre)
+      && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
   /**
@@ -3192,16 +3236,17 @@ export class CssExact {
   }
   /** Un numéro pour la façon de voir la page en cours (largeur, mode sombre, conteneur étroit). */
   private numeroDeTaille(): number {
-    const { largeur, sombre, portrait, hauteur, conteneurEtroit, impression } = this.courant, d = this.derniereTaille;
-    if (d.largeur === largeur && d.hauteur === hauteur && d.sombre === sombre && d.portrait === portrait && d.etroit === (conteneurEtroit ?? false) && d.impression === (impression ?? false)) return d.numero;
-    const cle = `${largeur} ${portrait} ${sombre} ${hauteur} ${conteneurEtroit ?? false} ${impression ?? false}`;
+    const { largeur, sombre, portrait, hauteur, conteneurEtroit, contraste, couleursForcees, mouvementReduit, impression } = this.courant, d = this.derniereTaille;
+    const c = contraste ?? false, f = couleursForcees ?? false, m = mouvementReduit ?? false, i = impression ?? false;
+    if (d.largeur === largeur && d.hauteur === hauteur && d.sombre === sombre && d.portrait === portrait && d.etroit === (conteneurEtroit ?? false) && d.contraste === c && d.couleursForcees === f && d.mouvementReduit === m && d.impression === i) return d.numero;
+    const cle = `${largeur} ${portrait} ${sombre} ${hauteur} ${conteneurEtroit ?? false} ${c} ${f} ${m} ${i}`;
     let numero = this.tailles.get(cle);
     if (numero === undefined) this.tailles.set(cle, (numero = this.tailles.size));
-    this.derniereTaille = { largeur, sombre, portrait, hauteur, etroit: conteneurEtroit ?? false, impression: impression ?? false, numero };
+    this.derniereTaille = { largeur, sombre, portrait, hauteur, etroit: conteneurEtroit ?? false, contraste: c, couleursForcees: f, mouvementReduit: m, impression: i, numero };
     return numero;
   }
   private readonly tailles = new Map<string, number>();
-  private derniereTaille: { largeur: number; sombre: boolean; portrait?: boolean; hauteur?: number; etroit: boolean; impression: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, impression: false, numero: -1 };
+  private derniereTaille: { largeur: number; sombre: boolean; portrait?: boolean; hauteur?: number; etroit: boolean; contraste: boolean; couleursForcees: boolean; mouvementReduit: boolean; impression: boolean; numero: number } = { largeur: NaN, sombre: false, etroit: false, contraste: false, couleursForcees: false, mouvementReduit: false, impression: false, numero: -1 };
 
   private declarationsDe(b: Boite, rang: Rang, pseudo?: Pseudo): [string, string][] {
     const tri = this.triees(b, rang, pseudo);
@@ -3412,8 +3457,9 @@ export class CssExact {
     if (!sous) this.appliquees.set(parent, (sous = new Map()));
     let parTaille = sous.get(declarations);
     if (!parTaille) sous.set(declarations, (parTaille = new Map()));
-    let lu = parTaille.get('');
-    const taille = lu ? '' : `${dessin.largeur} ${dessin.hauteur}`;
+    const cleTheme = this.courant.sombre ? 's' : 'c';
+    let lu = parTaille.get(cleTheme);
+    const taille = lu ? cleTheme : `${dessin.largeur} ${dessin.hauteur} ${cleTheme}`;
     lu ??= parTaille.get(taille);
     if (!lu) {
       const zone = this.zoneHautLue;
@@ -3425,7 +3471,7 @@ export class CssExact {
       // Deux héritages égaux sont le même objet : leurs enfants partagent les styles déjà calculés.
       const cle = cleHerite(fait.herite), pareil = this.heritages.get(cle);
       if (pareil) fait.herite = pareil; else this.heritages.set(cle, fait.herite);
-      parTaille.set(mesuree ? taille : '', (lu = { ...fait, zone: this.zoneHautLue, mesuree }));
+      parTaille.set(mesuree ? taille : cleTheme, (lu = { ...fait, zone: this.zoneHautLue, mesuree }));
       this.zoneHautLue = zone;
     }
     if (lu.zone) this.zoneHautLue = true;
@@ -3451,6 +3497,7 @@ export class CssExact {
       // Sur un téléphone ou une tablette, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
       if (p === 'bottom' || p === 'inset' || auDoigt(this.courant.os)) x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
       if (/light-dark\(/i.test(x)) x = selonLeTheme(x, this.courant.sombre);
+      if (PORTE_UNE_COULEUR.test(p)) x = remplacerCouleursSystemeCss(x, this.courant.sombre).texte;
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     // Le sens de l'écriture d'abord : « margin-inline-start » est la marge de droite quand on écrit de droite à gauche.
@@ -3497,7 +3544,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'forced-color-adjust': ['fca'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -3535,6 +3582,7 @@ export class CssExact {
       switch (p) {
         case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; else if (!/^(initial|unset|revert)$/.test(v) && this.declareesParLeProjet.has(`color: ${v}`)) this.noter(`color: ${v}`, 'cette couleur n\'est pas lue'); break; }
         case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
+        case 'forced-color-adjust': if (v === 'none') h.fca = true; else delete h.fca; break;
         case 'font-weight': graisse(v); break;
         case 'font-family': famille(v); break;
         case 'font-style': if (v === 'italic') h.it = true; else delete h.it; break;
@@ -4032,6 +4080,7 @@ export class CssExact {
     if (h.cm) s.cm = h.cm;
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;
+    if (h.fca) s.fc = true;
     if (s.sx && this.accroche(decl)) s.sp = true;
     const dz = this.auDefilement(decl, s, lg, h.c);
     if (dz) s.dz = dz;
@@ -4168,6 +4217,9 @@ export class CssExact {
     #endif
     static let sombre = ${this.aDuSombre}
     static let orientation = ${this.aDuPortrait}
+    static let contraste = ${this.aDuContraste}
+    static let couleursForcees = ${this.aDesCouleursForcees}
+    static let mouvementReduit = ${this.aDuMouvementReduit}
     static let defilement = ${this.suitLeDefilement}
     static let impression = ${this.aDeLImpression}
     static let imprimable = ${this.imprimable}

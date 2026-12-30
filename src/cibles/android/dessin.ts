@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.mutableFloatStateOf
@@ -533,18 +534,72 @@ internal fun ProportionDessinee(hauteurPour: (Double) -> Double, cles: List<Any?
 
 object Dessin {
     private val variante = mutableIntStateOf(0)
-    /** La place de la page, en points : sa largeur, sa hauteur et son sens choisissent les règles de « @media ». */
+
+    /** Le contraste accru demandé dans les réglages d'accessibilité d'Android (UiModeManager sur Android 14+, ou texte à contraste élevé). */
+    @Composable
+    private fun contrasteDuSysteme(): Boolean {
+        if (!StylesDessines.contraste) return false
+        val ctx = LocalView.current.context
+        fun lire(): Boolean {
+            val texteFort = try { android.provider.Settings.Secure.getInt(ctx.contentResolver, "high_text_contrast_enabled", 0) == 1 } catch (_: Exception) { false }
+            if (texteFort) return true
+            if (Build.VERSION.SDK_INT >= 34) {
+                val ui = ctx.getSystemService(android.app.UiModeManager::class.java)
+                if (ui != null && ui.contrast >= 0.5f) return true
+            }
+            return false
+        }
+        var actif by remember(ctx) { mutableStateOf(lire()) }
+        DisposableEffect(ctx) {
+            actif = lire()
+            val ecoute = if (Build.VERSION.SDK_INT >= 34) {
+                val ui = ctx.getSystemService(android.app.UiModeManager::class.java)
+                val l = android.app.UiModeManager.ContrastChangeListener { actif = lire() }
+                ui?.addContrastChangeListener(ctx.mainExecutor, l)
+                ({ ui?.removeContrastChangeListener(l) })
+            } else null
+            onDispose { ecoute?.invoke() }
+        }
+        return actif
+    }
+
+    /** « Réduire les animations » dans les réglages d'accessibilité d'Android (ValueAnimator / ANIMATOR_DURATION_SCALE). */
+    @Composable
+    private fun mouvementReduitDuSysteme(): Boolean {
+        if (!StylesDessines.mouvementReduit) return false
+        val ctx = LocalView.current.context
+        fun lire(): Boolean = !android.animation.ValueAnimator.areAnimatorsEnabled()
+        var reduit by remember(ctx) { mutableStateOf(lire()) }
+        DisposableEffect(ctx) {
+            reduit = lire()
+            val obs = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) { reduit = lire() }
+            }
+            try { ctx.contentResolver.registerContentObserver(android.provider.Settings.Global.getUriFor(android.provider.Settings.Global.ANIMATOR_DURATION_SCALE), false, obs) } catch (_: Exception) { }
+            onDispose { try { ctx.contentResolver.unregisterContentObserver(obs) } catch (_: Exception) { } }
+        }
+        return reduit
+    }
+
+    /** La place de la page, en points : sa largeur, sa hauteur, son sens et les préférences d'accessibilité choisissent les règles de « @media ». */
     @Composable
     internal fun Regler(largeur: Double, hauteur: Double, surPapier: Boolean = false) {
+        val contraste = contrasteDuSysteme()
+        val mouvementReduit = mouvementReduitDuSysteme()
         val debut = max(0, StylesDessines.plages.indexOfLast { it <= largeur })
         // « (orientation: portrait) » : au moins aussi haut que large.
         val plage = if (StylesDessines.orientation) debut * 2 + (if (hauteur >= largeur) 1 else 0) else debut
         val suite = if (StylesDessines.sombre) plage * 2 + (if (!surPapier && Apparence.sombre()) 1 else 0) else plage
         // « (max-height: 500px) » : les mêmes plages, une fois par hauteur, la plus haute d'abord.
         val rang = max(0, StylesDessines.hauteurs.indexOfFirst { it <= hauteur })
-        val parHauteur = StylesDessines.plages.size * (if (StylesDessines.orientation) 2 else 1) * (if (StylesDessines.sombre) 2 else 1)
-        // Les règles de « @media print » viennent après toutes celles de l'écran.
-        val v = rang * parHauteur + suite + if (surPapier && StylesDessines.impression) max(1, StylesDessines.hauteurs.size) * parHauteur else 0
+        val nBase = StylesDessines.plages.size * (if (StylesDessines.orientation) 2 else 1) * (if (StylesDessines.sombre) 2 else 1)
+        var v = rang * nBase + suite
+        var cap = StylesDessines.hauteurs.size * nBase
+        if (StylesDessines.contraste) { if (contraste) v += cap; cap *= 2 }
+        if (StylesDessines.couleursForcees) { cap *= 2 }
+        if (StylesDessines.mouvementReduit) { if (mouvementReduit) v += cap; cap *= 2 }
+        // Les règles de « @media print » viennent après toutes celles de l'écran ; le papier ne suit que sa taille.
+        if (surPapier && StylesDessines.impression) v = cap + rang * nBase + suite
         if (variante.intValue != v) variante.intValue = v
     }
     /** Un widget se dessine hors de la page : la façon de la voir lui est rendue ensuite. */
@@ -1110,8 +1165,21 @@ private fun Modifier.copiableDessin(noeud: NoeudTexte): Modifier {
         }
 }
 
-/** Un titre, pour TalkBack. */
-fun Modifier.titreDessin(): Modifier = semantics { heading() }
+val NiveauTitreHumalis = androidx.compose.ui.semantics.SemanticsPropertyKey<Int>("HumalisHeadingLevel")
+var androidx.compose.ui.semantics.SemanticsPropertyReceiver.niveauTitreHumalis by NiveauTitreHumalis
+
+/** Un titre de niveau 1 à 6, pour TalkBack. */
+fun Modifier.titreDessin(niveau: Int = 1): Modifier {
+    val n = niveau.coerceIn(1, 6)
+    return semantics(mergeDescendants = true) {
+        heading()
+        niveauTitreHumalis = n
+        stateDescription = "Niveau" + " " + n
+    }
+}
+
+/** Un repère de navigation (<nav>, <header>, <footer>, <section>) d'une page dessinée. */
+fun Modifier.regionDessin(genre: String): Modifier = regionHumalis(genre)
 
 /** Un contenu qui garde l'allure d'Android, dans la couleur, la police et la taille du CSS. */
 @Composable

@@ -505,9 +505,40 @@ public sealed class ImageHumalis : System.Windows.Controls.Image
     }
 }
 
+/// <summary>Une région de navigation (<c>&lt;nav&gt;</c>, <c>&lt;header&gt;</c>, <c>&lt;footer&gt;</c>, <c>&lt;section&gt;</c>) exposée comme repère distinct à UIAutomation et au Narrateur.</summary>
+public sealed class RegionHumalis : Decorator
+{
+    public RegionHumalis(UIElement enfant) { Child = enfant; }
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Pair(this);
+    private sealed class Pair(RegionHumalis r) : System.Windows.Automation.Peers.FrameworkElementAutomationPeer(r)
+    {
+        protected override System.Windows.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => System.Windows.Automation.Peers.AutomationControlType.Group;
+        protected override bool IsControlElementCore() => true;
+        protected override bool IsContentElementCore() => true;
+        protected override string GetLocalizedControlTypeCore() => UI.GetGenreRegion(Owner) is { } genre ? UI.NomRegion(genre) : base.GetLocalizedControlTypeCore();
+        protected override string GetClassNameCore() => UI.GetGenreRegion(Owner) is { } genre ? UI.BaliseRegion(genre) : base.GetClassNameCore();
+    }
+}
+
 public static class UI
 {
     // ─── Assembler ───────────────────────────────────────────────────────
+
+    public static readonly DependencyProperty GenreRegionProperty = DependencyProperty.RegisterAttached("GenreRegion", typeof(string), typeof(UI), new PropertyMetadata(null));
+    public static string? GetGenreRegion(DependencyObject element) => (string?)element.GetValue(GenreRegionProperty);
+    public static string NomRegion(string genre) => genre switch { "menu" => "Navigation", "entete" => "En-tête", "pied" => "Pied de page", _ => "Section" };
+    public static string BaliseRegion(string genre) => genre switch { "menu" => "nav", "entete" => "header", "pied" => "footer", _ => "section" };
+
+    /// <summary>Pose un repère de navigation distinct (<c>menu</c>, <c>entete</c>, <c>pied</c>, <c>section</c>) sur un élément déjà doté d'un pair UIAutomation.</summary>
+    public static T MarquerRegion<T>(T element, string genre) where T : FrameworkElement
+    {
+        element.SetValue(GenreRegionProperty, genre);
+        new Effet(() => AutomationProperties.SetItemType(element, NomRegion(genre)));
+        return element;
+    }
+
+    /// <summary>Enveloppe un bloc ordinaire dans un repère de navigation pour UIAutomation et le Narrateur.</summary>
+    public static FrameworkElement Region(FrameworkElement element, string genre) => MarquerRegion(new RegionHumalis(element), genre);
 
     public static FrameworkElement Pile(params UIElement?[] enfants) => Remplir(new PileHumalis(), enfants);
     public static FrameworkElement Ligne(params UIElement?[] enfants) => Remplir(new PileHumalis { Horizontale = true }, enfants);

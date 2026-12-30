@@ -521,6 +521,7 @@ export class GenerateurPage implements HotePage {
     else if (this.ecran.dessin && this.app.cssExact) {
       const ecrire = (os: 'ios' | 'macos') => {
         this.osExact = os;
+        this.titreExactVu = false;
         this.exact = this.app.cssExact!.resoudreVariantes(this.ecran.vue, this.ecran.dessin!, os, this.nomForce === 'BarreSite' ? 'barre' : this.estWidget ? 'widget' : 'page');
         const dessinee = new Ecrivain();
         this.restaurer(variablesDeLaPage);
@@ -588,6 +589,7 @@ export class GenerateurPage implements HotePage {
   private corpsDeLAppel(demande: DemandeDessin, variables: Map<string, Lecture>): CorpsExact {
     const ecrire = (os: 'ios' | 'macos') => {
       this.osExact = os;
+      this.titreExactVu = false;
       // Un appel qui n'existe que sur un appareil (« sur ios : ») n'est dessiné que pour lui ; l'autre ne le montre jamais.
       this.exact = demande[os] ?? demande[os === 'ios' ? 'macos' : 'ios'];
       const e = new Ecrivain();
@@ -1126,11 +1128,13 @@ export class GenerateurPage implements HotePage {
         }
         e.ligne('}');
       } else {
+        // Un seul élément : la pile ne change pas sa place. À plusieurs, chacun garde la sienne, sans repère.
+        const regionSite = this.ecran.vue.length !== 1 ? undefined : this.nomForce === 'EnteteSite' ? 'entete' : this.nomForce === 'PiedSite' ? 'pied' : undefined;
         const groupe = this.parametres !== undefined || this.nomForce !== undefined;
-        e.ligne(groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}${this.ecran.barreSysteme ? ', barre: true' : ''}) {`);
+        e.ligne(regionSite ? 'VStack(alignment: .leading, spacing: 0) {' : groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}${this.ecran.barreSysteme ? ', barre: true' : ''}) {`);
         if (groupe && this.ancree(attaches)) e.ligne(`  AncreHumalis()${this.app.cssExact ? '.itemHumalis(.absent)' : ''}`);
         for (const l of corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2));
-        e.ligne('}');
+        e.ligne(regionSite ? `}.modifier(RegionHumalis(genre: .${regionSite}))` : '}');
       }
       for (const l of attaches.trimEnd().split('\n')) if (l !== '') e.ligne(l);
     });
@@ -1711,7 +1715,8 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : menuGarde(noeud) ? `, menu: ${chaineSwift(menuGarde(noeud)!)}` : '');
+      const region = noeud.classes.includes('humalis-barre-laterale') ? 'entete' : ['menu', 'entete', 'pied'].includes(noeud.genre) ? noeud.genre : undefined;
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(region ? [`.modifier(RegionHumalis(genre: .${region}))`] : []), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : menuGarde(noeud) ? `, menu: ${chaineSwift(menuGarde(noeud)!)}` : '');
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {
@@ -1796,7 +1801,8 @@ export class GenerateurPage implements HotePage {
       if (!this.exact!.de(noeud) || !parties) return false;
       // Le même dessin que le site : sa géométrie, et le style de chaque partie (Humalis/GraphiquesDessines.swift).
       const styles = [...parties].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join(', ');
-      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}${noeud.adoucie ? ', adoucie: true' : ''}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
+      const nomEtiquettes = noeud.nomEtiquettes !== 'Libellé' ? `, nomEtiquettes: ${noeud.nomEtiquettesLangues ? `t([${noeud.nomEtiquettesLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(noeud.nomEtiquettes)}` : '';
+      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}${noeud.adoucie ? ', adoucie: true' : ''}, styles: [${styles}]${nomEtiquettes}).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
       return true;
     }
     if (noeud.type !== 'element') return false;
@@ -1807,9 +1813,11 @@ export class GenerateurPage implements HotePage {
     const id = `.accessibilityIdentifier(${chaineSwift(noeud.id)})`;
     const clics = this.clics.get(noeud.id) ?? [];
     switch (noeud.genre) {
-      case 'titre': case 'soustitre': case 'texte':
-        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...(entree.texteCache ? ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : []), ...this.toucher(clics), ...(noeud.genre === 'texte' ? [] : ['.accessibilityAddTraits(.isHeader)']), id]));
+      case 'titre': case 'soustitre': case 'texte': {
+        const niveau = noeud.genre === 'texte' ? 0 : this.niveauTitreExact(noeud);
+        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...(entree.texteCache ? ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : []), ...this.toucher(clics), ...(niveau === 0 ? [] : ['.accessibilityAddTraits(.isHeader)', `.accessibilityHeading(.h${niveau})`]), id]));
         return true;
+      }
       case 'image':
         this.visible(e, noeud.id, () => this.ecrireImage(e, noeud, id, [], clics, []));
         return true;
@@ -1973,6 +1981,8 @@ export class GenerateurPage implements HotePage {
       return true;
     }
     const avant = new Map(this.portee.variables);
+    const titreAvant = this.titreExactVu;
+    this.titreExactVu = false;
     e.bloc('Group {', () => {
       const valeurs = composant.parametres.map((p) => {
         const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
@@ -1988,6 +1998,7 @@ export class GenerateurPage implements HotePage {
       for (const [i, p] of composant.parametres.entries()) this.portee.variables.set(p.nom, { code: noms[i]!, type: p.type, opt: p.ouRien === true, origine: origineParametre(`composant ${composant.nom}`, p.nom) });
       this.ecrireCorps(e, contenuDeLAppel(noeud, composant));
     });
+    this.titreExactVu = titreAvant;
     this.restaurer(avant);
     return true;
   }
@@ -2159,7 +2170,8 @@ export class GenerateurPage implements HotePage {
     const borne = contientZoneDefilante(noeudLu);
     if (borne) for (const o of options) if (o.nom === 'hauteur' && o.valeur === 'ecran') options[options.indexOf(o)] = { nom: 'hauteur', valeur: 'ecran_exact' };
     const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? `(${this.filSuivi(noeud)})` : ''} {`, ecrire) : ecrire());
-    const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
+    const regionOrdinaire = ['menu', 'entete', 'pied'].includes(noeud.genre) ? [`.modifier(RegionHumalis(genre: .${noeud.genre}))`] : [];
+    const avecAncre = [...regionOrdinaire, ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
     const dansLigneAvant = this.dansLigne, plein = this.rangeesReglees.has(noeudRecu);
     switch (noeud.genre) {
       case 'section':
@@ -2343,7 +2355,9 @@ export class GenerateurPage implements HotePage {
           else if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}${this.app.graisseTitres !== undefined ? `, ${this.app.graisseTitres}` : ''}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
           // La graisse du fichier des titres, s'il dit la sienne ; le gras sinon.
           if (this.app.graisseTitres === undefined) e.ligne('.bold()');
+          const niveau = Math.min(6, Math.max(1, noeud.niveau ?? (noeud.genre === 'soustitre' ? 2 : premier ? 1 : 2)));
           e.ligne('.accessibilityAddTraits(.isHeader)');
+          e.ligne(`.accessibilityHeading(.h${niveau})`);
         });
         this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
         if (seulDansLaBarre) e.ligne('#endif');
@@ -2364,6 +2378,16 @@ export class GenerateurPage implements HotePage {
         // Le nœud d'origine : le CSS d'une page dessinée est rangé par nœud.
         return this.ecrireChamp(e, noeud, id, noeudLu);
     }
+  }
+
+  private titreExactVu = false;
+  private niveauTitreExact(noeud: Extract<NoeudVue, { type: 'element' }>): number {
+    if (noeud.genre === 'titre') {
+      const lu = noeud.niveau ?? (this.titreExactVu ? 2 : 1);
+      this.titreExactVu = true;
+      return Math.min(6, Math.max(1, lu));
+    }
+    return Math.min(6, Math.max(1, noeud.niveau ?? 2));
   }
 
   private toucher(clics: Fonction[]): string[] {

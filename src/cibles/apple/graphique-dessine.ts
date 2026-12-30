@@ -87,23 +87,25 @@ function lireGrapheHumalis(config, lignes, formater, largeur) {
         return c
     }()
 
-    static func lire(genre: GenreGraphique, etiquettes: [String], series: [SerieHumalis], couleurs: [String], proportions: [Double]?, devise: DeviseHumalis?, adoucie: Bool = false, largeur: Double) -> LectureGrapheHumalis? {
+    static func lire(genre: GenreGraphique, etiquettes: [String], series: [SerieHumalis], couleurs: [String], proportions: [Double]?, devise: DeviseHumalis?, adoucie: Bool = false, largeur: Double, nomEtiquettes: String = "Libellé", nomPart: String = "Part") -> LectureGrapheHumalis? {
         let lignes: [[String: Any]] = etiquettes.indices.map { i in
             var l: [String: Any] = ["e": etiquettes[i]]
             for (k, s) in series.enumerated() where i < s.valeurs.count { l["s\(k)"] = s.valeurs[i] }
             return l
         }
-        var config: [String: Any] = ["genre": "\(genre)", "etiquette": "e", "series": series.enumerated().map { k, s in ["nom": s.nom, "valeur": "s\(k)"].merging(k < couleurs.count && !couleurs[k].isEmpty ? ["couleur": couleurs[k]] : [:]) { a, _ in a } }]
+        var config: [String: Any] = ["genre": "\(genre)", "etiquette": "e", "nomEtiquettes": nomEtiquettes, "series": series.enumerated().map { k, s in ["nom": s.nom, "valeur": "s\(k)"].merging(k < couleurs.count && !couleurs[k].isEmpty ? ["couleur": couleurs[k]] : [:]) { a, _ in a } }]
         if let proportions { config["proportions"] = proportions }
         if adoucie { config["douce"] = true; config["remplie"] = true }
-        guard let cle = try? String(data: JSONSerialization.data(withJSONObject: [config, lignes, largeur, devise.map { "\($0)" } ?? ""], options: [.sortedKeys]), encoding: .utf8) else { return nil }
-        if let lu = memoire[cle] { return lu }
-        guard let c = contexte, let lire = c.objectForKeyedSubscript("lireGrapheHumalis") else { return nil }
         // Les valeurs s'écrivent comme sur le site : « 1 200 », « 12 $ ».
         let formater: @convention(block) (Double) -> String = { v in MainActor.assumeIsolated { devise.map { formaterArgent(v, $0) } ?? formaterNombre(v) } }
+        let temoin = devise.map { formaterArgent(1.5, $0) } ?? formaterNombre(1.5)
+        guard let cle = try? String(data: JSONSerialization.data(withJSONObject: [config, lignes, largeur, devise.map { "\($0)" } ?? "", nomPart, temoin], options: [.sortedKeys]), encoding: .utf8) else { return nil }
+        if let lu = memoire[cle] { return lu }
+        guard let c = contexte, let lire = c.objectForKeyedSubscript("lireGrapheHumalis") else { return nil }
         guard let resultat = lire.call(withArguments: [config, lignes, unsafeBitCast(formater, to: AnyObject.self), largeur]),
               let json = c.objectForKeyedSubscript("JSON")?.invokeMethod("stringify", withArguments: [resultat])?.toString(),
-              let lecture = try? JSONDecoder().decode(LectureGrapheHumalis.self, from: Data(json.utf8)) else { return nil }
+              var lecture = try? JSONDecoder().decode(LectureGrapheHumalis.self, from: Data(json.utf8)) else { return nil }
+        if genre == .camembert, lecture.graphe.table.entetes.count == 3 { lecture.graphe.table.entetes[2] = nomPart }
         memoire[cle] = lecture
         return lecture
     }
@@ -173,6 +175,7 @@ struct GraphiqueDessineHumalis: View {
     var adoucie = false
     /** Le style de chaque partie : « large », « etroit », « large@etroit » (dans un conteneur étroit), « l:courbe:violet »… */
     let styles: [String: StyleHumalis]
+    var nomEtiquettes: String? = nil
     @Environment(\.echelleHumalis) private var z
     @Environment(\.accessibilityReduceMotion) private var calme
     @State private var ouvert = false
@@ -198,7 +201,7 @@ struct GraphiqueDessineHumalis: View {
     }
 
     private func lire(_ unites: Double, _ rapport: [Double]?) -> LectureGrapheHumalis? {
-        MoteurGraphiqueHumalis.lire(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: rapport, devise: devise, adoucie: adoucie, largeur: unites)
+        MoteurGraphiqueHumalis.lire(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: rapport, devise: devise, adoucie: adoucie, largeur: unites, nomEtiquettes: nomEtiquettes ?? "Libellé", nomPart: "Part")
     }
 
     /**
@@ -237,7 +240,9 @@ struct GraphiqueDessineHumalis: View {
     }
 
     private var consigne: String {
-        "Flèches gauche et droite : lire les valeurs une à une." + (lecture(largeur)?.defilant == true ? " Le graphique défile ; il montre d’abord les dernières valeurs." : "")
+        lecture(largeur)?.defilant == true
+            ? "Flèches gauche et droite : lire les valeurs une à une. Le graphique défile ; il montre d’abord les dernières valeurs."
+            : "Flèches gauche et droite : lire les valeurs une à une."
     }
 
     var body: some View {
@@ -291,7 +296,11 @@ struct GraphiqueDessineHumalis: View {
                 LigneHumalis(espacement: 12, alignement: .center) {
                     ForEach(g.legende, id: \.nom) { l in
                         HStack(spacing: 6) {
-                            Circle().fill((styles["l:repere:\(l.couleur)"]?.fl ?? styles["legende"]?.c ?? [0, 0, 0, 1]).couleurHumalis).frame(width: 10 * z, height: 10 * z)
+                            Canvas { ctx, taille in
+                                ctx.fill(cheminRepereLegendeHumalis(l.repere, min(taille.width, taille.height)), with: .color((styles["l:repere:\(l.couleur)"]?.fl ?? styles["legende"]?.c ?? [0, 0, 0, 1]).couleurHumalis))
+                            }
+                            .frame(width: 13.6 * z, height: 13.6 * z)
+                            .accessibilityHidden(true)
                             Text(verbatim: l.nom).modifier(StyleTexteHumalis(styles["legende"] ?? .racine))
                         }
                     }
@@ -491,6 +500,19 @@ struct GraphiqueDessineHumalis: View {
                 if let st = s?.st { c.stroke(chemin, with: .color(st.couleurHumalis), lineWidth: epaisseur) }
             }
         }
+    }
+}
+
+/** Le repère d'une série dans la légende (rond, carré, triangle ou losange), centré dans un carré de « cote » points. */
+func cheminRepereLegendeHumalis(_ forme: String, _ cote: CGFloat) -> Path {
+    let k = cote / 12
+    switch forme {
+    case "rond": return Path(ellipseIn: CGRect(x: 1.5 * k, y: 1.5 * k, width: 9 * k, height: 9 * k))
+    case "carre": return Path(CGRect(x: 2 * k, y: 2 * k, width: 8 * k, height: 8 * k))
+    case "triangle":
+        var p = Path(); p.move(to: CGPoint(x: 6 * k, y: 0.5 * k)); p.addLine(to: CGPoint(x: 11.5 * k, y: 10.5 * k)); p.addLine(to: CGPoint(x: 0.5 * k, y: 10.5 * k)); p.closeSubpath(); return p
+    default:
+        var p = Path(); p.move(to: CGPoint(x: 6 * k, y: 0.5 * k)); p.addLine(to: CGPoint(x: 11.5 * k, y: 6 * k)); p.addLine(to: CGPoint(x: 6 * k, y: 11.5 * k)); p.addLine(to: CGPoint(x: 0.5 * k, y: 6 * k)); p.closeSubpath(); return p
     }
 }
 
