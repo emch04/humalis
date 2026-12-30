@@ -177,7 +177,8 @@ public sealed partial class StyleDessine
 /// <summary>Des éléments qui changent ensemble (« si … », « pour chaque … », un composant) ; la boîte qui les contient les place elle-même.</summary>
 public sealed class FragmentDessin
 {
-    public IReadOnlyList<object?> Elements { get; private set; } = Array.Empty<object?>();
+    public IReadOnlyList<object?> Elements { get; private set; }
+    public FragmentDessin(params object?[] elements) => Elements = elements;
     internal event Action? Change;
     internal void Remplacer(IReadOnlyList<object?> elements) { Elements = elements; Change?.Invoke(); }
     /// <summary>La page où il est écrit : ce qu'il construit plus tard s'y rattache aussi.</summary>

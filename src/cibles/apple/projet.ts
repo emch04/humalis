@@ -10,6 +10,7 @@ import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { IMPRESSION_SWIFT } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_SWIFT } from '../commun/tableau-de-donnees-dessine.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
@@ -1774,6 +1775,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   // Les styles ne sont connus qu'une fois toutes les pages et tous les widgets écrits.
   if (cssExact || application.iconesDessinees?.length) {
     const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
+    ecrire('Humalis/Impression.swift', IMPRESSION_SWIFT);
     ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
   }
   const stylesParNumero = cssExact !== undefined && cssExact.table.length > SEUIL_DES_STYLES;

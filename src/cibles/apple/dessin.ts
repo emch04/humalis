@@ -128,14 +128,14 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
+    var pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case es, cl, tf, cb, oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case pj, es, cl, tf, cb, oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -188,6 +188,8 @@ struct StyleHumalis: Codable, Hashable {
     var gre: Int? { get { stockage.v.gre } set { ecrire { $0.gre = newValue } } }
     var pv: [Double]? { stockage.v.pv }
     /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
+    /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas. */
+    var pj: Int? { stockage.v.pj }
     var es: [CGFloat]? { stockage.v.es }
     var cl: Bool { stockage.v.cl == true }
     var tf: Bool { stockage.v.tf == true }
@@ -342,7 +344,15 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     }
     /** Après la mise à jour : un changement fait pendant l'écriture peut ne réveiller personne. */
     func confirmer() { if aDire { aDire = false; tour &+= 1 } }
+    /** La place du papier, le temps d'une impression : elle choisit alors les styles à la place de la fenêtre, en clair. */
+    nonisolated(unsafe) static var papier: CGSize?
     nonisolated static func indexPour(_ taille: CGSize, _ sombre: Bool) -> Int {
+        guard PlagesDessinees.imprimable, let papier else { return aLEcran(taille, sombre) }
+        // Les règles de « @media print » viennent après toutes celles de l'écran.
+        let toutes = max(1, PlagesDessinees.hauteurs.count) * PlagesDessinees.debuts.count * (PlagesDessinees.orientation ? 2 : 1) * (PlagesDessinees.sombre ? 2 : 1)
+        return (PlagesDessinees.impression ? toutes : 0) + aLEcran(papier, false)
+    }
+    nonisolated private static func aLEcran(_ taille: CGSize, _ sombre: Bool) -> Int {
         let debut = PlagesDessinees.debuts.lastIndex { $0 <= taille.width } ?? 0
         // « (orientation: portrait) » : au moins aussi haut que large.
         let plage = PlagesDessinees.orientation ? debut * 2 + (taille.height >= taille.width ? 1 : 0) : debut
@@ -2521,6 +2531,7 @@ struct BoiteHumalis<Contenu: View>: View {
             // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
             .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, stable: s.cs, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
             .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
+            .background { if PlagesDessinees.imprimable { RepereDuPapierHumalis(s: s) } }
             .modifier(VerreHumalis(sorte: s.lg, stable: s.vs, forme: forme))
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
@@ -3329,15 +3340,17 @@ struct PageDessineeHumalis<Contenu: View>: View {
     }
     private var aSaTaille: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
         return GeometryReader { g in
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .environment(\.echelleHumalis, agrandi)
-                    .environment(\.vueHumalis, g.size)
+                    .surLePapierHumalis(papier)
+                    .environment(\.echelleHumalis, papier == nil ? agrandi : 1)
+                    .environment(\.vueHumalis, papier ?? g.size)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: agrandi))
-                    .frame(width: g.size.width, alignment: .topLeading)
-                    .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .frame(width: papier?.width ?? g.size.width, alignment: .topLeading)
+                    .frame(minHeight: papier == nil ? g.size.height : 0, alignment: .topLeading)
                     .modifier(SuiviDuDefilementHumalis())
                     .coordinateSpace(.named("contenuHumalis"))
             }
@@ -3347,22 +3360,26 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
         }
+        .overlay(alignment: .topLeading) { if papier != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() } }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(agrandi), theme == .dark))) } }
     }
     private var aLEchelle: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
             // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
-                    .environment(\.vueHumalis, g.size)
+                    .surLePapierHumalis(papier)
+                    // Une page à l'échelle s'y tient aussi sur le papier : son dessin entier dans la largeur de la feuille.
+                    .environment(\.echelleHumalis, papier.map { $0.width / largeur } ?? fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
+                    .environment(\.vueHumalis, papier ?? g.size)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi))
-                    .frame(width: g.size.width, alignment: .topLeading)
-                    .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .frame(width: papier?.width ?? g.size.width, alignment: .topLeading)
+                    .frame(minHeight: papier == nil ? g.size.height : 0, alignment: .topLeading)
                     .modifier(SuiviDuDefilementHumalis())
                     .coordinateSpace(.named("contenuHumalis"))
             }
@@ -3370,6 +3387,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: g.size.width, height: g.size.height)
         }
+        .overlay(alignment: .topLeading) { if papier != nil { ImpressionHumalis.commune.cliche } }
         .ignoresSafeArea()
         .background(FenetreMacDessineeHumalis())
         .toolbarBackground(.hidden, for: .windowToolbar)
@@ -3383,16 +3401,18 @@ struct PageDessineeHumalis<Contenu: View>: View {
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark) : ()
             let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark)) ?? pleinEcran
             let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: plein && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
+            let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
+                    .surLePapierHumalis(papier)
                     .environment(\.echelleHumalis, 1)
-                    .environment(\.vueHumalis, CGSize(width: g.size.width, height: bords.hauteur))
+                    .environment(\.vueHumalis, papier ?? CGSize(width: g.size.width, height: bords.hauteur))
                     .environment(\.zoneHautHumalis, bords.haut)
                     .environment(\.zoneBasHumalis, bords.bas)
                     .environment(\.jusquEnBasHumalis, jusquEnBas && fenetre == nil)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
-                    .frame(width: g.size.width, alignment: .topLeading)
-                    .frame(minHeight: bords.hauteur, alignment: .topLeading)
+                    .frame(width: papier?.width ?? g.size.width, alignment: .topLeading)
+                    .frame(minHeight: papier == nil ? bords.hauteur : 0, alignment: .topLeading)
                     .modifier(QuitterLaSaisieHumalis())
                     .modifier(SuiviDuDefilementHumalis())
                     .coordinateSpace(.named("contenuHumalis"))
@@ -3407,6 +3427,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .ignoresSafeArea(.container, edges: fenetre == nil ? (plein ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
         }
         .modifier(SondeDuBasHumalis(barre: $barre))
+        .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;

@@ -319,6 +319,7 @@ export class EcrivainDessin {
     const gestes = this.h.gestes(n.id);
     if (gestes) code = `UI.Glisser(${code}, ${gestes})`;
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
+    if (!signal && !bouton && n.id === undefined && !gestes && n.ancre === undefined && entree.selon === undefined && this.h.exact.etats.get(recu) === undefined && this.h.exact.largeurs.get(recu) === undefined && this.h.css.sEffaceToujours(entree.code)) return `new FragmentDessin(${contenu.join(', ')})`;
     if (!signal && this.h.css.sEfface(JSON.stringify([entree.code, entree.selon?.cas ?? []]))) code = `Dessin.Si(() => ((Func<StyleDessine>)(${lu}))().D == "contents", () => ${liste(contenu)}, () => new object?[] { ${code} })`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
     return this.avecEtat(recu, code);
