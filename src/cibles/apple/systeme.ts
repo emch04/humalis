@@ -704,12 +704,20 @@ private struct PlaceAgrandieHumalis: Layout {
     enum Mode: String { case automatique, clair, sombre, bascule }
     private(set) var mode: Mode
 
-    private init() { mode = Mode(rawValue: UserDefaults.standard.string(forKey: "humalis:theme") ?? "") ?? Configuration.themeDeDepart }
+    private init() { mode = Mode(rawValue: UserDefaults.standard.string(forKey: "humalis:theme") ?? "") ?? Configuration.themeDeDepart; poser() }
 
     func definir(_ nouveau: Mode) {
         if nouveau == .bascule { mode = mode == .sombre ? .clair : .sombre }
         else { mode = nouveau }
         UserDefaults.standard.set(mode.rawValue, forKey: "humalis:theme")
+        poser()
+    }
+
+    /** Sur Mac, le thème se pose sur toute l'application : sans thème à elle, elle suit le système, et ses pages changent avec la barre de leur fenêtre. */
+    private func poser() {
+        #if os(macOS)
+        NSApplication.shared.appearance = schema.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
+        #endif
     }
 
     var schema: ColorScheme? { mode == .clair ? .light : mode == .sombre ? .dark : nil }
@@ -740,13 +748,14 @@ private struct ThemeDeLaFenetreHumalis: UIViewRepresentable {
 extension View {
     /**
      * Le thème de toute l'application. Sur iPhone et iPad, « preferredColorScheme » fixerait aussi la couleur de l'heure et de la batterie :
-     * en clair, noires même sur une image noire. Posé sur la fenêtre, le système les accorde à ce qu'il y a dessous.
+     * en clair, noires même sur une image noire. Posé sur la fenêtre, le système les accorde à ce qu'il y a dessous. Sur Mac, il laisserait
+     * la page dans l'ancien thème au retour à celui du système : Apparence le pose sur l'application.
      */
     @ViewBuilder func themeHumalis(_ schema: ColorScheme?) -> some View {
         #if os(iOS)
         background(ThemeDeLaFenetreHumalis(style: schema == .light ? .light : schema == .dark ? .dark : .unspecified).frame(width: 0, height: 0))
         #else
-        preferredColorScheme(schema)
+        self
         #endif
     }
 }
