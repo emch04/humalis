@@ -133,7 +133,8 @@ export class EcrivainDessin {
   private ornement(e: EcrivainKotlin, entree: EntreeStyle, cle: 'avant' | 'apres'): void {
     const cas = entree.selon?.[cle];
     const lu = cas ? this.lire({ code: entree.code, selon: { si: entree.selon!.si, cas } }) : entree[cle] !== undefined ? this.code(entree[cle]!) : undefined;
-    if (lu !== undefined) e.ligne(`OrnementDessine(${lu})`);
+    // « content: counter(rang) » : le rang de la ligne s'écrit à l'affichage.
+    if (lu !== undefined) e.ligne(`OrnementDessine(${this.h.css.numerote([...(cas ?? []), entree[cle] ?? ''].join(' ')) ? `Dessin.numeroHumalis(${lu}, ${this.code('§')})` : lu})`);
   }
 
   private prendreMenu(): { ouvert: string; options: string } | undefined {

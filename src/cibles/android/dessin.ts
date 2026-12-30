@@ -146,6 +146,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -429,7 +430,9 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
         }
     }
     private fun large(t: TextLayoutResult): Double = if (texte.isEmpty()) 0.0 else (0 until t.lineCount).maxOf { t.getLineRight(it) - t.getLineLeft(it) }.toDouble().let { ceil(it) }
-    override fun mesurer(l: Double?, h: Double?): TailleDessin {
+    override fun mesurer(l: Double?, h: Double?): TailleDessin = if (allure.debout) couche(h).let { TailleDessin(it.h, it.l) } else couche(l)
+    /** Un texte debout (« writing-mode: vertical-rl ») se mesure couché : sa longueur devient sa hauteur. */
+    private fun couche(l: Double?): TailleDessin {
         val naturelle = ceil(couper(null).multiParagraph.maxIntrinsicWidth.toDouble())
         if (l == null || naturelle <= l + 0.05) return TailleDessin(naturelle, couper(naturelle).size.height.toDouble())
         val t = couper(l)
@@ -438,7 +441,7 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
     override fun ligneDeBase(l: Double?, h: Double?): Double { val t = couper(mesurer(l, null).l); return t.firstBaseline.toDouble() }
     override fun minimum(hauteur: Boolean, l: Double?): Double {
         if (hauteur) return mesurer(l, null).h
-        if (allure.uneLigne) return mesurer(null, null).l
+        if (allure.uneLigne || allure.debout) return mesurer(null, null).l
         return if (allure.j.opt("cm") == "a") 1.0 else motLePlusLong()
     }
     private fun motLePlusLong(): Double {
@@ -448,8 +451,9 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
 
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         tour.intValue
-        val t = couper(cadre?.l ?: constraints.maxWidth.toDouble())
+        val t = couper(if (allure.debout) cadre?.h else cadre?.l ?: constraints.maxWidth.toDouble())
         if (pose !== t) pose = t
+        if (allure.debout) return layout(constraints.constrainWidth(t.size.height), constraints.constrainHeight(t.size.width)) {}
         return layout(constraints.constrainWidth(t.size.width), constraints.constrainHeight(t.size.height)) {}
     }
     private fun Constraints.constrainWidth(v: Int) = v.coerceIn(minWidth, maxWidth)
@@ -553,6 +557,8 @@ object Dessin {
         val i = variante.intValue
         return if (choix.themes.size == 1) choix.themes[0].pour(i) else choix.themes[i % 2].pour(i / 2)
     }
+    /** « content: counter(rang) » : le rang de la ligne, compté depuis ce qui précède la liste. */
+    fun numeroHumalis(s: StyleDessine, i: Int, n: Int): StyleDessine = s.motsDOrnement?.let { s.avec("ct" to it.replace("\uE000", ((s.j.nombre("nu") ?: 0.0).toInt() + i + 1).toString())) } ?: s
     /** Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord. */
     fun rangAlterneHumalis(i: Int, n: Int, seule: StyleDessine, premiere: StyleDessine, derniere: StyleDessine, milieu: StyleDessine, dernierePaire: StyleDessine, paire: StyleDessine): StyleDessine =
         if (i % 2 == 1) (if (i == n - 1) dernierePaire else paire) else rangHumalis(i, n, seule, premiere, derniere, milieu)
@@ -1063,7 +1069,7 @@ fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifi
     noeud.echelle = LocalContexteDessin.current.z * LocalDensity.current.fontScale
     noeud.mesureur = LocalEcritures.current ?: androidx.compose.ui.text.rememberTextMeasurer(0)
     suivre(noeud, style, ecrit, noeud.echelle)
-    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier).then(if (style.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind { noeud.pose?.let { drawText(it) } }, noeud)
+    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier).then(if (style.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind { noeud.pose?.let { t -> if (style.debout) withTransform({ translate(size.width, 0f); rotate(90f, Offset.Zero) }) { drawText(t) } else drawText(t) } }, noeud)
 }
 
 /** « user-select: text » : un appui long prend le mot, le doigt (ou la souris) agrandit la sélection, et le menu d'Android propose de la copier. */

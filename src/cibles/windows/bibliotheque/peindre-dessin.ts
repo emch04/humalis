@@ -582,6 +582,8 @@ public sealed class TexteDessine : FrameworkElement
 
     private FormattedText Mettre(string t)
     {
+        // Une phrase écrite de droite à gauche garde ses signes et ses nombres à leur place.
+        if (allure.DeDroite) t = '\u202B' + t + '\u202C';
         var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), allure.Pinceau, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (allure.Trait == "u") f.SetTextDecorations(TextDecorations.Underline);
         else if (allure.Trait == "b") f.SetTextDecorations(TextDecorations.Strikethrough);
@@ -675,15 +677,18 @@ public sealed class TexteDessine : FrameworkElement
     }
 
     /// <summary>La largeur sous laquelle un mot serait coupé ; toute la ligne quand elle ne se coupe pas.</summary>
-    public double PlusLongMot => allure.Taille <= 0 ? 0 : allure.UneLigne ? Couper(double.PositiveInfinity).Select(Largeur).DefaultIfEmpty(0).Max()
+    public double PlusLongMot => allure.Taille <= 0 ? 0 : allure.Debout ? HauteurDeLigne(allure, Z) : allure.UneLigne ? Couper(double.PositiveInfinity).Select(Largeur).DefaultIfEmpty(0).Max()
         : allure.Coupure == "a" ? Lu.Where(c => !char.IsWhiteSpace(c)).Distinct().Select(c => Largeur(c.ToString())).DefaultIfEmpty(0).Max()
         : Lu.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(Morceaux).Select(m => Largeur(m.Texte)).DefaultIfEmpty(0).Max();
 
     protected override Size MeasureOverride(Size dispo)
     {
         if (allure.Taille <= 0) return new Size(0, 0);
+        // Un texte debout (« writing-mode: vertical-rl ») se mesure couché : sa longueur devient sa hauteur.
+        if (allure.Debout) dispo = new Size(dispo.Height, dispo.Width);
         var lignes = Couper(dispo.Width);
         var large = lignes.Count == 0 ? 0 : lignes.Max(Largeur);
+        if (allure.Debout) return new Size(lignes.Count * HauteurDeLigne(allure, Z), Math.Min(Math.Ceiling(large * 100) / 100, dispo.Width));
         // Arrondie au centième supérieur : placé dans sa propre largeur, le texte ne se coupe pas une seconde fois.
         return new Size(Math.Min(Math.Ceiling(large * 100) / 100, dispo.Width), lignes.Count * HauteurDeLigne(allure, Z));
     }
@@ -704,9 +709,12 @@ public sealed class TexteDessine : FrameworkElement
         var haut = HauteurDeLigne(allure, Z);
         var y = 0.0;
         var rang = 0;
-        foreach (var ligne in Couper(ActualWidth))
+        var large = allure.Debout ? ActualHeight : ActualWidth;
+        // La première ligne est à droite, et se lit de haut en bas.
+        if (allure.Debout) dc.PushTransform(new MatrixTransform(0, 1, -1, 0, ActualWidth, 0));
+        foreach (var ligne in Couper(large))
         {
-            var x = allure.Ta switch { "c" => (ActualWidth - Largeur(ligne)) / 2, "e" => ActualWidth - Largeur(ligne), _ => 0 };
+            var x = allure.Ta switch { "c" => (large - Largeur(ligne)) / 2, "e" => large - Largeur(ligne), _ => 0 };
             if (choix is { } c && ligne.Length > 0)
             {
                 var (de, a) = Portion(c, rang, ligne.Length);
@@ -716,6 +724,7 @@ public sealed class TexteDessine : FrameworkElement
             if (ligne.Length > 0) Ecrire(dc, ligne, x, y + LigneDeBase);
             y += haut;
         }
+        if (allure.Debout) dc.Pop();
     }
 
     /// <summary>Ce que chaque lettre occupe à la hauteur du trait : la queue d'un « p », le bas d'une virgule.</summary>

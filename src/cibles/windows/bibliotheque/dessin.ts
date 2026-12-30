@@ -325,6 +325,14 @@ public static class Dessin
         if (debutsSombres is null || sombres is null) return A(debuts, styles, i);
         return i % 2 == 0 ? A(debuts, styles, i / 2) : A(debutsSombres, sombres, i / 2);
     }
+    /// <summary>« content: counter(rang) » : le rang de la ligne, compté depuis ce qui précède la liste.</summary>
+    public static StyleDessine numeroHumalis(StyleDessine s, int i, int n)
+    {
+        if (s.Mots is null) return s;
+        var t = s.Copie();
+        t.Mots = s.Mots.Replace("\uE000", (s.Compte + i + 1).ToString(CultureInfo.InvariantCulture));
+        return t;
+    }
     /// <summary>Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord.</summary>
     public static StyleDessine rangAlterneHumalis(int i, int n, StyleDessine seule, StyleDessine premiere, StyleDessine derniere, StyleDessine milieu, StyleDessine dernierePaire, StyleDessine paire) =>
         i % 2 == 1 ? (i == n - 1 ? dernierePaire : paire) : rangHumalis(i, n, seule, premiere, derniere, milieu);

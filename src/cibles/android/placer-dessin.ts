@@ -380,10 +380,10 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
                 val total = l.sumOf { it.large }
                 val haut = l.maxOf { it.t.h }
                 var cx = if (w == null) 0.0 else when (aligne) { "c" -> (w - total) / 2; "e" -> w - total; else -> 0.0 }
-                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
+                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site. Le texte d'un ornement (« 1. ») suit la première ligne.
                 for (e in l) {
                     cx += e.g
-                    places += PlaceDessin(e.rang, CadreDessin(cx, y + (haut - e.t.h) / 2, e.t.l, e.t.h, hauteurDe(sub[e.rang].style, h) == null))
+                    places += PlaceDessin(e.rang, CadreDessin(cx, y + (if (sub[e.rang].style?.motsDOrnement != null && haut > e.t.h * 1.6) 0.0 else (haut - e.t.h) / 2), e.t.l, e.t.h, hauteurDe(sub[e.rang].style, h) == null))
                     cx += e.t.l + e.d
                 }
                 y += haut

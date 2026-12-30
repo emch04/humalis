@@ -23,10 +23,11 @@ describe('le CSS', () => {
     expect(ecrit('"·";position:absolute').style).not.toHaveProperty('ix');
     expect(ecrit('"·";display:flex').style).not.toHaveProperty('ix');
   });
-  it('un ornement vide reste une boîte ; une image ou un compteur est dit', () => {
+  it('un ornement vide reste une boîte ; une image ou un attribut est dit, un compteur jamais avancé vaut zéro', () => {
     expect(ecrit('""').style).not.toHaveProperty('ct');
     expect(ecrit('none').style).toBeUndefined();
-    expect(JSON.stringify([...ecrit('counter(n)').exact.nonRepris])).toContain('counter(n)');
+    expect(JSON.stringify([...ecrit('attr(title)').exact.nonRepris])).toContain('attr(title)');
+    expect(ecrit('counter(n)').style).toMatchObject({ ct: '0' });
   });
 });
 

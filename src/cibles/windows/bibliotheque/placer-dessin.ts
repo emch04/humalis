@@ -181,6 +181,10 @@ public sealed partial class StyleDessine
     public bool DeDroite, Debout;
     /// <summary>« column-count », « column-width » : un contenu en colonnes de journal.</summary>
     public int? NombreDeColonnes;
+    /// <summary>« counter-increment » : ce qui se compte avant la liste.</summary>
+    public int Compte;
+    /// <summary>Le texte d'un ornement (« content: "1. " »).</summary>
+    public bool Ecrit;
     public double? LargeurDeColonne;
     /// <summary>À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas.</summary>
     public int Papier;
@@ -233,7 +237,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
-            DeDroite = B("dr"), Debout = E("ev") is not null, NombreDeColonnes = E("cn"), LargeurDeColonne = N("cw"),
+            Ecrit = T("ct") is not null, Compte = E("nu") ?? 0, DeDroite = B("dr"), Debout = E("ev") is not null, NombreDeColonnes = E("cn"), LargeurDeColonne = N("cw"),
             Papier = E("pj") ?? 0, Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
             Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
         };
@@ -735,11 +739,11 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             {
                 double total = l.Sum(e => e.T.L + e.G + e.D), haut = l.Max(e => e.T.H);
                 var cx = w is { } place ? Aligne switch { "c" => (place - total) / 2, "e" => place - total, _ => 0 } : 0;
-                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
+                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site. Le texte d'un ornement (« 1. ») suit la première ligne.
                 foreach (var (rang, t, g, d) in l)
                 {
                     cx += g;
-                    places.Add((rang, new CadreDessin(cx, y + (haut - t.H) / 2, t.L, t.H, HauteurDe(sub[rang].Style, h) is null)));
+                    places.Add((rang, new CadreDessin(cx, y + (sub[rang].Style is { Ecrit: true } && haut > t.H * 1.6 ? 0 : (haut - t.H) / 2), t.L, t.H, HauteurDe(sub[rang].Style, h) is null)));
                     cx += t.L + d;
                 }
                 y += haut;

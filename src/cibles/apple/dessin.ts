@@ -132,14 +132,14 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
+    var nu: Int?, dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -194,6 +194,12 @@ struct StyleHumalis: Codable, Hashable {
     /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
     /** « direction: rtl » : son contenu se range de droite à gauche. « writing-mode: vertical-… » : les lignes de son texte sont debout. */
     var dr: Bool { stockage.v.dr == true }
+    func numerote(_ rang: Int) -> StyleHumalis {
+        guard let ct = stockage.v.ct else { return self }
+        var t = self
+        t.ecrire { $0.ct = ct.replacingOccurrences(of: "\u{E000}", with: String((stockage.v.nu ?? 0) + rang)) }
+        return t
+    }
     var ev: Int? { stockage.v.ev }
     /** « column-count », « column-width » : un contenu en colonnes de journal. */
     var cn: Int? { stockage.v.cn }
@@ -329,6 +335,9 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     let premier = i == 0, dernier = i == n - 1
     return premier ? (dernier ? pp : pd) : (dernier ? dp : dd)
 }
+
+/** « content: counter(rang) » : le rang de la ligne, compté depuis ce qui précède la liste. */
+func numeroHumalis(_ s: StyleHumalis, _ i: Int, _ n: Int) -> StyleHumalis { s.numerote(i + 1) }
 
 /** Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord. */
 func rangAlterneHumalis(_ i: Int, _ n: Int, _ seule: StyleHumalis, _ premiere: StyleHumalis, _ derniere: StyleHumalis, _ milieu: StyleHumalis, _ dernierePaire: StyleHumalis, _ paire: StyleHumalis) -> StyleHumalis {
@@ -1062,7 +1071,9 @@ struct LayoutBoiteHumalis: Layout {
                 // Centrés sur la hauteur de la ligne : l’icône d’un bouton suit son texte, comme sur le site.
                 for (i, t, margeG, margeD) in l {
                     cx += margeG
-                    places.append((i, CGRect(x: cx, y: y + (haut - t.height) / 2, width: t.width, height: t.height)))
+                    // Le texte d'un ornement (« 1. ») suit la première ligne d'un mot qui en prend plusieurs.
+                    let auDebut = sub[i][CleItemHumalis.self]?.ct != nil && haut > t.height * 1.6
+                    places.append((i, CGRect(x: cx, y: y + (auDebut ? 0 : (haut - t.height) / 2), width: t.width, height: t.height)))
                     cx += t.width + margeD
                 }
                 y += haut
@@ -3181,6 +3192,16 @@ extension DynamicTypeSize {
 }
 
 /** Le texte : police, graisse, couleur, interligne, à l'échelle et à la taille choisie par la personne. */
+private struct TexteDeboutHumalis: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let t = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.height, height: nil)) ?? .zero
+        return CGSize(width: t.height, height: t.width)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(width: bounds.height, height: bounds.width))
+    }
+}
+
 struct StyleTexteHumalis: ViewModifier {
     let s: StyleHumalis
     /** Le texte écrit, quand la page le connaît : un mot plus long que sa place reste entier. */
@@ -3206,6 +3227,8 @@ struct StyleTexteHumalis: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         // « font-size: 0 » : le texte reste pour le lecteur d'écran, mais ne prend aucune place.
         if (s.t ?? 16) <= 0 { content.frame(width: 0, height: 0).opacity(0) }
+        // « writing-mode: vertical-rl » : la ligne, tournée d'un quart de tour ; sa longueur devient la hauteur.
+        else if s.ev != nil { TexteDeboutHumalis { ecrit(content).rotationEffect(.degrees(90)) } }
         else if let mots, s.cm != "a", s.nw != true, s.el != true, s.lc == nil, mots.contains(where: { !$0.isWhitespace }) { MotsEntiersHumalis(texte: s.cas == "u" ? mots.uppercased() : s.cas == "m" ? motsEnCapitaleHumalis(mots) : mots, s: s, z: z) { ecrit(content) } }
         else { ecrit(content) }
     }

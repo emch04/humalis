@@ -124,6 +124,8 @@ export class EcrivainDessin {
   private ornement(entree: EntreeStyle, cle: 'avant' | 'apres'): string[] {
     const cas = entree.selon?.[cle];
     const lu = cas ? this.style({ code: entree.code, selon: { si: entree.selon!.si, cas } }) : entree[cle] !== undefined ? `() => ${this.code(entree[cle]!)}` : undefined;
+    // « content: counter(rang) » : le rang de la ligne s'écrit à l'affichage.
+    if (lu !== undefined && this.h.css.numerote([...(cas ?? []), entree[cle] ?? ''].join(' '))) return [`Dessin.Ornement(() => Dessin.numeroHumalis(${lu.replace(/^\(\) => /, '')}, ${this.code('§')}))`];
     return lu === undefined ? [] : [`Dessin.Ornement(${lu})`];
   }
 

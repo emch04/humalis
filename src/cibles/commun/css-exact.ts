@@ -85,6 +85,7 @@ export interface StyleJ {
   /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas entre deux feuilles. */ pj?: number;
   /** « direction: rtl » : ce qu'elle contient se range de droite à gauche. */ dr?: true;
   /** « writing-mode: vertical-rl » (1) ou « vertical-lr » (2) : les lignes du texte sont debout. */ ev?: 1 | 2;
+  /** « content: counter(rang) » dans une liste : ce qui se compte avant elle ; le nombre de la ligne prend la place de « \uE000 » dans « ct ». */ nu?: number;
   /** « column-count », « column-width » : un contenu en colonnes de journal. */ cn?: number; cw?: number;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
@@ -1079,7 +1080,7 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1926,6 +1927,7 @@ export class CssExact {
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
       if (codes.some((c) => this.accroches.has(c))) this.accroches.add(nom);
       if (codes.some((c) => this.textes.has(c))) this.textes.add(nom);
+      if (codes.some((c) => this.numerotes.has(c))) this.numerotes.add(nom);
       if (codes.some((c) => this.ancres.has(c))) this.ancres.add(nom);
       if (codes.some(c => this.passages.has(c))) this.passages.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
@@ -1948,6 +1950,7 @@ export class CssExact {
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
       if (cle.includes('"sa":')) this.accroches.add(nom);
       if (style.ct !== undefined) this.textes.add(nom);
+      if (style.nu !== undefined) this.numerotes.add(nom);
       if (cle.includes('"nx":')) this.ancres.add(nom);
       if (cle.includes('"pas":')) this.passages.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
@@ -3238,14 +3241,41 @@ export class CssExact {
   private readonly declarationsPar = new Map<string, [string, string][]>();
 
   /** « content: "Prix : " "x" » : ses morceaux bout à bout, avec les caractères écrits par leur numéro (« \\201C »). */
-  private texteDuContenu(valeur: string): string {
+  /**
+   * « counter-increment: rang » : le nombre d'un élément. Hors d'une liste, il se compte ici ; dans une liste, l'application ajoute le
+   * rang de la ligne à ce qui la précède.
+   */
+  private compter(b: Boite, nom: string, sien: [string, string][]): { nombre: number; liste: boolean } | undefined {
+    const compte = (d: [string, string][]) => new RegExp(`(^|\\s)${nom}(\\s|$)`).test(d.filter(([p]) => p === 'counter-increment').at(-1)?.[1] ?? '');
+    let p: Boite | undefined = b, boucle: object | undefined;
+    if (!compte(sien)) while (p && !compte(this.declarationsDe(p, DEDANS))) p = p.parent;
+    for (let x: Boite | undefined = b; x && !boucle; x = x.parent) boucle = x.boucle;
+    if (!p) return { nombre: 0, liste: false };
+    if (p.branches.length) return undefined;
+    let nombre = 0;
+    for (const f of (p.parent?.enfants ?? []).slice(0, Math.max(0, this.rangParmi(p)))) {
+      if ((f.boucle && f.boucle === p.boucle) || !(compte(this.declarationsDe(f, DEDANS)) || compte(this.declarationsDe(f, DEDANS, 'before')))) continue;
+      if (f.boucle || f.branches.length) return undefined;
+      nombre++;
+    }
+    if (boucle && boucle !== p.boucle) return undefined;
+    return p.boucle ? { nombre, liste: true } : { nombre: nombre + 1, liste: false };
+  }
+  private readonly numerotes = new Set<string>();
+  /** Vrai si l'un de ces styles écrit le rang de sa ligne. */
+  numerote(code: string): boolean { return this.numerotes.size > 0 && [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.numerotes.has(nom)); }
+  /** Un style de l'application écrit le rang d'une ligne. */
+  get compteurs(): boolean { return this.numerotes.size > 0; }
+
+  private texteDuContenu(valeur: string, compter?: (nom: string) => string): string {
     let texte = '';
     // « content: "›" / "" » : après la barre, ce que dit le lecteur d'écran ; un ornement ne se lit pas.
     for (const m of valeur.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\/.*$/s, '$1').matchAll(/"((?:[^"\\]|\\[\s\S])*)"|'((?:[^'\\]|\\[\s\S])*)'|([^\s"']+(?:\([^)]*\))?)/g)) {
       const mots = m[1] ?? m[2];
       if (mots !== undefined) texte += mots.replace(/\\([0-9a-f]{1,6})\s?|\\([\s\S])/gi, (_, n?: string, c?: string) => (n ? String.fromCodePoint(Math.min(parseInt(n, 16) || 0xfffd, 0x10ffff)) : c === '\n' ? '' : c!));
+      else if (compter && /^counter\(/.test(m[3]!)) texte += compter(/^counter\(\s*([\w-]+)/.exec(m[3]!)?.[1] ?? '');
       else if (/^(open|close)-quote$/.test(m[3]!)) texte += m[3] === 'open-quote' ? '“' : '”';
-      else if (!/^no-/.test(m[3]!)) this.noter(`content: ${valeur}`, 'le dessin écrit les textes entre guillemets ; une image, un compteur ou un attribut ne s\'écrivent pas ici');
+      else if (!/^no-/.test(m[3]!)) this.noter(`content: ${valeur}`, 'le dessin écrit les textes entre guillemets ; une image ou un attribut ne s\'écrivent pas ici');
     }
     return texte;
   }
@@ -3256,9 +3286,17 @@ export class CssExact {
     if (contenu === undefined || contenu === 'none' || contenu === 'normal') return undefined;
     const r = this.appliquer(decl, h, dessin, 'inline');
     if (r.style.d === 'none') return undefined;
-    const ct = this.texteDuContenu(contenu.replace(/var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g, (_, nom: string, repli?: string) => r.herite.vars.get(nom) ?? repli?.trim() ?? ''));
+    let avant: number | undefined;
+    const compter = (nom: string): string => {
+      const n = this.compter(b, nom, decl);
+      if (!n) { this.noter(`content: ${contenu}`, 'ce compteur dépend d\'une condition ou d\'une autre liste : il n\'est pas écrit'); return ''; }
+      if (!n.liste) return String(n.nombre);
+      avant = n.nombre;
+      return '\uE000';
+    };
+    const ct = this.texteDuContenu(contenu.replace(/var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g, (_, nom: string, repli?: string) => r.herite.vars.get(nom) ?? repli?.trim() ?? ''), compter);
     // Écrit sans « display », il se lit dans la ligne du mot qu'il précède ou suit.
-    return ct ? { ...(r.style.d === undefined && !r.style.ab ? { d: 'block', ix: true as const } : {}), ...r.style, ct } : r.style;
+    return ct ? { ...(r.style.d === undefined && !r.style.ab ? { d: 'block', ix: true as const } : {}), ...r.style, ct, ...(avant !== undefined ? { nu: avant } : {}) } : r.style;
   }
 
   /**
