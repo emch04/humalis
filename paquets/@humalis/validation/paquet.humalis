@@ -125,9 +125,74 @@ fonction est_nom_de_personne avec valeur (texte) rend booleen :
     variable erreur = erreur_de_nom(valeur, "Le nom")
     rendre longueur de erreur est egal a 0
 
+interne fonction est_caractere_local_email avec c (texte) rend booleen :
+    si est_lettre_ascii(c) ou est_chiffre(c) :
+        rendre vrai
+    si ".+_%-!#$&*=?^|~" contient c :
+        rendre vrai
+    rendre faux
+
+interne fonction est_etiquette_domaine avec m (texte) rend booleen :
+    si longueur de m est egal a 0 ou longueur de m est superieur a 63 :
+        rendre faux
+    si m commence par "-" ou m finit par "-" :
+        rendre faux
+    pour chaque i de 1 a longueur de m :
+        variable c = caractere i de m
+        si non (est_lettre_ascii(c) ou est_chiffre(c) ou c est egal a "-") :
+            rendre faux
+    rendre vrai
+
+interne fonction valeur_chiffre avec c (texte) rend nombre :
+    variable table = "0123456789"
+    pour chaque i de 1 a 10 :
+        si caractere i de table est egal a c :
+            rendre i - 1
+    rendre -1
+
+interne fonction est_port_valide avec texte_port (texte) rend booleen :
+    si longueur de texte_port est egal a 0 ou longueur de texte_port est superieur a 5 :
+        rendre faux
+    si texte_port commence par "0" :
+        rendre faux
+    variable total = 0
+    pour chaque i de 1 a longueur de texte_port :
+        variable v = valeur_chiffre(caractere i de texte_port)
+        si v est inferieur a 0 :
+            rendre faux
+        changer total par total * 10 + v
+    si total est superieur ou egal a 1 et total est inferieur ou egal a 65535 :
+        rendre vrai
+    rendre faux
+
+interne fonction est_ipv4_valide avec morceaux (liste de texte) rend booleen :
+    si nombre de morceaux est different de 4 :
+        rendre faux
+    pour chaque m dans morceaux :
+        si longueur de m est egal a 0 ou longueur de m est superieur a 3 :
+            rendre faux
+        si longueur de m est superieur a 1 et m commence par "0" :
+            rendre faux
+        variable octet = 0
+        pour chaque i de 1 a longueur de m :
+            variable v = valeur_chiffre(caractere i de m)
+            si v est inferieur a 0 :
+                rendre faux
+            changer octet par octet * 10 + v
+        si octet est superieur a 255 :
+            rendre faux
+    rendre vrai
+
+interne fonction est_caractere_uri_sur avec c (texte) rend booleen :
+    si est_lettre_ascii(c) ou est_chiffre(c) :
+        rendre vrai
+    si "-._~:/?#[]@!$&()*+,;=%" contient c :
+        rendre vrai
+    rendre faux
+
 fonction est_email avec valeur (texte) rend booleen :
     variable propre = sans espaces de valeur
-    si longueur de propre est inferieur a 5 :
+    si longueur de propre est inferieur a 5 ou longueur de propre est superieur a 254 :
         rendre faux
     si propre correspond au motif "\s" :
         rendre faux
@@ -136,19 +201,20 @@ fonction est_email avec valeur (texte) rend booleen :
         rendre faux
     variable local = element 1 de parties
     variable domaine = element 2 de parties
-    si longueur de local est egal a 0 ou longueur de domaine est inferieur a 3 :
+    si longueur de local est egal a 0 ou longueur de local est superieur a 64 ou longueur de domaine est inferieur a 3 :
         rendre faux
     si local commence par "." ou local finit par "." ou local contient ".." :
         rendre faux
+    pour chaque i de 1 a longueur de local :
+        si non est_caractere_local_email(caractere i de local) :
+            rendre faux
     si domaine commence par "." ou domaine finit par "." ou domaine contient ".." :
         rendre faux
     si non (domaine contient ".") :
         rendre faux
     variable morceaux = decouper domaine par "."
     pour chaque m dans morceaux :
-        si longueur de m est egal a 0 :
-            rendre faux
-        si m commence par "-" ou m finit par "-" :
+        si non est_etiquette_domaine(m) :
             rendre faux
     variable extension = element (nombre de morceaux) de morceaux
     si longueur de extension est inferieur a 2 :
@@ -160,6 +226,8 @@ fonction est_email avec valeur (texte) rend booleen :
 
 fonction est_adresse_web avec valeur (texte) rend booleen :
     variable propre = sans espaces de valeur
+    si longueur de propre est superieur a 2048 :
+        rendre faux
     si propre correspond au motif "\s" :
         rendre faux
     variable reste = ""
@@ -174,15 +242,49 @@ fonction est_adresse_web avec valeur (texte) rend booleen :
             changer reste par caracteres 8 a (longueur de propre) de propre
         sinon :
             rendre faux
-    variable hote = element 1 de (decouper reste par "/")
-    changer hote par element 1 de (decouper hote par "?")
-    changer hote par element 1 de (decouper hote par ":")
-    si longueur de hote est egal a 0 :
+    pour chaque i de 1 a longueur de reste :
+        si non est_caractere_uri_sur(caractere i de reste) :
+            rendre faux
+    variable autorite = element 1 de (decouper reste par "/")
+    changer autorite par element 1 de (decouper autorite par "?")
+    changer autorite par element 1 de (decouper autorite par "#")
+    si longueur de autorite est egal a 0 ou autorite contient "@" :
         rendre faux
-    si hote est egal a "localhost" :
+    variable hote = autorite
+    si autorite contient ":" :
+        variable parties_autorite = decouper autorite par ":"
+        si nombre de parties_autorite est different de 2 :
+            rendre faux
+        changer hote par element 1 de parties_autorite
+        si non est_port_valide(element 2 de parties_autorite) :
+            rendre faux
+    si longueur de hote est egal a 0 ou longueur de hote est superieur a 253 :
+        rendre faux
+    si minuscules de hote est egal a "localhost" :
         rendre vrai
     si non (hote contient ".") ou hote commence par "." ou hote finit par "." ou hote contient ".." :
         rendre faux
+    variable morceaux = decouper hote par "."
+    variable tout_chiffres = vrai
+    pour chaque m dans morceaux :
+        pour chaque i de 1 a longueur de m :
+            si non est_chiffre(caractere i de m) :
+                changer tout_chiffres par faux
+    si tout_chiffres :
+        rendre est_ipv4_valide(morceaux)
+    pour chaque m dans morceaux :
+        si non est_etiquette_domaine(m) :
+            rendre faux
+    variable extension = element (nombre de morceaux) de morceaux
+    si longueur de extension est inferieur a 2 :
+        rendre faux
+    si minuscules de extension commence par "xn--" :
+        si longueur de extension est inferieur a 5 :
+            rendre faux
+        rendre vrai
+    pour chaque i de 1 a longueur de extension :
+        si non est_lettre_ascii(caractere i de extension) :
+            rendre faux
     rendre vrai
 
 fonction est_telephone avec valeur (texte) rend booleen :
