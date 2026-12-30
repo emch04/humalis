@@ -1031,6 +1031,11 @@ copier nom avec message "Copié"
 partager "Viens voir la boutique" avec titre "La boutique" avec lien vers "contact"
 ```
 
+### Imprimer la page | Print the page
+```humalis action
+imprimer la page
+```
+
 ## Le serveur | The server | serveur
 
 ### Déclarer des données | Declare data

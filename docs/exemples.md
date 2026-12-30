@@ -1434,7 +1434,7 @@ page "contact" :
 
 Les messages ont un genre, une durée, et parfois un bouton ; une minuterie
 s'écrit comme on la dit ; `copier` et `partager` disent à la personne ce qui
-s'est passé.
+s'est passé ; `imprimer la page` ouvre la fenêtre d'impression.
 
 ```humalis
 page "billet" :
@@ -1462,6 +1462,15 @@ page "billet" :
                 changer panier par ["Robe"]
         sinon :
             afficher "Panier gardé" pendant 3 secondes
+```
+
+```humalis
+page "releve" dessinee pour 900 par 700 :
+    titre "Relevé de notes"
+    texte "Mathématiques : 17"
+    bouton "Imprimer"
+    quand l'utilisateur clique sur "Imprimer" :
+        imprimer la page
 ```
 
 Une minuterie de la page démarre à son ouverture ; `tant que` la met en

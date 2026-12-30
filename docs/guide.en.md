@@ -1000,6 +1000,17 @@ not carried over (an attribute the app does not have) is listed with its reason 
 CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look
 silently.
 
+In every app, this CSS is also laid out the way a browser does it: tables
+(`display: table`, `border-collapse`, `colspan`), newspaper columns (`column-count`),
+right-to-left writing (`direction: rtl`), upright text (`writing-mode`), counters
+(`counter-increment`) and every other row of a list (`:nth-child(even)`). Transitions,
+the pressed state (`:active`) and the keyboard outline (`:focus-visible`) follow the
+CSS. A window is placed against the button its CSS names (`anchor-name`,
+`position-anchor`, `anchor(bottom)`) and can take its width (`anchor-size(width)`); so
+can a `position: absolute` bubble in the same box as the button. On Android and Windows,
+an open list follows `option` and `option:checked`; Mac and iPhone keep the system menu,
+as their browsers do.
+
 To check it, `node scripts/essai-apple-dessin.mjs page.humalis` measures the same
 page on the website (in Chrome) and in the app (`--appareil "…"` for a simulator,
 `--mac`, `--sombre`, `--web`), then compares where each element sits, to the
@@ -5076,6 +5087,31 @@ page "promo" :
     quand l'utilisateur clique sur "Share" :
         partager "Come and see the shop" avec titre "The shop" avec lien vers "promo"
 ```
+
+### Printing the page
+
+`imprimer la page` (print the page) opens the system's print window with the whole
+page on screen: the person chooses a printer, or saves it as a PDF. The sentence needs
+a gesture, like `copier` and `partager`.
+
+```humalis
+page "report" dessinee pour 900 par 700 :
+    titre "School report"
+    texte "Mathematics: 17"
+    bouton "Print" avec style "on-screen"
+    quand l'utilisateur clique sur "Print" :
+        imprimer la page
+```
+
+The sheet follows the `@media print` rules of your CSS, on the web and in the apps:
+`@media print{.on-screen{display:none}}` removes the button, `break-before: page`
+starts a new sheet, `break-inside: avoid` keeps a block whole. A table row is never cut
+between two sheets.
+
+On iPhone, iPad, Mac, Android and Windows, the page must be a `dessinee pour` page; the
+compiler refuses the sentence in any other and says what to write. ⌘P on Mac and Ctrl+P
+on Windows print the page too. On Mac, iPhone and iPad, the text of the PDF is a sharp
+image: it cannot be copied.
 
 ### Timers
 
@@ -9980,7 +10016,8 @@ page "profile" :
 ```
 
 `fichier "…" dans photo` lets people pick a file; `accepte images` limits it to
-images, `maximum 5 Mo` to 5 MB. The page checks type and size to help the
+images, `maximum 5 Mo` to 5 MB. On Mac, iPad and Windows, a file can also be dropped on the
+button from another app, with the same checks. The page checks type and size to help the
 person; the server receiving the file must always check again. Uploading goes
 through a `source`: `envoyer fichier photo vers "…" de la source "…"`, with a
 progress bar (`suivi dans upload`). The file leaves in a form, or alone

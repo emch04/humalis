@@ -988,6 +988,17 @@ bouton `enfonce`. Ce qui n'est pas repris (un attribut que l'application n'a pas
 listé avec sa raison dans `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
 le compilateur : rien ne garde l'allure ordinaire en silence.
 
+Sur toutes les applications, ce CSS se place aussi comme dans un navigateur : les
+tableaux (`display: table`, `border-collapse`, `colspan`), les colonnes de journal
+(`column-count`), l'écriture de droite à gauche (`direction: rtl`), le texte debout
+(`writing-mode`), les compteurs (`counter-increment`) et une ligne sur deux d'une
+liste (`:nth-child(even)`). Les transitions, l'appui (`:active`) et le contour du
+clavier (`:focus-visible`) suivent le CSS. Une fenêtre se pose contre le bouton que
+son CSS nomme (`anchor-name`, `position-anchor`, `anchor(bottom)`) et peut prendre sa
+largeur (`anchor-size(width)`) ; une bulle en `position: absolute` aussi, dans la même
+boîte que le bouton. Sur Android et Windows, une liste ouverte suit `option` et
+`option:checked` ; Mac et iPhone gardent le menu du système, comme leurs navigateurs.
+
 Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la
 même page sur le site (dans Chrome) et dans l'application (`--appareil "…"` pour
 un simulateur, `--mac`, `--sombre`, `--web`), puis compare la place de chaque
@@ -5045,6 +5056,31 @@ page "promo" :
     quand l'utilisateur clique sur "Partager" :
         partager "Viens voir la boutique" avec titre "La boutique" avec lien vers "promo"
 ```
+
+### Imprimer la page
+
+`imprimer la page` ouvre la fenêtre d'impression du système, avec la page affichée,
+entière : la personne choisit son imprimante, ou l'enregistre en PDF. La phrase
+demande un geste, comme `copier` et `partager`.
+
+```humalis
+page "releve" dessinee pour 900 par 700 :
+    titre "Relevé de notes"
+    texte "Mathématiques : 17"
+    bouton "Imprimer" avec style "a-l-ecran"
+    quand l'utilisateur clique sur "Imprimer" :
+        imprimer la page
+```
+
+La feuille suit les règles `@media print` de ton CSS, sur le web comme dans les
+applications : `@media print{.a-l-ecran{display:none}}` retire le bouton,
+`break-before: page` commence une feuille, `break-inside: avoid` garde un bloc entier.
+Une rangée de tableau ne se coupe pas entre deux feuilles.
+
+Sur iPhone, iPad, Mac, Android et Windows, la page est une page `dessinee pour` ; le
+compilateur refuse la phrase dans une autre et dit quoi écrire. ⌘P sur Mac et Ctrl+P
+sur Windows impriment aussi la page. Sur Mac, iPhone et iPad, le texte du PDF est une
+image nette : il ne se copie pas.
 
 ### Les minuteries
 
@@ -9984,6 +10020,9 @@ page "profil" :
         image photo.apercu avec description "Aperçu de la photo choisie" et proportions 1 sur 1
         texte photo.nom
 ```
+
+Sur Mac, iPad et Windows, un fichier se dépose aussi sur le bouton depuis une autre
+application, avec les mêmes contrôles.
 
 Le type et la taille sont vérifiés dans la page pour aider la personne ; le
 serveur qui reçoit le fichier doit toujours revérifier. L'envoi passe par une
