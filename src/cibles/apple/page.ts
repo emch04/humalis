@@ -1533,7 +1533,7 @@ export class GenerateurPage implements HotePage {
     };
     const ecrit = choix(0, 0);
     // Un long choix en une seule expression dépasse ce que Swift accepte d'analyser : ses conditions se calculent d'abord, puis chaque cas se lit seul.
-    if (ecrit.length < 900 || (ecrit.match(/ \? /g)?.length ?? 0) < 5) return ecrit;
+    if (ecrit.length < 450 || (ecrit.match(/ \? /g)?.length ?? 0) < 5) return ecrit;
     const employees = new Set<number>();
     const parCas = (i: number, k: number): string => {
       if (i === si.length) return `return ${rang(cas[k]!)}`;

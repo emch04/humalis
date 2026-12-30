@@ -3653,7 +3653,7 @@ export class CssExact {
             if (nom === 'translate') { const x = lg(a[0]); const y = a[1] ? lg(a[1]) : undefined; if (x) s.tx = x; if (y) s.ty = y; }
             else if (nom === 'translatex') { const x = lg(a[0]); if (x) s.tx = x; }
             else if (nom === 'translatey') { const y = lg(a[0]); if (y) s.ty = y; }
-            else if (/^rotatez?$/.test(nom)) tourne(a[0]!);
+            else if (/^rotate(z)?$/.test(nom)) tourne(a[0]!);
             else if (/^scale[xy]?$/.test(nom)) { const [x, y = x] = a.map(facteur); if (x !== undefined && y !== undefined) s.ec = nom === 'scalex' ? [x, 1] : nom === 'scaley' ? [1, x] : [x, y]; }
             else if (!/^-?0[a-z]*$/.test(a.at(-1)!.trim())) dire(`transform: ${v}`, `le dessin déplace, tourne dans le plan et change la taille : « ${f[1]}() » n'est pas repris`);
           }

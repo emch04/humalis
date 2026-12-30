@@ -43,13 +43,12 @@ describe('Android : images du serveur et sécurité du jeton (numéro 5)', () =>
   it('résout les chemins relatifs « /… » sur le serveur du projet, désactive les redirections automatiques et vide le cache à la déconnexion', () => {
     const { lire } = produire();
     const interfaceKt = lire('Interface');
-    const serveurKt = lire('Serveur');
 
     expect(interfaceKt).toContain('fun memeServeurPourJetonHumalis(');
     expect(interfaceKt).toContain('fun lireImageDistanteHumalis(');
     expect(interfaceKt).toContain('instanceFollowRedirects = false');
     expect(interfaceKt).toContain('Configuration.SERVEUR.trimEnd(\'/\')');
-    expect(serveurKt).toContain('imagesLues.clear()');
+    expect(interfaceKt).toContain('Session.quandPersonnePartie.add { imagesLues.clear(); dessinsSvgLus.clear() }');
   });
 
   it.skipIf(raisonJvm !== undefined)('essai d’attaque (JVM) : le jeton ne part que vers l’adresse exacte du serveur et jamais après redirection vers un autre hôte, port ou schéma', () => {

@@ -1691,6 +1691,8 @@ fun GrilleHumalis(colonnes: Int, modifier: Modifier = Modifier, espacement: Dp =
 internal val imagesLues = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
 internal val dessinsSvgLus = java.util.concurrent.ConcurrentHashMap<String, IconeDessin>()
 @Volatile private var finsImagesLues = -1
+/** Les images d'une personne partent avec elle, tout de suite. */
+private val oublierSesImages by lazy { Session.quandPersonnePartie.add { imagesLues.clear(); dessinsSvgLus.clear() } }
 
 /** Vrai uniquement pour l'adresse exacte du serveur du projet (même schéma https ou local, même hôte, même port, sans identifiants). */
 internal fun memeServeurPourJetonHumalis(cible: String, serveur: String): Boolean {
@@ -1782,6 +1784,7 @@ internal fun estSvgHumalis(octets: ByteArray): Boolean {
 }
 
 internal suspend fun chargerImageOuSvg(source: String): Pair<Bitmap?, IconeDessin?> = withContext(Dispatchers.IO) {
+    oublierSesImages
     val fins = Session.fins
     if (finsImagesLues != fins) {
         imagesLues.clear()
@@ -3015,8 +3018,6 @@ object Session {
     val quandPersonnePartie = mutableListOf<() -> Unit>()
     private fun personnePartie() {
         fins++
-        imagesLues.clear()
-        dessinsSvgLus.clear()
         ValeursReservees.oublier()
         // Ses photos, ses enregistrements et ses téléchargements de passage.
         for (nom in listOf("humalis", "humalis-recus")) java.io.File(Appli.contexte.cacheDir, nom).deleteRecursively()

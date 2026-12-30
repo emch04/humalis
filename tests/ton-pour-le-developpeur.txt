@@ -18,7 +18,6 @@ android/jeux.ts | xte » n’est pas une couleur : écrivez \"#e63946\" (ou \"#
 android/natifs.ts | de « ${nom} » ne se lit pas : écrivez « titre: String »,
 android/optim.ts | ntrouvable pour Android NDK : fournissez HIGHS_ANDROID_DIR o
 android/optim.ts | urnissez HIGHS_ANDROID_DIR ou copiez les sources HiGHS d
-android/page.ts | s l'afficher comme une photo. Utilisez un PNG, un JPEG ou
 android/page.ts | ssi ${manquants.join(', ')} : donnez-${manquants.length
 android/projet.ts | 'module' : 'composant'} », ou écrivez-le en Humalis (« co
 android/projet.ts | , `« domaine "${domaine}" » : publiez a-publier-sur-le-si
