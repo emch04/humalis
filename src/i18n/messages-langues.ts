@@ -424,6 +424,9 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Une erreur est survenue : ': { es: 'Se ha producido un error: ', pt: 'Ocorreu um erro: ', sw: 'Hitilafu imetokea: ', ln: 'Libunga esalemi: ' },
   "Ce lien n'a pas pu s'ouvrir.": { es: 'No se ha podido abrir este enlace.', pt: 'Não foi possível abrir esta ligação.', sw: 'Kiungo hiki hakikuweza kufunguka.', ln: 'Lien oyo efungwami te.' },
   "Le presse-papiers n'est pas disponible.": { es: 'El portapapeles no está disponible.', pt: 'A área de transferência não está disponível.', sw: 'Ubao wa kunakili haupatikani.', ln: 'Presse-papiers ezali te.' },
+  'Nouvelle version prête :': { es: 'Nueva versión lista:', pt: 'Nova versão pronta:', sw: 'Toleo jipya liko tayari:', ln: 'Version ya sika ezali prêt :' },
+  "L'installer maintenant ? L'application se ferme, puis s'ouvre de nouveau.": { es: '¿Instalarla ahora? La aplicación se cierra y vuelve a abrirse.', pt: 'Instalar agora? A aplicação fecha e volta a abrir.', sw: 'Lisakinishwe sasa? Programu itafungwa, kisha itafunguka tena.', ln: 'Kotya yango sikoyo? Application ekokangama, na sima ekofungwama lisusu.' },
+  'Installer': { es: 'Instalar', pt: 'Instalar', sw: 'Sakinisha', ln: 'Kotya' },
   'Clé à saisir à la main': { es: 'Clave para escribir a mano', pt: 'Chave para escrever à mão', sw: 'Ufunguo wa kuandika kwa mkono', ln: 'Clé ya kokoma na loboko' },
   'Pas de connexion au serveur. Vérifiez le réseau, puis réessayez.': { es: 'Sin conexión con el servidor. Compruebe la red e inténtelo de nuevo.', pt: 'Sem ligação ao servidor. Verifique a rede e tente novamente.', sw: 'Hakuna muunganisho na seva. Angalia mtandao, kisha jaribu tena.', ln: 'Connexion na serveur ezali te. Tala réseau, na sima meka lisusu.' },
 };

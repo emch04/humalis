@@ -10543,7 +10543,8 @@ page "accueil" :
 ```
 
 The installed application looks for its new versions at this address when it
-starts, downloads them in the background and installs them when it closes. The
+starts, and downloads them in the background. On Mac and Windows, it then offers to
+install them right away and opens again; "Later" installs them when it closes. The
 address is in `https`, without a password; it takes precedence over the one of
 the `site` block. Without either, the application does not update by itself: it
 keeps its original engine, and the command says so when compiling.

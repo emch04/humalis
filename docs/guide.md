@@ -10556,7 +10556,9 @@ page "accueil" :
 ```
 
 L'application installée cherche ses nouvelles versions à cette adresse au
-lancement, les télécharge en arrière-plan et les installe à la fermeture.
+lancement et les télécharge en arrière-plan. Sur Mac et sur Windows, elle propose
+ensuite de les installer tout de suite, puis se rouvre ; « Plus tard » les installe à
+la fermeture.
 L'adresse est en `https`, sans mot de passe ; elle passe avant celle du bloc
 `site`. Sans l'une ni l'autre, l'application ne se met pas à jour seule : elle
 garde son moteur d'origine, et la commande le dit à la compilation.

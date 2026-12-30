@@ -100,6 +100,14 @@ describe('sur Windows', () => {
     expect(lire(f, /\.csproj$/)).toContain('NetSparkleUpdater.SparkleUpdater');
     expect(lire(f, /^App\.cs$|Programme\.cs$|Application\.cs$/) || tout(f)).toMatch(/MisesAJour\.Demarrer\(\);\s+application\.Run\(\);\s+MisesAJour\.InstallerALaFermeture\(\);/);
   });
+  it('la version téléchargée se propose, comme sur Mac ; « Plus tard » l’installe à la fermeture', () => {
+    const code = lire(f, /MisesAJour\.cs$/);
+    expect(code).toMatch(/DownloadFinished \+= .*InvokeAsync\(Proposer\)/);
+    expect(code).toMatch(/Messages\.Confirmer\("Nouvelle version prête :".*version\.Version.*"L'installer maintenant \? .*", "Installer", "Plus tard"\)/);
+    // L'application ne se rouvre seule qu'après un oui, et seulement si sa fenêtre s'est vraiment fermée.
+    expect(code).toMatch(/RelaunchAfterUpdate = true;[\s\S]*fenetre\.Close\(\);[\s\S]*else if \(!fermee\) _recherche\.RelaunchAfterUpdate = false;/);
+    expect(code).toContain('MainWindow is not { IsVisible: true }');
+  });
   it('publier.ps1 signe sans montrer la clé dans ses arguments', () => {
     const script = lire(f, /^publier\.ps1$/);
     expect(script).toContain('[switch]$MiseAJour');

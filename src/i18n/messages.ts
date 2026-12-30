@@ -367,6 +367,9 @@ export const MESSAGES: Versions[] = [
   { fr: "Ce lien n'a pas pu s'ouvrir.", en: 'This link could not be opened.' },
   { fr: "Le presse-papiers n'est pas disponible.", en: 'The clipboard is not available.' },
   { fr: 'Clé à saisir à la main', en: 'Key to type by hand' },
+  { fr: 'Nouvelle version prête :', en: 'New version ready:' },
+  { fr: "L'installer maintenant ? L'application se ferme, puis s'ouvre de nouveau.", en: 'Install it now? The app closes, then opens again.' },
+  { fr: 'Installer', en: 'Install' },
   { fr: 'Pas de connexion au serveur. Vérifiez le réseau, puis réessayez.', en: 'No connection to the server. Check the network, then try again.' },
 ];
 

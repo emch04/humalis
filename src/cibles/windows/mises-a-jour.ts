@@ -46,6 +46,7 @@ public static class MisesAJour
     private static SparkleUpdater? _recherche;
     private static AppCastItem? _version;
     private static string? _installateur;
+    private static string? _proposee;
 
     public static void Demarrer()
     {
@@ -65,7 +66,7 @@ public static class MisesAJour
                 CustomInstallerArguments = "/passive /norestart",
             };
             _recherche.AppCastHelper.AppCastFilter = new Arrivee();
-            _recherche.DownloadFinished += (version, chemin) => { _version = version; _installateur = chemin; Arrivee.ChangerDeGroupe(); };
+            _recherche.DownloadFinished += (version, chemin) => { _version = version; _installateur = chemin; Arrivee.ChangerDeGroupe(); _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(Proposer); };
             _recherche.CloseApplication += () => { };
             _ = Chercher(_recherche);
         }
@@ -91,6 +92,32 @@ public static class MisesAJour
                 Console.Error.WriteLine("Mise à jour impossible : " + erreur.Message);
             }
             await Task.Delay(TimeSpan.FromDays(1));
+        }
+    }
+
+    /// <summary>
+    /// Comme la fenêtre de Sparkle sur Mac : la nouvelle version est là, l'installer tout de suite ? « Plus tard » l'installe à la fermeture.
+    /// Une seule question par version et par ouverture, et jamais pour une application réduite dans la zone de notification.
+    /// </summary>
+    private static async void Proposer()
+    {
+        var application = System.Windows.Application.Current;
+        if (_recherche is null || _version is not { } version || _proposee == version.Version || application?.MainWindow is not { IsVisible: true } fenetre) return;
+        _proposee = version.Version;
+        try
+        {
+            if (!await Messages.Confirmer("Nouvelle version prête :" + " " + version.Version + ". " + "L'installer maintenant ? L'application se ferme, puis s'ouvre de nouveau.", "Installer", "Plus tard")) return;
+            _recherche.RelaunchAfterUpdate = true;
+            // La fenêtre peut refuser de se fermer (un travail pas enregistré) : la version attend alors la vraie fermeture.
+            var fermee = false;
+            fenetre.Closed += (_, _) => fermee = true;
+            fenetre.Close();
+            if (!fermee && !fenetre.IsVisible) application.Shutdown();
+            else if (!fermee) _recherche.RelaunchAfterUpdate = false;
+        }
+        catch (Exception erreur)
+        {
+            Console.Error.WriteLine("Mise à jour impossible : " + erreur.Message);
         }
     }
 
