@@ -18,7 +18,7 @@ export const aUneConnexion = (application: Application): boolean =>
  */
 export function partagesDeLaPersonne(application: Application): Set<string> {
   const duServeur = partagesDuServeur(application);
-  return new Set(application.partages.filter((p) => !p.locale && (!p.memorisee || p.secret) && !p.horsLigne && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
+  return new Set(application.partages.filter((p) => !p.locale && (!p.memorisee || p.secret) && !p.lectureSeule && !duServeur.has(p.nom)).map((p) => p.nom));
 }
 
 /**

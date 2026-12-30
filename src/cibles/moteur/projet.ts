@@ -790,7 +790,7 @@ function partagesJs(application: Application, contexte: ContexteMoteur): string 
   // L'état des requêtes d'une variable partagée, et sa relecture : les mêmes pour tous les composants.
   const suivies = application.partages.filter((p) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom)));
   lignes.push(...suivies.map((p) => `export const ${nomJs(p.nom)}Req = signal(REPOS);`), 'export const relancesPartagees = {};');
-  const cle = (nom: string) => chaine(`${contexte.cle}:partage:${nom}`);
+  const cle = (p: { nom: string; horsLigne?: boolean; memorisee?: boolean }) => chaine(`${p.horsLigne && !p.memorisee ? 'humalis-hors-ligne:' : ''}${contexte.cle}:partage:${p.nom}`);
   const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
   const personnelles = aUneConnexion(application) ? application.partages.filter((p) => partagesDeLaPersonne(application).has(p.nom)) : [];
   void expressionJs;
@@ -814,12 +814,12 @@ let surveille = false;
 /** Après la reprise de la page : relit ce qui est gardé, puis garde chaque changement. */
 export function relirePartages() {
   sansSuivi(() => {
-${gardees.map((p) => `    ${nomJs(p.nom)}.v = ${p.memorisee ? 'lireMemoire' : 'lirePartage'}(${cle(p.nom)}, ${nomJs(p.nom)}.x);`).join('\n')}
+${gardees.map((p) => `    ${nomJs(p.nom)}.v = ${p.memorisee || p.horsLigne ? 'lireMemoire' : 'lirePartage'}(${cle(p)}, ${nomJs(p.nom)}.x);`).join('\n')}
   });
   if (surveille) return;
   surveille = true;
-${gardees.map((p) => `  effet(() => ${p.memorisee ? 'garderMemoire' : 'garderPartage'}(${cle(p.nom)}, ${nomJs(p.nom)}.v));`).join('\n')}
-${secretes.map((p) => `  memoriserSecret(${cle(p.nom)}, ${nomJs(p.nom)});`).join('\n')}
+${gardees.map((p) => `  effet(() => ${p.memorisee || p.horsLigne ? 'garderMemoire' : 'garderPartage'}(${cle(p)}, ${nomJs(p.nom)}.v));`).join('\n')}
+${secretes.map((p) => `  memoriserSecret(${cle(p)}, ${nomJs(p.nom)});`).join('\n')}
 ${locales.map((p) => `  effet(() => { const liste = ${nomJs(p.nom)}.v; sansSuivi(() => locale${pascal(p.nom)}.observer(liste)); });
   locale${pascal(p.nom)}.demarrer();
   ${p.locale!.synchronisee !== undefined ? `effet(() => { if (utilisateur.pret) { const id = utilisateur.personne?.id ?? null; sansSuivi(() => locale${pascal(p.nom)}.changerCompte(id)); } });` : `locale${pascal(p.nom)}.changerCompte(null);`}`).join('\n')}

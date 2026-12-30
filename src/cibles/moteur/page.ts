@@ -1212,8 +1212,17 @@ export class GenerateurMoteur extends GenerateurPage {
       // « memorisee en secret » : dans le coffre de l'ordinateur (bureau), jamais dans le stockage du navigateur.
       const secretes = gardees.filter((etat) => etat.memorisee && etat.secret);
       const ordinaires = gardees.filter((etat) => !secretes.includes(etat));
+      const horsLigne = ordinaires.filter((etat) => etat.horsLigne && !etat.memorisee);
       for (const etat of ordinaires) e.ligne(`${nomJs(etat.nom)}.v = lireMemoire(${cle(etat)}, ${nomJs(etat.nom)}.x);`);
       for (const etat of ordinaires) e.ligne(`effet(() => garderMemoire(${cle(etat)}, ${nomJs(etat.nom)}.v));`);
+      if (horsLigne.length > 0) {
+        e.bloc('const oublierHorsLigne = () => {', () => {
+          for (const etat of horsLigne) e.ligne(`${nomJs(etat.nom)}.v = ${expressionJs(etat.initiale, this.contexte)};`);
+          e.ligne(`try { for (const c of [${horsLigne.map((etat) => cle(etat)).join(', ')}]) localStorage.removeItem(c); } catch {}`);
+        }, '};');
+        e.ligne("for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime', 'humalis:fin-de-session']) globalThis.addEventListener?.(fin, oublierHorsLigne);");
+        e.ligne("nettoyer(() => { for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime', 'humalis:fin-de-session']) globalThis.removeEventListener?.(fin, oublierHorsLigne); });");
+      }
       for (const etat of secretes) e.ligne(`memoriserSecret(${cle(etat)}, ${nomJs(etat.nom)});`);
     });
     return ['relire'];

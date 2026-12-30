@@ -217,7 +217,11 @@ ${fonctions.join('\n')}`,
   const scriptsDesPages = [...fichiers.entries()].filter(([nom]) => nom.endsWith('.js')).map(([, contenu]) => contenu);
   const emploie = (motif: RegExp) => scriptsDesPages.some((contenu) => motif.test(contenu));
   const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/), largeurs: emploie(/\blargeurReglable\(/) };
-  fichiers.set('humalis/humalis.js', (application.experiences?.length ? (t: string) => t + experiencesStatiqueJs(application.experiences!) : (t: string) => t)(avecDureeDesErreurs(humalisJs(options.source, pagesFichiers, serveur, session, bascule ? modeTheme ?? '' : undefined, usage, application.langues, interactions, serveur ? codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel)) : '').replace("'humalis:jeu:'", JSON.stringify(site.cle + ':jeu:')), application)));
+  const clesSession = {
+    privees: [...(site.privees ?? [])].map((nom) => `${site.cle}:partage:${nom}`),
+    personnelles: [...(site.personnelles ?? [])].map((nom) => `${site.cle}:partage:${nom}`),
+  };
+  fichiers.set('humalis/humalis.js', (application.experiences?.length ? (t: string) => t + experiencesStatiqueJs(application.experiences!) : (t: string) => t)(avecDureeDesErreurs(humalisJs(options.source, pagesFichiers, serveur, session, bascule ? modeTheme ?? '' : undefined, usage, application.langues, interactions, serveur ? codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel)) : '', clesSession).replace("'humalis:jeu:'", JSON.stringify(site.cle + ':jeu:')), application)));
   // « menu repliable » : un seul écouteur pour tous les menus, ceux du HTML de départ comme ceux redessinés.
   if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-menu-bouton'))) {
     fichiers.set('humalis/humalis.js', `${fichiers.get('humalis/humalis.js')!}\n${MENU_REPLIABLE_JS}`);
@@ -830,6 +834,7 @@ function humalisJs(
   interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false, largeurs: false },
   /** La vérification des limites avant l'envoi (codeAvantEnvoi), quand la page parle à un serveur. */
   avantEnvoi = '',
+  clesSession: { privees: string[]; personnelles: string[] } = { privees: [], personnelles: [] },
 ): string {
   const tablePages = [...pages].map(([nom, fichier]) => `    ${chaine(nom)}: ${chaine(fichier)},`).join('\n');
   const exportes = [
@@ -1292,7 +1297,7 @@ ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
 ${DATES_JS}
 ${FORMES_TEXTE_JS}
-${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.largeurs ? largeurJs('(n) => executer(() => ecrire(n))') : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
+${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.largeurs ? largeurJs('(n) => executer(() => ecrire(n))') : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS.replace('CLES_PRIVEES_STATIQUE', JSON.stringify(clesSession.privees)).replace('CLES_PERSONNELLES_STATIQUE', JSON.stringify(clesSession.personnelles)) : ''}
   return { ${exportes.join(', ')} };
 })();
 `;
@@ -1679,10 +1684,26 @@ export const SESSION_JS = `
   sortieBloque = async () => sortieEnAttente() && !(await finirLaSortie());
   /** Les autres onglets de ce site partagent le cookie : ils suivent la sortie et le changement de compte. */
   const canalDeSession = typeof BroadcastChannel === 'function' ? new BroadcastChannel('humalis:session') : null;
+  const CLES_PRIVEES = CLES_PRIVEES_STATIQUE;
+  const CLES_PERSONNELLES = CLES_PERSONNELLES_STATIQUE;
+  function purgerStockageSession(partie) {
+    const aRetirer = partie ? [...CLES_PRIVEES, ...CLES_PERSONNELLES] : CLES_PRIVEES;
+    for (const cle of aRetirer) {
+      try { sessionStorage.removeItem(cle); } catch {}
+      try { localStorage.removeItem(cle); } catch {}
+    }
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const cle = localStorage.key(i);
+        if (cle && cle.startsWith('humalis-hors-ligne:')) localStorage.removeItem(cle);
+      }
+    } catch {}
+  }
   function finDeLaPersonne() {
     const partie = utilisateur.personne !== null;
     utilisateur.personne = null;
     finsDeSession++;
+    purgerStockageSession(partie);
     globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion', { detail: { partie } }));
   }
   if (canalDeSession) canalDeSession.onmessage = async ({ data }) => {

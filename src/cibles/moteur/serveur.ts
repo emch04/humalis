@@ -573,7 +573,7 @@ async function executerSource(url, options, entetes, source, lecture, rend) {`,
         }
         const type = image || ct || (rend === 'son' ? 'audio/wav' : 'application/octet-stream');
         const urlBlob = URL.createObjectURL(new Blob([octets], { type }));
-        mediasSources.set(urlBlob, { octets, type, url: urlBlob });
+        mediasSources.set(urlBlob, { octets, type, url: urlBlob, session: Boolean(source.session) });
         return urlBlob;
       }
       if (!rend && reponse.ok && EST_BINAIRE_CT(ct)) {
@@ -606,6 +606,16 @@ async function executerSource(url, options, entetes, source, lecture, rend) {`,
   .replace(
     'valeur !== ILLISIBLE',
     'valeur !== ILLISIBLE && !(valeur && typeof valeur === \'object\' && BINAIRE_SANS_REND in valeur)',
+  )
+  .replace(
+    "globalThis.addEventListener?.('humalis:cache-session-vide', () => {",
+    String.raw`globalThis.addEventListener?.('humalis:cache-session-vide', () => {
+  for (const [urlBlob, media] of [...mediasSources.entries()]) {
+    if (media?.session) {
+      try { URL.revokeObjectURL(urlBlob); } catch {}
+      mediasSources.delete(urlBlob);
+    }
+  }`,
   );
 
 const RENOUVELLEMENT = String.raw`

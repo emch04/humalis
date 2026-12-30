@@ -460,14 +460,17 @@ async function envoyerHorsLigne(methode, adresse, corps, lever = false) {
   return false;
 }
 
-// Ce qui a été lu « hors ligne » appartient à ce compte : la personne suivante ne le verra pas.
-window.addEventListener('humalis:deconnexion', () => {
+// Ce qui a été lu « hors ligne » appartient à ce compte : la personne suivante ne le verra pas (déconnexion, expiration ou suppression).
+const purgerHorsLigne = () => {
   try {
     for (const cle of Object.keys(localStorage)) if (cle.startsWith('humalis-hors-ligne:')) localStorage.removeItem(cle);
   } catch {
     // Le navigateur refuse l'accès au stockage : il n'y a rien à effacer.
   }
-});
+};
+for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime', 'humalis:fin-de-session']) {
+  window.addEventListener(fin, purgerHorsLigne);
+}
 // Le compte n'existe plus : ce qui attendait en son nom ne partira jamais.
 window.addEventListener('humalis:compte-supprime', (e) => {
   if (e.detail === null || e.detail === undefined) return;

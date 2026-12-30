@@ -93,6 +93,7 @@ if ('serviceWorker' in navigator && document.currentScript) {
   const purger = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'humalis:deconnexion' })).catch(() => undefined);
   addEventListener('humalis:deconnexion', purger);
   addEventListener('humalis:compte-supprime', purger);
+  addEventListener('humalis:fin-de-session', (e) => { if (!e?.detail || e.detail.partie) purger(); });
 }
 `;
 
@@ -109,6 +110,8 @@ const PAGES = @PAGES@;
 // humalis/donnees et humalis/duckdb (les tableaux de données des pages, DuckDB-WASM et ses extensions) sont gardés.
 const IGNORES = /^\/(api|auth|users|settings|dashboard|notifications|documentation|openapi\.json|paiements|humalis(?!\/(?:donnees|duckdb)\/)|sante|pret|__machine|@vite|@id|@fs|src|node_modules)(\/|$)/;
 const FICHIERS = /\.(js|mjs|css|svg|png|jpe?g|webp|avif|gif|ico|woff2?|webmanifest|json)$/i;
+// Ce qui appartient en propre au site construit (et non à une route dynamique ou à une source du même domaine) survit à la déconnexion.
+const ACTIF_STATIQUE = /^\/(?:assets\/|humalis\/(?:donnees|duckdb)\/|humalis\/[^/]+\.(?:js|css)$|(?:images|audio|video|modeles|ciels|etalonnages|terrains|morceaux|navigation|lumiere|styles|pages|partage)\/|(?:manifest\.webmanifest|robots\.txt|sitemap\.xml|hors-ligne(?:-inscription)?\.js)$|[^/]+\.(?:js|mjs|css|woff2?|ico|webmanifest)$)/i;
 const portee = new URL(self.registration.scope);
 const adresse = (p) => new URL(p, portee).href;
 const HORS_LIGNE = @MESSAGE@;
@@ -195,9 +198,11 @@ self.addEventListener('message', (evenement) => {
   evenement.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const publiques = new Set(PAGES.map((p) => adresse(p)));
+    const prefixe = portee.pathname.replace(/\/+$/, '');
     for (const req of await cache.keys()) {
       const u = new URL(req.url);
-      if (!publiques.has(u.href) && !FICHIERS.test(u.pathname)) await cache.delete(req);
+      const relatif = prefixe && u.pathname.startsWith(prefixe + '/') ? u.pathname.slice(prefixe.length) : u.pathname;
+      if (!publiques.has(u.href) && !ACTIF_STATIQUE.test(relatif)) await cache.delete(req);
     }
   })());
 });
