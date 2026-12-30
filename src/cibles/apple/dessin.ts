@@ -320,6 +320,11 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     return premier ? (dernier ? pp : pd) : (dernier ? dp : dd)
 }
 
+/** Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord. */
+func rangAlterneHumalis(_ i: Int, _ n: Int, _ seule: StyleHumalis, _ premiere: StyleHumalis, _ derniere: StyleHumalis, _ milieu: StyleHumalis, _ dernierePaire: StyleHumalis, _ paire: StyleHumalis) -> StyleHumalis {
+    i % 2 == 1 ? (i == n - 1 ? dernierePaire : paire) : rangHumalis(i, n, seule, premiere, derniere, milieu)
+}
+
 /**
  * La variante en cours : la plage de largeur de l'écran (iPhone, iPad, rotation), puis clair ou sombre.
  * Posée par la page dessinée, lue par chaque style qui change d'une variante à l'autre.

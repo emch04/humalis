@@ -12,21 +12,21 @@ struct TableauDonneesDessineHumalis: View {
     let styles: [String: StyleHumalis]
     @State private var pages = 1
 
-    private func s(_ partie: String) -> StyleHumalis { styles[partie] ?? .racine }
+    private func s(_ partie: String, _ rang: Int = 0) -> StyleHumalis { (rang % 2 == 1 ? styles[partie + "@paire"] : nil) ?? styles[partie] ?? .racine }
     private func texte(_ mots: String, _ style: StyleHumalis) -> some View {
         BoiteHumalis(style) { Text(verbatim: mots).modifier(StyleTexteHumalis(style, mots: mots)) }.itemHumalis(style)
     }
-    private func cellules(_ t: DonneesTableauHumalis, _ mots: @escaping (ColonneTableauHumalis) -> String, _ genre: String) -> some View {
+    private func cellules(_ t: DonneesTableauHumalis, _ mots: @escaping (ColonneTableauHumalis) -> String, _ genre: String, _ rang: Int = 0) -> some View {
         ForEach(t.colonnes, id: \.nom) { c in
-            texte(mots(c), s(["nombre", "entier", "decimal"].contains(c.type) ? genre + "-nombre" : genre))
+            texte(mots(c), s(["nombre", "entier", "decimal"].contains(c.type) ? genre + "-nombre" : genre, rang))
         }
     }
     private func table(_ t: DonneesTableauHumalis, _ lignes: [[String: ValeurHumalis]]) -> some View {
         BoiteHumalis(s("table")) {
             BoiteHumalis(s("tete")) { cellules(t, { $0.nom }, "titre") }.itemHumalis(s("tete"))
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-            ForEach(Array(lignes.enumerated()), id: \.offset) { _, ligne in
-                BoiteHumalis(s("rangee")) { cellules(t, { (ligne[$0.nom] ?? .rien).enTexte }, "cellule") }.itemHumalis(s("rangee"))
+            ForEach(Array(lignes.enumerated()), id: \.offset) { i, ligne in
+                BoiteHumalis(s("rangee", i)) { cellules(t, { (ligne[$0.nom] ?? .rien).enTexte }, "cellule", i) }.itemHumalis(s("rangee", i))
                     .accessibilityElement(children: .combine)
             }
         }
@@ -79,9 +79,9 @@ fun TableauDonneesDessine(tableau: DonneesTableauHumalis?, etat: EtatRequete = E
                 BoiteDessinee(s("tete"), Modifier.semantics(mergeDescendants = true) { heading() }) {
                     for (c in tableau.colonnes) BoiteDessinee(genre(c, "titre")) { TexteDessine(genre(c, "titre"), c.nom) }
                 }
-                for (ligne in montrees) BoiteDessinee(s("rangee"), Modifier.semantics(mergeDescendants = true) {}) {
-                    for (c in tableau.colonnes) BoiteDessinee(genre(c, "cellule")) { TexteDessine(genre(c, "cellule"), texte(ligne[c.nom])) }
-                }
+                montrees.forEachIndexed { i, ligne -> val paire = { p: String -> if (i % 2 == 1 && p + "@paire" in styles) p + "@paire" else p }; BoiteDessinee(s(paire("rangee")), Modifier.semantics(mergeDescendants = true) {}) {
+                    for (c in tableau.colonnes) { val style = s(paire(if (c.type in listOf("nombre", "entier", "decimal")) "cellule-nombre" else "cellule")); BoiteDessinee(style) { TexteDessine(style, texte(ligne[c.nom])) } }
+                } }
             }
             if (lignes.size > montrees.size) {
                 BoiteDessinee(s("etat")) { TexteDessine(s("etat"), "${'$'}{texte(montrees.size.toDouble())} lignes sur ${'$'}{texte(lignes.size.toDouble())}") }
@@ -111,7 +111,7 @@ public static class TableauDessine
         TableauHumalis? precedent = null;
         Func<StyleDessine> S(string nom) => () => partie(nom);
         BoiteDessinee Mots(string nom, string mots) => Dessin.Boite(S(nom), Dessin.Texte(S(nom), () => mots));
-        BoiteDessinee Cellule(ColonneTableau c, string nom, string mots) => Mots(c.Type is "nombre" or "entier" or "decimal" ? nom + "-nombre" : nom, mots);
+        BoiteDessinee Cellule(ColonneTableau c, string nom, string mots, int rang = 0) => Mots((c.Type is "nombre" or "entier" or "decimal" ? nom + "-nombre" : nom) + (rang % 2 == 1 ? "@paire" : ""), mots);
         var contenu = new FragmentDessin();
         new Effet(() =>
         {
@@ -132,7 +132,7 @@ public static class TableauDessine
                 if (t is null || lignes is null) return attend ? new object?[] { Mots("etat", "Chargement…") } : Array.Empty<object?>();
                 var montrees = lignes.Take(montrer).ToList();
                 var rangees = new List<object?> { Dessin.Boite(S("tete"), t.Colonnes.Select(object? (c) => Cellule(c, "titre", c.Nom)).ToArray()) };
-                foreach (var l in montrees) rangees.Add(Dessin.Boite(S("rangee"), t.Colonnes.Select(object? (c) => Cellule(c, "cellule", V.T(l.GetValueOrDefault(c.Nom)))).ToArray()));
+                for (var i = 0; i < montrees.Count; i++) { var (l, rang) = (montrees[i], i); rangees.Add(Dessin.Boite(S(rang % 2 == 1 ? "rangee@paire" : "rangee"), t.Colonnes.Select(object? (c) => Cellule(c, "cellule", V.T(l.GetValueOrDefault(c.Nom)), rang)).ToArray())); }
                 var table = Dessin.Boite(S("table"), rangees.ToArray());
                 table.Opacity = attend ? 0.5 : 1;
                 AutomationProperties.SetName(table, string.Join(", ", t.Colonnes.Select(c => c.Nom)));

@@ -11,7 +11,7 @@ import { compilerCompose, manqueCompose } from './aide-compose.js';
 import { avecSwift } from './aide-serveur-natif.js';
 
 // « tableau "…" » et « tableau … par 50 » dans une page dessinée : les boîtes du site, dessinées par le CSS du projet, sur chaque cible.
-const CSS = 'table{background:#eef4ff} table caption{color:#aa0000} th{background:#1d3557;color:#fff} tbody tr:nth-child(even) td{background:#dbe7ff} .humalis-tableau-donnees td{padding:9px}';
+const CSS = 'table{background:#eef4ff} table caption{color:#aa0000} th{background:#1d3557;color:#fff} tbody tr:nth-child(even) td{background:#dbe7ff} .humalis-tableau-donnees td{padding:9px} .humalis-tableau-donnees tr:nth-child(even) td{background:#eeffee}';
 const SOURCE = `utiliser style "./a.css"
 
 type vente :

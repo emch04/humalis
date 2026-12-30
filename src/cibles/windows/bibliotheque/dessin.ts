@@ -320,6 +320,9 @@ public static class Dessin
         if (debutsSombres is null || sombres is null) return A(debuts, styles, i);
         return i % 2 == 0 ? A(debuts, styles, i / 2) : A(debutsSombres, sombres, i / 2);
     }
+    /// <summary>Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord.</summary>
+    public static StyleDessine rangAlterneHumalis(int i, int n, StyleDessine seule, StyleDessine premiere, StyleDessine derniere, StyleDessine milieu, StyleDessine dernierePaire, StyleDessine paire) =>
+        i % 2 == 1 ? (i == n - 1 ? dernierePaire : paire) : rangHumalis(i, n, seule, premiere, derniere, milieu);
     /// <summary>Le style d'une ligne de boucle selon sa place : seule, première, dernière, ou entre les deux.</summary>
     public static StyleDessine rangHumalis(int i, int n, StyleDessine seule, StyleDessine premiere, StyleDessine derniere, StyleDessine milieu) =>
         i == 0 ? (i == n - 1 ? seule : premiere) : i == n - 1 ? derniere : milieu;

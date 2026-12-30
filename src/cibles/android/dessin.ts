@@ -549,6 +549,9 @@ object Dessin {
         val i = variante.intValue
         return if (choix.themes.size == 1) choix.themes[0].pour(i) else choix.themes[i % 2].pour(i / 2)
     }
+    /** Le même, quand une ligne sur deux a son style : la seule, la première, puis la dernière et les autres, impaires d'abord. */
+    fun rangAlterneHumalis(i: Int, n: Int, seule: StyleDessine, premiere: StyleDessine, derniere: StyleDessine, milieu: StyleDessine, dernierePaire: StyleDessine, paire: StyleDessine): StyleDessine =
+        if (i % 2 == 1) (if (i == n - 1) dernierePaire else paire) else rangHumalis(i, n, seule, premiere, derniere, milieu)
     /** Le style d'une ligne de boucle selon sa place : seule, première, dernière, ou entre les deux. */
     fun rangHumalis(i: Int, n: Int, seule: StyleDessine, premiere: StyleDessine, derniere: StyleDessine, milieu: StyleDessine): StyleDessine =
         if (i == 0) (if (i == n - 1) seule else premiere) else if (i == n - 1) derniere else milieu

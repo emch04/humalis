@@ -93,7 +93,7 @@ export class EcrivainDessin {
 
   /** Le code Kotlin d'un style choisi par le compilateur : la variante de l'écran, le rang de la ligne. */
   code(ecrit: string): string {
-    return ecrit.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(').replaceAll('rangHumalis(', 'Dessin.rangHumalis(').replaceAll('StyleHumalis.racine', 'StyleDessine.racine').replaceAll('§', this.rangs.at(-1) ?? '0, 1');
+    return ecrit.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(').replaceAll('rangHumalis(', 'Dessin.rangHumalis(').replaceAll('rangAlterneHumalis(', 'Dessin.rangAlterneHumalis(').replaceAll('StyleHumalis.racine', 'StyleDessine.racine').replaceAll('§', this.rangs.at(-1) ?? '0, 1');
   }
 
   private condition(si: Test): string {

@@ -344,7 +344,7 @@ const numerosDesVariables = new WeakMap<Map<string, string>, number>();
 const variablesConnues = new Map<string, number>();
 
 /** Dans une boucle, une ligne peut être la première, la dernière, ou entre les deux. */
-interface Rang { premier: boolean; dernier: boolean; boucle?: object }
+interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
 interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; vars: Map<string, string> }
@@ -1752,6 +1752,9 @@ export class CssExact {
         if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
         if (enfant.partieDe) {
           resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
+          // « tableau … par 50 » : ses lignes impaires, puis ses lignes paires (« tr:nth-child(even) »).
+          const rangee = enfant.partieDe.noeud.type !== 'tableauDonnees' ? undefined : enfant.partieDe.cle === 'rangee' ? enfant : enfant.parent?.partieDe?.cle === 'rangee' ? enfant.parent : undefined;
+          if (rangee?.boucle) for (const paire of [false, true]) resolution.ajouterPartie(enfant.partieDe.noeud, `${enfant.partieDe.cle}${paire ? '@paire' : ''}`, this.ref(this.calculer(enfant, { premier: false, dernier: false, boucle: rangee.boucle, paire }, h, dessin).style));
           // Les deux dessins d'un graphique : aussi dans un conteneur étroit, où le site passe au dessin étroit.
           if (enfant.partieDe.cle === 'large' || enfant.partieDe.cle === 'etroit') {
             this.courant.conteneurEtroit = true;
@@ -1856,9 +1859,10 @@ export class CssExact {
     const codes = this.memeForme(donnes);
     if (codes.length <= 4) return `varianteHumalis(${codes.join(', ')})`;
     // Dans une liste, le style dépend aussi de la place de la ligne : un choix nommé par place.
-    if (codes.some((c) => c.startsWith('rangHumalis('))) {
-      const places = codes.map((c) => { const lus = c.match(/StylesDessines\.[sv]\d+/g)!; return lus.length === 4 ? lus : [c, c, c, c]; });
-      return `rangHumalis(§, ${[0, 1, 2, 3].map((i) => this.choixDeVariante(places.map((l) => l[i]!))).join(', ')})`;
+    if (codes.some((c) => c.startsWith('rang'))) {
+      const alterne = codes.some((c) => c.startsWith('rangAlterneHumalis(')), rangs = alterne ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3];
+      const places = codes.map((c) => { const lus = c.match(/StylesDessines\.[sv]\d+/g)!; return !c.startsWith('rang') ? rangs.map(() => c) : alterne && lus.length === 4 ? [...lus, lus[2]!, lus[3]!] : lus; });
+      return `${alterne ? 'rangAlterneHumalis' : 'rangHumalis'}(§, ${rangs.map((i) => this.choixDeVariante(places.map((l) => l[i]!))).join(', ')})`;
     }
     const cle = codes.join(' ');
     let nom = this.choix.get(cle);
@@ -1935,9 +1939,15 @@ export class CssExact {
     for (let p: Boite | undefined = b; p && !boucle; p = p.parent) boucle = p.boucle;
     // Aucune règle ne regarde la place (« :first-child », « + »…) : toutes les lignes ont le même style.
     if (boucle && !this.regardeLaPlace(b)) boucle = undefined;
+    const alterne = boucle !== undefined && this.regardeLaParite(b);
     const selon = (lire: (rang: Rang) => StyleJ): string => {
       if (!boucle) return this.ref(lire(DEDANS));
-      const code = (premier: boolean, dernier: boolean) => this.ref(lire({ premier, dernier, boucle }));
+      const code = (premier: boolean, dernier: boolean, paire?: boolean) => this.ref(lire({ premier, dernier, boucle, ...(paire === undefined ? {} : { paire }) }));
+      // « :nth-child(even) » : une ligne sur deux a son style.
+      if (alterne) {
+        const v = [code(true, true, false), code(true, false, false), code(false, true, false), code(false, false, false), code(false, true, true), code(false, false, true)];
+        if (v[2] !== v[4] || v[3] !== v[5]) return `rangAlterneHumalis(§, ${v.join(', ')})`;
+      }
       const v = [code(true, true), code(true, false), code(false, true), code(false, false)];
       return new Set(v).size > 1 ? `rangHumalis(§, ${v.join(', ')})` : v[3];
     };
@@ -2891,6 +2901,11 @@ export class CssExact {
    * possibles conviennent ; si cela dépend des données, elle est écartée, et le rapport le dit.
    */
   private aLaPlace(p: Place, b: Boite, rang: Rang): boolean {
+    // Une ligne sur deux d'une liste : le nombre d'éléments écrits avant la liste dit si ses lignes paires tombent sur une place paire.
+    if (rang.paire !== undefined && !rang.premier && !p.fin && Math.abs(p.a) === 2 && b.boucle && b.branches.length === 0 && (b.parent?.enfants ?? []).filter((f) => f.boucle === b.boucle).length === 1) {
+      const [deja, auPlus] = this.voisins(b, { ...rang, premier: true }, false, p.memeBalise), ici = deja + (rang.paire ? 2 : 3);
+      if (deja === auPlus && (p.a > 0 ? ici >= p.b : ici > p.b)) return p.a > 0 && Math.abs(ici - p.b) % 2 === 0;
+    }
     const [avant, autant] = this.voisins(b, rang, p.fin === true, p.memeBalise);
     const mini = avant + 1, maxi = autant + 1;
     const va = (n: number) => (p.a === 0 ? n === p.b : (n - p.b) / p.a >= 0 && Number.isInteger((n - p.b) / p.a));
@@ -2993,6 +3008,12 @@ export class CssExact {
   /** Une règle qui peut viser l'élément, ou l'un de ses pseudo-éléments, lit la place d'une ligne parmi ses sœurs. */
   private regardeLaPlace(b: Boite): boolean {
     return ([undefined, 'before', 'after', 'placeholder', 'valeur', 'piste'] as const).some((quoi) => this.triees(b, DEDANS, quoi).mouvantes.some((r) => { this.estMouvante(r); return this.liseusesDePlace.get(r); }));
+  }
+
+  /** L'une d'elles compte les lignes par deux (« :nth-child(even) »). */
+  private regardeLaParite(b: Boite): boolean {
+    const compte = (c: Compose): boolean => Boolean(c.places?.some((p) => Math.abs(p.a) === 2 && !p.fin)) || c.non.some(compte) || (c.ou?.some(compte) ?? false);
+    return ([undefined, 'before', 'after', 'placeholder', 'valeur', 'piste'] as const).some((quoi) => this.triees(b, DEDANS, quoi).mouvantes.some((r) => r.selecteur.parties.some(compte)));
   }
 
   /** Une règle « mouvante » pour cet élément peut répondre autrement d'un de ses cas à l'autre, ou selon sa place dans une liste. */
@@ -3115,7 +3136,7 @@ export class CssExact {
     const tri = this.triees(b, rang, pseudo);
     const { fixes, mouvantes } = tri;
     // La même place, dans le même cas : la même réponse.
-    const ou = (this.casEnCours * 5 + (rang === DEDANS ? 0 : 1 + (rang.premier ? 1 : 0) + (rang.dernier ? 2 : 0))) * 2 + (this.courant.sombre ? 1 : 0);
+    const ou = (this.casEnCours * 15 + (rang.paire === undefined ? 0 : rang.paire ? 10 : 5) + (rang === DEDANS ? 0 : 1 + (rang.premier ? 1 : 0) + (rang.dernier ? 2 : 0))) * 2 + (this.courant.sombre ? 1 : 0);
     // Sans règle mouvante, elle vaut aussi pour tous ceux qui partagent ces règles.
     if (!mouvantes.length) return (tri.fixesLues ??= this.declarationsDesRegles(fixes));
     const siennes = this.tris.get(b)!.declarations;
