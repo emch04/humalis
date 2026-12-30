@@ -874,7 +874,14 @@ struct ImageHumalis: View {
     var body: some View {
         Group {
             if let chargee { dessin(Image(systeme: chargee)) }
-            else if echec { Image(systemName: "photo").foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44) }
+            // Comme dans un navigateur : l'image manquante laisse sa description.
+            else if echec {
+                HStack(spacing: 8) {
+                    Image(systemName: "photo")
+                    if !description.isEmpty { Text(verbatim: description).font(.footnote).lineLimit(2) }
+                }
+                .foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44)
+            }
             else { ProgressView().frame(minWidth: 44, minHeight: 44) }
         }
         .modifier(RapportHumalis(proportions: proportions, remplit: ajustement == .remplir, vise: visee != .center))

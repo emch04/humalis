@@ -806,7 +806,7 @@ public static class ImagesHumalis
     }
 
     /// <summary>Une image d'un serveur : elle s'affiche en arrivant ; illisible par Windows, elle se relit ici.</summary>
-    public static void Poser(Image vue, Uri adresse, HttpClient client)
+    public static void Poser(Image vue, Uri adresse, HttpClient client, Action? manquer = null)
     {
         var image = new BitmapImage(adresse);
         vue.Source = image;
@@ -815,13 +815,15 @@ public static class ImagesHumalis
             try
             {
                 var octets = await client.GetByteArrayAsync(adresse);
-                if (!WebpHumalis.Reconnue(octets)) return;
+                if (!WebpHumalis.Reconnue(octets)) { Manquer(); return; }
                 var lue = await Task.Run(() => Lire(octets));
                 // Une autre image a pu prendre sa place entre-temps.
                 if (ReferenceEquals(vue.Source, image)) vue.Source = lue;
             }
-            catch (Exception) { }
+            catch (Exception) { Manquer(); }
         }
+        void Manquer() { if (ReferenceEquals(vue.Source, image)) manquer?.Invoke(); }
+        image.DownloadFailed += (_, _) => Manquer();
         image.DecodeFailed += Relire;
     }
 }

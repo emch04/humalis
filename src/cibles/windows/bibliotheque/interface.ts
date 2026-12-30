@@ -452,8 +452,30 @@ public static class Polices
 /// <summary>Une image, qui donne sa taille à la boîte d'une page dessinée, et la prévient quand elle arrive après la mise en page.</summary>
 public sealed class ImageHumalis : System.Windows.Controls.Image
 {
+    private string? manque;
+    /// <summary>L'image n'a pas pu s'ouvrir : sa description, montrée à sa place comme dans un navigateur ; null, rien ne manque.</summary>
+    public string? Manque { get => manque; set { if (manque == value) return; manque = value; InvalidateMeasure(); InvalidateVisual(); Arrivee?.Invoke(); } }
+    private Brush Encre => (Brush)GetValue(TextElement.ForegroundProperty);
+    private FormattedText MotDuManque(double largeur) => new(manque!, System.Globalization.CultureInfo.CurrentCulture, FlowDirection, new Typeface(TextElement.GetFontFamily(this), TextElement.GetFontStyle(this), TextElement.GetFontWeight(this), FontStretches.Normal), 13, Encre, VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxTextWidth = Math.Max(1, largeur), MaxLineCount = 2, Trimming = TextTrimming.CharacterEllipsis };
+    private (double, double) TailleDuManque() { var mot = MotDuManque(320); return (Math.Ceiling(mot.Width) + 40, Math.Max(32, Math.Ceiling(mot.Height) + 12)); }
+    protected override Size MeasureOverride(Size place) => Manque is null || Source is not null ? base.MeasureOverride(place) : new Size(Math.Min(place.Width, Naturelle.L), Math.Min(place.Height, Naturelle.H));
+    protected override Size ArrangeOverride(Size place) => Manque is null || Source is not null ? base.ArrangeOverride(place) : place;
+    private void DessinerLeManque(DrawingContext dc)
+    {
+        var (l, h) = (ActualWidth, ActualHeight);
+        if (l < 20 || h < 16) return;
+        var trait = new Pen(Encre, 1.5) { LineJoin = PenLineJoin.Round };
+        var (x, y) = (6.0, h / 2 - 8);
+        dc.PushOpacity(0.65);
+        dc.DrawRoundedRectangle(null, trait, new Rect(x, y, 20, 16), 2, 2);
+        dc.DrawEllipse(Encre, null, new Point(x + 14, y + 5), 1.6, 1.6);
+        dc.DrawGeometry(null, trait, new PathGeometry(new[] { new PathFigure(new Point(x + 2, y + 13), new PathSegment[] { new LineSegment(new Point(x + 8, y + 7), true), new LineSegment(new Point(x + 12, y + 11), true), new LineSegment(new Point(x + 15, y + 9), true), new LineSegment(new Point(x + 18, y + 13), true) }, false) }));
+        if (l > 48) { var mot = MotDuManque(l - 40); if (mot.Height <= h) dc.DrawText(mot, new Point(34, (h - mot.Height) / 2)); }
+        dc.Pop();
+    }
+
     /// <summary>En pixels, comme dans un navigateur ; zéro tant qu'elle n'est pas là.</summary>
-    public (double L, double H) Naturelle => Source switch
+    public (double L, double H) Naturelle => Manque is not null && Source is null ? TailleDuManque() : Source switch
     {
         BitmapSource { IsDownloading: true } or null => (0, 0),
         BitmapSource b => (b.PixelWidth, b.PixelHeight),
@@ -467,6 +489,7 @@ public sealed class ImageHumalis : System.Windows.Controls.Image
     public (double X, double Y)? Visee { get => visee; set { visee = value; InvalidateVisual(); } }
     protected override void OnRender(DrawingContext dc)
     {
+        if (Manque is not null && Source is null) { DessinerLeManque(dc); return; }
         if (visee is not { } v || Source is null || Stretch is not (Stretch.UniformToFill or Stretch.Uniform) || Naturelle is not { L: > 0, H: > 0 } n) { base.OnRender(dc); return; }
         var (l, h) = VisualTreeHelper.GetParent(this) is FrameworkElement p ? (Math.Min(p.ActualWidth, ActualWidth), Math.Min(p.ActualHeight, ActualHeight)) : (ActualWidth, ActualHeight);
         var k = Stretch == Stretch.UniformToFill ? Math.Max(l / n.L, h / n.H) : Math.Min(l / n.L, h / n.H);
@@ -1241,12 +1264,15 @@ public static class UI
         new Effet(() =>
         {
             var chemin = source();
+            // Une image de décor, sans description, ne laisse rien.
+            void Manquer() { image.Source = null; if (description.Length > 0) image.Manque = description; }
+            image.Manque = null;
             try
             {
                 // L'image est écrite dans son adresse : une photo gardée avec les données, un dessin fait par le programme.
                 if (chemin.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (AdresseData.Lire(chemin) is not { } lue) { image.Source = null; return; }
+                    if (AdresseData.Lire(chemin) is not { } lue) { Manquer(); return; }
                     image.Source = lue.Sorte == "image/svg+xml" ? Svg.Lire(new System.IO.MemoryStream(lue.Octets)) : ImagesHumalis.Lire(lue.Octets);
                     return;
                 }
@@ -1258,28 +1284,29 @@ public static class UI
                 else if (chemin.Split('?')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
                 {
                     // Un SVG : WPF ne le lit pas, la bibliothèque en fait un dessin vectoriel.
-                    if (distante) _ = ChargerSvg(image, uri);
+                    if (distante) _ = ChargerSvg(image, uri, Manquer);
                     else if (locale) { using var flux = System.IO.File.OpenRead(uri.LocalPath); image.Source = Svg.Lire(flux); }
                     else image.Source = System.Windows.Application.GetResourceStream(uri) is { } ressource ? Svg.Lire(ressource.Stream) : null;
                 }
-                else if (distante) ImagesHumalis.Poser(image, uri, telechargeur);
+                else if (distante) ImagesHumalis.Poser(image, uri, telechargeur, Manquer);
                 else image.Source = ImagesHumalis.Ouvrir(uri);
+                if (chemin.Length > 0 && !distante && image.Source is null) Manquer();
             }
-            catch (Exception) { image.Source = null; }
+            catch (Exception) { Manquer(); }
         });
         return image;
     }
 
     private static readonly System.Net.Http.HttpClient telechargeur = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    private static async Task ChargerSvg(System.Windows.Controls.Image image, Uri uri)
+    private static async Task ChargerSvg(System.Windows.Controls.Image image, Uri uri, Action manquer)
     {
         try
         {
             const int MaxSvgOctets = 16 * 1024 * 1024;
             using var reponse = await telechargeur.GetAsync(uri, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
             reponse.EnsureSuccessStatusCode();
-            if (reponse.Content.Headers.ContentLength is long cl && cl > MaxSvgOctets) return;
+            if (reponse.Content.Headers.ContentLength is long cl && cl > MaxSvgOctets) { manquer(); return; }
             using var flux = await reponse.Content.ReadAsStreamAsync();
             var copie = new System.IO.MemoryStream();
             var tampon = new byte[64 * 1024];
@@ -1287,13 +1314,13 @@ public static class UI
             {
                 int n = await flux.ReadAsync(tampon, 0, tampon.Length);
                 if (n == 0) break;
-                if (copie.Length + n > MaxSvgOctets) return;
+                if (copie.Length + n > MaxSvgOctets) { manquer(); return; }
                 copie.Write(tampon, 0, n);
             }
             copie.Position = 0;
             image.Source = Svg.Lire(copie);
         }
-        catch (Exception) { image.Source = null; }
+        catch (Exception) { manquer(); }
     }
 
     // ─── Champs ──────────────────────────────────────────────────────────
