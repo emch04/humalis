@@ -47,7 +47,11 @@ export function changeLeTheme(application: Application): boolean {
 
 // ─── Le CSS ──────────────────────────────────────────────────────────────
 
-const nomPolice = (nom: string) => `'${nom.replace(/'/g, "\\'")}'`;
+const nomPolice = (nom: string) =>
+  `'${nom
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}'`;
 
 /** Les variables d'une couleur, dans un mode. */
 const variable = (nom: string, couleur: string, encre: string, retrait: string) =>
@@ -90,8 +94,9 @@ export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: 
     if (contenu === undefined) throw new Error(`le fichier de police « ${police.fichier} » n'a pas été lu`);
     const extension = police.fichier.split('.').pop()!.toLowerCase();
     const [mime, format] = FORMATS[extension] ?? FORMATS.woff2;
+    const base64 = contenu.replace(/[^A-Za-z0-9+/=]/g, '');
     parties.push(
-      `@font-face {\n  font-family: ${nomPolice(police.nom)};\n  src: url(data:${mime};base64,${contenu}) format('${format}');${police.graisse !== undefined ? `\n  font-weight: ${police.graisse};` : ''}\n  font-display: swap;\n}`,
+      `@font-face {\n  font-family: ${nomPolice(police.nom)};\n  src: url(data:${mime};base64,${base64}) format('${format}');${police.graisse !== undefined ? `\n  font-weight: ${police.graisse};` : ''}\n  font-display: swap;\n}`,
     );
   }
 
