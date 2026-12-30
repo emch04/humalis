@@ -26,13 +26,13 @@ type Trou = { genre: 'style' | 'composant' | 'local'; texte: string };
 interface Copie { chemin: string; nom: string; morceaux: string[]; trous: Trou[] }
 
 export function partagerLesVariantes(fichiers: ReadonlyMap<string, string>, ecriture: EcritureDesVariantes): VariantesPartagees {
-  const jetons = new RegExp(`\\bStylesDessines\\.[sv]\\d+\\b|\\b(?:${ecriture.nom.source})\\b|\\b(?:etat_|largeur)\\d+\\b`, 'g');
+  const jetons = new RegExp(`\\bStylesDessines\\.[sv]\\d+\\b|\\b(?:${ecriture.nom.source})\\b|\\b(?:etat_?|largeur|anime)\\d+\\b`, 'g');
   const decouper = (chemin: string, nom: string, code: string): Copie => {
     const morceaux: string[] = [], trous: Trou[] = [];
     let fin = 0;
     for (const m of code.matchAll(jetons)) {
       morceaux.push(code.slice(fin, m.index));
-      trous.push({ genre: m[0].startsWith('StylesDessines.') ? 'style' : /^(?:etat_|largeur)\d+$/.test(m[0]) ? 'local' : 'composant', texte: m[0] });
+      trous.push({ genre: m[0].startsWith('StylesDessines.') ? 'style' : /^(?:etat_?|largeur|anime)\d+$/.test(m[0]) ? 'local' : 'composant', texte: m[0] });
       fin = m.index + m[0].length;
     }
     morceaux.push(code.slice(fin));

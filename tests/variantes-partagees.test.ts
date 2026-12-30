@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { VARIANTES_CS } from '../src/cibles/windows/styles-par-numero.js';
+import { VARIANTES_KOTLIN } from '../src/cibles/android/projet.js';
+import { compiler } from '../src/compilateur.js';
 import { partagerLesVariantes } from '../src/cibles/commun/variantes-partagees.js';
 import { VARIANTES_SWIFT } from '../src/cibles/apple/styles-par-numero.js';
 
@@ -50,5 +56,20 @@ describe('les variantes d’un composant dessiné', () => {
     });
     expect(retires).toEqual([]);
     expect(fichiers.size).toBe(0);
+  });
+});
+
+// Les noms que chaque cible donne aux états d'une vue changent avec elle : seul le vrai code produit dit si deux copies se reconnaissent encore.
+describe.each([['Apple', genererProjetApple, VARIANTES_SWIFT], ['Android', genererProjetAndroid, VARIANTES_KOTLIN], ['Windows', genererProjetWindows, VARIANTES_CS]] as const)('le vrai code produit pour %s', (_nom, generer, ecriture) => {
+  it('un composant posé dans trois blocs de couleurs différentes ne garde qu’une copie, survol, appui, contour, saisie et animation compris', () => {
+    const css = `${['a', 'b', 'c'].map((c, i) => `.${c} .carte{color:#11111${i}}.${c} button{background:#2222${i}0}`).join('')}button:hover{opacity:.9}button:active{opacity:.7}button:focus-visible{outline:2px solid red}input:focus-visible{border-color:red}.rond{animation:tourne 1s infinite}@keyframes tourne{to{transform:rotate(90deg)}}`;
+    const { application } = compiler(`utiliser style "./e.css"\n\ncomposant "Carte" :\n    variable n = 0\n    bloc avec style "carte" :\n        bouton "Plus"\n        champ "Ville"\n        bloc avec style "rond" :\n            texte "{n}"\n    quand l'utilisateur clique sur "Plus" :\n        changer n par n + 1\n\npage "accueil" dessinee pour 1280 par 820 :\n${['a', 'b', 'c'].map((c) => `    bloc avec style "${c}" :\n        Carte\n`).join('')}`);
+    const { fichiers } = (generer as (a: unknown, o: unknown) => { fichiers: Map<string, unknown> })(application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', css]]) });
+    const code = new Map([...fichiers].filter((e): e is [string, string] => typeof e[1] === 'string' && /\.(swift|kt|cs)$/.test(e[0]))
+      // Android finit d'écrire chaque style « s(12) » après le partage, qui lit « s12 ».
+      .map(([c, x]): [string, string] => [c, x.replace(/\bStylesDessines\.([sv])\((\d+)\)/g, 'StylesDessines.$1$2')]));
+    const copies = [...code.keys()].filter((c) => ecriture.fichier.test(c));
+    expect(copies.length).toBe(3);
+    expect(partagerLesVariantes(code, ecriture).retires).toHaveLength(2);
   });
 });
