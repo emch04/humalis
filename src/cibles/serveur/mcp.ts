@@ -17,7 +17,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { variableIa } from '../../analyse/noms-ia.js';
 import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
-import { conditionsDe, estSeparee } from './separation.js';
+import { champsDeGroupe, conditionsDe, estSeparee } from './separation.js';
 import { BALISE_GENERATEUR } from '../commun/signature.js';
 
 /** Les noms uniques des serveurs MCP extérieurs déclarés dans les agents. */
@@ -77,6 +77,7 @@ function filtreChampsRendus(serveur: ServeurRI, nomDonnee: string): string {
 }
 
 function droitLectureDe(qui: string | null, aConditions: boolean): string {
+  if (qui === null && !aConditions) return '(_m: { role: string }) => false';
   if (qui === 'tout_le_monde' || qui === 'connecte') return '(_m: { role: string }) => true';
   if (qui === 'admin') return '(m: { role: string }) => m.role === "admin"';
   if (qui && qui.startsWith('role:')) {
@@ -143,15 +144,18 @@ export function lisezmoiMcp(serveur: ServeurRI): string {
 export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string {
   if (!avecMcpServeur(serveur)) return '';
   const routesMcp = serveur.routesMcp ?? [];
+  const groupesServeur = champsDeGroupe(serveur);
   const defs = routesMcp.map((rm: RouteMcpRI) => {
     const outils = rm.outils.map((o) => {
       if (o.genre === 'lire') {
-        const route = serveur.routes.find((r) => r.donnee === o.donnee && (r.droits.lire !== null || conditionsDe(r, 'lire').length > 0))!;
+        const route = serveur.routes.find((r) => r.donnee === o.donnee && (r.droits.lire !== null || r.droits.lireUn !== undefined || conditionsDe(r, 'lire').length > 0))!;
         const donnee = serveur.donnees.find((d) => d.nom === o.donnee)!;
         const routeVar = `route${pascal(route.adresse)}`;
         const separee = estSeparee(donnee, route);
         const conds = conditionsDe(route, 'lire').length > 0;
-        const verif = droitLectureDe(route.droits.lire, conds);
+        const verifListe = droitLectureDe(route.droits.lire, conds);
+        const verifUn = droitLectureDe(route.droits.lireUn ?? route.droits.lire, conds);
+        const regleUn = route.droits.lireUn && conds ? `regles${routeVar}.lireUn` : `regles${routeVar}.lire`;
         const filtrer = filtreChampsRendus(serveur, o.donnee);
         return `{
           genre: 'lire' as const,
@@ -159,9 +163,9 @@ export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string 
           qui: ${JSON.stringify(o.qui)},
           lire: async (id: string | undefined, moi: Moi, limite = 20) => {
             const nettoyer = ${filtrer};
-            if (!(${verif})(moi)) throw Object.assign(new Error(${JSON.stringify(`vous n'avez pas le droit de lire ${o.donnee}`)}), { statut: 403 });
+            if (!(id !== undefined ? (${verifUn})(moi) : (${verifListe})(moi))) throw Object.assign(new Error(${JSON.stringify(`vous n'avez pas le droit de lire ${o.donnee}`)}), { statut: 403 });
             ${separee ? `{
-              const portee = porteeDe(moi, separation${routeVar}, regles${routeVar}.lire);
+              const portee = porteeDe(moi, separation${routeVar}, id !== undefined ? ${regleUn} : regles${routeVar}.lire);
               if (!portee) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
               if (id !== undefined) {
                 const fiche = await stockages.${camel(o.donnee)}.trouver(id);
@@ -221,6 +225,7 @@ export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string 
   return `      // Les routes MCP pour agents extérieurs : HTTP streamable 2026-07-28 + RFC 9728 + jetons bornés.
       const mcpHumalis = creerServeurMcp({
         nomServeur: ${JSON.stringify(serveur.nom)},
+        ${groupesServeur.length ? `champsDeGroupe: ${JSON.stringify(groupesServeur)},` : ''}
         routes: {
 ${defs.join(',\n')}
         },
@@ -940,6 +945,7 @@ export interface AccordsPartages {
 
 export interface OptionsServeurMcp {
   nomServeur: string;
+  champsDeGroupe?: string[];
   routes: Record<string, RouteMcpDef>;
   usersStore: UsersStore;
   revocations: RevocationStore;
@@ -1151,6 +1157,26 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   const env = options.env ?? process.env;
   const maintenant = options.maintenant ?? Date.now;
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_MCP_MS;
+  const champsGroupesMcp = options.champsDeGroupe ?? [];
+
+  const groupesDeMoiMcp = (moi: MoiMcp | undefined): Record<string, string> | undefined => {
+    if (!moi || champsGroupesMcp.length === 0) return undefined;
+    const out: Record<string, string> = {};
+    for (const c of champsGroupesMcp) out[c] = typeof moi[c] === 'string' ? String(moi[c]) : '';
+    return out;
+  };
+
+  const memeOrganisationMcp = (meta: { compteId?: string | null; groupes?: Record<string, string>; demandeur?: Record<string, unknown> }, moi: MoiMcp): boolean => {
+    if (moi.role === 'admin') return true;
+    if (meta.groupes && Object.keys(meta.groupes).length > 0) {
+      return Object.entries(meta.groupes).every(([c, attendu]) => attendu !== '' && typeof moi[c] === 'string' && moi[c] === attendu);
+    }
+    if (champsGroupesMcp.length > 0 && meta.compteId !== null && meta.compteId !== undefined && String(moi.id) !== meta.compteId) {
+      if (!meta.demandeur) return false;
+      return champsGroupesMcp.every((c) => typeof meta.demandeur![c] === 'string' && meta.demandeur![c] !== '' && moi[c] === meta.demandeur![c]);
+    }
+    return true;
+  };
 
   // OAuth 2.1 : un serveur d'autorisation du pack par adresse publique (une seule en production : HUMALIS_ADRESSE).
   const secretAutorisation = secretOAuth(options.secretSessions);
@@ -1351,6 +1377,15 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       });
     }
   }
+  const peutDeciderAccordMcp = (meta: { compteId?: string | null; roleRequis?: string | null; qui?: string; groupes?: Record<string, string>; demandeur?: Record<string, unknown> }, moi: MoiMcp): boolean => {
+    if (!moi?.id) return false;
+    if (!memeOrganisationMcp(meta, moi)) return false;
+    const quiRequis = meta.qui ?? 'connecte';
+    if (meta.roleRequis) {
+      return (moi.role === 'admin' || moi.role === meta.roleRequis) && autoriseMcp(moi, quiRequis);
+    }
+    return meta.compteId !== null && meta.compteId !== undefined && moi.id === meta.compteId && autoriseMcp(moi, quiRequis);
+  };
   const fileAutonome = options.accordsPartages
     ? null
     : createApprovalQueue({
@@ -1359,12 +1394,8 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
         executors: executeursLocaux as never,
         authorize: ({ action, decider }) => {
           const moi = decider as MoiMcp;
-          const meta = (action.meta ?? {}) as { compteId: string | null; roleRequis: string | null; qui: string };
-          if (!moi?.id) return false;
-          if (meta.roleRequis) {
-            return (moi.role === 'admin' || moi.role === meta.roleRequis) && autoriseMcp(moi, meta.qui);
-          }
-          return meta.compteId !== null && moi.id === meta.compteId && autoriseMcp(moi, meta.qui);
+          const meta = (action.meta ?? {}) as { compteId?: string | null; roleRequis?: string | null; qui?: string; groupes?: Record<string, string>; demandeur?: Record<string, unknown> };
+          return peutDeciderAccordMcp(meta, moi);
         },
       });
   proposerAccord = options.accordsPartages
@@ -1448,6 +1479,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
             if (outil.accord !== undefined && proposerAccord) {
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
+              const groupesDemandeur = groupesDeMoiMcp(moi);
               let proposee: Awaited<ReturnType<NonNullable<typeof proposerAccord>>>;
               try {
                 proposee = await proposerAccord({
@@ -1465,6 +1497,8 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
                     action: outil.action,
                     cible: id,
                     qui: outil.quiAction,
+                    ...(groupesDemandeur ? { groupes: groupesDemandeur } : {}),
+                    ...(roleRequis ? { demandeur: moi } : {}),
                   },
                 });
               } catch (erreur) {
@@ -1568,14 +1602,19 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       res.set('Cache-Control', 'no-store');
       if (!fileAutonome) { res.json([]); return; }
       const moi = moiDeReq(req);
+      const pourMoi = (req.query as Record<string, unknown> | undefined)?.pour === 'moi';
+      const instant = maintenant();
       const enAttente = await toutesEnAttenteMcp(fileAutonome);
       res.json(
         enAttente
           .filter((a) => {
-            const meta = (a.meta ?? {}) as { compteId: string | null; roleRequis: string | null };
-            if (moi.role === 'admin') return true;
-            if (meta.roleRequis) return moi.role === meta.roleRequis;
-            return meta.compteId !== null && meta.compteId === moi.id;
+            if (a.expiresAt && a.expiresAt <= instant) return false;
+            const meta = (a.meta ?? {}) as { compteId?: string | null; roleRequis?: string | null; qui?: string; groupes?: Record<string, string>; demandeur?: Record<string, unknown> };
+            const visible = moi.role === 'admin'
+              ? true
+              : memeOrganisationMcp(meta, moi) && (meta.roleRequis ? moi.role === meta.roleRequis : meta.compteId !== null && meta.compteId === moi.id);
+            if (!visible) return false;
+            return !pourMoi || peutDeciderAccordMcp(meta, moi);
           })
           .map((a) => {
             const meta = (a.meta ?? {}) as { agent: string; action: string; donnee: string; cible: string; roleRequis: string | null };

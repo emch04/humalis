@@ -17,7 +17,7 @@ import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
 import { iasDuServeur } from './ia.js';
 import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcpClient } from './mcp.js';
-import { conditionsDe, estSeparee, gardeAction } from './separation.js';
+import { champsDeGroupe, conditionsDe, estSeparee, gardeAction } from './separation.js';
 
 /** Le serveur déclare au moins un agent. */
 export const avecAgents = (serveur: ServeurRI) => Boolean(serveur.agents?.length);
@@ -51,8 +51,9 @@ function filtreChampsRendus(serveur: ServeurRI, nomDonnee: string): string {
   return `(f: Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([c]) => !${JSON.stringify([...secrets])}.includes(c)))`;
 }
 
-/** Condition de droit de lecture d'une route pour une personne connectée (hors admin qui passe toujours). */
+/** Condition de droit de lecture d'une route pour une personne connectée (hors admin qui passe quand la porte est ouverte). */
 function droitLectureDe(qui: string | null, aConditions: boolean): string {
+  if (qui === null && !aConditions) return '(_m: { role: string }) => false';
   if (qui === 'tout_le_monde' || qui === 'connecte') return '(_m: { role: string }) => true';
   if (qui === 'admin') return '(m: { role: string }) => m.role === "admin"';
   if (qui && qui.startsWith('role:')) {
@@ -69,19 +70,21 @@ function droitLectureDe(qui: string | null, aConditions: boolean): string {
  */
 function codeLibelle(serveur: ServeurRI, nomDonnee: string): string | undefined {
   const donnee = serveur.donnees.find((d) => d.nom === nomDonnee);
-  const route = serveur.routes.find((r) => r.donnee === nomDonnee && (r.droits.lire !== null || conditionsDe(r, 'lire').length > 0));
+  const route = serveur.routes.find((r) => r.donnee === nomDonnee && (r.droits.lire !== null || r.droits.lireUn !== undefined || conditionsDe(r, 'lire').length > 0));
   if (!donnee || !route) return undefined;
   const rendus = champsRendus(serveur, donnee, camel);
   const champ = donnee.champs.find((c) => c.type.genre === 'texte' && !('image' in c.type && c.type.image) && !c.enSecret && (!rendus || rendus.includes(camel(c.nom))));
   if (!champ) return undefined;
   const routeVar = `route${pascal(route.adresse)}`;
   const separee = estSeparee(donnee, route);
-  const verif = droitLectureDe(route.droits.lire, conditionsDe(route, 'lire').length > 0);
+  const conds = conditionsDe(route, 'lire').length > 0;
+  const verif = droitLectureDe(route.droits.lireUn ?? route.droits.lire, conds);
+  const regleUn = route.droits.lireUn && conds ? `regles${routeVar}.lireUn` : `regles${routeVar}.lire`;
   return `async (id: string, moi: Moi) => {
             if (!(${verif})(moi)) return undefined;
             const fiche = await stockages.${camel(nomDonnee)}.trouver(id);
             if (!fiche) return undefined;
-            ${separee ? `const portee = porteeDe(moi, separation${routeVar}, regles${routeVar}.lire);
+            ${separee ? `const portee = porteeDe(moi, separation${routeVar}, ${regleUn});
             if (!portee || !dansPortee(fiche, portee)) return undefined;` : ''}
             const valeur = (fiche as Record<string, unknown>)[${JSON.stringify(camel(champ.nom))}];
             return typeof valeur === 'string' && valeur.trim() ? valeur.trim().slice(0, 120) : undefined;
@@ -91,24 +94,27 @@ function codeLibelle(serveur: ServeurRI, nomDonnee: string): string | undefined 
 /** Le bloc de définition et de montage des agents dans `creerServeur`. */
 export function codeAgents(serveur: ServeurRI): string {
   if (!avecAgents(serveur)) return '';
+  const groupesServeur = champsDeGroupe(serveur);
   const defs = (serveur.agents ?? []).map((agent: AgentServeurRI) => {
     const outils = agent.outils.map((o) => {
       if (o.genre === 'lire') {
-        const route = serveur.routes.find((r) => r.donnee === o.donnee && (r.droits.lire !== null || conditionsDe(r, 'lire').length > 0))!;
+        const route = serveur.routes.find((r) => r.donnee === o.donnee && (r.droits.lire !== null || r.droits.lireUn !== undefined || conditionsDe(r, 'lire').length > 0))!;
         const donnee = serveur.donnees.find((d) => d.nom === o.donnee)!;
         const routeVar = `route${pascal(route.adresse)}`;
         const separee = estSeparee(donnee, route);
         const conds = conditionsDe(route, 'lire').length > 0;
-        const verif = droitLectureDe(route.droits.lire, conds);
+        const verifListe = droitLectureDe(route.droits.lire, conds);
+        const verifUn = droitLectureDe(route.droits.lireUn ?? route.droits.lire, conds);
+        const regleUn = route.droits.lireUn && conds ? `regles${routeVar}.lireUn` : `regles${routeVar}.lire`;
         const filtrer = filtreChampsRendus(serveur, o.donnee);
         return `{
           genre: 'lire' as const,
           donnee: ${JSON.stringify(o.donnee)},
           lire: async (id: string | undefined, moi?: Moi, limite = 20) => {
             const nettoyer = ${filtrer};
-            if (moi && !(${verif})(moi)) throw Object.assign(new Error(${JSON.stringify(`vous n'avez pas le droit de lire ${o.donnee}`)}), { statut: 403 });
+            if (moi && !(id !== undefined ? (${verifUn})(moi) : (${verifListe})(moi))) throw Object.assign(new Error(${JSON.stringify(`vous n'avez pas le droit de lire ${o.donnee}`)}), { statut: 403 });
             ${separee ? `if (moi) {
-              const portee = porteeDe(moi, separation${routeVar}, regles${routeVar}.lire);
+              const portee = porteeDe(moi, separation${routeVar}, id !== undefined ? ${regleUn} : regles${routeVar}.lire);
               if (!portee) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
               if (id !== undefined) {
                 const fiche = await stockages.${camel(o.donnee)}.trouver(id);
@@ -127,6 +133,8 @@ export function codeAgents(serveur: ServeurRI): string {
       if (o.genre === 'faire') {
         const route = serveur.routes.find((r) => r.donnee === o.donnee && r.actions?.some((a) => a.nom === o.action))!;
         const action = route.actions!.find((a) => a.nom === o.action)!;
+        const donnee = serveur.donnees.find((d) => d.nom === o.donnee);
+        const champGroupe = donnee?.par && donnee.par !== 'compte' ? camel(donnee.par) : undefined;
         const routeVar = `route${pascal(route.adresse)}`;
         const fn = identAction(routeVar, action.nom);
         const paramsSchema = Object.fromEntries((action.parametres ?? []).map((p) => [camel(p.nom), schemaParametre(p.type)]));
@@ -139,6 +147,7 @@ export function codeAgents(serveur: ServeurRI): string {
           qui: ${JSON.stringify(action.qui)},
           ${o.accord !== undefined ? `accord: ${JSON.stringify(o.accord)},` : ''}
           ${o.accord !== undefined && libelle ? `libelle: ${libelle},` : ''}
+          ${o.accord !== undefined && champGroupe ? `groupeCible: async (id: string) => { const f = await stockages.${camel(o.donnee)}.trouver(id); const g = f?.[${JSON.stringify(champGroupe)}]; return typeof g === 'string' && g ? { ${JSON.stringify(champGroupe)}: g } : undefined; },` : ''}
           parametres: ${JSON.stringify(paramsSchema)},
           executer: async (id: string, parametres: Record<string, unknown>, moi?: Moi, req?: unknown) => {
             const resultat = await ${fn}(id, parametres, moi, req);
@@ -185,6 +194,7 @@ export function codeAgents(serveur: ServeurRI): string {
 ${defs.join(',\n')}
         },
         ias: ${JSON.stringify(iasDuServeur(serveur))},
+        ${groupesServeur.length ? `champsDeGroupe: ${JSON.stringify(groupesServeur)},` : ''}
         compter: compterIa,
         env: process.env,
         ${avecMcpClient(serveur) ? 'chargerOutilsMcp,' : ''}
@@ -270,7 +280,7 @@ export interface MoiAgent { id: string; role: string; [champ: string]: unknown }
 
 export type OutilAgentDef =
   | { genre: 'lire'; donnee: string; lire: (id: string | undefined, moi?: MoiAgent, limite?: number) => Promise<Record<string, unknown>[]> }
-  | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>>; libelle?: (id: string, moi: MoiAgent) => Promise<string | undefined> }
+  | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>>; libelle?: (id: string, moi: MoiAgent) => Promise<string | undefined>; groupeCible?: (id: string) => Promise<Record<string, string> | undefined> }
   | { genre: 'confier'; agent: string }
   | { genre: 'mcp'; source: string; accord?: 'personne' | string };
 
@@ -696,6 +706,7 @@ export function verrouToursPartage(o: { redis?: BailRedis; base?: BaseSql }): Ve
 export interface OptionsAgents {
   agents: Record<string, AgentDef>;
   ias: string[];
+  champsDeGroupe?: string[];
   compter: Compter;
   env?: Record<string, string | undefined>;
   magasinConversations?: MagasinConversations;
@@ -735,6 +746,8 @@ interface MetaAccord {
   qui: string;
   /** Un outil d'un serveur MCP extérieur (« peut utiliser les outils de "…" avec accord »). */
   source?: string;
+  /** Les champs d'organisation (ex. boutique) liés à la demande : un rôle d'une autre organisation ne la voit ni ne la tranche. */
+  groupes?: Record<string, string>;
   /** Les droits de la personne au moment de la demande (sans secret), pour un service qui ne relit pas les comptes. */
   demandeur?: Record<string, unknown>;
 }
@@ -764,11 +777,31 @@ export interface ResultatExecutionAgent {
 export function creerAgents(options: OptionsAgents) {
   const env = options.env ?? process.env;
   const ias = new Set(options.ias);
+  const champsGroupes = options.champsDeGroupe ?? [];
   const conversations = options.magasinConversations ?? magasinConversationsMemoire();
   const maintenant = options.maintenant ?? Date.now;
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_DEFAUT_MS;
   const reponseMax = options.reponseMax ?? REPONSE_MAX_DEFAUT;
   const empreintesMcp = new Map<string, string>();
+
+  const groupesDeMoi = (moi: MoiAgent | undefined): Record<string, string> | undefined => {
+    if (!moi || champsGroupes.length === 0) return undefined;
+    const out: Record<string, string> = {};
+    for (const c of champsGroupes) out[c] = typeof moi[c] === 'string' ? String(moi[c]) : '';
+    return out;
+  };
+
+  const memeOrganisation = (meta: MetaAccord, moi: MoiAgent): boolean => {
+    if (moi.role === 'admin') return true;
+    if (meta.groupes && Object.keys(meta.groupes).length > 0) {
+      return Object.entries(meta.groupes).every(([c, attendu]) => attendu !== '' && typeof moi[c] === 'string' && moi[c] === attendu);
+    }
+    if (champsGroupes.length > 0 && meta.compteId !== null && String(moi.id) !== meta.compteId) {
+      if (!meta.demandeur) return false;
+      return champsGroupes.every((c) => typeof meta.demandeur![c] === 'string' && meta.demandeur![c] !== '' && moi[c] === meta.demandeur![c]);
+    }
+    return true;
+  };
 
   // Garde-fous @astratra/ai/guards : tout résultat d'outil est encadré comme donnée, toute fuite de secret est filtrée.
   const gardes = createGuards({
@@ -867,6 +900,7 @@ export function creerAgents(options: OptionsAgents) {
       const moi = decider as MoiAgent;
       const meta = (action.meta ?? {}) as MetaAccord;
       if (!moi?.id) return false;
+      if (!memeOrganisation(meta, moi)) return false;
       // « avec accord de gerant » : réservé à ce rôle (ou admin), qui doit aussi avoir le droit de l'action.
       if (meta.roleRequis) {
         return (moi.role === 'admin' || moi.role === meta.roleRequis) && autorise(moi, meta.qui);
@@ -880,6 +914,7 @@ export function creerAgents(options: OptionsAgents) {
     const meta = (action.meta ?? {}) as MetaAccord;
     if (filtreAgent && meta.agent !== filtreAgent) return false;
     if (moi.role === 'admin') return true;
+    if (!memeOrganisation(meta, moi)) return false;
     if (meta.roleRequis) return moi.role === meta.roleRequis;
     return meta.compteId !== null && meta.compteId === moi.id;
   };
@@ -1127,6 +1162,7 @@ export function creerAgents(options: OptionsAgents) {
               }
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
+              const groupesAccord = groupesDeMoi(entree.moi) ?? (!entree.moi && outil.groupeCible ? await outil.groupeCible(id).catch(() => undefined) : undefined);
               const proposee = await approbations.propose({
                 id: idAccord,
                 type: nomAgent + ':' + outil.action + ':' + outil.donnee,
@@ -1142,6 +1178,7 @@ export function creerAgents(options: OptionsAgents) {
                   action: outil.action,
                   cible: id,
                   qui: outil.qui,
+                  ...(groupesAccord ? { groupes: groupesAccord } : {}),
                   ...(roleRequis && entree.moi ? { demandeur: sansSecretsDuCompte(entree.moi) } : {}),
                 } satisfies MetaAccord,
               });
@@ -1261,6 +1298,7 @@ export function creerAgents(options: OptionsAgents) {
           const roleRequis = d.accord === 'personne' ? null : d.accord;
           if (!entree.moi && !roleRequis) throw new Error("Sans personne derrière l'agent, l'accord doit venir d'un rôle.");
           if (await tropDAccordsEnAttente(entree.moi ? String(entree.moi.id) : 'agent:' + nomAgent)) throw new Error(TROP_D_ACCORDS);
+          const groupesMcp = groupesDeMoi(entree.moi);
           const proposee = await approbations.propose({
             id: randomBytes(24).toString('base64url'),
             type: nomAgent + ':mcp:' + d.source,
@@ -1277,6 +1315,8 @@ export function creerAgents(options: OptionsAgents) {
               cible: '',
               qui: 'connecte',
               source: d.source,
+              ...(groupesMcp ? { groupes: groupesMcp } : {}),
+              ...(roleRequis && entree.moi ? { demandeur: sansSecretsDuCompte(entree.moi) } : {}),
             } satisfies MetaAccord,
           });
           const accord: AccordPropose = {
@@ -1568,9 +1608,10 @@ export function creerAgents(options: OptionsAgents) {
     return undefined;
   };
 
-  /** Vrai si cette personne peut trancher l'accord (même règle que la file d'accords) : jamais celui d'un autre compte. */
+  /** Vrai si cette personne peut trancher l'accord (même règle que la file d'accords) : jamais celui d'un autre compte ou groupe. */
   const peutDecider = (action: ApprovalAction, moi: MoiAgent): boolean => {
     const meta = (action.meta ?? {}) as MetaAccord;
+    if (!memeOrganisation(meta, moi)) return false;
     if (meta.roleRequis) return (moi.role === 'admin' || moi.role === meta.roleRequis) && autorise(moi, meta.qui);
     return meta.compteId !== null && meta.compteId === String(moi.id) && autorise(moi, meta.qui);
   };
