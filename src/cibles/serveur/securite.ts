@@ -36,7 +36,7 @@ ${serveur.doubleAuthentification ? `    moyens: ${JSON.stringify(moyensDe(serveu
 ` : ''}${serveur.emails ? '    emails,\n' : ''}    // Un appareil de confiance copié : tout le compte se ferme, partout.
     fermerLesSessions: async (id) => {
       await renouvellement.revokeAllForUser(id);
-      await revocations.revokeAllForUser?.(id, Date.now());
+      await ${serveur.routesMcp?.length ? 'revocationsDesSessions' : 'revocations'}.revokeAllForUser?.(id, Date.now());
     },
   });
 ${serveur.appareilsConfiance ? `  // « Se déconnecter partout » ferme toutes les sessions : un appareil de confiance, volé peut-être, en rouvrirait une. Il s'oublie avec elles.

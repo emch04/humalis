@@ -396,7 +396,7 @@ export function creerSessionsDocuments(base: BaseDocuments): MagasinRenouvelleme
 }
 
 /** Les jetons fermés avant leur fin, pour tous les exemplaires du serveur. */
-export function creerRevocationsDocuments(base: BaseDocuments): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds: number): Promise<boolean> } {
+export function creerRevocationsDocuments(base: BaseDocuments): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds?: number): Promise<boolean> } {
   const preparer = preparation(base, 'jetons_fermes', [[{ expire_le: 1 }]]);
   const jetons = base.collection<{ _id: string; expire_le: number }>('jetons_fermes');
   const comptes = base.collection<{ _id: string; avant: number }>('comptes_fermes');
@@ -421,10 +421,11 @@ export function creerRevocationsDocuments(base: BaseDocuments): { revoke(jti: st
     },
     async isRevokedForUser(userId, issuedAtSeconds) {
       if (!userId) return false;
-      const emis = Number(issuedAtSeconds) * 1000;
-      if (!Number.isFinite(emis)) return false;
       const l = await comptes.findOne({ _id: userId }, base.o());
-      return l !== null && emis <= l.avant;
+      if (l === null) return false;
+      if (issuedAtSeconds === undefined || issuedAtSeconds === null || (issuedAtSeconds as unknown) === '') return true;
+      const emis = Number(issuedAtSeconds) * 1000;
+      return !Number.isFinite(emis) || emis <= l.avant;
     },
   };
 }

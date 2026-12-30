@@ -889,7 +889,7 @@ function renouvellementsSurBaseExistante(code: string): string {
   const debutRev = code.indexOf('export function creerRevocationsPostgres(');
   const fin = code.indexOf('\n/**\n * La borne que seul le serveur vérifie', debutRev);
   if (debutRev < 0 || fin < 0) throw new Error('projet.ts : creerRevocationsPostgres introuvable');
-  const remplace = String.raw`export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds: number): Promise<boolean> } {
+  const remplace = String.raw`export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds?: number): Promise<boolean> } {
   const tableJetons = tableDesSessions('HUMALIS_TABLE_JETONS_REVOQUES', 'jetons_fermes');
   const tableComptes = tableDesSessions('HUMALIS_TABLE_COMPTES_REVOQUES', 'comptes_fermes');
   const jetonsSql = '"' + tableJetons + '"';
@@ -942,11 +942,13 @@ function renouvellementsSurBaseExistante(code: string): string {
       await pool.query('INSERT INTO ' + comptesSql + ' (' + schema!.colCompte + ', ' + schema!.colAvant + ') VALUES ($1, $2) ON CONFLICT (' + schema!.colCompte + ') DO UPDATE SET ' + schema!.colAvant + ' = GREATEST(' + comptesSql + '.' + schema!.colAvant + ', EXCLUDED.' + schema!.colAvant + ')', [userId, versSql(Number.isFinite(avant) ? avant : Date.now(), schema!.comptesDate)]);
     },
     async isRevokedForUser(userId, issuedAtSeconds) {
-      const emis = Number(issuedAtSeconds) * 1000;
-      if (!userId || !Number.isFinite(emis)) return false;
+      if (!userId) return false;
       await preparer();
       const { rows } = await pool.query('SELECT ' + schema!.colAvant + ' AS avant FROM ' + comptesSql + ' WHERE ' + schema!.colCompte + ' = $1', [userId]);
-      return rows.length > 0 && emis <= versMs(rows[0]!.avant);
+      if (rows.length === 0) return false;
+      if (issuedAtSeconds === undefined || issuedAtSeconds === null || (issuedAtSeconds as unknown) === '') return true;
+      const emis = Number(issuedAtSeconds) * 1000;
+      return !Number.isFinite(emis) || emis <= versMs(rows[0]!.avant);
     },
   };
 }
@@ -1105,7 +1107,7 @@ export function creerMagasinMemoire(): MagasinRenouvellements {
  * Les jetons fermés avant leur fin, dans PostgreSQL : une déconnexion ou un compte retiré valent sur tous les
  * exemplaires du serveur, et après un redémarrage. Un jeton d'accès dure quinze minutes : les lignes passées sont effacées.
  */
-export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds: number): Promise<boolean> } {
+export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: string, expiresAt: number): Promise<void>; isRevoked(jti?: string): Promise<boolean>; revokeAllForUser(userId: string, revokedBeforeMs: number): Promise<void>; isRevokedForUser(userId: string, issuedAtSeconds?: number): Promise<boolean> } {
   let prete: Promise<unknown> | undefined;
   const preparer = () =>
     (prete ??= pool
@@ -1138,11 +1140,12 @@ export function creerRevocationsPostgres(pool: PoolPostgres): { revoke(jti: stri
     },
     async isRevokedForUser(userId, issuedAtSeconds) {
       if (!userId) return false;
-      const emis = Number(issuedAtSeconds) * 1000;
-      if (!Number.isFinite(emis)) return false;
       await preparer();
       const { rows } = await pool.query('SELECT avant FROM comptes_fermes WHERE utilisateur = $1', [userId]);
-      return rows.length > 0 && emis <= Number(rows[0]!.avant);
+      if (rows.length === 0) return false;
+      if (issuedAtSeconds === undefined || issuedAtSeconds === null || (issuedAtSeconds as unknown) === '') return true;
+      const emis = Number(issuedAtSeconds) * 1000;
+      return !Number.isFinite(emis) || emis <= Number(rows[0]!.avant);
     },
   };
 }
@@ -2698,7 +2701,7 @@ ${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}$
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
-  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur);
+  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur, Boolean(serveur.projet && hybride));
   const boutique = JSON.stringify(serveur.nom);
   const fidelite = serveur.fidelite ? routeFidelite(serveur.fidelite) : '';
   const avecBon = serveur.routes.some((r) => r.bon);
@@ -4117,7 +4120,15 @@ Ce dossier est réécrit à chaque compilation Humalis (fichier \`${MARQUE_SERVE
  * Google confirme l'adresse, ouvre sa session — la même que /auth/login (issueSession).
  */
 /** « changer le mot de passe » : celui du compte connecté, après vérification de l'actuel. */
-const routeMotDePasse = (serveur: ServeurRI) => `
+const routeMotDePasse = (serveur: ServeurRI, hybride = false) => {
+  const magasinRevocations = avecMcpServeur(serveur) ? 'revocationsDesSessions' : 'revocations';
+  const fermerSessions = `          const avant = Date.now();
+          await renouvellement.revokeAllForUser(String(compte.id));
+          await ${magasinRevocations}.revokeAllForUser?.(String(compte.id), avant);
+${hybride ? '          await sessionsDuServeur?.deleteForUser(String(compte.id));\n' : ''}          // Le champ iat d'un jeton est en secondes entières : la nouvelle session naît à la seconde suivante pour ne pas être fermée avec les anciennes.
+          const attenteSeconde = 1000 - (avant % 1000) + 2;
+          await new Promise((ok) => setTimeout(ok, attenteSeconde));`;
+  return `
       // « changer le mot de passe » : le compte connecté donne l'actuel ; un nouveau trop faible est refusé.
       // Le limiteur compte les essais comme pour la connexion : on devine un secret.
       const routeMotDePasse = express.Router();
@@ -4152,10 +4163,10 @@ ${serveur.codeMotDePasse ? `          // « code avant de changer le mot de pass
 ${avecSecurite(serveur) ? `          await securite.apresChangementMotDePasse(compte as never, ${serveur.codeMotDePasse ? 'true' : 'false'});
 ` : ''}          // Celui qui change son mot de passe ferme peut-être la porte à un voleur : toutes les sessions de ce compte s'arrêtent, celle-ci repart.
 ${avecNotifications(serveur) ? `          const garder = await notifications.garderCetAppareil(req, String(compte.id));
-          await renouvellement.revokeAllForUser(String(compte.id));
+${fermerSessions}
           const neuve = await issueSession(res, compte);
           await garder(neuve);
-          res.json({ change: true, ...neuve });` : `          await renouvellement.revokeAllForUser(String(compte.id));
+          res.json({ change: true, ...neuve });` : `${fermerSessions}
           res.json({ change: true, ...(await issueSession(res, compte)) });`}
         } catch (erreur) {
           next(erreur);
@@ -4163,6 +4174,7 @@ ${avecNotifications(serveur) ? `          const garder = await notifications.gar
       });
       app.use('/auth/mot-de-passe', routeMotDePasse);
 `;
+};
 
 /**
  * « telecharger bon de … » : les mêmes gardes que la lecture de la route, et jamais gardé en cache,
