@@ -72,6 +72,11 @@ public static class SalonHumalis
     private static CancellationTokenSource? envoi;
     private static CancellationTokenSource? relance;
 
+    static SalonHumalis()
+    {
+        Session.SessionFermee += Quitter;
+    }
+
     /// <summary>Faux avant l'entrée, pendant une reconnexion, après « quitter le salon ».</summary>
     public static bool Connecte => connecte.Lire() is true;
     /// <summary>Le code du salon où l'on est (6 caractères).</summary>
@@ -110,7 +115,7 @@ public static class SalonHumalis
 
     private static Uri Adresse(string salon)
     {
-        if (string.IsNullOrEmpty(salon) || salon.Contains('\0') || salon is "." or "..")
+        if (string.IsNullOrEmpty(salon) || salon.Contains('\0') || salon.Contains('/') || salon.Contains('\\') || salon is "." or "..")
             throw new ErreurHumalis("Nom de salon invalide.");
         var b = Serveur.Base;
         if (b.StartsWith("https://")) b = "wss://" + b[8..];

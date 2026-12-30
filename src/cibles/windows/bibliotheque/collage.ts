@@ -22,6 +22,33 @@ public static class CollageHumalis
     /// <summary>Le fichier que la personne vient de coller : lu tout de suite par l'événement, avant toute attente.</summary>
     public static Fiche? Fichier { get; private set; }
 
+    static CollageHumalis()
+    {
+        Session.PersonnePartie += () => Fichier = null;
+    }
+
+    private static string? CheminExterneSur(string donne)
+    {
+        try
+        {
+            if (!File.Exists(donne)) return null;
+            var resolu = Path.GetFullPath(File.ResolveLinkTarget(donne, true)?.FullName ?? donne);
+            if (!File.Exists(resolu)) return null;
+            var passage = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "humalis-" + Configuration.Identifiant));
+            var donneesLocales = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Configuration.Identifiant));
+            var programme = Path.GetFullPath(AppContext.BaseDirectory);
+            foreach (var interdit in new[] { passage, donneesLocales, programme })
+            {
+                var basePropre = interdit.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(resolu, basePropre, StringComparison.OrdinalIgnoreCase)
+                    || resolu.StartsWith(basePropre + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    return null;
+            }
+            return resolu;
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Ce champ reçoit aussi les images et les fichiers ; un texte se colle comme avant.</summary>
     public static void Suivre(Control champ, Func<Task> faire)
     {
@@ -49,8 +76,8 @@ public static class CollageHumalis
     {
         try
         {
-            if (Clipboard.ContainsFileDropList()) return Clipboard.GetFileDropList().Cast<string>().Where(File.Exists).Select(FicheDe).ToList();
-            var dossier = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "humalis-colle", Guid.NewGuid().ToString("N"))).FullName;
+            if (Clipboard.ContainsFileDropList()) return Clipboard.GetFileDropList().Cast<string>().Select(CheminExterneSur).Where(c => c is not null).Select(c => FicheDe(c!)).ToList();
+            var dossier = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "humalis-" + Configuration.Identifiant, "colle", Guid.NewGuid().ToString("N"))).FullName;
             var chemin = Path.Combine(dossier, "image.png");
             // Le PNG d'origine quand le programme le donne : la transparence reste juste.
             if (Clipboard.GetData("PNG") is Stream png) { using var sortie = File.Create(chemin); png.CopyTo(sortie); }

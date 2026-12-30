@@ -1130,6 +1130,19 @@ public static partial class MediasSources
     private static readonly System.Collections.Concurrent.ConcurrentQueue<string> ordre = new();
     private const int Limite = 32;
 
+    static MediasSources()
+    {
+        Session.PersonnePartie += ToutLiberer;
+    }
+
+    public static void ToutLiberer()
+    {
+        var toutes = new System.Collections.Generic.HashSet<string>(donneesParAdresse.Keys);
+        while (ordre.TryDequeue(out var a)) toutes.Add(a);
+        donneesParAdresse.Clear();
+        foreach (var a in toutes) Liberer(a);
+    }
+
     public static bool EstBinaire(string type) =>
         type.StartsWith("audio/", StringComparison.Ordinal)
         || type.StartsWith("image/", StringComparison.Ordinal)

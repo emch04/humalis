@@ -3471,6 +3471,19 @@ export function serveurSwift(application: Application): string {
     private static var donneesParAdresse: [String: (donnees: Data, type: String)] = [:]
     private static var ordre: [String] = []
     private static let limite = 32
+    private static var branche = false
+    static var nombreEnMemoire: Int { donneesParAdresse.count }
+
+    static func toutLiberer() {
+        let toutes = Set(donneesParAdresse.keys).union(ordre)
+        donneesParAdresse.removeAll()
+        ordre.removeAll()
+        for a in toutes {
+            if let url = URL(string: a), url.isFileURL {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
 
     static func estBinaire(_ type: String) -> Bool {
         type.hasPrefix("audio/") || type.hasPrefix("image/") || type.hasPrefix("video/")
@@ -3512,6 +3525,10 @@ export function serveurSwift(application: Application): string {
     }
 
     static func enregistrer(_ donnees: Data, typeContenu: String, rend: String) throws -> String {
+        if !branche {
+            branche = true
+            Session.commun.quandPersonnePartie.append { LecteurMediaSource.toutLiberer() }
+        }
         let image = typeImage(donnees)
         if rend == "image" && image == nil {
             throw ErreurHumalis.refus(${pasUneImage})

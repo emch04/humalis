@@ -76,6 +76,7 @@ struct EvenementSalonHumalis: Sendable {
     @ObservationIgnored private var envoi: Task<Void, Never>?
     @ObservationIgnored private var relance: Task<Void, Never>?
     @ObservationIgnored private var abonnes: [UUID: AsyncStream<EvenementSalonHumalis>.Continuation] = [:]
+    @ObservationIgnored private var brancheSession = false
 
     private static func maintenant() -> Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -101,9 +102,12 @@ struct EvenementSalonHumalis: Sendable {
     }
 
     private func adresse(_ nom: String) -> URL? {
+        guard !nom.isEmpty, !nom.contains("\0"), !nom.contains("/"), !nom.contains("\\"), nom != ".", nom != ".." else { return nil }
         var base = Serveur.base
         if base.hasPrefix("https://") { base = "wss://" + base.dropFirst(8) } else if base.hasPrefix("http://") { base = "ws://" + base.dropFirst(7) }
-        return URL(string: base + "/humalis/salons/" + (nom.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? nom))
+        let permis = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/\\"))
+        guard let segment = nom.addingPercentEncoding(withAllowedCharacters: permis), segment != ".", segment != ".." else { return nil }
+        return URL(string: base + "/humalis/salons/" + segment)
     }
 
     private func texte(_ valeur: ValeurHumalis) -> String {
@@ -261,6 +265,10 @@ struct EvenementSalonHumalis: Sendable {
     }
 
     private func entrer(_ nom: String, _ demande: [String: ValeurHumalis]) async throws {
+        if !brancheSession {
+            brancheSession = true
+            Session.commun.quandSessionFermee.append { SalonHumalis.partage.quitter() }
+        }
         if self.nom != nil { quitter() }
         self.nom = nom
         fini = false

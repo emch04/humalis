@@ -86,6 +86,7 @@ object SalonHumalis {
     private val infos = LinkedHashMap<String, Map<String, Any?>>()
     private var envoi: Job? = null
     private var relance: Job? = null
+    private var brancheSession = false
 
     private fun maintenant(): Double = System.currentTimeMillis().toDouble()
 
@@ -115,8 +116,9 @@ object SalonHumalis {
     }
 
     private fun adresse(nom: String): String {
+        if (nom.isEmpty() || nom.contains('\u0000') || nom.contains('/') || nom.contains('\\') || nom == "." || nom == "..") throw IllegalArgumentException("Nom de salon invalide.")
         val base = Configuration.SERVEUR.trimEnd('/').replaceFirst(Regex("^http"), "ws")
-        return base + "/humalis/salons/" + java.net.URLEncoder.encode(nom, "UTF-8")
+        return base + "/humalis/salons/" + java.net.URLEncoder.encode(nom, "UTF-8").replace("+", "%20")
     }
 
     private fun envoyerTexte(texte: String) {
@@ -265,6 +267,10 @@ object SalonHumalis {
     }
 
     private suspend fun entrer(nom: String, demande: Map<String, Any?>) {
+        if (!brancheSession) {
+            brancheSession = true
+            Session.quandSessionFermee.add { quitter() }
+        }
         if (this.nom != null) quitter()
         this.nom = nom
         fini = false

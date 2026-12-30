@@ -287,9 +287,15 @@ namespace Humalis;
 public static partial class MediasSources
 {
     private static MediaPlayer? lecteur;
+    private static bool brancheLecteur;
 
     public static void Jouer(string adresse, double? volume = null)
     {
+        if (!brancheLecteur)
+        {
+            brancheLecteur = true;
+            Session.PersonnePartie += () => { try { lecteur?.Close(); } catch (Exception) { } lecteur = null; };
+        }
         if (Medias.Adresse(adresse) is not { } uri) return;
         try
         {

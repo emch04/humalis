@@ -4126,6 +4126,16 @@ object MediasSources {
     private val donneesParAdresse = java.util.concurrent.ConcurrentHashMap<String, Pair<ByteArray, String>>()
     private val ordre = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private const val LIMITE = 32
+    @Volatile private var branche = false
+
+    fun toutLiberer() {
+        val toutes = LinkedHashSet<String>().apply {
+            addAll(donneesParAdresse.keys)
+            while (true) { add(ordre.poll() ?: break) }
+        }
+        donneesParAdresse.clear()
+        for (a in toutes) liberer(a)
+    }
 
     fun estBinaire(type: String): Boolean =
         type.startsWith("audio/") || type.startsWith("image/") || type.startsWith("video/")
@@ -4163,13 +4173,18 @@ object MediasSources {
     }
 
     fun enregistrer(octets: ByteArray, typeContenu: String, rend: String): String {
+        if (!branche) {
+            branche = true
+            Session.quandPersonnePartie.add { toutLiberer() }
+        }
         val image = typeImage(octets)
         if (rend == "image" && image == null) {
             throw ErreurHumalis("La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).")
         }
         val type = image ?: typeContenu.ifBlank { if (rend == "son") "audio/wav" else "application/octet-stream" }
         val ext = extensionPour(type, rend)
-        val fichier = java.io.File.createTempFile("humalis-media-", ".#{ext}")
+        val dossier = java.io.File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }
+        val fichier = java.io.File.createTempFile("humalis-media-", ".#{ext}", dossier)
         fichier.writeBytes(octets)
         val uri = "file://" + fichier.absolutePath
         donneesParAdresse[uri] = octets to type
