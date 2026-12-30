@@ -64,6 +64,7 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
   function envoyer(chemin, corps) {
     return fetch(chemin, { method: 'POST', headers: { 'content-type': 'application/json', 'x-humalis-machine': '1' }, body: JSON.stringify(corps || {}) }).then(function (r) { return r.json().catch(function () { return {}; }); });
   }
+  function lienSur(u) { return typeof u === 'string' && (/^https?:\/\//i.test(u) || (u.charAt(0) === '/' && u.charAt(1) !== '/')); }
   function dessiner(etat) {
     var limites = document.getElementById('limites'); vider(limites);
     if (!etat.limites.length) limites.appendChild(el('p', 'Rien : ce programme ne demande rien que la machine ne sache faire.', { class: 'vide' }));
@@ -85,7 +86,11 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
     etat.boite.slice().reverse().forEach(function (e) {
       var d = el('details'); var s = el('summary', titreDuService(e.service, (e.genre === 'email' ? 'E-mail' : e.genre === 'notification' ? 'Notification' : 'Activité') + ' pour ' + e.a + (e.sujet ? ' — ' + e.sujet : '')));
       d.appendChild(s); d.appendChild(el('div', e.texte));
-      if (e.lien) { var p = el('div'); var a = el('a', e.lien, { href: e.lien }); p.appendChild(a); d.appendChild(p); }
+      if (e.lien) {
+        var p = el('div');
+        p.appendChild(lienSur(e.lien) ? el('a', e.lien, { href: e.lien, rel: 'noopener noreferrer' }) : el('code', String(e.lien)));
+        d.appendChild(p);
+      }
       d.appendChild(el('div', new Date(e.quand).toLocaleTimeString(), { class: 'doux' }));
       b.appendChild(d);
     });

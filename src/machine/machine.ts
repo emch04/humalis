@@ -221,10 +221,39 @@ export class Machine {
     return versHttp(await service.traiter({ ...requete, chemin: adresse.genre === 'schema' ? '/openapi.json' : '/documentation' }));
   }
 
+  private origineMachineAutorisee(requete: Requete): boolean {
+    const site = requete.entetes['sec-fetch-site'];
+    if (site === 'cross-site') return false;
+    const origine = requete.entetes.origin;
+    if (!origine) return true;
+    try {
+      const attendue = new URL(this.options.adresse());
+      const recue = new URL(origine);
+      const hotesLocaux = new Set(['localhost', '127.0.0.1']);
+      const memeHoteLocal = hotesLocaux.has(attendue.hostname) && hotesLocaux.has(recue.hostname);
+      return recue.protocol === attendue.protocol && recue.port === attendue.port && (recue.hostname === attendue.hostname || memeHoteLocal);
+    } catch {
+      return false;
+    }
+  }
+
   private async panneau(requete: Requete): Promise<ReponseHttp> {
     const { chemin, methode } = requete;
+    if (!this.origineMachineAutorisee(requete)) return json(403, { erreur: 'origine refusée' });
     if (methode === 'GET') {
-      if (chemin === '/__machine') return html(200, PANNEAU_HTML);
+      if (chemin === '/__machine') {
+        return {
+          statut: 200,
+          entetes: {
+            'content-type': typeDe('x.html'),
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'x-frame-options': 'DENY',
+            'content-security-policy': "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          },
+          corps: PANNEAU_HTML,
+        };
+      }
       // L'aide « Alt + survol » (le fichier et la ligne d'un élément) a besoin du <body> : elle attend le document.
       if (chemin === '/__machine/client.js') return script(`${CLIENT_MACHINE_JS}\n(function () {\n  var aide = function () {\n${AIDE_REPERES}\n  };\n  if (document.body) aide(); else addEventListener('DOMContentLoaded', aide);\n})();\n`);
       if (chemin === '/__machine/astratra-client.js') return script(CLIENT_SESSION_JS);

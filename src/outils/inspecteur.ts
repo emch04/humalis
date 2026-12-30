@@ -82,13 +82,19 @@ export function inspecteurJs(dossierSources: string): string {
   };
   const detail = (valeur) => { try { return JSON.stringify(valeur, null, 2); } catch { return String(valeur); } };
   const corpsLisible = (texte) => { try { return JSON.stringify(JSON.parse(texte), null, 2); } catch { return texte; } };
-  const echapper = (texte) => String(texte).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const echapper = (texte) => String(texte).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const lienLieu = (lieu) => {
     if (!lieu) return '';
-    const i = lieu.lastIndexOf(':');
-    const fichier = lieu.slice(0, i);
-    const ligne = lieu.slice(i + 1);
-    return '<a class="lieu" href="vscode://file' + encodeURI(DOSSIER + '/' + fichier) + ':' + ligne + '" title="Ouvrir dans VS Code">' + echapper(fichier) + ':' + ligne + '</a>';
+    const texte = String(lieu);
+    const i = texte.lastIndexOf(':');
+    if (i <= 0) return '<span class="lieu">' + echapper(texte) + '</span>';
+    const fichier = texte.slice(0, i);
+    const ligne = texte.slice(i + 1);
+    if (!/^\\d+(?::\\d+)?$/.test(ligne) || fichier.includes('..') || /[\\r\\n\\0]/.test(fichier)) {
+      return '<span class="lieu">' + echapper(texte) + '</span>';
+    }
+    const href = echapper('vscode://file' + encodeURI(DOSSIER + '/' + fichier).replace(/'/g, '%27') + ':' + ligne);
+    return '<a class="lieu" href="' + href + '" title="Ouvrir dans VS Code">' + echapper(fichier) + ':' + echapper(ligne) + '</a>';
   };
   const lireBoite = (boite) => { try { return typeof boite === 'function' ? boite() : boite && ('v' in boite ? boite.v : boite.x); } catch (erreur) { return '⚠ ' + (erreur && erreur.message); } };
   const refusees = () => etat.requetes.filter((r) => r.statut === 401 || r.statut === 403);
@@ -224,7 +230,7 @@ export function inspecteurJs(dossierSources: string): string {
       for (const r of liste) {
         const classe = r.statut === null ? 'attente' : r.statut >= 200 && r.statut < 400 ? 'ok' : 'refus';
         const cle = 'r' + r.id;
-        html += '<div class="ligne"><button class="ouvrir" type="button" data-cle="' + cle + '" aria-expanded="' + (etat.choisie === cle) + '"><span class="methode">' + r.methode + '</span><span class="adresse">' + echapper(r.adresse) + '</span><span class="statut ' + classe + '">' + (r.statut === null ? '…' : r.statut === 0 ? 'échec' : r.statut) + '</span><span class="duree">' + (r.duree === null ? '' : r.duree + ' ms') + '</span></button>'
+        html += '<div class="ligne"><button class="ouvrir" type="button" data-cle="' + echapper(cle) + '" aria-expanded="' + (etat.choisie === cle) + '"><span class="methode">' + echapper(r.methode) + '</span><span class="adresse">' + echapper(r.adresse) + '</span><span class="statut ' + classe + '">' + (r.statut === null ? '…' : r.statut === 0 ? 'échec' : echapper(r.statut)) + '</span><span class="duree">' + (r.duree === null ? '' : echapper(r.duree) + ' ms') + '</span></button>'
           + (etat.onglet === 'droits' && messageDe(r) ? '<div class="refus">' + echapper(messageDe(r)) + '</div>' : '')
           + (etat.choisie === cle ? (r.envoye ? '<h3>Envoyé</h3><pre>' + echapper(corpsLisible(r.envoye)) + '</pre>' : '') + '<h3>Réponse</h3><pre>' + echapper(corpsLisible(r.reponse) || '(vide)') + '</pre>' : '') + '</div>';
       }
