@@ -1316,7 +1316,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                     autour { collage ->
                         BasicTextField(
                             valeur, changer, collage.fillMaxSize().then(if (boutonADroite) Modifier.padding(end = (28 * x.z).toFloat().dp) else Modifier).bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
-                            enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
+                            enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.curseurDeSaisie ?: style.encre),
                             keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
                             // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
                             keyboardActions = if (envoyer == null) KeyboardActions.Default else KeyboardActions(onDone = { defaultKeyboardAction(ImeAction.Done); envoyer() }),

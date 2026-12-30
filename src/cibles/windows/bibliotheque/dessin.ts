@@ -82,7 +82,8 @@ public sealed partial class StyleDessine
     /// <summary>« anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence.</summary>
     public string? NomDAncre, Ancre;
     /// <summary>Le texte d'un ornement (« content: "€ " »).</summary>
-    public string? Mots, Curseur;
+    public string? Mots, Curseur, Tirets;
+    public Brush? PinceauDeSaisie;
     /// <summary>« user-select: text ».</summary>
     public bool Copiable;
     /// <summary>« object-position », de 0 à 1.</summary>
@@ -139,6 +140,7 @@ public sealed partial class StyleDessine
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
+        Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));
         Curseur = T("cu"); Copiable = B("se");
         if (j.TryGetProperty("oj", out var oj)) Visee = (oj[0].GetDouble(), oj[1].GetDouble());
         Mots = T("ct"); NomDAncre = T("nx"); Ancre = T("xa");
@@ -644,11 +646,14 @@ public static class Dessin
     }
 
     /// <summary>L'icône d'un élément : un dessin du projet, sinon celui de Windows, à la taille et à la couleur de sa boîte.</summary>
-    public static BoiteDessinee Icone(Func<StyleDessine> style, Func<string> nom)
+    /// <remarks>« avec description » : ce que le Narrateur lit ; sans elle, l'icône est un ornement.</remarks>
+    public static BoiteDessinee Icone(Func<StyleDessine> style, Func<string> nom, Func<string>? description = null)
     {
         var glyphe = new IconeTracee();
         new Effet(() => glyphe.Regler(nom(), style().Pinceau));
-        return Boite(style, Poser(glyphe, () => StyleDessine.Plein));
+        var boite = Boite(style, Poser(glyphe, () => StyleDessine.Plein));
+        if (description is not null) new Effet(() => { AutomationProperties.SetName(boite, description()); boite.ToolTip = description(); });
+        return boite;
     }
 
     /// <summary>Un bouton ou un lien : un vrai bouton de Windows, dont tout le dessin vient du CSS.</summary>
@@ -861,8 +866,8 @@ public static class Dessin
             {
                 (c.Foreground, c.FontFamily, c.FontSize, c.FontWeight) = (s.Pinceau, s.Police.FontFamily, Math.Max(1, s.Taille * zt), s.Police.Weight);
                 if (c is TextBox { AcceptsReturn: true }) { TextBlock.SetLineHeight(c, ligne); TextBlock.SetLineStackingStrategy(c, LineStackingStrategy.BlockLineHeight); }
-                if (c is TextBoxBase t) t.CaretBrush = s.Pinceau;
-                if (c is PasswordBox p) p.CaretBrush = s.Pinceau;
+                if (c is TextBoxBase t) t.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
+                if (c is PasswordBox p) p.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
             }
             // « field-sizing: content » : la hauteur du texte, jusqu'à la plus grande que le CSS permet ; il défile au-delà.
             if (s.AuContenu && lignes > 1)
@@ -900,7 +905,7 @@ public static class Dessin
             var zt = z * EchelleTexteSuivie;
             var ligne = TexteDessine.HauteurDeLigne(s, zt);
             (champ.Saisie.Foreground, champ.Saisie.FontFamily, champ.Saisie.FontSize, champ.Saisie.FontWeight) = (s.Pinceau, s.Police.FontFamily, Math.Max(1, s.Taille * zt), s.Police.Weight);
-            champ.Saisie.CaretBrush = s.Pinceau;
+            champ.Saisie.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
             champ.BoutonEffacer.Foreground = s.Pinceau;
             champ.BoutonEffacer.FontSize = Math.Max(1, s.Taille * zt);
             if (champ.BoutonHorloge.Content is TextBlock icone)

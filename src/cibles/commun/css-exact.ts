@@ -63,6 +63,10 @@ export interface StyleJ {
   of?: string;
   /** « object-position » : la part de l'image gardée en vue, de 0 (à gauche, en haut) à 1. */
   oj?: [number, number];
+  /** Les quatre bords en tirets (« t ») ou en points (« p »). */
+  bt?: 't' | 'p';
+  /** « caret-color » : le curseur d'une saisie. */
+  cr?: CouleurJ;
   /** « cursor » : le nom du curseur de la souris. */
   cu?: string;
   /** « user-select: text » ou « all » : le texte se sélectionne et se copie. */
@@ -878,6 +882,39 @@ function transitionDe(p: string, v: string, avant: StyleJ['tn']): StyleJ['tn'] {
   return { d: longue.temps[0]!, ...(longue.temps[1] ? { r: longue.temps[1] } : {}), c: longue.c ?? COURBES.ease! };
 }
 
+/**
+ * « clip-path: circle(20px at 50% 50%) », « ellipse(…) », « inset(…) » : le contour en points, que toutes les cibles savent couper. Le rayon
+ * d'un cercle donné en pour cent dépend des deux côtés de la boîte : lu pour une boîte carrée, le cas d'un rond ou d'une pastille.
+ */
+function contourEnPoints(v: string, lg: (m: string) => Mesure | undefined): [Mesure, Mesure][] | undefined {
+  const m = /^(circle|ellipse|inset)\((.*)\)$/is.exec(v.trim());
+  if (!m) return undefined;
+  const plus = (a: Mesure, b: Mesure, k: number): Mesure => ({ ...(a.c || b.c ? { c: arrondir((a.c ?? 0) + (b.c ?? 0) * k) } : {}), p: arrondir((a.p ?? 0) + (b.p ?? 0) * k) });
+  const simple = (x: Mesure | undefined): x is Mesure => x !== undefined && Object.keys(x).every((k) => k === 'c' || k === 'p');
+  if (m[1]!.toLowerCase() === 'inset') {
+    const [cotes = '', arrondi] = m[2]!.split(/\bround\b/), [h, d = h, b = h, g = d] = parEspaces(cotes.trim()).map(lg);
+    if (!simple(h) || !simple(d) || !simple(b) || !simple(g)) return undefined;
+    const rayon = arrondi === undefined ? 0 : lg(parEspaces(arrondi.trim())[0] ?? '')?.p;
+    if (rayon === undefined) return undefined;
+    const tout: Mesure = { c: 100 }, x0 = g, y0 = h, x1 = plus(tout, d, -1), y1 = plus(tout, b, -1);
+    if (!rayon) return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const coin = (x: Mesure, y: Mesure, sx: number, sy: number, de: number): [Mesure, Mesure][] => Array.from({ length: 9 }, (_, i) => {
+      const a = ((de + i * 11.25) * Math.PI) / 180;
+      return [plus(x, { p: rayon }, sx + Math.cos(a)), plus(y, { p: rayon }, sy + Math.sin(a))];
+    });
+    return [...coin(x0, y0, 1, 1, 180), ...coin(x1, y0, -1, 1, 270), ...coin(x1, y1, -1, -1, 0), ...coin(x0, y1, 1, -1, 90)];
+  }
+  const [tailles = '', ou] = m[2]!.split(/\bat\b/), cote = (t?: string) => (!t || /^(closest|farthest)-side$/.test(t) ? { c: 50 } : lg(t));
+  const mots = parEspaces(tailles.trim()), rx = cote(mots[0]), ry = m[1]!.toLowerCase() === 'circle' ? rx : cote(mots[1]);
+  const MOTS_DE_PLACE: Record<string, string> = { center: '50%', left: '0%', top: '0%', right: '100%', bottom: '100%' };
+  let place = parEspaces((ou ?? 'center center').trim());
+  if (place.length === 1) place = /^(top|bottom)$/.test(place[0]!) ? ['center', place[0]!] : [place[0]!, 'center'];
+  if (/^(top|bottom)$/.test(place[0]!) || /^(left|right)$/.test(place[1]!)) place.reverse();
+  const [cx, cy] = place.map((t) => lg(MOTS_DE_PLACE[t] ?? t));
+  if (!simple(rx) || !simple(ry) || !simple(cx) || !simple(cy)) return undefined;
+  return Array.from({ length: 72 }, (_, i): [Mesure, Mesure] => { const a = (i * Math.PI) / 36; return [plus(cx, rx, Math.cos(a)), plus(cy, ry, Math.sin(a))]; });
+}
+
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
@@ -994,7 +1031,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1020,7 +1057,7 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -3337,17 +3374,18 @@ export class CssExact {
     const illisible = (v: string) => { if (!MOTS.test(v) && this.declareesParLeProjet.has(`${propriete}: ${v}`)) this.noter(`${propriete}: ${v}`, 'cette couleur n\'est pas lue'); };
     const mg = (v: string): Marge | undefined => (v === 'auto' ? 'auto' : lg(v));
     // Chaque bord : son trait, son épaisseur et sa couleur, écrits ensemble ou séparément ; sans trait, il ne se voit pas.
-    const bords: { e: number; c?: CouleurJ; trait: boolean }[] = Array.from({ length: 4 }, () => ({ e: 3, trait: false }));
+    const bords: { e: number; c?: CouleurJ; trait: boolean; tirets?: 't' | 'p' | undefined }[] = Array.from({ length: 4 }, () => ({ e: 3, trait: false }));
     let boiteAuBord = false;
     const epaisseur = (m: string) => (m === 'thin' ? 1 : m === 'medium' ? 3 : m === 'thick' ? 5 : lg(m)?.p);
     const unTrait = (m: string, ecrit: string) => {
-      if (/^(dashed|dotted|double|groove|ridge|inset|outset)$/.test(m)) dire(ecrit, 'le bord est dessiné d\'un trait plein');
+      if (/^(double|groove|ridge|inset|outset)$/.test(m)) dire(ecrit, 'le bord est dessiné d\'un trait plein');
       return !/^(none|hidden|initial|unset)$/.test(m);
     };
+    const tirets = (m?: string) => (m === 'dashed' ? 't' as const : m === 'dotted' ? 'p' as const : undefined);
     const TRAIT = /^(none|hidden|solid|dashed|dotted|double|groove|ridge|inset|outset)$/;
     const lireBord = (v: string): (typeof bords)[0] => {
       const mots = parEspaces(v), trait = mots.find((m) => TRAIT.test(m)), e = mots.map(epaisseur).find((x) => x !== undefined), c = mots.map((m) => couleur(m, h.c)).find(Boolean);
-      return { e: e ?? 3, ...(c ? { c } : {}), trait: v !== '0' && (trait === undefined || unTrait(trait, `border: ${v}`)) };
+      return { e: e ?? 3, ...(c ? { c } : {}), trait: v !== '0' && (trait === undefined || unTrait(trait, `border: ${v}`)), tirets: tirets(trait) };
     };
     /** « border-width: 1px 2px », « border-left-width: 1px » : les bords visés, et leur valeur. */
     const lesBords = (v: string, faire: (b: (typeof bords)[0], mot: string) => void) => {
@@ -3383,7 +3421,7 @@ export class CssExact {
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
           // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
-          if (v === 'contents' && this.courant.os !== 'windows') { s.d = 'contents'; delete s.ix; break; }
+          if (v === 'contents') { s.d = 'contents'; delete s.ix; break; }
           if (v === 'inline-flex') { s.d = 'flex'; s.ix = true; }
           else if (v === 'inline-grid') { s.d = 'grid'; s.ix = true; }
           else if (v === 'inline' || v === 'inline-block') { s.d = 'block'; s.ix = true; }
@@ -3539,7 +3577,7 @@ export class CssExact {
         case 'border-width': case 'border-top-width': case 'border-right-width': case 'border-bottom-width': case 'border-left-width':
           lesBords(v, (b, m) => { const e = epaisseur(m); if (e !== undefined) b.e = e; }); break;
         case 'border-style': case 'border-top-style': case 'border-right-style': case 'border-bottom-style': case 'border-left-style':
-          lesBords(v, (b, m) => { b.trait = unTrait(m, `${p}: ${v}`); }); break;
+          lesBords(v, (b, m) => { b.trait = unTrait(m, `${p}: ${v}`); b.tirets = tirets(m); }); break;
         case 'box-shadow': {
           if (v === 'none') { delete s.om; break; }
           s.om = parVirgules(v).flatMap((couche): Ombre[] => {
@@ -3556,9 +3594,13 @@ export class CssExact {
           if (m) {
             const points = parVirgules(m[1]).map((pt) => parEspaces(pt).map(lg));
             if (points.every((pt) => pt.length >= 2 && pt[0] && pt[1])) s.po = points.map((pt) => [pt[0]!, pt[1]!]);
-          } else if (v === 'none') delete s.po;
+          } else {
+            const contour = contourEnPoints(v, lg);
+            if (contour) s.po = contour; else { delete s.po; if (v !== 'none') this.noter(`clip-path: ${v}`, 'cette forme n\'est pas lue'); }
+          }
           break;
         }
+        case 'caret-color': { const c = couleur(v, h.c); if (c) s.cr = c; else delete s.cr; break; }
         case 'opacity': s.op = parseFloat(v); break;
         case 'visibility': if (v === 'hidden') s.cach = true; else delete s.cach; break;
         case 'overflow': case 'overflow-y': case 'overflow-x': {
@@ -3679,6 +3721,10 @@ export class CssExact {
       if (large && haute) s.oo = pointFixe.map((m, i) => arrondir((m.c ?? 0) + ((m.p ?? 0) * 100) / [large, haute][i]!)) as [number, number];
       else this.noter('transform-origin', 'un point fixe en pixels demande une largeur et une hauteur en pixels ; sinon, donne-le en part de l’élément (« 50% 100% », « bottom »)');
     }
+    // Des tirets seulement quand les quatre bords sont pareils ; sinon, un trait plein.
+    delete s.bt;
+    if (bords[0]!.tirets && bords.every((b) => b.trait && b.e > 0 && b.tirets === bords[0]!.tirets && b.e === bords[0]!.e && JSON.stringify(b.c) === JSON.stringify(bords[0]!.c))) s.bt = bords[0]!.tirets;
+    else for (const b of bords) if (b.tirets && b.trait && b.e > 0) { dire(`border-style: ${b.tirets === 't' ? 'dashed' : 'dotted'}`, 'des côtés différents : le bord est dessiné d\'un trait plein'); break; }
     if (bords.some((b) => b.trait && b.e > 0)) s.bd = bords.map((b) => (b.trait && b.e > 0 ? [b.e, b.c ?? h.c] : null));
     // « box-sizing: content-box », la valeur par défaut : width et height ne comptent ni l'espace intérieur ni le bord.
     // Le moteur mesure au bord : on les ajoute, comme le navigateur.

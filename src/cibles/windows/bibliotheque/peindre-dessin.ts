@@ -242,6 +242,9 @@ public static class PeintreDessin
         if (e.All(v => v == e[0]) && s.BordsC.All(c => c == s.BordsC[0]))
         {
             var pen = new Pen(Pinceau(s.BordsC[0]), e[0]);
+            // Comme un navigateur : deux épaisseurs de trait, une de vide ; des ronds, espacés d'autant.
+            if (s.Tirets == "t") { pen.DashStyle = new DashStyle(new double[] { 2, 1 }, 0); pen.DashCap = PenLineCap.Flat; }
+            else if (s.Tirets == "p") { pen.DashStyle = new DashStyle(new double[] { 0, 2 }, 0); pen.DashCap = PenLineCap.Round; }
             pen.Freeze();
             dc.DrawGeometry(null, pen, Forme(r, s.Coins, z, -e[0] / 2));
             return;

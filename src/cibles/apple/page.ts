@@ -1699,7 +1699,7 @@ export class GenerateurPage implements HotePage {
       this.boiteExacte(e, noeud, () => {
         const lu = noeud.reglages.icone ?? (this.valeurs.enTexte(noeud.contenu).replace(/^"|"$/g, '') || 'info');
         e.ligne(`${this.app.iconesDessinees?.has(lu) ? `IconeDessineeHumalis(nom: ${chaineSwift(lu)})` : `Image(systemName: ${chaineSwift(nomIcone(lu))})${SYMBOLE_CENTRE}`}.foregroundStyle(couleurHumalis(${code})).itemHumalis(StyleHumalis.plein)`);
-      });
+      }, noeud.reglages.description !== undefined || noeud.reglages.descriptionValeur ? ['.accessibilityElement(children: .ignore)', ...this.descriptionLue(noeud.reglages), '.accessibilityAddTraits(.isImage)', ...this.descriptionLue(noeud.reglages).map((l) => l.replace('.accessibilityLabel(', '.bulleHumalis('))] : ['.accessibilityHidden(true)']);
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'fichier') {

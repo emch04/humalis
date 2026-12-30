@@ -691,6 +691,9 @@ typealias ImageSysteme = NSImage
 import UIKit
 typealias ImageSysteme = UIImage
 #endif
+#if os(iOS)
+import WebKit
+#endif
 
 enum SourceMedia {
     case locale(String)
@@ -721,6 +724,69 @@ private extension Image {
         self.init(uiImage: systeme)
         #endif
     }
+}
+
+/**
+ * Une image lue pendant que l'application tourne : une photo, ou un dessin SVG. Le Mac lit le SVG lui-même ; l'iPhone et l'iPad ne le
+ * savent que dans le catalogue de l'application, alors WebKit le peint une fois, en image : ni script, ni adresse extérieure.
+ */
+@MainActor enum DessinSvgHumalis {
+    static func lire(_ donnees: Data) async -> ImageSysteme? {
+        if let image = ImageSysteme(data: donnees), image.size.width > 0 { return image }
+        #if os(iOS)
+        guard donnees.count < 2_000_000, let texte = String(data: donnees, encoding: .utf8),
+              // Le dessin commence le fichier : une page d'erreur qui contient un « <svg> » n'en est pas un.
+              let entete = texte.range(of: "^\\uFEFF?(?:\\s|<\\?[^>]*>|<!--[\\s\\S]*?-->|<!DOCTYPE svg[^>]*>)*<svg\\b[^>]*>", options: [.regularExpression, .caseInsensitive]) else { return nil }
+        return await peindre(donnees, taille(String(texte[entete])))
+        #else
+        return nil
+        #endif
+    }
+
+    /** « width » et « height », sinon la « viewBox », sinon la taille qu'un navigateur donne. */
+    static func taille(_ entete: String) -> CGSize {
+        func lu(_ nom: String) -> String? {
+            guard let r = entete.range(of: "\\s" + nom + "\\s*=\\s*[\"'][^\"']*[\"']", options: [.regularExpression, .caseInsensitive]) else { return nil }
+            return entete[r].split(whereSeparator: { $0 == "\"" || $0 == "'" }).dropFirst().first.map(String.init)
+        }
+        func mesure(_ nom: String) -> Double? { lu(nom).flatMap { $0.hasSuffix("%") ? nil : Double($0.trimmingCharacters(in: CharacterSet(charactersIn: "0123456789.").inverted)) }.flatMap { $0 > 0 ? $0 : nil } }
+        let boite = (lu("viewBox") ?? "").split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Double($0) }
+        let (bl, bh) = boite.count == 4 && boite[2] > 0 && boite[3] > 0 ? (boite[2], boite[3]) : (300, 150)
+        switch (mesure("width"), mesure("height")) {
+        case (let l?, let h?): return CGSize(width: l, height: h)
+        case (let l?, nil): return CGSize(width: l, height: l * bh / bl)
+        case (nil, let h?): return CGSize(width: h * bl / bh, height: h)
+        default: return CGSize(width: bl, height: bh)
+        }
+    }
+
+    #if os(iOS)
+    private final class Suivi: NSObject, WKNavigationDelegate {
+        var suite: CheckedContinuation<Bool, Never>?
+        func finir(_ reussi: Bool) { suite?.resume(returning: reussi); suite = nil }
+        func webView(_ v: WKWebView, didFinish navigation: WKNavigation!) { finir(true) }
+        func webView(_ v: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finir(false) }
+        func webView(_ v: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finir(false) }
+        func webViewWebContentProcessDidTerminate(_ v: WKWebView) { finir(false) }
+    }
+    private static func peindre(_ donnees: Data, _ naturelle: CGSize) async -> UIImage? {
+        // Peint assez grand pour rester net, quelle que soit la place que l'écran lui donnera.
+        let k = max(1, 640 / max(naturelle.width, naturelle.height)), taille = CGSize(width: min(2048, naturelle.width * k), height: min(2048, naturelle.height * k))
+        let reglages = WKWebViewConfiguration()
+        reglages.defaultWebpagePreferences.allowsContentJavaScript = false
+        reglages.websiteDataStore = .nonPersistent()
+        let vue = WKWebView(frame: CGRect(origin: .zero, size: taille), configuration: reglages), suivi = Suivi()
+        vue.isOpaque = false
+        vue.backgroundColor = .clear
+        vue.scrollView.backgroundColor = .clear
+        vue.scrollView.contentInsetAdjustmentBehavior = .never
+        vue.navigationDelegate = suivi
+        let page = "<!DOCTYPE html><meta name=viewport content='width=device-width,initial-scale=1'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\"><style>html,body{margin:0;background:transparent}img{display:block;width:100vw;height:100vh}</style><img src='data:image/svg+xml;base64,\(donnees.base64EncodedString())'>"
+        guard await withCheckedContinuation({ suivi.suite = $0; vue.loadHTMLString(page, baseURL: nil) }) else { return nil }
+        guard let photo = try? await vue.takeSnapshot(configuration: nil), let cg = photo.cgImage else { return nil }
+        return UIImage(cgImage: cg, scale: CGFloat(cg.width) / max(1, naturelle.width), orientation: .up)
+    }
+    #endif
 }
 
 /** Les proportions d'une image. Avec « object-position », c'est la boîte qui décide : la part à montrer se calcule dans sa taille à elle. */
@@ -779,9 +845,12 @@ struct ImageHumalis: View {
             if chargee == nil { echec = true }
         case .adresse(let adresse):
             // Un chemin lu dans une variable, recopié par « utiliser dossier » : lu dans l'application.
-            if let url = source.fichierLocal, let donnees = try? Data(contentsOf: url), let image = ImageSysteme(data: donnees) { chargee = image; return }
+            if let url = source.fichierLocal, let donnees = try? Data(contentsOf: url), let image = await DessinSvgHumalis.lire(donnees) { chargee = image; return }
             var lues: Data?
-            if adresse.hasPrefix("data:"), let virgule = adresse.firstIndex(of: ",") { lues = Data(base64Encoded: String(adresse[adresse.index(after: virgule)...])) }
+            if adresse.hasPrefix("data:"), let virgule = adresse.firstIndex(of: ",") {
+                let corps = String(adresse[adresse.index(after: virgule)...])
+                lues = adresse[..<virgule].lowercased().hasSuffix(";base64") ? Data(base64Encoded: corps.removingPercentEncoding ?? corps, options: .ignoreUnknownCharacters) : (corps.removingPercentEncoding ?? corps).data(using: .utf8)
+            }
             else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) {
                 // Une image du serveur du projet part avec la session : une photo réservée à son compte s'affiche.
                 var demande = URLRequest(url: url)
@@ -791,7 +860,7 @@ struct ImageHumalis: View {
                 }
                 lues = try? await ReponseBorneeHumalis.lire(demande).0
             }
-            if let lues, let image = ImageSysteme(data: lues) { chargee = image } else { echec = true }
+            if let lues, let image = await DessinSvgHumalis.lire(lues) { chargee = image } else { echec = true }
         }
     }
 

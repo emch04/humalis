@@ -227,6 +227,7 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     /** Il peint quelque chose : un fond, un trait, une ombre, une icône. */
     val seVoit get() = fonds.isNotEmpty() || ombres.isNotEmpty() || masque != null || iconeFond != null || bords.any { it > 0 }
     val ajustement = j.mot("of"); val trait = j.mot("td")
+    val curseurDeSaisie = couleurDessin(j.opt("cr"))
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
     /** La couleur de la valeur d'une barre de progression. */
     val valeur = couleurDessin(j.opt("pv"))
@@ -451,7 +452,12 @@ object PeintreDessin {
         val e = FloatArray(4) { if (s.bords[it] <= 0) 0f else max(1.0, floor(s.bords[it] * z + 0.01)).toFloat() }
         if (e.all { it == 0f }) return
         if (e.all { it == e[0] } && s.bordsC.all { it == s.bordsC[0] }) {
-            if (s.bordsC[0].alpha > 0) drawPath(chemin(forme(r, s.coins, z, -e[0] / 2)), s.bordsC[0], style = Stroke(e[0]))
+            if (s.bordsC[0].alpha > 0) drawPath(chemin(forme(r, s.coins, z, -e[0] / 2)), s.bordsC[0], style = when (s.tirets) {
+                // Comme un navigateur : deux épaisseurs de trait, une de vide ; des ronds, espacés d'autant.
+                "t" -> Stroke(e[0], pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2 * e[0], e[0])))
+                "p" -> Stroke(e[0], cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.01f, 2 * e[0])))
+                else -> Stroke(e[0])
+            })
             return
         }
         if (s.coins.any { it > 0 }) {

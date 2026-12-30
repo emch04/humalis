@@ -128,13 +128,13 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var oj: [CGFloat]?, cu: String?, se: Bool?
+    var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case oj, cu, se, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -244,6 +244,9 @@ struct StyleHumalis: Codable, Hashable {
     var ct: String? { stockage.v.ct }
     var oj: [CGFloat]? { stockage.v.oj }
     var cu: String? { stockage.v.cu }
+    /** Les bords en tirets ou en points, comme un navigateur : deux épaisseurs de trait, une de vide ; des ronds, espacés d'autant. */
+    func traitDeBord(_ e: CGFloat) -> StrokeStyle { stockage.v.bt == "t" ? StrokeStyle(lineWidth: e, dash: [2 * e, e]) : stockage.v.bt == "p" ? StrokeStyle(lineWidth: e, lineCap: .round, dash: [0.01, 2 * e]) : StrokeStyle(lineWidth: e) }
+    var cr: [Double]? { stockage.v.cr }
     var se: Bool { stockage.v.se == true }
     var nx: String? { stockage.v.nx }
     var xa: String? { stockage.v.xa }
@@ -1999,7 +2002,7 @@ private struct DecorHumalis: View {
     @ViewBuilder private var bordures: some View {
         if let bd = s.bd {
             if bd.allSatisfy({ $0 != nil && $0?.e == bd[0]?.e && $0?.c == bd[0]?.c }), let b = bd[0] {
-                forme().strokeBorder(b.c.couleurHumalis, lineWidth: ep(b.e))
+                forme().strokeBorder(b.c.couleurHumalis, style: s.traitDeBord(ep(b.e)))
             } else if (s.ar ?? []).contains(where: { $0 > 0 }) {
                 bordsArrondis(bd)
             } else {
@@ -3955,7 +3958,7 @@ struct InterrupteurDessineHumalis: View {
     var body: some View {
         Toggle(isOn: $coche) { EmptyView() }
             .labelsHidden().toggleStyle(.switch)
-            .tint(s.aa.map(\.couleurHumalis))
+            .tint((s.cr ?? s.aa).map(\.couleurHumalis))
             .itemHumalis(s)
     }
 }
@@ -3969,7 +3972,7 @@ struct InterrupteurBoutonHumalis: View {
     var body: some View {
         Toggle(isOn: Binding(get: { mis }, set: { _ in action() })) { Text(verbatim: nom) }
             .labelsHidden().toggleStyle(.switch)
-            .tint(s.aa.map(\.couleurHumalis))
+            .tint((s.cr ?? s.aa).map(\.couleurHumalis))
             .itemHumalis(s)
     }
 }

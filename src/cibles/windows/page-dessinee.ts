@@ -309,6 +309,8 @@ export class EcrivainDessin {
     else if (n.id !== undefined) code = `Dessin.Nommer(${code}, ${chaineCs(n.id)})`;
     const gestes = this.h.gestes(n.id);
     if (gestes) code = `UI.Glisser(${code}, ${gestes})`;
+    // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
+    if (!signal && this.h.css.sEfface(JSON.stringify([entree.code, entree.selon?.cas ?? []]))) code = `Dessin.Si(() => ((Func<StyleDessine>)(${lu}))().D == "contents", () => ${liste(contenu)}, () => new object?[] { ${code} })`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
     return this.avecEtat(recu, code);
   }
@@ -403,7 +405,7 @@ export class EcrivainDessin {
     if (entree?.masque) return undefined;
     if (entree && n.genre === 'icone') {
       const nom = n.reglages.iconeValeur ? this.choixDIcone(n.reglages.iconeValeur) : n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
-      return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom})`);
+      return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom}${n.reglages.descriptionValeur ? `, () => ${this.x.enTexte(n.reglages.descriptionValeur)}` : n.reglages.descriptionLangues?.length ? `, () => Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : n.reglages.description !== undefined ? `, () => ${chaineCs(n.reglages.description)}` : ''})`);
     }
     if (entree && n.genre === 'avatar') {
       const nu = this.style(entree);
