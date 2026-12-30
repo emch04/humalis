@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.State
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,8 +62,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -92,6 +98,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.layout.boundsInWindow
@@ -169,6 +176,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -604,7 +612,7 @@ fun Modifier.suitLargeur(largeur: LargeurDessin): Modifier = onSizeChanged { lar
 private fun photosDe(s: StyleDessine): Map<String, Bitmap?> {
     val noms = s.fonds.mapNotNull { it.image?.n }
     if (noms.isEmpty()) return emptyMap()
-    return produceState(emptyMap<String, Bitmap?>(), noms) { value = noms.associateWith { chargerImage(it) } }.value
+    return produceState(emptyMap<String, Bitmap?>(), noms, Session.personne, Session.fins) { value = noms.associateWith { chargerImage(it) } }.value
 }
 
 @Composable
@@ -942,10 +950,11 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     noeud.contexte = x
     noeud.photo = photo
     val trajet = LocalTrajetDessin.current
+    val deplacement = LocalDeplacementHumalis.current
     val autour = LocalRangeeAccrochee.current
     val par = style.accrochePar
     if (autour != null && par != null) DisposableEffect(autour, par) { onDispose { autour.places.remove(noeud) } }
-    var m = (if (autour != null && par != null) Modifier.onGloballyPositioned { autour.poser(noeud, it, par) } else Modifier).then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
+    var m = (if (autour != null && par != null) Modifier.onGloballyPositioned { autour.poser(noeud, it, par) } else Modifier).then(LienDessin(noeud)).then(deplacement ?: Modifier).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     val nom = style.nomDAncre
     if (nom != null) {
         DisposableEffect(nom) { onDispose { if (AncresDuCss.places[nom]?.first === noeud) AncresDuCss.places.remove(nom) } }
@@ -976,10 +985,32 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
         if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     } else noeud.defilement = null
     suivre(noeud, style, x, photo?.l, photo?.h)
+    val curseur = style.curseur
+    if (curseur != null) m = Modifier.pointerHoverIcon(curseurDessin(curseur)).then(m)
     val zones = if (style.positionne) remember { ZonesDessin(noeud) } else null
     val dedans: @Composable () -> Unit = if (zones == null) contenu else { { CompositionLocalProvider(LocalZonesDessin provides zones, content = contenu); ZonesTouchees(zones) } }
-    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(dedans, m, noeud) }
-    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalNoeudDessin provides noeud) { Layout(dedans, m, noeud) }
+    if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalDeplacementHumalis provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(dedans, m, noeud) }
+    else CompositionLocalProvider(LocalTrajetDessin provides null, LocalDeplacementHumalis provides null, LocalNoeudDessin provides noeud) { Layout(dedans, m, noeud) }
+}
+
+/** « cursor » : le curseur d'une souris branchée (Chromebook, tablette). */
+private fun curseurDessin(nom: String): PointerIcon = when (nom) {
+    "pointer" -> PointerIcon.Hand
+    "text" -> PointerIcon.Text
+    "crosshair" -> PointerIcon.Crosshair
+    else -> PointerIcon(when (nom) {
+        "not-allowed", "no-drop" -> android.view.PointerIcon.TYPE_NO_DROP
+        "grab" -> android.view.PointerIcon.TYPE_GRAB
+        "grabbing" -> android.view.PointerIcon.TYPE_GRABBING
+        "move", "all-scroll" -> android.view.PointerIcon.TYPE_ALL_SCROLL
+        "ew-resize", "col-resize", "e-resize", "w-resize" -> android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW
+        "ns-resize", "row-resize", "n-resize", "s-resize" -> android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW
+        "zoom-in" -> android.view.PointerIcon.TYPE_ZOOM_IN
+        "zoom-out" -> android.view.PointerIcon.TYPE_ZOOM_OUT
+        "help" -> android.view.PointerIcon.TYPE_HELP
+        "wait", "progress" -> android.view.PointerIcon.TYPE_WAIT
+        else -> android.view.PointerIcon.TYPE_ARROW
+    })
 }
 
 /** « ::before », « ::after » : une boîte vide, que TalkBack ne lit pas. */
@@ -1010,7 +1041,43 @@ fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifi
     noeud.echelle = LocalContexteDessin.current.z * LocalDensity.current.fontScale
     noeud.mesureur = LocalEcritures.current ?: androidx.compose.ui.text.rememberTextMeasurer(0)
     suivre(noeud, style, ecrit, noeud.echelle)
-    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier).semantics { text = AnnotatedString(texte) }.drawBehind { noeud.pose?.let { drawText(it) } }, noeud)
+    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier).then(if (style.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind { noeud.pose?.let { drawText(it) } }, noeud)
+}
+
+/** « user-select: text » : un appui long prend le mot, le doigt (ou la souris) agrandit la sélection, et le menu d'Android propose de la copier. */
+@Composable
+private fun Modifier.copiableDessin(noeud: NoeudTexte): Modifier {
+    var choix by remember { mutableStateOf<androidx.compose.ui.text.TextRange?>(null) }
+    var ici by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val barre = androidx.compose.ui.platform.LocalTextToolbar.current
+    val presse = androidx.compose.ui.platform.LocalClipboardManager.current
+    val teinte = androidx.compose.foundation.text.selection.LocalTextSelectionColors.current.backgroundColor
+    fun lettre(t: TextLayoutResult, p: Offset) = t.getOffsetForPosition(p)
+    fun fermer() { choix = null; barre.hide() }
+    fun proposer() {
+        val t = noeud.pose ?: return
+        val c = choix?.takeIf { !it.collapsed } ?: return fermer()
+        val cadre = t.getPathForRange(c.min, c.max).getBounds().translate(ici?.takeIf { it.isAttached }?.positionInWindow() ?: Offset.Zero)
+        barre.showMenu(cadre, onCopyRequested = { presse.setText(t.layoutInput.text.subSequence(c.min, c.max)); fermer() }, onSelectAllRequested = { choix = androidx.compose.ui.text.TextRange(0, t.layoutInput.text.length); proposer() })
+    }
+    androidx.compose.runtime.DisposableEffect(noeud.texte) { onDispose { if (choix != null) fermer() } }
+    return onGloballyPositioned { ici = it }
+        .drawBehind { val c = choix; val t = noeud.pose; if (c != null && t != null && c.max <= t.layoutInput.text.length) drawPath(t.getPathForRange(c.min, c.max), teinte) }
+        .semantics { onLongClick("Copier") { noeud.pose?.let { presse.setText(it.layoutInput.text) }; true } }
+        .pointerInput(noeud) {
+            var depart = 0
+            detectDragGesturesAfterLongPress(
+                onDragStart = { p -> noeud.pose?.let { val mot = it.getWordBoundary(lettre(it, p)); depart = mot.start; choix = mot } },
+                onDragEnd = { proposer() }, onDragCancel = { proposer() },
+            ) { touche, _ -> touche.consume(); noeud.pose?.let { choix = androidx.compose.ui.text.TextRange(depart, lettre(it, touche.position)) } }
+        }
+        .pointerInput(noeud) {
+            // Un toucher ailleurs dans le texte retire la sélection.
+            awaitEachGesture {
+                val bas = awaitPointerEvent().changes.first()
+                if (bas.pressed && !bas.previousPressed && choix != null) fermer()
+            }
+        }
 }
 
 /** Un titre, pour TalkBack. */
@@ -1060,13 +1127,41 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.contenuDe(s: StyleD
 
 /** Un bouton ou un lien : tout son dessin vient du CSS ; TalkBack le lit comme un bouton d'Android. */
 @Composable
-fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val appuye by source.collectIsPressedAsState()
-    var m = modifier.combinedClickable(source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
+    val ouvrirDroit = appuiLong ?: if (optionsMenu != null) action else null
+    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
     if (enfonce != null) m = m.semantics { selected = enfonce }
-    if (nom != null) m = m.clearAndSetSemantics { contentDescription = nom }
+    if (optionsMenu != null) m = m.semantics { customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }
+    if (nom != null) m = m.clearAndSetSemantics {
+        contentDescription = nom
+        if (enfonce != null) selected = enfonce
+        if (optionsMenu != null) customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
+    }
     CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye) 0.75f else 1f, contenu = contenu) }
+}
+
+/** Le clic droit d'une souris ou d'un pavé tactile ouvre le menu d'options. */
+fun Modifier.clicDroitDessin(ouvrir: (() -> Unit)?): Modifier = if (ouvrir == null) this else pointerInput(ouvrir) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                e.changes.forEach { it.consume() }
+                ouvrir()
+            }
+        }
+    }
+}
+
+/** « menu d'options » sur un bloc, un texte ou une image : toucher prolongé, clic droit et actions de TalkBack. */
+fun Modifier.menuOptionsDessin(options: List<ActionHumalis>, clic: (() -> Unit)? = null, ouvrir: () -> Unit): Modifier = composed {
+    val vibreur = LocalHapticFeedback.current
+    val declencher = { vibreur.performHapticFeedback(HapticFeedbackType.LongPress); ouvrir() }
+    val geste = if (clic != null) Modifier.combinedClickable(role = Role.Button, onLongClick = declencher, onClick = clic)
+    else Modifier.pointerInput(ouvrir) { detectTapGestures(onLongPress = { declencher() }) }
+    this.clicDroitDessin(ouvrir).then(geste).semantics { customActions = options.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }
 }
 
 /**
@@ -1095,25 +1190,54 @@ private fun ZonesTouchees(sur: ZonesDessin) {
 
 /** Une image, à la taille et dans le cadrage que le CSS lui donne. */
 @Composable
-fun ImageDessinee(style: StyleDessine, source: String, description: String?, modifier: Modifier = Modifier) {
-    val sienne = IconesDessinees.table[source]
-    val photo = if (sienne != null) null else produceState<Bitmap?>(imagesLues[source], source) { value = chargerImage(source) }.value
-    val taille = sienne?.let { Size(it.largeur, it.hauteur) } ?: photo?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+fun ImageDessinee(style: StyleDessine, source: String, description: String?, modifier: Modifier = Modifier, contenu: @Composable () -> Unit = {}) {
+    val propre = source.removePrefix("./")
+    val connue = IconesDessinees.table[source] ?: DessinsSvgProjet.table[source] ?: DessinsSvgProjet.table[propre]
+    val dejaBmp = imagesLues[source]
+    val dejaSvg = connue ?: dessinsSvgLus[source]
+    val etat = if (connue != null) EtatImageHumalis(svg = connue, fini = true) else produceState(
+        EtatImageHumalis(dejaBmp, dejaSvg, fini = source.isBlank() || dejaBmp != null || dejaSvg != null),
+        source, Session.personne, Session.fins,
+    ) {
+        value = if (source.isBlank()) EtatImageHumalis(fini = true) else {
+            val (bmp, svg) = chargerImageOuSvg(source)
+            EtatImageHumalis(bmp, svg, fini = true)
+        }
+    }.value
+    val sienne = etat.svg
+    val photo = etat.photo
+    val enEchec = etat.fini && sienne == null && photo == null
+    val taille = sienne?.let { Size(it.largeur, it.hauteur) }
+        ?: photo?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+        ?: if (enEchec && style.la == null && style.ha == null) Size(48f, 48f) else null
     val z = LocalContexteDessin.current.z
-    BoiteDessinee(style, modifier.then(if (description != null) Modifier.semantics { contentDescription = description; role = Role.Image } else Modifier), coupeSonContenu = true, photo = TailleDessin(taille?.width?.toDouble() ?: 0.0, taille?.height?.toDouble() ?: 0.0)) {
+    val semantique = if (!description.isNullOrEmpty()) Modifier.semantics { contentDescription = description; role = Role.Image } else Modifier
+    BoiteDessinee(style, modifier.then(semantique), coupeSonContenu = true, photo = TailleDessin(taille?.width?.toDouble() ?: 0.0, taille?.height?.toDouble() ?: 0.0)) {
         val noeud = remember { NoeudImage() }
         noeud.allure = StyleDessine.plein
         noeud.image = taille
         noeud.z = z
         suivre(noeud, taille, z)
         Layout({}, Modifier.then(LienDessin(noeud)).drawBehind {
+            if (enEchec) {
+                val teinte = style.encre.copy(alpha = (style.encre.alpha * 0.55f).coerceAtLeast(0.35f))
+                if (style.fonds.isEmpty()) drawRect(teinte.copy(alpha = 0.10f))
+                val cote = min(size.width, size.height).let { min(it * 0.55f, (28.0 * z).toFloat()).coerceAtMost(it * 0.8f) }
+                peindreImageEnEchecHumalis(this, teinte, cote)
+                return@drawBehind
+            }
+            if (!etat.fini && sienne == null && photo == null) {
+                if (style.fonds.isEmpty()) drawRect(style.encre.copy(alpha = 0.06f))
+                return@drawBehind
+            }
             val t = taille ?: return@drawBehind
             val etire = style.ajustement == null || style.ajustement == "fill"
             val k = if (style.ajustement == "cover") max(size.width / t.width, size.height / t.height) else min(size.width / t.width, size.height / t.height)
             val dedans = if (etire && style.la != null && style.ha != null) size else Size(t.width * k, t.height * k)
-            val r = Rect(Offset((size.width - dedans.width) / 2, (size.height - dedans.height) / 2), dedans)
+            val r = Rect(Offset((size.width - dedans.width) * (style.visee?.first ?: 0.5f), (size.height - dedans.height) * (style.visee?.second ?: 0.5f)), dedans)
             if (sienne != null) sienne.peindre(this, r, style.encre) else if (photo != null) with(PeintreDessin) { image(photo, r) }
         }, noeud)
+        contenu()
     }
 }
 
@@ -1164,11 +1288,10 @@ fun ChargementDessine(style: StyleDessine, nom: String, ecrit: Boolean = false, 
 
 /** La saisie d'un champ, nue dans la boîte que le CSS lui donne : son texte, ou l'indice en gris. */
 @Composable
-fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, envoyer: (() -> Unit)? = null, autour: @Composable (@Composable (Modifier) -> Unit) -> Unit = { it(Modifier) }, modifier: Modifier = Modifier) {
+fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Unit, nom: String, indice: String? = null, lignes: Int = 1, actif: Boolean = true, clavier: KeyboardOptions = KeyboardOptions.Default, oeil: MutableState<Boolean>? = null, styleOeil: StyleDessine? = null, choixDateHeure: String? = null, iconeChoix: ImageVector? = null, foyer: FocusRequester = remember { FocusRequester() }, envoyer: (() -> Unit)? = null, autour: @Composable (@Composable (Modifier) -> Unit) -> Unit = { it(Modifier) }, modifier: Modifier = Modifier) {
     val x = LocalContexteDessin.current
     val d = LocalDensity.current
     val e = x.z * d.fontScale
-    val foyer = remember { FocusRequester() }
     val ecriture = style.ecriture(e)
     val mesureur = LocalEcritures.current
     val haute = remember(style, e) { (mesureur?.measure("Ag", ecriture, density = Density(1f, 1f))?.size?.height ?: (style.taille * e * 1.2).toInt()).toDouble() }
@@ -1177,10 +1300,12 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     // Le clavier s'ouvre : la page monte un peu plus que la ligne, pour montrer aussi le bord de ce qui l'entoure.
     val demande = remember { BringIntoViewRequester() }
     var ici by remember { mutableStateOf(false) }
+    var choixOuvert by remember { mutableStateOf(false) }
     val clavierHaut = WindowInsets.ime.getBottom(d)
     LaunchedEffect(ici, clavierHaut) { if (ici && clavierHaut > 0) demande.bringIntoView(Rect(0f, -(16 * x.z).toFloat(), 1f, (haute + 28 * x.z).toFloat())) }
     // Comme dans un navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur.
     val source = remember { MutableInteractionSource() }
+    val boutonADroite = oeil != null || (choixDateHeure != null && iconeChoix != null)
     BoiteDessinee(style, modifier.clickable(source, null, enabled = actif) { foyer.requestFocus() }) {
         // Une ligne garde sa hauteur, au milieu d'un champ plus haut ; une zone de texte remplit la sienne.
         NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else haute * lignes, plafond, if (lignes > 1) StyleDessine.plein else StyleDessine.ligne) {
@@ -1190,7 +1315,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalTextSelectionColors provides TextSelectionColors(repere, repere.copy(alpha = 0.3f))) {
                     autour { collage ->
                         BasicTextField(
-                            valeur, changer, collage.fillMaxSize().bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
+                            valeur, changer, collage.fillMaxSize().then(if (boutonADroite) Modifier.padding(end = (28 * x.z).toFloat().dp) else Modifier).bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
                             enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.encre),
                             keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
                             // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
@@ -1213,7 +1338,19 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                         translate((size.width - cote) / 2, (size.height - cote) / 2) { with(dessin) { draw(Size(cote, cote), alpha = (s.opacite ?: 0.7).toFloat(), colorFilter = ColorFilter.tint(s.encre)) } }
                     })
                 }
+                if (choixDateHeure != null && iconeChoix != null) {
+                    val dessin = rememberVectorPainter(iconeChoix)
+                    val dit = "Choisissez…" + " : " + nom
+                    Box(Modifier.align(Alignment.CenterEnd).then(TailleOeil(x.z)).clickable(enabled = actif, role = Role.Button) { choixOuvert = true }.semantics { contentDescription = dit }.drawBehind {
+                        val cote = (18 * x.z).toFloat()
+                        translate((size.width - cote) / 2, (size.height - cote) / 2) { with(dessin) { draw(Size(cote, cote), alpha = ((style.opacite ?: 0.7) * if (actif) 1.0 else 0.4).toFloat(), colorFilter = ColorFilter.tint(style.encre)) } }
+                    })
+                }
             }
+        }
+        if (choixOuvert && actif && choixDateHeure != null) CompositionLocalProvider(LocalNoeudDessin provides null) {
+            if (choixDateHeure == "date") ChoixDateHumalis(valeur, changer) { choixOuvert = false }
+            else ChoixHeureHumalis(nom, valeur, changer) { choixOuvert = false }
         }
     }
 }

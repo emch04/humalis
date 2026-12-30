@@ -24,7 +24,7 @@ type Fenetre = Extract<NoeudVue, { type: 'fenetre' }>;
 export interface DemandeDessinKt { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; fonction: string; page: string; /** Les conditions de style que l'appel lui donne. */ recues: ConditionsRecues }
 
 /** Ce que la saisie d'un champ sait déjà d'elle-même dans une page ordinaire. */
-export interface PartiesDuChamp { variable: string; changer: string; actif?: string; libelle: string; indice?: string; choix: string; clavier?: string; oeil?: string }
+export interface PartiesDuChamp { variable: string; changer: string; actif?: string; libelle: string; indice?: string; choix: string; clavier?: string; oeil?: string; foyer?: string }
 
 /** Ce que la page ordinaire sait déjà écrire, et que la page dessinée reprend. */
 export interface HoteDessin {
@@ -131,11 +131,17 @@ export class EcrivainDessin {
     if (lu !== undefined) e.ligne(`OrnementDessine(${lu})`);
   }
 
-  private avecOrnements(e: EcrivainKotlin, entree: EntreeStyle, contenu: () => void): void {
+  private prendreMenu(): { ouvert: string; options: string } | undefined {
+    const m = this.menu;
+    this.menu = undefined;
+    return m;
+  }
+
+  private avecOrnements(e: EcrivainKotlin, entree: EntreeStyle, contenu: () => void, menu?: { ouvert: string; options: string }): void {
     this.ornement(e, entree, 'avant');
     contenu();
     this.ornement(e, entree, 'apres');
-    if (this.menu) { const m = this.menu; this.menu = undefined; e.ligne(`OptionsDessinees(${m.ouvert}, { ${m.ouvert} = false }, ${m.options})`); }
+    if (menu) e.ligne(`OptionsDessinees(${menu.ouvert}, { ${menu.ouvert} = false }, ${menu.options})`);
   }
 
   /** « :focus » (et « :hover » avec une souris) : le style de l'élément et de son contenu suivent son état. */
@@ -181,11 +187,13 @@ export class EcrivainDessin {
       case 'composant': this.composant(e, n); return true;
       case 'fenetre': this.fenetre(e, n); return true;
       case 'formulaire': {
+        const menu = this.prendreMenu();
         const entree = this.h.exact.de(n);
         if (!entree) this.h.corps(e, n.corps);
         else if (!entree.masque) this.avecEtat(e, n, (suivi) => {
           const style = this.style(e, entree);
-          e.bloc(`BoiteDessinee(${style}${this.modificateur(suivi, true)}) {`, () => this.avecOrnements(e, entree, () => this.h.corps(e, n.corps)));
+          const m = suivi + (menu ? `.menuOptionsDessin(${menu.options}) { ${menu.ouvert} = true }` : '');
+          e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}) {`, () => this.avecOrnements(e, entree, () => this.h.corps(e, n.corps), menu));
         });
         return true;
       }
@@ -263,6 +271,7 @@ export class EcrivainDessin {
   }
 
   private bloc(e: EcrivainKotlin, recu: Bloc): void {
+    const menuBloc = this.prendreMenu();
     const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     // Le CSS est rangé sous le bloc tel que la page l'écrit.
     const entree = this.h.exact.de(recu) ?? this.h.exact.de(n);
@@ -272,13 +281,16 @@ export class EcrivainDessin {
     this.avecEtat(e, recu, (suivi) => {
       const style = this.style(e, entree);
       const action = bouton ? this.h.auClic(bouton.id) ?? '' : undefined;
-      const m = suivi + this.autour(n) + (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.auClicDessin { ${action} }` : '') + this.h.gestes(n.id);
+      const toucher = menuBloc
+        ? (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.menuOptionsDessin(${menuBloc.options}, clic = { ${action} }) { ${menuBloc.ouvert} = true }` : `.menuOptionsDessin(${menuBloc.options}) { ${menuBloc.ouvert} = true }`)
+        : (bouton ? `.semantics { contentDescription = ${this.h.texteDe(bouton)} }.auClicDessin { ${action} }` : '');
+      const m = suivi + this.autour(n) + toucher + this.h.gestes(n.id);
       const fil = defilementDe(n.options)?.depuisLeBas ? `, depuisLeBas = true${this.h.fil(n.id) ? `, suiviPar = ${this.h.fil(n.id)}` : ''}` : '';
       const menu = menuGarde(recu);
       e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}${fil}${menu ? `, menu = ${chaineKotlin(menu)}` : ''}) {`, () => this.avecOrnements(e, entree, () => {
         this.h.corps(e, n.corps);
         if (this.h.aUnBas(n.id)) e.bloc(`RicheDessine(${style}) {`, () => this.h.basDuBloc(e, n.id));
-      }));
+      }, menuBloc));
     });
   }
 
@@ -302,6 +314,7 @@ export class EcrivainDessin {
   }
 
   private element(e: EcrivainKotlin, n: Element): void {
+    const menu = this.prendreMenu();
     if (n.genre === 'champ') { this.champ(e, n); return; }
     const entree = this.h.exact.de(n);
     if (!entree) { this.ordinaire(e, n); return; }
@@ -311,14 +324,24 @@ export class EcrivainDessin {
       switch (n.genre) {
         case 'titre': case 'soustitre': case 'texte': {
           const style = this.style(e, entree), clic = this.h.auClic(n.id);
-          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.titreDessin()') + (entree.texteCache ? `.semantics { contentDescription = ${this.h.texteDe(n)} }` : '') + (clic ? `.auClicDessin { ${clic} }` : '');
-          e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style)));
+          const toucher = menu
+            ? `.menuOptionsDessin(${menu.options}${clic ? `, clic = { ${clic} }` : ''}) { ${menu.ouvert} = true }`
+            : (clic ? `.auClicDessin { ${clic} }` : '');
+          const m = autour + (n.genre === 'texte' ? (n.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.titreDessin()') + (entree.texteCache ? `.semantics { contentDescription = ${this.h.texteDe(n)} }` : '') + toucher;
+          e.bloc(`BoiteDessinee(${style}${this.modificateur(m, true)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style), menu));
           return;
         }
         case 'image': {
           const { source, description } = this.h.image(n), clic = this.h.auClic(n.id);
-          const m = autour + (n.image?.zoom ? `.zoomHumalis(${source})` : '') + (clic ? `.auClicDessin { ${clic} }` : '');
-          e.ligne(`ImageDessinee(${this.lire(entree)}, ${source}, ${description}${this.modificateur(m, true)})`);
+          const toucher = menu
+            ? `.menuOptionsDessin(${menu.options}${clic ? `, clic = { ${clic} }` : ''}) { ${menu.ouvert} = true }`
+            : (clic ? `.auClicDessin { ${clic} }` : '');
+          const m = autour + (n.image?.zoom ? `.zoomHumalis(${source})` : '') + toucher;
+          if (menu) {
+            e.bloc(`ImageDessinee(${this.lire(entree)}, ${source}, ${description}${this.modificateur(m, true)}) {`, () => {
+              e.ligne(`OptionsDessinees(${menu.ouvert}, { ${menu.ouvert} = false }, ${menu.options})`);
+            });
+          } else e.ligne(`ImageDessinee(${this.lire(entree)}, ${source}, ${description}${this.modificateur(m, true)})`);
           return;
         }
         case 'bouton': case 'lien': {
@@ -332,15 +355,16 @@ export class EcrivainDessin {
           const seule = n.reglages?.icone !== undefined && n.reglages.seule === true;
           // « font-size: 0 » : le texte ne se voit pas, seule son icône reste ; TalkBack le lit.
           const nom = this.h.description(n) ?? (seule || entree.texteCache ? this.h.texteDe(n) : undefined);
-          const ouvrir = this.menu ? `{ ${this.menu.ouvert} = true }` : undefined;
+          const ouvrir = menu ? `{ ${menu.ouvert} = true }` : undefined;
           const args = [
             style, action ? `{ ${action} }` : ouvrir ?? 'null',
             ...(action && ouvrir ? [`appuiLong = ${ouvrir}`] : []),
+            ...(menu ? [`optionsMenu = ${menu.options}`] : []),
             ...(nom !== undefined ? [`nom = ${nom}`] : []),
             ...(n.desactive === undefined ? [] : [`actif = ${n.desactive === true ? 'false' : `!(${this.h.valeurs.b(n.desactive)})`}`]),
             ...(n.enfonce === undefined ? [] : [`enfonce = ${n.enfonce === true ? 'true' : this.h.valeurs.b(n.enfonce)}`]),
           ];
-          const dessiner = () => e.bloc(`BoutonDessine(${args.join(', ')}${this.modificateur(autour)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style)));
+          const dessiner = () => e.bloc(`BoutonDessine(${args.join(', ')}${this.modificateur(autour)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style), menu));
           // « appearance: auto » sur un bouton « enfonce » : la glissière d'Android.
           if (n.enfonce !== undefined && action && this.h.allureDuSysteme) {
             e.ligne(`if (${style}.systeme) InterrupteurBoutonDessine(${style}, ${n.enfonce === true ? 'true' : this.h.valeurs.b(n.enfonce)}, ${nom ?? this.h.texteDe(n)}, ${n.desactive === undefined ? 'true' : n.desactive === true ? 'false' : `!(${this.h.valeurs.b(n.desactive)})`}${this.modificateur(autour)}) { ${action} }`);
@@ -375,7 +399,8 @@ export class EcrivainDessin {
       const m = suivi + this.autour(n);
       if (sorte === 'case') {
         const interrupteur = n.saisie?.interrupteur === true;
-        e.bloc(`EtiquetteDessinee(${this.code(label.code)}, ${lu.variable}, ${lu.changer}, ${interrupteur}, ${lu.actif ?? 'true'}${this.modificateur(m)}) {`, () => {
+        const mCase = m + (lu.foyer ? `.focusRequester(${lu.foyer}).focusable()` : '');
+        e.bloc(`EtiquetteDessinee(${this.code(label.code)}, ${lu.variable}, ${lu.changer}, ${interrupteur}, ${lu.actif ?? 'true'}${this.modificateur(mCase)}) {`, () => {
           pseudo(label.avant);
           // Sur le web, la case vient avant son libellé, la saisie après.
           const style = this.style(e, saisie);
@@ -389,7 +414,7 @@ export class EcrivainDessin {
         pseudo(label.avant);
         texte();
         const style = this.style(e, saisie), oeil = this.h.exact.oeil(n);
-        if (sorte === 'liste') e.ligne(`ListeDessinee(${style}, ${lu.variable}, ${lu.choix}, ${lu.changer}, ${lu.libelle}, ${lu.indice ?? this.h.message('Choisissez…')}${actif})`);
+        if (sorte === 'liste') e.ligne(`ListeDessinee(${style}, ${lu.variable}, ${lu.choix}, ${lu.changer}, ${lu.libelle}, ${lu.indice ?? this.h.message('Choisissez…')}${actif}${lu.foyer ? `, modifier = Modifier.focusRequester(${lu.foyer}).focusable()` : ''})`);
         else e.ligne(`SaisieDessinee(${[
           style, lu.variable, lu.changer, lu.libelle,
           ...(lu.indice ? [`indice = ${lu.indice}`] : []),
@@ -398,6 +423,8 @@ export class EcrivainDessin {
           ...(this.h.collageDuChamp(n) ? [`autour = { champ -> AvecCollage({ ${this.h.collageDuChamp(n)} }, champ) }`] : []),
           ...(this.h.envoiDuChamp(n) ? [`envoyer = { ${this.h.envoiDuChamp(n)} }`] : []),
           ...(lu.oeil ? [`oeil = ${lu.oeil}`, ...(oeil === undefined ? [] : [`styleOeil = ${this.code(oeil)}`])] : []),
+          ...(sorte === 'date' || sorte === 'heure' ? [`choixDateHeure = ${chaineKotlin(sorte)}`, `iconeChoix = Icones.${sorte === 'date' ? 'calendrier' : 'horloge'}`] : []),
+          ...(lu.foyer ? [`foyer = ${lu.foyer}`] : []),
         ].join(', ')}${actif})`);
         pseudo(label.apres);
       });

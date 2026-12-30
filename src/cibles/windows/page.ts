@@ -109,9 +109,12 @@ export class GenerateurBloc implements HoteActions {
 
   private readonly clics = new Map<string, Methode[]>();
   private readonly survols = new Map<string, Methode[]>();
-  /** Le bouton que le CSS dessine pour le choix de fichier en cours d'écriture. */
+  /** Le bouton et le signal d'erreur que le CSS dessine pour le choix de fichier en cours d'écriture. */
   private boutonDeFichier?: string;
+  private erreurDeFichier?: string;
   private readonly changements = new Map<string, Methode[]>();
+  /** « quand l'ordre de taches change » : les méthodes de chaque variable de liste. */
+  private readonly ordres = new Map<string, Methode[]>();
   /** « colle un fichier dans "x" » : la méthode du champ. */
   private readonly collages = new Map<string, Methode>();
   private readonly soumissions = new Map<string, Methode>();
@@ -256,14 +259,15 @@ export class GenerateurBloc implements HoteActions {
       if (this.genre !== 'page') this.ctx.diagnostics.push({ gravite: 'erreur', ligne: g.ligne, message: '« en arriere plan : » s\'écrit dans une page, pas dans un composant.' });
       return;
     }
-    if (['ordre', 'commandeMenu', 'arrierePlan', 'adresseVueWeb'].includes(g.declencheur)) {
+    if (['commandeMenu', 'arrierePlan', 'adresseVueWeb'].includes(g.declencheur)) {
       this.ligne = g.ligne;
-      const nom = { bas: '« quand on arrive en bas de »', ordre: '« avec deplacement »', commandeMenu: '« menu de l\'application »', arrierePlan: '« en arriere plan »', adresseVueWeb: '« quand la vue web … change d\'adresse »' }[g.declencheur as 'bas'];
+      const nom = { bas: '« quand on arrive en bas de »', commandeMenu: '« menu de l\'application »', arrierePlan: '« en arriere plan »', adresseVueWeb: '« quand la vue web … change d\'adresse »' }[g.declencheur as 'bas'];
       this.refuser(nom);
       return;
     }
     const methode: Methode = { nom: this.nomUnique(base), boucles };
     this.ecrireMethode(methode, g);
+    if (g.declencheur === 'ordre' && g.variable) this.ordres.set(g.variable, [...(this.ordres.get(g.variable) ?? []), methode]);
     for (const id of g.cibles) {
       if (g.declencheur === 'clic') this.clics.set(id, [...(this.clics.get(id) ?? []), methode]);
       if (g.declencheur === 'changement') this.changements.set(id, [...(this.changements.get(id) ?? []), methode]);
@@ -612,9 +616,30 @@ export class GenerateurBloc implements HoteActions {
       },
       avertir: (message, ligne) => this.avertir(message, ligne),
       ordinaire: (n, boucles, formulaire) => this.noeud(n, boucles, formulaire),
-      fichier: (n, bouton) => {
+      fichier: (n, bouton, erreur) => {
         this.boutonDeFichier = bouton;
-        try { return this.noeud(n, [], undefined); } finally { this.boutonDeFichier = undefined; }
+        this.erreurDeFichier = erreur;
+        try { return this.noeud(n, [], undefined); } finally { this.boutonDeFichier = undefined; this.erreurDeFichier = undefined; }
+      },
+      partiesFichier: (n) => {
+        const parties = exact.partiesDe(n);
+        if (parties?.has('liste') || parties?.has('erreur')) {
+          return {
+            ...(parties.has('liste') ? { liste: { code: parties.get('liste')!, masque: false } } : {}),
+            ...(parties.has('erreur') ? { erreur: { code: parties.get('erreur')!, masque: false } } : {}),
+          };
+        }
+        if (!this.ctx.css) return {};
+        const noeudListe: NoeudVue = { type: 'bloc', genre: 'fichier-liste' as never, classes: [], options: [], corps: [], ligne: n.ligne };
+        const noeudErreur: NoeudVue = { type: 'element', id: `${n.id}_erreur`, genre: 'texte', contenu: { type: 'texte', parties: [] }, classes: ['humalis-fichier-erreur'], classesSi: [], options: [], ligne: n.ligne };
+        const remplacer = (liste: NoeudVue[]): NoeudVue[] => liste.map((x): NoeudVue => {
+          if (x === n) return { type: 'bloc', genre: 'fichier' as never, classes: n.classes, options: n.options, corps: [noeudListe, noeudErreur], ligne: n.ligne };
+          if (x.type === 'bloc' || x.type === 'formulaire' || x.type === 'fenetre' || x.type === 'repetition' || x.type === 'carte') return { ...x, corps: remplacer(x.corps) };
+          if (x.type === 'condition') return { ...x, alors: remplacer(x.alors), sinon: remplacer(x.sinon) };
+          return x;
+        });
+        const r = this.ctx.css.resoudreVariantes(remplacer(this.ecran.vue), this.ecran.dessin ?? { largeur: 1280, hauteur: 820 }, 'windows');
+        return { liste: r.de(noeudListe), erreur: r.de(noeudErreur) };
       },
       texteDe: (n) => this.texteDe(n),
       clics: (id) => this.appelMethodes(this.clics.get(id)),
@@ -626,10 +651,12 @@ export class GenerateurBloc implements HoteActions {
       allerDuLien: (n) => this.allerDuLien(n),
       actionDuLien: (n) => this.appelMethodes(this.clics.get(n.id), this.allerDuLien(n)),
       image: (n) => this.image(n),
+      sourceMedia: (v) => this.sourceMedia(v),
       saisie: (n, formulaire) => this.champ(n, formulaire).replace(/\)$/, ', nu: true)'),
       visible: (id) => this.visibles.has(id),
       libelleEnfonce: () => message('enfoncé'), message,
       signal: (nom) => this.portee.variables.get(nom)?.signal,
+      ordre: (nom) => this.appelMethodes(this.ordres.get(nom)),
       textesDeFenetre: (n) => {
         const enLangues = (texte: string, langues?: { code: string; texte: string }[]) => (langues?.length ? `Langues.T(${langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(texte));
         return { titre: enLangues(n.titre, n.titreLangues), ...(n.description !== undefined ? { description: enLangues(n.description, n.descriptionLangues) } : {}) };
@@ -705,9 +732,9 @@ export class GenerateurBloc implements HoteActions {
     }
     if (elements.length === 1 && conteneur === 'UI.Pile') return elements[0];
     // Une ligne ou une grille dont le seul contenu est une boucle : chaque élément y prend sa place.
-    if (noeuds.length === 1 && noeuds[0].type === 'repetition' && conteneur !== 'UI.Pile' && elements[0]?.startsWith('UI.Pour(')) {
+    if (noeuds.length === 1 && noeuds[0].type === 'repetition' && conteneur !== 'UI.Pile' && /^UI\.Pour(?:Deplacable)?\(/.test(elements[0] ?? '')) {
       const panneau = conteneur === 'UI.Ligne' ? 'new PileHumalis { Horizontale = true }' : `new GrilleHumalis${conteneur.startsWith('UI.GrilleDe(') ? ` { Colonnes = ${/\d+/.exec(conteneur)![0]} }` : ''}`;
-      return elements[0].replace(/\)$/, `, ${panneau})`);
+      return elements[0].startsWith('UI.PourDeplacable(') ? elements[0].replace(/\)$/, `, panneau: ${panneau})`) : elements[0].replace(/\)$/, `, ${panneau})`);
     }
     if (conteneur.startsWith('UI.GrilleDe(')) return appel('UI.GrilleDe', [/\d+/.exec(conteneur)![0], ...elements]);
     return appel(conteneur, elements);
@@ -735,8 +762,17 @@ export class GenerateurBloc implements HoteActions {
         const choix = `UI.Si(() => ${this.x.condition(n.test)}, () => ${decaler(alors)}${sinon})`;
         return contientZoneDefilante(n) ? `UI.Bornee(${choix})` : choix;
       }
-      case 'repetition':
+      case 'repetition': {
+        if (n.deplacement) {
+          const signal = n.liste.type === 'variable' ? this.portee.variables.get(n.liste.nom)?.signal : undefined;
+          if (!signal) this.avertir("« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.", n.ligne);
+          else {
+            const surOrdre = n.liste.type === 'variable' ? this.appelMethodes(this.ordres.get(n.liste.nom)) : undefined;
+            return `UI.PourDeplacable(${signal}, ${this.lignes(n, boucles, formulaire)}${surOrdre ? `, surOrdre: ${surOrdre}` : ''})`;
+          }
+        }
         return `UI.Pour(${this.lignes(n, boucles, formulaire)})`;
+      }
       case 'composant':
         return this.composant(n);
       case 'fenetre': {
@@ -972,6 +1008,12 @@ export class GenerateurBloc implements HoteActions {
   /** Un fichier du projet (« extrait.wav ») : le nom de sa copie dans l'application ; une adresse reste telle quelle. */
   private copieLocale(chemin: string): string {
     return estFichierLocal(chemin) ? nomDeLaCopie(chemin) : chemin;
+  }
+
+  private sourceMedia(v: Valeur): string {
+    return v.type === 'texte' && !v.versions && v.parties.every((p) => 'texte' in p)
+      ? chaineCs(this.copieLocale(v.parties.map((p) => ('texte' in p ? p.texte : '')).join('')))
+      : this.x.enTexte(v);
   }
 
   /** Les lignes d'une boucle : la liste, puis ce que chaque élément affiche. */
@@ -1223,9 +1265,14 @@ export class GenerateurBloc implements HoteActions {
       case 'badge':
         code = `UI.Badge(() => ${this.x.enTexte(n.contenu)})`;
         break;
-      case 'avatar':
-        code = `UI.Badge(() => V.Initiales(${this.x.expr(n.contenu)}))`;
+      case 'avatar': {
+        const nom = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur)
+          : n.reglages.descriptionLangues?.length ? `Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})`
+          : n.reglages.description !== undefined ? chaineCs(n.reglages.description)
+          : this.x.enTexte(n.nomLu ?? n.contenu);
+        code = `UI.Avatar(() => ${nom}, () => V.Initiales(${this.x.expr(n.contenu)}), ${n.reglages.photo ? `() => ${this.sourceMedia(n.reglages.photo)}` : 'null'}, ${chaineCs(n.id)})`;
         break;
+      }
       case 'progression':
         code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''}${n.reglages.description && !n.reglages.descriptionValeur ? `, nom: ${chaineCs(n.reglages.description)}` : ''})`;
         break;
@@ -1269,12 +1316,20 @@ export class GenerateurBloc implements HoteActions {
         const familles = `new (string, string[])[] { ${f.familles.filter((fa) => !fa.extensions).map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
         // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
         const extensions = f.familles.flatMap((fa) => fa.extensions ?? []);
-        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''}${this.boutonDeFichier ? `, dessine: ${this.boutonDeFichier}` : ''})`;
+        const icone = !this.boutonDeFichier && n.reglages.icone ? `, icone: ${chaineCs(n.reglages.icone)}` : '';
+        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''}${icone}${this.erreurDeFichier ? `, erreur: ${this.erreurDeFichier}` : ''}${this.boutonDeFichier ? `, dessine: ${this.boutonDeFichier}` : ''})`;
         break;
       }
-      case 'etoiles':
-        code = `UI.Etoiles(() => ${this.x.enNombre(n.contenu)}${n.maximum !== undefined ? `, ${n.maximum}` : ''})`;
+      case 'etoiles': {
+        if (n.reglages.modifiable) {
+          const lieu = n.contenu.type === 'variable' ? this.portee.variables.get(n.contenu.nom) : undefined;
+          if (!lieu?.signal) { this.refuser('« etoiles … avec modifiable » sans une variable de la page'); return undefined; }
+          code = `UI.Etoiles(${lieu.signal}, ${n.maximum ?? 5}, ${chaineCs(n.id)})`;
+        } else {
+          code = `UI.Etoiles(() => ${this.x.enNombre(n.contenu)}${n.maximum !== undefined ? `, ${n.maximum}` : ''})`;
+        }
         break;
+      }
       case 'compteur': {
         const lieu = n.contenu.type === 'variable' ? this.portee.variables.get(n.contenu.nom) : undefined;
         if (!lieu?.signal) { this.refuser('« compteur » sans une variable de la page'); return undefined; }
@@ -1327,19 +1382,19 @@ export class GenerateurBloc implements HoteActions {
       case 'menu':
         for (const b of reglablesDeLaLigne(n)) this.reglables.add(b);
         code = this.vue(n.corps, boucles, formulaire, 'UI.Ligne');
-        if (!code.startsWith('UI.Ligne') && !code.startsWith('UI.Pour(')) code = `UI.Ligne(${code})`;
+        if (!code.startsWith('UI.Ligne') && !code.startsWith('UI.Pour')) code = `UI.Ligne(${code})`;
         break;
       case 'grille': {
         const colonnes = Number(n.options.find((o) => o.nom === 'colonnes')?.valeur);
         code = this.vue(n.corps, boucles, formulaire, Number.isInteger(colonnes) && colonnes > 0 ? `UI.GrilleDe(${colonnes})` : 'UI.Grille');
-        if (!code.startsWith('UI.Grille') && !code.startsWith('UI.Pour(')) code = `UI.Grille(${code})`;
+        if (!code.startsWith('UI.Grille') && !code.startsWith('UI.Pour')) code = `UI.Grille(${code})`;
         break;
       }
       case 'liste':
       case 'listeNumerotee': {
         // Une boucle donne une entrée par ligne, chacune avec sa puce ou son numéro.
         const enfants = n.corps
-          .map((c) => (c.type === 'repetition' ? `new Lignes(${this.lignes(c, boucles, formulaire)})` : this.noeud(c, boucles, formulaire)))
+          .map((c) => (c.type === 'repetition' && !c.deplacement ? `new Lignes(${this.lignes(c, boucles, formulaire)})` : this.noeud(c, boucles, formulaire)))
           .filter((c): c is string => c !== undefined);
         code = appel('UI.Puces', [n.genre === 'listeNumerotee' ? 'true' : 'false', ...enfants]);
         break;

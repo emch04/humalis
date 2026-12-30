@@ -462,6 +462,17 @@ public sealed class ImageHumalis : System.Windows.Controls.Image
     /// <summary>WPF la mesure dans la place déjà donnée, nulle si elle n'était pas là : ses boîtes doivent la demander de nouveau.</summary>
     public event Action? Arrivee;
 
+    private (double X, double Y)? visee;
+    /// <summary>« object-position » : la part de l'image gardée en vue quand elle dépasse son cadre, de 0 à 1 ; null, le milieu.</summary>
+    public (double X, double Y)? Visee { get => visee; set { visee = value; InvalidateVisual(); } }
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (visee is not { } v || Source is null || Stretch is not (Stretch.UniformToFill or Stretch.Uniform) || Naturelle is not { L: > 0, H: > 0 } n) { base.OnRender(dc); return; }
+        var (l, h) = VisualTreeHelper.GetParent(this) is FrameworkElement p ? (Math.Min(p.ActualWidth, ActualWidth), Math.Min(p.ActualHeight, ActualHeight)) : (ActualWidth, ActualHeight);
+        var k = Stretch == Stretch.UniformToFill ? Math.Max(l / n.L, h / n.H) : Math.Min(l / n.L, h / n.H);
+        dc.DrawImage(Source, new Rect((l - n.L * k) * v.X, (h - n.H * k) * v.Y, n.L * k, n.H * k));
+    }
+
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -579,6 +590,263 @@ public static class UI
                 if (e is not null) pile.Children.Add(e);
             }
             apres?.Invoke();
+        });
+        return pile;
+    }
+
+    private static readonly DependencyProperty LieAuDeplacementProperty = DependencyProperty.RegisterAttached("LieAuDeplacement", typeof(bool), typeof(UI), new PropertyMetadata(false));
+
+    /// <summary>Rend une nouvelle Liste où l'élément « de » est déplacé à la place « vers », sans modifier l'ancienne.</summary>
+    internal static Liste DeplacerDans(IReadOnlyList<object?> actuelle, int de, int vers)
+    {
+        var copie = new Liste(actuelle);
+        if (de < 0 || de >= copie.Count || vers < 0 || vers >= copie.Count || de == vers) return copie;
+        var element = copie[de];
+        copie.RemoveAt(de);
+        copie.Insert(vers, element);
+        return copie;
+    }
+
+    internal static bool ViseUnControleInteractif(DependencyObject? source, DependencyObject racine)
+    {
+        for (var d = source; d is not null && !ReferenceEquals(d, racine);)
+        {
+            if (d is ButtonBase or TextBoxBase or PasswordBox or Selector or Slider or DatePicker or Hyperlink) return true;
+            d = d is ContentElement ce ? ContentOperations.GetParent(ce) ?? (ce as FrameworkContentElement)?.Parent : VisualTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    /// <summary>« pour chaque … avec deplacement » : glisser-déposer à la souris et au clavier (Espace, flèches, Échap).</summary>
+    internal sealed class EtatListeDeplacable
+    {
+        private readonly Signal variable;
+        private readonly Func<Task>? surOrdre;
+        private readonly List<FrameworkElement> cadres = new();
+        private int? prisClavier;
+        private Liste? departClavier;
+        private bool bougeClavier;
+
+        public EtatListeDeplacable(Signal variable, Func<Task>? surOrdre)
+        {
+            this.variable = variable;
+            this.surOrdre = surOrdre;
+        }
+
+        public void DefinirCadres(IReadOnlyList<FrameworkElement> nouveaux)
+        {
+            cadres.Clear();
+            for (var i = 0; i < nouveaux.Count; i++)
+            {
+                var c = nouveaux[i];
+                cadres.Add(c);
+                Lier(c);
+                AutomationProperties.SetItemStatus(c, prisClavier == i ? "pris" : "");
+            }
+            if (prisClavier is { } cible && cible >= 0 && cible < cadres.Count)
+            {
+                var el = cadres[cible];
+                el.Dispatcher.BeginInvoke(new Action(() => el.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+            }
+        }
+
+        public void DeplacerEtNotifier(int de, int vers)
+        {
+            var actuelle = V.L(variable.Valeur);
+            if (de < 0 || de >= actuelle.Count || vers < 0 || vers >= actuelle.Count || de == vers) return;
+            variable.Ecrire(DeplacerDans(actuelle, de, vers));
+            if (surOrdre is not null) Lancer(surOrdre);
+        }
+
+        private int IndexSous(Point pos)
+        {
+            var meilleur = -1;
+            var meilleureDist = double.PositiveInfinity;
+            for (var k = 0; k < cadres.Count; k++)
+            {
+                var c = cadres[k];
+                var o = VisualTreeHelper.GetOffset(c);
+                var s = c.RenderSize;
+                var dx = Math.Max(0, Math.Max(o.X - pos.X, pos.X - (o.X + s.Width)));
+                var dy = Math.Max(0, Math.Max(o.Y - pos.Y, pos.Y - (o.Y + s.Height)));
+                var d2 = dx * dx + dy * dy;
+                if (d2 < meilleureDist)
+                {
+                    meilleureDist = d2;
+                    meilleur = k;
+                }
+            }
+            return meilleur;
+        }
+
+        private void Lier(FrameworkElement cadre)
+        {
+            if ((bool)cadre.GetValue(LieAuDeplacementProperty)) return;
+            cadre.SetValue(LieAuDeplacementProperty, true);
+            cadre.Focusable = true;
+            var enAppui = false;
+            var glisse = false;
+            var departPoint = new Point();
+            object opaciteAvant = DependencyProperty.UnsetValue;
+            object transfoAvant = DependencyProperty.UnsetValue;
+            var planAvant = 0;
+            TranslateTransform? decalage = null;
+
+            void RestaurerVisuel()
+            {
+                if (!glisse) return;
+                glisse = false;
+                if (cadre.IsMouseCaptured) cadre.ReleaseMouseCapture();
+                if (opaciteAvant == DependencyProperty.UnsetValue) cadre.ClearValue(UIElement.OpacityProperty);
+                else cadre.SetValue(UIElement.OpacityProperty, opaciteAvant);
+                if (transfoAvant == DependencyProperty.UnsetValue) cadre.ClearValue(UIElement.RenderTransformProperty);
+                else cadre.SetValue(UIElement.RenderTransformProperty, transfoAvant);
+                Panel.SetZIndex(cadre, planAvant);
+                decalage = null;
+            }
+
+            cadre.MouseLeftButtonDown += (_, e) =>
+            {
+                if (ViseUnControleInteractif(e.OriginalSource as DependencyObject, cadre)) return;
+                if (VisualTreeHelper.GetParent(cadre) is not UIElement parent) return;
+                departPoint = e.GetPosition(parent);
+                enAppui = true;
+                glisse = false;
+                cadre.Focus();
+            };
+
+            cadre.MouseMove += (_, e) =>
+            {
+                if (!enAppui) return;
+                if (e.LeftButton != MouseButtonState.Pressed) { RestaurerVisuel(); enAppui = false; return; }
+                if (VisualTreeHelper.GetParent(cadre) is not UIElement parent) return;
+                var pos = e.GetPosition(parent);
+                var dx = pos.X - departPoint.X;
+                var dy = pos.Y - departPoint.Y;
+                if (!glisse)
+                {
+                    if (Math.Abs(dx) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(dy) < SystemParameters.MinimumVerticalDragDistance) return;
+                    glisse = true;
+                    opaciteAvant = cadre.ReadLocalValue(UIElement.OpacityProperty);
+                    transfoAvant = cadre.ReadLocalValue(UIElement.RenderTransformProperty);
+                    planAvant = Panel.GetZIndex(cadre);
+                    decalage = new TranslateTransform();
+                    cadre.RenderTransform = cadre.RenderTransform is { } existante && existante != Transform.Identity
+                        ? new TransformGroup { Children = { existante, decalage } }
+                        : decalage;
+                    cadre.Opacity = 0.8;
+                    Panel.SetZIndex(cadre, 1000);
+                    cadre.CaptureMouse();
+                }
+                if (decalage is not null)
+                {
+                    decalage.X = dx;
+                    decalage.Y = dy;
+                }
+            };
+
+            cadre.MouseLeftButtonUp += (_, e) =>
+            {
+                if (!enAppui) return;
+                enAppui = false;
+                if (!glisse) return;
+                var parent = VisualTreeHelper.GetParent(cadre) as UIElement;
+                var pos = parent is not null ? e.GetPosition(parent) : departPoint;
+                RestaurerVisuel();
+                var de = cadres.IndexOf(cadre);
+                var vers = IndexSous(pos);
+                if (de >= 0 && vers >= 0 && de != vers) DeplacerEtNotifier(de, vers);
+            };
+
+            cadre.LostMouseCapture += (_, _) =>
+            {
+                if (!glisse) return;
+                enAppui = false;
+                RestaurerVisuel();
+            };
+
+            cadre.KeyDown += (_, e) =>
+            {
+                if (ViseUnControleInteractif(e.OriginalSource as DependencyObject, cadre)) return;
+                var index = cadres.IndexOf(cadre);
+                if (index < 0) return;
+                var actuelle = V.L(variable.Valeur);
+                if (e.Key == Key.Space)
+                {
+                    e.Handled = true;
+                    if (prisClavier is null)
+                    {
+                        prisClavier = index;
+                        departClavier = new Liste(actuelle);
+                        bougeClavier = false;
+                        AutomationProperties.SetItemStatus(cadre, "pris");
+                    }
+                    else
+                    {
+                        var avaitBouge = bougeClavier;
+                        prisClavier = null;
+                        departClavier = null;
+                        bougeClavier = false;
+                        AutomationProperties.SetItemStatus(cadre, "");
+                        if (avaitBouge && surOrdre is not null) Lancer(surOrdre);
+                    }
+                }
+                else if (prisClavier is not null && e.Key is Key.Up or Key.Left or Key.Down or Key.Right)
+                {
+                    e.Handled = true;
+                    var vers = index + (e.Key is Key.Up or Key.Left ? -1 : 1);
+                    if (vers < 0 || vers >= actuelle.Count) return;
+                    prisClavier = vers;
+                    bougeClavier = true;
+                    variable.Ecrire(DeplacerDans(actuelle, index, vers));
+                }
+                else if (prisClavier is not null && e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    var sauvegarde = departClavier;
+                    prisClavier = null;
+                    departClavier = null;
+                    bougeClavier = false;
+                    AutomationProperties.SetItemStatus(cadre, "");
+                    if (sauvegarde is not null) variable.Ecrire(sauvegarde);
+                }
+            };
+        }
+    }
+
+    /// <summary>« pour chaque … dans … avec deplacement : » : glisser-déposer à la souris, clavier (Espace, flèches, Échap) et boutons Monter / Descendre.</summary>
+    public static FrameworkElement PourDeplacable(Signal variable, Func<object?> liste, Func<object?, int, UIElement?> ligne, Func<Task>? surOrdre = null, Panel? panneau = null)
+    {
+        var pile = panneau ?? new PileHumalis();
+        var lue = new Calcul(liste);
+        var etat = new EtatListeDeplacable(variable, surOrdre);
+        new Effet(() =>
+        {
+            var elements = V.L(lue.Lire());
+            pile.Children.Clear();
+            var cadres = new List<FrameworkElement>(elements.Count);
+            for (var i = 0; i < elements.Count; i++)
+            {
+                var contenu = ligne(elements[i], i);
+                if (contenu is null) continue;
+                var rang = i;
+                var entree = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.Hand };
+                var commandes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                var monter = new Button { Content = "↑", Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 4, 0), IsEnabled = i > 0 };
+                AutomationProperties.SetName(monter, "Monter");
+                monter.Click += (_, _) => etat.DeplacerEtNotifier(rang, rang - 1);
+                var descendre = new Button { Content = "↓", Padding = new Thickness(6, 2, 6, 2), IsEnabled = i < elements.Count - 1 };
+                AutomationProperties.SetName(descendre, "Descendre");
+                descendre.Click += (_, _) => etat.DeplacerEtNotifier(rang, rang + 1);
+                commandes.Children.Add(monter);
+                commandes.Children.Add(descendre);
+                DockPanel.SetDock(commandes, Dock.Right);
+                entree.Children.Add(commandes);
+                entree.Children.Add(contenu);
+                pile.Children.Add(entree);
+                cadres.Add(entree);
+            }
+            etat.DefinirCadres(cadres);
         });
         return pile;
     }
@@ -1116,17 +1384,18 @@ public static class UI
         void Dessiner()
         {
             var allume = t.IsChecked == true;
+            var sombre = Apparence.Sombre;
             rond.HorizontalAlignment = allume ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            piste.Background = allume ? Apparence.Accent : Brushes.Transparent;
+            piste.Background = allume ? Apparence.Accent : Apparence.Pinceau(sombre ? "#2B2B2B" : "#F3F3F3");
             // Hors service, tout pâlit ; sinon le rond et le bord gardent un contraste franc avec la page.
-            piste.BorderBrush = allume ? Apparence.Accent : SystemColors.GrayTextBrush;
-            rond.Fill = allume ? Brushes.White : SystemColors.GrayTextBrush;
+            piste.BorderBrush = allume ? Apparence.Accent : Apparence.Pinceau(sombre ? "#9E9E9E" : "#767676");
+            rond.Fill = allume ? Brushes.White : Apparence.Pinceau(sombre ? "#D4D4D8" : "#5A5A5E");
             contenu.Opacity = t.IsEnabled ? 1 : 0.5;
         }
         t.Checked += (_, _) => Dessiner();
         t.Unchecked += (_, _) => Dessiner();
         t.IsEnabledChanged += (_, _) => Dessiner();
-        Dessiner();
+        new Effet(Dessiner);
         return t;
     }
 
@@ -1225,6 +1494,13 @@ public static class UI
                 saisie = d;
                 break;
             }
+            case "heure":
+            {
+                var h = new ChoixHeureHumalis(valeur, t => Choisir(t), indice, nu);
+                AutomationProperties.SetName(h.Saisie, libelle);
+                saisie = h;
+                break;
+            }
             case "motDePasse":
             {
                 var p = new PasswordBox();
@@ -1245,8 +1521,7 @@ public static class UI
                 }
                 else
                 {
-                    // Une heure se tape : elle a changé une fois entière, ou effacée.
-                    t.TextChanged += (_, _) => { if (sorte == "heure" && change is not null && (t.Text.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(t.Text, @"^\d{2}:\d{2}$"))) Choisir(t.Text); else valeur.Ecrire(t.Text); };
+                    t.TextChanged += (_, _) => valeur.Ecrire(t.Text);
                     new Effet(() => { var v = V.T(valeur.Lire()); if (t.Text != v) Poser(() => t.Text = v); });
                 }
                 saisie = t;
@@ -1324,6 +1599,34 @@ public static class UI
         Child = WithForeground(Texte(texte), Brushes.White),
     };
 
+    /// <summary>« avatar "…" » : un médaillon rond avec la photo si elle est chargée, sinon les initiales.</summary>
+    public static FrameworkElement Avatar(Func<string> nom, Func<string> initiales, Func<string>? photo = null, string? id = null)
+    {
+        var texte = new TextBlock { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        new Effet(() => texte.Text = initiales());
+        var grille = new Grid();
+        grille.Children.Add(texte);
+        if (photo is not null)
+        {
+            var image = (System.Windows.Controls.Image)Image(photo, "");
+            image.Stretch = Stretch.UniformToFill;
+            image.StretchDirection = StretchDirection.Both;
+            image.HorizontalAlignment = HorizontalAlignment.Stretch;
+            image.VerticalAlignment = VerticalAlignment.Stretch;
+            void Basculer(object? s, EventArgs e) => texte.Visibility = image.Source is null ? Visibility.Visible : Visibility.Collapsed;
+            var d = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Image.SourceProperty, typeof(System.Windows.Controls.Image));
+            image.Loaded += (_, _) => { d.RemoveValueChanged(image, Basculer); d.AddValueChanged(image, Basculer); Basculer(null, EventArgs.Empty); };
+            image.Unloaded += (_, _) => d.RemoveValueChanged(image, Basculer);
+            Basculer(null, EventArgs.Empty);
+            grille.Children.Add(image);
+        }
+        var cadre = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(999), Background = Apparence.Accent, HorizontalAlignment = HorizontalAlignment.Left, Child = grille };
+        cadre.SizeChanged += (_, _) => cadre.Clip = new EllipseGeometry(new Point(cadre.ActualWidth / 2, cadre.ActualHeight / 2), cadre.ActualWidth / 2, cadre.ActualHeight / 2);
+        if (id is not null) AutomationProperties.SetAutomationId(cadre, id);
+        new Effet(() => AutomationProperties.SetName(cadre, nom()));
+        return cadre;
+    }
+
     private static TextBlock WithForeground(TextBlock t, Brush b) { t.Foreground = b; return t; }
 
     /// <summary>Une barre de WPF refuse l'infini et « pas un nombre » (une division par zéro) : elle reste vide.</summary>
@@ -1389,6 +1692,71 @@ public static class UI
             AutomationProperties.SetName(t, $"{n} sur {maximum}");
         });
         return t;
+    }
+
+    private static readonly ControlTemplate boutonEtoile = CreerModeleBoutonEtoile();
+    private static ControlTemplate CreerModeleBoutonEtoile()
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var cadre = new FrameworkElementFactory(typeof(Border));
+        cadre.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        cadre.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        cadre.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        t.VisualTree = cadre;
+        t.Seal();
+        return t;
+    }
+
+    /// <summary>« etoiles note avec modifiable » : chaque étoile est un bouton qui écrit la note choisie, au clic comme au clavier.</summary>
+    public static FrameworkElement Etoiles(Signal note, int maximum = 5, string? id = null)
+    {
+        maximum = Math.Max(1, maximum);
+        var ligne = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        TextElement.SetForeground(ligne, Brushes.Goldenrod);
+        TextElement.SetFontSize(ligne, 16);
+        if (id is not null) AutomationProperties.SetAutomationId(ligne, id);
+        var textes = new TextBlock[maximum];
+        var boutons = new Button[maximum];
+        for (var i = 0; i < maximum; i++)
+        {
+            var choix = (double)(i + 1);
+            var etoile = new TextBlock();
+            var b = new Button { Content = etoile, Template = boutonEtoile, Padding = new Thickness(2, 0, 2, 0), Cursor = Cursors.Hand };
+            if (id is not null) AutomationProperties.SetAutomationId(b, $"{id}-{i + 1}");
+            AutomationProperties.SetName(b, $"{i + 1} sur {maximum}");
+            b.Click += (_, _) => note.Ecrire(choix);
+            textes[i] = etoile;
+            boutons[i] = b;
+            ligne.Children.Add(b);
+        }
+        ligne.PreviewKeyDown += (_, e) =>
+        {
+            var actuel = (int)Math.Round(Math.Clamp(Fini(V.N(note.Valeur)), 0, maximum));
+            var suivant = e.Key switch
+            {
+                Key.Left or Key.Down => Math.Max(1, actuel - 1),
+                Key.Right or Key.Up => Math.Min(maximum, actuel + 1),
+                Key.Home => 1,
+                Key.End => maximum,
+                _ => -1,
+            };
+            if (suivant < 1) return;
+            e.Handled = true;
+            note.Ecrire((double)suivant);
+            boutons[suivant - 1].Focus();
+        };
+        new Effet(() =>
+        {
+            var v = Math.Clamp(Fini(V.N(note.Lire())), 0, maximum);
+            var n = (int)Math.Round(v);
+            for (var i = 0; i < maximum; i++)
+            {
+                textes[i].Text = i < n ? "★" : "☆";
+                AutomationProperties.SetItemStatus(boutons[i], n == i + 1 ? "choisi" : "");
+            }
+            AutomationProperties.SetName(ligne, $"{n} sur {maximum}");
+        });
+        return ligne;
     }
 
     public static FrameworkElement Separateur() => new Separator();
@@ -1622,6 +1990,303 @@ public static class UI
         if (s.Position is not null) resultat.HorizontalAlignment = s.Position.Value;
         else if (s.LargeurMax is not null || s.Pleine) resultat.HorizontalAlignment = s.Pleine ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         return resultat;
+    }
+}
+
+/// <summary>« champ heure » : saisie directe « HH:MM » (flèches Haut/Bas sur l'heure ou les minutes), bouton d'effacement et popup à deux colonnes 00..23 : 00..59.</summary>
+public sealed class ChoixHeureHumalis : ContentControl
+{
+    private static readonly ControlTemplate ModeleCadre = CreerModeleCadre();
+    private static readonly ControlTemplate ModeleBouton = CreerModeleBouton();
+    private static ControlTemplate CreerModeleCadre()
+    {
+        var t = new ControlTemplate(typeof(ChoixHeureHumalis));
+        var cadre = new FrameworkElementFactory(typeof(Border));
+        cadre.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        cadre.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        cadre.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        cadre.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        cadre.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        cadre.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        t.VisualTree = cadre;
+        t.Seal();
+        return t;
+    }
+    private static ControlTemplate CreerModeleBouton()
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var cadre = new FrameworkElementFactory(typeof(Border));
+        cadre.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        cadre.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var contenu = new FrameworkElementFactory(typeof(ContentPresenter));
+        contenu.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        contenu.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        cadre.AppendChild(contenu);
+        t.VisualTree = cadre;
+        t.Seal();
+        return t;
+    }
+
+    public readonly TextBox Saisie;
+    public readonly TextBlock IndiceOrdinaire;
+    public readonly Button BoutonEffacer;
+    public readonly Button BoutonHorloge;
+    public readonly Popup Menu;
+    private readonly ListBox listeHeures, listeMinutes;
+    private bool interne;
+
+    public string Valeur => Saisie.Text;
+
+    public ChoixHeureHumalis(Signal valeur, Action<string> choisir, string? indice, bool nu)
+    {
+        Template = ModeleCadre;
+        Focusable = false;
+        IsTabStop = false;
+        if (nu)
+        {
+            Background = Brushes.Transparent;
+            BorderThickness = new Thickness(0);
+            Padding = new Thickness(0);
+            MinWidth = MinHeight = 0;
+            HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        else
+        {
+            MinWidth = 200;
+            HorizontalAlignment = HorizontalAlignment.Left;
+            Padding = new Thickness(8, 4, 4, 4);
+            BorderThickness = new Thickness(1);
+            BorderBrush = SystemColors.ActiveBorderBrush;
+            Background = SystemColors.WindowBrush;
+        }
+
+        Saisie = new TextBox
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        IndiceOrdinaire = new TextBlock
+        {
+            Text = string.IsNullOrEmpty(indice) ? "HH:MM" : indice,
+            IsHitTestVisible = false,
+            Opacity = 0.55,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = nu ? Visibility.Collapsed : Visibility.Visible,
+        };
+        BoutonEffacer = new Button
+        {
+            Content = "×",
+            Template = ModeleBouton,
+            Padding = new Thickness(4, 0, 4, 0),
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            Visibility = Visibility.Collapsed,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(BoutonEffacer, "Effacer");
+
+        BoutonHorloge = new Button
+        {
+            Content = new TextBlock { Text = "\uE823", FontFamily = Icones.Police, VerticalAlignment = VerticalAlignment.Center },
+            Template = ModeleBouton,
+            Padding = new Thickness(6, 2, 6, 2),
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(BoutonHorloge, "Choisir une heure");
+
+        listeHeures = new ListBox { Width = 60, Height = 200, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        AutomationProperties.SetName(listeHeures, "Heures");
+        foreach (var h in Enumerable.Range(0, 24)) listeHeures.Items.Add(h.ToString("D2", CultureInfo.InvariantCulture));
+
+        listeMinutes = new ListBox { Width = 60, Height = 200, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        AutomationProperties.SetName(listeMinutes, "Minutes");
+        foreach (var m in Enumerable.Range(0, 60)) listeMinutes.Items.Add(m.ToString("D2", CultureInfo.InvariantCulture));
+
+        var deuxPoints = new TextBlock { Text = ":", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) };
+        var colonnes = new StackPanel { Orientation = Orientation.Horizontal };
+        colonnes.Children.Add(listeHeures);
+        colonnes.Children.Add(deuxPoints);
+        colonnes.Children.Add(listeMinutes);
+
+        var panneauMenu = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(6),
+            Child = colonnes,
+        };
+        new Effet(() =>
+        {
+            var sombre = Apparence.Sombre;
+            panneauMenu.Background = Apparence.Pinceau(sombre ? "#202020" : "#FFFFFF");
+            panneauMenu.BorderBrush = Apparence.Pinceau(sombre ? "#454545" : "#D1D1D6");
+            TextElement.SetForeground(panneauMenu, Apparence.Pinceau(sombre ? "#F3F3F3" : "#111111"));
+        });
+
+        Menu = new Popup
+        {
+            AllowsTransparency = true,
+            StaysOpen = false,
+            Placement = PlacementMode.Bottom,
+            PlacementTarget = this,
+            VerticalOffset = 4,
+            Child = panneauMenu,
+        };
+
+        void ActualiserOrnements()
+        {
+            var vide = Saisie.Text.Length == 0;
+            if (!nu) IndiceOrdinaire.Visibility = vide ? Visibility.Visible : Visibility.Collapsed;
+            BoutonEffacer.Visibility = vide ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        static (int H, int M)? LireHeure(string t)
+        {
+            var s = t.Trim();
+            var parts = s.Split(':');
+            if (parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var h) && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var m) && h is >= 0 and < 24 && m is >= 0 and < 60)
+                return (h, m);
+            return null;
+        }
+
+        void AppliquerChoixUtilisateur(string texte)
+        {
+            interne = true;
+            try { Saisie.Text = texte; Saisie.CaretIndex = texte.Length; }
+            finally { interne = false; }
+            ActualiserOrnements();
+            choisir(texte);
+        }
+
+        void OuvrirMenu()
+        {
+            if (!IsEnabled) return;
+            interne = true;
+            try
+            {
+                if (LireHeure(Saisie.Text) is { } hm)
+                {
+                    listeHeures.SelectedIndex = hm.H;
+                    listeMinutes.SelectedIndex = hm.M;
+                    listeHeures.ScrollIntoView(listeHeures.SelectedItem);
+                    listeMinutes.ScrollIntoView(listeMinutes.SelectedItem);
+                }
+                else
+                {
+                    listeHeures.SelectedIndex = -1;
+                    listeMinutes.SelectedIndex = -1;
+                }
+            }
+            finally { interne = false; }
+            Menu.IsOpen = true;
+        }
+
+        BoutonHorloge.Click += (_, _) => { if (Menu.IsOpen) Menu.IsOpen = false; else OuvrirMenu(); };
+        BoutonEffacer.Click += (_, _) => { AppliquerChoixUtilisateur(""); Saisie.Focus(); };
+
+        listeHeures.SelectionChanged += (_, _) =>
+        {
+            if (interne || listeHeures.SelectedIndex < 0) return;
+            var h = listeHeures.SelectedIndex;
+            var m = listeMinutes.SelectedIndex >= 0 ? listeMinutes.SelectedIndex : (LireHeure(Saisie.Text)?.M ?? 0);
+            interne = true;
+            try { if (listeMinutes.SelectedIndex < 0) listeMinutes.SelectedIndex = m; }
+            finally { interne = false; }
+            AppliquerChoixUtilisateur($"{h:D2}:{m:D2}");
+        };
+
+        listeMinutes.SelectionChanged += (_, _) =>
+        {
+            if (interne || listeMinutes.SelectedIndex < 0) return;
+            var m = listeMinutes.SelectedIndex;
+            var h = listeHeures.SelectedIndex >= 0 ? listeHeures.SelectedIndex : (LireHeure(Saisie.Text)?.H ?? DateTime.Now.Hour);
+            interne = true;
+            try { if (listeHeures.SelectedIndex < 0) listeHeures.SelectedIndex = h; }
+            finally { interne = false; }
+            AppliquerChoixUtilisateur($"{h:D2}:{m:D2}");
+            Menu.IsOpen = false;
+            Saisie.Focus();
+        };
+
+        panneauMenu.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Escape or Key.Enter)
+            {
+                e.Handled = true;
+                Menu.IsOpen = false;
+                Saisie.Focus();
+            }
+        };
+
+        Saisie.TextChanged += (_, _) =>
+        {
+            ActualiserOrnements();
+            if (interne) return;
+            if (Saisie.Text.Length == 0 || LireHeure(Saisie.Text) is not null) choisir(Saisie.Text.Trim());
+            else valeur.Ecrire(Saisie.Text);
+        };
+
+        Saisie.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F4 || (e.Key == Key.Down && (Keyboard.Modifiers & ModifierKeys.Alt) != 0))
+            {
+                e.Handled = true;
+                OuvrirMenu();
+                return;
+            }
+            if (e.Key is not (Key.Up or Key.Down)) return;
+            e.Handled = true;
+            var delta = e.Key == Key.Up ? 1 : -1;
+            var (h, m) = LireHeure(Saisie.Text) ?? (DateTime.Now.Hour, 0);
+            var deuxPts = Saisie.Text.IndexOf(':');
+            var surMinutes = deuxPts >= 0 && Saisie.CaretIndex > deuxPts;
+            if (surMinutes) m = (m + delta + 60) % 60;
+            else h = (h + delta + 24) % 24;
+            var nouveau = $"{h:D2}:{m:D2}";
+            interne = true;
+            try
+            {
+                Saisie.Text = nouveau;
+                Saisie.Select(surMinutes ? 3 : 0, 2);
+            }
+            finally { interne = false; }
+            ActualiserOrnements();
+            choisir(nouveau);
+        };
+
+        new Effet(() =>
+        {
+            var v = V.T(valeur.Lire());
+            if (Saisie.Text == v) { ActualiserOrnements(); return; }
+            interne = true;
+            try { Saisie.Text = v; }
+            finally { interne = false; }
+            ActualiserOrnements();
+        });
+
+        var zoneTexte = new Grid();
+        zoneTexte.Children.Add(IndiceOrdinaire);
+        zoneTexte.Children.Add(Saisie);
+
+        var grille = new DockPanel();
+        DockPanel.SetDock(BoutonHorloge, Dock.Right);
+        DockPanel.SetDock(BoutonEffacer, Dock.Right);
+        grille.Children.Add(BoutonHorloge);
+        grille.Children.Add(BoutonEffacer);
+        grille.Children.Add(zoneTexte);
+        grille.Children.Add(Menu);
+        Content = grille;
+    }
+
+    public void PoserTexte(string v)
+    {
+        interne = true;
+        try { Saisie.Text = v; }
+        finally { interne = false; }
     }
 }
 `;

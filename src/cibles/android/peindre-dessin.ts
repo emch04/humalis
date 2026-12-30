@@ -1,4 +1,57 @@
 /** « dessinee pour » sur Android : les styles, les fonds, les bords, les ombres et les dessins (PeindreDessin.kt), peints par Compose. */
+import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
+import { chaineKotlin } from './noms.js';
+
+/** Lit un fichier SVG complet en un dessin vectoriel du projet grâce au lecteur commun (src/icones-svg.ts). */
+export function lireSvgComplet(nom: string, svg: string): IconeDessinee | undefined {
+  const entete = /<svg\b([^>]*)>/i.exec(svg);
+  if (!entete) return undefined;
+  let attrs = entete[1] ?? '';
+  let interieur = svg.slice(entete.index + entete[0].length).replace(/<\/svg>\s*$/i, '');
+  const vb = /\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+  const boite = (vb?.[1] ?? vb?.[2])?.trim().split(/[\s,]+/).map(Number);
+  if (boite && boite.length === 4 && boite.every((v) => Number.isFinite(v)) && boite[2]! > 0 && boite[3]! > 0) {
+    if (boite[0] !== 0 || boite[1] !== 0) {
+      interieur = `<g transform="translate(${-boite[0]!} ${-boite[1]!})">${interieur}</g>`;
+      attrs = attrs.replace(/\bviewBox\s*=\s*(?:"[^"]*"|'[^']*')/i, `viewBox="0 0 ${boite[2]} ${boite[3]}"`);
+    }
+  } else {
+    const dim = (cle: string) => {
+      const m = new RegExp(`\\b${cle}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(attrs);
+      const brut = (m?.[1] ?? m?.[2] ?? '').trim();
+      if (!brut || brut.endsWith('%')) return undefined;
+      const n = parseFloat(brut);
+      return Number.isFinite(n) && n > 0 ? n : undefined;
+    };
+    const l = dim('width'), h = dim('height');
+    const w = l ?? h ?? 24, he = h ?? l ?? 24;
+    attrs += ` viewBox="0 0 ${w} ${he}"`;
+  }
+  const lu = lireIconesSvg(`<svg><symbol id="svg" ${attrs}>${interieur}</symbol></svg>`)[0];
+  return lu ? { ...lu, nom } : undefined;
+}
+
+/** La table des images SVG locales précompilées par src/icones-svg.ts, disponible dans toutes les pages Android. */
+export function dessinsSvgProjetKt(dessins: IconeDessinee[]): string {
+  const json = (i: IconeDessinee) =>
+    chaineKotlin(
+      JSON.stringify({
+        largeur: i.largeur,
+        hauteur: i.hauteur,
+        traces: i.traces.map(({ anim: _a, ...t }) => t),
+        ...(i.cadrage ? { cadrage: i.cadrage } : {}),
+        ...(i.alignement ? { alignement: i.alignement } : {}),
+      }),
+    );
+  return `
+/** Les images SVG locales du projet, lues à la compilation. */
+object DessinsSvgProjet {
+${dessins.map((i, n) => `    private fun svg${n}() = IconeDessin(${json(i)})`).join('\n')}
+    val table: Map<String, IconeDessin> by lazy { mapOf(${dessins.map((i, n) => `${chaineKotlin(i.nom)} to svg${n}()`).join(', ')}) }
+}
+`;
+}
+
 export const PEINDRE_DESSIN_KT = String.raw`// Produit par Humalis : ce que le CSS d'une page « dessinee pour » peint, avec Compose.
 package PAQUET
 
@@ -308,7 +361,7 @@ object PeintreDessin {
         ombres(s, r, x.z)
         val forme = chemin(forme(r, s.coins, x.z))
         val masque = s.masque?.let { IconesDessinees.masques.getOrNull(it) }
-        if (masque != null) masque.peindre(this, r, s.fonds.firstOrNull { it.c != null }?.c ?: s.encre)
+        if (masque != null) masque.peindre(this, s.placeIcone?.takeIf { s.iconeFond == null }?.cadre(Size(masque.largeur, masque.hauteur), r, x) ?: r, s.fonds.firstOrNull { it.c != null }?.c ?: s.encre)
         else {
             val voile = s.voile?.let { degrade(it, r, x.z) }
             if (voile != null) drawIntoCanvas { c ->
@@ -432,83 +485,109 @@ internal class FormeDessin(private val s: StyleDessine, private val x: ContexteD
     override fun equals(other: Any?) = other is FormeDessin && other.s === s && other.x == x
     override fun hashCode() = 31 * System.identityHashCode(s) + x.hashCode()
 }
+`;
 
-/** Un dessin du projet (un SVG lu à la compilation) : ses tracés, dans leurs unités. */
+export const ICONE_DESSIN_KT = String.raw`
+/** Un dessin vectoriel SVG (lu à la compilation ou à l'exécution) : ses tracés, dans leurs unités. */
 class IconeDessin(json: String) {
-    private class Trace(val forme: android.graphics.Path, val plein: JSONObject?, val trait: JSONObject?, val opacite: Double)
-    private val j = JSONObject(json)
+    private class Trace(val forme: android.graphics.Path, val plein: org.json.JSONObject?, val trait: org.json.JSONObject?, val opacite: Double)
+    private val j = org.json.JSONObject(json)
     val largeur = j.optDouble("largeur", 24.0).toFloat()
     val hauteur = j.optDouble("hauteur", 24.0).toFloat()
-    private val cadrage = j.mot("cadrage")
-    private val range = j.optJSONArray("alignement")?.nombres() ?: doubleArrayOf(0.5, 0.5)
+    private val cadrage = jMot(j, "cadrage")
+    private val range = j.optJSONArray("alignement")?.let(::jNombres) ?: doubleArrayOf(0.5, 0.5)
     private val traces: List<Trace> by lazy {
-        (j.optJSONArray("traces") ?: JSONArray()).objets().map { t ->
-            val forme = chemin(t.mot("commandes") ?: "", t.optJSONArray("valeurs")?.nombres() ?: DoubleArray(0))
-            val echelle = t.optJSONArray("echelle")?.nombres()
-            val deplace = t.optJSONArray("translation")?.nombres()
-            val tourne = t.nombre("rotation")
+        jObjets(j.optJSONArray("traces")).map { t ->
+            val forme = chemin(jMot(t, "commandes") ?: "", t.optJSONArray("valeurs")?.let(::jNombres) ?: DoubleArray(0))
+            val echelle = t.optJSONArray("echelle")?.let(::jNombres)
+            val deplace = t.optJSONArray("translation")?.let(::jNombres)
+            val tourne = jNombre(t, "rotation")
             if (echelle != null || deplace != null || tourne != null) forme.transform(android.graphics.Matrix().apply {
                 setScale((echelle?.get(0) ?: 1.0).toFloat(), (echelle?.get(1) ?: 1.0).toFloat())
                 postRotate((tourne ?: 0.0).toFloat())
                 postTranslate((deplace?.get(0) ?: 0.0).toFloat(), (deplace?.get(1) ?: 0.0).toFloat())
             })
-            Trace(forme, t.optJSONObject("remplissage"), t.optJSONObject("trait"), t.nombre("op") ?: 1.0)
+            Trace(forme, t.optJSONObject("remplissage"), t.optJSONObject("trait"), jNombre(t, "op") ?: 1.0)
         }
     }
 
     private fun chemin(commandes: String, v: DoubleArray): android.graphics.Path {
         var i = 0
-        fun n() = v[i++].toFloat()
+        fun n() = if (i < v.size) v[i++].toFloat() else 0f
         return android.graphics.Path().apply { for (c in commandes) when (c) { 'M' -> moveTo(n(), n()); 'L' -> lineTo(n(), n()); 'C' -> cubicTo(n(), n(), n(), n(), n(), n()); else -> close() } }
     }
 
-    /** Peint dans ce cadre, à la couleur du texte là où le SVG dit « currentColor ». */
-    fun peindre(d: DrawScope, r: Rect, encre: Color) {
-        if (r.width <= 0 || r.height <= 0) return
-        val x = r.width / largeur
-        val y = r.height / hauteur
-        val e = if (cadrage == "couvre") max(x, y) else min(x, y)
+    /** Peint sur une toile Android, à la couleur du texte là où le SVG dit « currentColor ». */
+    fun peindreSurToile(c: android.graphics.Canvas, gauche: Float, haut: Float, droite: Float, bas: Float, encre: Color) {
+        val large = droite - gauche
+        val haute = bas - haut
+        if (large <= 0f || haute <= 0f || largeur <= 0f || hauteur <= 0f) return
+        val x = large / largeur
+        val y = haute / hauteur
+        val e = if (cadrage == "couvre") kotlin.math.max(x, y) else kotlin.math.min(x, y)
         val etire = cadrage == "etire"
         val ex = if (etire) x else e
         val ey = if (etire) y else e
-        val dx = if (etire) 0f else ((r.width - largeur * e) * range[0]).toFloat()
-        val dy = if (etire) 0f else ((r.height - hauteur * e) * range[1]).toFloat()
-        d.drawIntoCanvas { toile ->
-            val c = toile.nativeCanvas
-            c.save()
-            c.clipRect(r.left, r.top, r.right, r.bottom)
-            c.translate(r.left + dx, r.top + dy)
-            c.scale(ex, ey)
-            for (t in traces) {
-                if (t.opacite <= 0) continue
-                t.plein?.let { c.drawPath(t.forme, pinceau(it, encre, t.opacite)) }
-                t.trait?.let { s ->
-                    val k = if (s.vrai("fixe")) 1 / max(0.001f, min(ex, ey)) else 1f
-                    val p = pinceau(s, encre, t.opacite)
-                    p.style = android.graphics.Paint.Style.STROKE
-                    p.strokeWidth = (s.optDouble("epaisseur", 1.0) * k).toFloat()
-                    p.strokeCap = when (s.mot("bout")) { "butt" -> android.graphics.Paint.Cap.BUTT; "square" -> android.graphics.Paint.Cap.SQUARE; else -> android.graphics.Paint.Cap.ROUND }
-                    p.strokeJoin = when (s.mot("jointure")) { "miter" -> android.graphics.Paint.Join.MITER; "bevel" -> android.graphics.Paint.Join.BEVEL; else -> android.graphics.Paint.Join.ROUND }
-                    s.optJSONArray("tirets")?.nombres()?.takeIf { it.isNotEmpty() && it.any { n -> n > 0 } }?.let { l ->
-                        // Un nombre impair de tirets se répète, comme en SVG.
-                        val tirets = if (l.size % 2 == 0) l else l + l
-                        p.pathEffect = android.graphics.DashPathEffect(FloatArray(tirets.size) { (tirets[it] * k).toFloat() }, ((s.nombre("decalage") ?: 0.0) * k).toFloat())
-                    }
-                    if (p.strokeWidth > 0) c.drawPath(t.forme, p)
+        val dx = if (etire) 0f else ((large - largeur * e) * range[0]).toFloat()
+        val dy = if (etire) 0f else ((haute - hauteur * e) * range[1]).toFloat()
+        c.save()
+        c.clipRect(gauche, haut, droite, bas)
+        c.translate(gauche + dx, haut + dy)
+        c.scale(ex, ey)
+        for (t in traces) {
+            if (t.opacite <= 0) continue
+            t.plein?.let { c.drawPath(t.forme, pinceau(it, encre, t.opacite)) }
+            t.trait?.let { s ->
+                val k = if (s.opt("fixe") == true) 1f / kotlin.math.max(0.001f, kotlin.math.min(ex, ey)) else 1f
+                val p = pinceau(s, encre, t.opacite)
+                p.style = android.graphics.Paint.Style.STROKE
+                p.strokeWidth = (s.optDouble("epaisseur", 1.0) * k).toFloat()
+                p.strokeCap = when (jMot(s, "bout")) { "butt" -> android.graphics.Paint.Cap.BUTT; "square" -> android.graphics.Paint.Cap.SQUARE; else -> android.graphics.Paint.Cap.ROUND }
+                p.strokeJoin = when (jMot(s, "jointure")) { "miter" -> android.graphics.Paint.Join.MITER; "bevel" -> android.graphics.Paint.Join.BEVEL; else -> android.graphics.Paint.Join.ROUND }
+                s.optJSONArray("tirets")?.let(::jNombres)?.takeIf { it.isNotEmpty() && it.any { n -> n > 0 } }?.let { l ->
+                    val tirets = if (l.size % 2 == 0) l else l + l
+                    p.pathEffect = android.graphics.DashPathEffect(FloatArray(tirets.size) { (tirets[it] * k).toFloat() }, ((jNombre(s, "decalage") ?: 0.0) * k).toFloat())
                 }
+                if (p.strokeWidth > 0) c.drawPath(t.forme, p)
             }
-            c.restore()
+        }
+        c.restore()
+    }
+
+    /** Peint dans ce cadre Compose, à la couleur du texte là où le SVG dit « currentColor ». */
+    fun peindre(d: androidx.compose.ui.graphics.drawscope.DrawScope, r: androidx.compose.ui.geometry.Rect, encre: Color) {
+        if (r.width <= 0 || r.height <= 0) return
+        d.drawIntoCanvas { toile -> peindreSurToile(toile.nativeCanvas, r.left, r.top, r.right, r.bottom, encre) }
+    }
+
+    /** Un peintre vectoriel Compose aux proportions du SVG, pour « ImageHumalis ». */
+    fun enPeintre(encre: Color): androidx.compose.ui.graphics.painter.Painter = object : androidx.compose.ui.graphics.painter.Painter() {
+        override val intrinsicSize = androidx.compose.ui.geometry.Size(kotlin.math.max(1f, largeur), kotlin.math.max(1f, hauteur))
+        override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+            peindre(this, androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), encre)
         }
     }
 
-    private fun pinceau(j: JSONObject, encre: Color, opacite: Double): android.graphics.Paint {
+    /** Rend une image matricielle nette quand un fond CSS en attend une. */
+    fun enBitmap(maxCote: Int = 1024, encre: Color = Color.Black): Bitmap? {
+        if (largeur <= 0f || hauteur <= 0f) return null
+        val grand = kotlin.math.max(largeur, hauteur)
+        val echelle = if (grand < 256f) 512f / grand else kotlin.math.min(maxCote / grand, 2f)
+        val l = kotlin.math.max(1, kotlin.math.min(maxCote, (largeur * echelle).toInt()))
+        val h = kotlin.math.max(1, kotlin.math.min(maxCote, (hauteur * echelle).toInt()))
+        val image = Bitmap.createBitmap(l, h, Bitmap.Config.ARGB_8888)
+        peindreSurToile(android.graphics.Canvas(image), 0f, 0f, l.toFloat(), h.toFloat(), encre)
+        return image
+    }
+
+    private fun pinceau(j: org.json.JSONObject, encre: Color, opacite: Double): android.graphics.Paint {
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        val part = (opacite * (j.nombre("opacite") ?: 1.0)).coerceIn(0.0, 1.0).toFloat()
+        val part = (opacite * (jNombre(j, "opacite") ?: 1.0)).coerceIn(0.0, 1.0).toFloat()
         val l = j.optJSONObject("degrade")
         val r = j.optJSONObject("radial")
-        val arrets = (l ?: r)?.optJSONArray("arrets")?.objets()?.map { (couleurDessin(it.opt("c")) ?: Color.Transparent) to (it.nombre("p") ?: 0.0).toFloat() }
-        if (arrets.isNullOrEmpty()) {
-            val c = couleurDessin(j.opt("couleur")) ?: encre
+        val arrets = jObjets((l ?: r)?.optJSONArray("arrets")).map { (jCouleur(it.opt("c")) ?: Color.Transparent) to (jNombre(it, "p") ?: 0.0).toFloat() }
+        if (arrets.isEmpty()) {
+            val c = jCouleur(j.opt("couleur")) ?: encre
             p.color = c.copy(alpha = c.alpha * part).toArgb()
             return p
         }
@@ -516,12 +595,483 @@ class IconeDessin(json: String) {
         val couleurs = IntArray(deux.size) { deux[it].first.toArgb() }
         val places = FloatArray(deux.size) { deux[it].second }
         p.shader = if (l != null) {
-            val de = l.optJSONArray("de")?.nombres() ?: DoubleArray(2)
-            val a = l.optJSONArray("a")?.nombres() ?: DoubleArray(2)
+            val de = l.optJSONArray("de")?.let(::jNombres) ?: DoubleArray(2)
+            val a = l.optJSONArray("a")?.let(::jNombres) ?: DoubleArray(2)
             android.graphics.LinearGradient(de[0].toFloat(), de[1].toFloat(), a[0].toFloat(), a[1].toFloat(), couleurs, places, android.graphics.Shader.TileMode.CLAMP)
-        } else android.graphics.RadialGradient(r!!.optDouble("cx").toFloat(), r.optDouble("cy").toFloat(), max(0.01, r.optDouble("r")).toFloat(), couleurs, places, android.graphics.Shader.TileMode.CLAMP)
-        p.alpha = (part * 255).roundToInt()
+        } else android.graphics.RadialGradient(r!!.optDouble("cx").toFloat(), r.optDouble("cy").toFloat(), kotlin.math.max(0.01, r.optDouble("r")).toFloat(), couleurs, places, android.graphics.Shader.TileMode.CLAMP)
+        p.alpha = kotlin.math.round(part * 255).toInt()
         return p
     }
+
+    companion object {
+        private fun jMot(o: org.json.JSONObject, nom: String): String? = o.opt(nom) as? String
+        private fun jNombre(o: org.json.JSONObject, nom: String): Double? = (o.opt(nom) as? Number)?.toDouble()
+        private fun jNombres(a: org.json.JSONArray): DoubleArray = DoubleArray(a.length()) { (a.opt(it) as? Number)?.toDouble() ?: 0.0 }
+        private fun jObjets(a: org.json.JSONArray?): List<org.json.JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+        private fun jCouleur(lu: Any?): Color? {
+            val c = lu as? org.json.JSONArray ?: return null
+            fun n(i: Int) = c.optDouble(i, if (i == 3) 1.0 else 0.0).toFloat().coerceIn(0f, 1f)
+            return Color(n(0), n(1), n(2), n(3))
+        }
+
+        /** Lit un document SVG à l'exécution (fichier, adresse distante ou data:image/svg+xml) dans le format d'IconeDessin. */
+        fun depuisSvg(texteSvg: String): IconeDessin? = jsonDepuisSvgHumalis(texteSvg)?.let(::IconeDessin)
+    }
 }
+
+// ─── Lecture SVG dynamique ───
+
+private class NoeudSvgDyn(val tag: String, val attrs: Map<String, String>, val parent: NoeudSvgDyn? = null, val texte: String? = null) {
+    val enfants = ArrayList<NoeudSvgDyn>()
+}
+
+private val COULEURS_NOMMEES_SVG = mapOf(
+    "white" to doubleArrayOf(1.0, 1.0, 1.0, 1.0), "black" to doubleArrayOf(0.0, 0.0, 0.0, 1.0),
+    "transparent" to doubleArrayOf(0.0, 0.0, 0.0, 0.0), "none" to doubleArrayOf(0.0, 0.0, 0.0, 0.0),
+    "red" to doubleArrayOf(1.0, 0.0, 0.0, 1.0), "blue" to doubleArrayOf(0.0, 0.0, 1.0, 1.0),
+    "green" to doubleArrayOf(0.0, 0.5, 0.0, 1.0), "lime" to doubleArrayOf(0.0, 1.0, 0.0, 1.0),
+    "yellow" to doubleArrayOf(1.0, 1.0, 0.0, 1.0), "orange" to doubleArrayOf(1.0, 0.647, 0.0, 1.0),
+    "purple" to doubleArrayOf(0.5, 0.0, 0.5, 1.0), "gray" to doubleArrayOf(0.5, 0.5, 0.5, 1.0),
+    "grey" to doubleArrayOf(0.5, 0.5, 0.5, 1.0), "silver" to doubleArrayOf(0.753, 0.753, 0.753, 1.0),
+    "cyan" to doubleArrayOf(0.0, 1.0, 1.0, 1.0), "aqua" to doubleArrayOf(0.0, 1.0, 1.0, 1.0),
+    "magenta" to doubleArrayOf(1.0, 0.0, 1.0, 1.0), "fuchsia" to doubleArrayOf(1.0, 0.0, 1.0, 1.0),
+    "navy" to doubleArrayOf(0.0, 0.0, 0.5, 1.0), "teal" to doubleArrayOf(0.0, 0.5, 0.5, 1.0),
+    "olive" to doubleArrayOf(0.5, 0.5, 0.0, 1.0), "maroon" to doubleArrayOf(0.5, 0.0, 0.0, 1.0),
+    "gold" to doubleArrayOf(1.0, 0.843, 0.0, 1.0), "pink" to doubleArrayOf(1.0, 0.753, 0.796, 1.0),
+    "coral" to doubleArrayOf(1.0, 0.498, 0.314, 1.0), "crimson" to doubleArrayOf(0.863, 0.078, 0.235, 1.0),
+    "indigo" to doubleArrayOf(0.294, 0.0, 0.51, 1.0), "violet" to doubleArrayOf(0.933, 0.51, 0.933, 1.0),
+    "turquoise" to doubleArrayOf(0.251, 0.878, 0.816, 1.0), "steelblue" to doubleArrayOf(0.275, 0.51, 0.706, 1.0),
+    "skyblue" to doubleArrayOf(0.529, 0.808, 0.922, 1.0), "tomato" to doubleArrayOf(1.0, 0.388, 0.278, 1.0),
+)
+
+private fun couleurSvgDyn(v: String?, opacite: Double = 1.0): org.json.JSONArray? {
+    if (v == null) return null
+    val t = v.trim().lowercase(java.util.Locale.ROOT)
+    if (t.isEmpty() || t == "currentcolor" || t == "none") return null
+    var c = COULEURS_NOMMEES_SVG[t]?.copyOf()
+    if (c == null && t.startsWith("#")) {
+        val hex = t.substring(1)
+        if (hex.all { it in '0'..'9' || it in 'a'..'f' } && (hex.length in listOf(3, 4, 6, 8))) {
+            val x = if (hex.length <= 4) hex.map { "" + it + it }.joinToString("") else hex
+            c = doubleArrayOf(
+                x.substring(0, 2).toInt(16) / 255.0,
+                x.substring(2, 4).toInt(16) / 255.0,
+                x.substring(4, 6).toInt(16) / 255.0,
+                if (x.length == 8) x.substring(6, 8).toInt(16) / 255.0 else 1.0,
+            )
+        }
+    }
+    if (c == null && (t.startsWith("rgb(") || t.startsWith("rgba(")) && t.endsWith(")")) {
+        val ps = t.substring(t.indexOf('(') + 1, t.length - 1).split(Regex("[\\s,/]+")).filter { it.isNotEmpty() }
+        if (ps.size >= 3) {
+            fun comp(s: String) = if (s.endsWith("%")) (s.dropLast(1).toDoubleOrNull() ?: 0.0) * 2.55 else (s.toDoubleOrNull() ?: 0.0)
+            val a = if (ps.size >= 4) { val s = ps[3]; if (s.endsWith("%")) (s.dropLast(1).toDoubleOrNull() ?: 100.0) / 100.0 else (s.toDoubleOrNull() ?: 1.0) } else 1.0
+            c = doubleArrayOf((comp(ps[0]) / 255.0).coerceIn(0.0, 1.0), (comp(ps[1]) / 255.0).coerceIn(0.0, 1.0), (comp(ps[2]) / 255.0).coerceIn(0.0, 1.0), a.coerceIn(0.0, 1.0))
+        }
+    }
+    return c?.let { org.json.JSONArray().put(it[0]).put(it[1]).put(it[2]).put((it[3] * opacite).coerceIn(0.0, 1.0)) }
+}
+
+private fun lireAttributsSvgDyn(source: String): Map<String, String> {
+    val attrs = LinkedHashMap<String, String>()
+    for (m in Regex("([\\w:.-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')").findAll(source)) {
+        val cle = m.groupValues[1].let { if (it.equals("viewbox", ignoreCase = true)) "viewBox" else if (it.equals("preserveaspectratio", ignoreCase = true)) "preserveAspectRatio" else it }
+        attrs[cle] = if (m.groups[2] != null) m.groupValues[2] else m.groupValues[3]
+    }
+    return attrs
+}
+
+private fun composerMatriceSvg(m: DoubleArray, n: DoubleArray) = doubleArrayOf(
+    m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+)
+
+private fun lireTransfoSvgDyn(v: String?): DoubleArray {
+    val id = doubleArrayOf(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    if (v.isNullOrBlank() || v.trim().equals("none", ignoreCase = true)) return id
+    var m = id
+    fun ang(s: String): Double = when {
+        s.endsWith("rad") -> (s.dropLast(3).toDoubleOrNull() ?: 0.0) * 180.0 / Math.PI
+        s.endsWith("turn") -> (s.dropLast(4).toDoubleOrNull() ?: 0.0) * 360.0
+        s.endsWith("deg") -> s.dropLast(3).toDoubleOrNull() ?: 0.0
+        else -> s.toDoubleOrNull() ?: 0.0
+    }
+    fun num(s: String?): Double = Regex("^[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?").find(s?.trim() ?: "")?.value?.toDoubleOrNull() ?: 0.0
+    for (f in Regex("([a-zA-Z0-9]+)\\s*\\(([^)]*)\\)").findAll(v)) {
+        val a = f.groupValues[2].trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        val n = when (f.groupValues[1].lowercase(java.util.Locale.ROOT)) {
+            "translate" -> doubleArrayOf(1.0, 0.0, 0.0, 1.0, num(a.getOrNull(0)), num(a.getOrNull(1)))
+            "translatex" -> doubleArrayOf(1.0, 0.0, 0.0, 1.0, num(a.getOrNull(0)), 0.0)
+            "translatey" -> doubleArrayOf(1.0, 0.0, 0.0, 1.0, 0.0, num(a.getOrNull(0)))
+            "scale" -> { val sx = a.getOrNull(0)?.let(::num) ?: 1.0; val sy = if (a.size >= 2) num(a[1]) else sx; doubleArrayOf(sx, 0.0, 0.0, sy, 0.0, 0.0) }
+            "scalex" -> doubleArrayOf(a.getOrNull(0)?.let(::num) ?: 1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+            "scaley" -> doubleArrayOf(1.0, 0.0, 0.0, a.getOrNull(0)?.let(::num) ?: 1.0, 0.0, 0.0)
+            "rotate" -> {
+                val r = ang(a.getOrNull(0) ?: "0") * Math.PI / 180.0
+                val co = kotlin.math.cos(r); val si = kotlin.math.sin(r)
+                val rot = doubleArrayOf(co, si, -si, co, 0.0, 0.0)
+                if (a.size >= 3) {
+                    val cx = num(a[1]); val cy = num(a[2])
+                    composerMatriceSvg(composerMatriceSvg(doubleArrayOf(1.0, 0.0, 0.0, 1.0, cx, cy), rot), doubleArrayOf(1.0, 0.0, 0.0, 1.0, -cx, -cy))
+                } else rot
+            }
+            "skewx" -> doubleArrayOf(1.0, 0.0, kotlin.math.tan(ang(a.getOrNull(0) ?: "0") * Math.PI / 180.0), 1.0, 0.0, 0.0)
+            "skewy" -> doubleArrayOf(1.0, kotlin.math.tan(ang(a.getOrNull(0) ?: "0") * Math.PI / 180.0), 0.0, 1.0, 0.0, 0.0)
+            "matrix" -> if (a.size >= 6) DoubleArray(6) { num(a[it]) } else id
+            else -> id
+        }
+        m = composerMatriceSvg(m, n)
+    }
+    return m
+}
+
+private fun arcEnCourbesSvgDyn(x0: Double, y0: Double, rxLu: Double, ryLu: Double, angle: Double, grand: Boolean, sens: Boolean, x: Double, y: Double): List<DoubleArray> {
+    if (rxLu == 0.0 || ryLu == 0.0) return listOf(doubleArrayOf(x0, y0, x, y, x, y))
+    var rx = kotlin.math.abs(rxLu); var ry = kotlin.math.abs(ryLu)
+    val phi = angle * Math.PI / 180.0
+    val c = kotlin.math.cos(phi); val s = kotlin.math.sin(phi)
+    val dx = (x0 - x) / 2.0; val dy = (y0 - y) / 2.0
+    val xp = c * dx + s * dy; val yp = -s * dx + c * dy
+    val lambda = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry)
+    if (lambda > 1.0) { val k = kotlin.math.sqrt(lambda); rx *= k; ry *= k }
+    val num = rx * rx * ry * ry - rx * rx * yp * yp - ry * ry * xp * xp
+    val den = rx * rx * yp * yp + ry * ry * xp * xp
+    val k = (if (grand == sens) -1.0 else 1.0) * (if (den <= 0.0) 0.0 else kotlin.math.sqrt(kotlin.math.max(0.0, num / den)))
+    val cxp = k * rx * yp / ry; val cyp = -k * ry * xp / rx
+    val cx = c * cxp - s * cyp + (x0 + x) / 2.0; val cy = s * cxp + c * cyp + (y0 + y) / 2.0
+    val t1 = kotlin.math.atan2((yp - cyp) / ry, (xp - cxp) / rx)
+    var dt = kotlin.math.atan2((-yp - cyp) / ry, (-xp - cxp) / rx) - t1
+    if (sens && dt < 0.0) dt += 2.0 * Math.PI
+    if (!sens && dt > 0.0) dt -= 2.0 * Math.PI
+    val n = kotlin.math.max(1, kotlin.math.ceil(kotlin.math.abs(dt) / (Math.PI / 2.0)).toInt())
+    val pas = dt / n
+    val t = (4.0 / 3.0) * kotlin.math.tan(pas / 4.0)
+    fun ptX(a: Double, b: Double) = c * rx * a - s * ry * b + cx
+    fun ptY(a: Double, b: Double) = s * rx * a + c * ry * b + cy
+    return (0 until n).map { i ->
+        val a = t1 + i * pas; val b = a + pas
+        val ca = kotlin.math.cos(a); val sa = kotlin.math.sin(a)
+        val cb = kotlin.math.cos(b); val sb = kotlin.math.sin(b)
+        doubleArrayOf(ptX(ca - t * sa, sa + t * ca), ptY(ca - t * sa, sa + t * ca), ptX(cb + t * sb, sb - t * cb), ptY(cb + t * sb, sb - t * cb), ptX(cb, sb), ptY(cb, sb))
+    }
+}
+
+private fun lireCheminSvgDyn(d: String): Pair<String, DoubleArray> {
+    val jetons = Regex("[a-zA-Z]|[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?").findAll(d).map { it.value }.toMutableList()
+    var i = 0
+    val commandes = StringBuilder()
+    val valeurs = ArrayList<Double>()
+    var x = 0.0; var y = 0.0; var departX = 0.0; var departY = 0.0; var ctrlX = 0.0; var ctrlY = 0.0
+    var cmd = ""; var prec = ""
+    fun nb(): Double = if (i < jetons.size) jetons[i++].toDoubleOrNull() ?: 0.0 else 0.0
+    fun drap(): Boolean {
+        if (i >= jetons.size) return false
+        val j = jetons[i]
+        if (j == "0" || j == "1") { i++; return j == "1" }
+        val v = j.startsWith("1")
+        val reste = j.drop(1)
+        if (reste.isEmpty()) i++ else jetons[i] = reste
+        return v
+    }
+    fun courbe(a: Double, b: Double, c: Double, e: Double, f: Double, g: Double) {
+        commandes.append('C'); valeurs.add(a); valeurs.add(b); valeurs.add(c); valeurs.add(e); valeurs.add(f); valeurs.add(g)
+        ctrlX = c; ctrlY = e; x = f; y = g
+    }
+    while (i < jetons.size) {
+        if (jetons[i].length == 1 && jetons[i][0].isLetter()) cmd = jetons[i++]
+        else if (cmd.isEmpty()) { i++; continue }
+        val rel = cmd == cmd.lowercase(java.util.Locale.ROOT)
+        val ox = if (rel) x else 0.0
+        val oy = if (rel) y else 0.0
+        when (cmd.uppercase(java.util.Locale.ROOT)) {
+            "M" -> { x = ox + nb(); y = oy + nb(); departX = x; departY = y; commandes.append('M'); valeurs.add(x); valeurs.add(y); cmd = if (rel) "l" else "L"; prec = "M"; continue }
+            "L" -> { x = ox + nb(); y = oy + nb(); commandes.append('L'); valeurs.add(x); valeurs.add(y) }
+            "H" -> { x = ox + nb(); commandes.append('L'); valeurs.add(x); valeurs.add(y) }
+            "V" -> { y = oy + nb(); commandes.append('L'); valeurs.add(x); valeurs.add(y) }
+            "C" -> courbe(ox + nb(), oy + nb(), ox + nb(), oy + nb(), ox + nb(), oy + nb())
+            "S" -> {
+                val a = if (prec == "C" || prec == "S") 2 * x - ctrlX else x
+                val b = if (prec == "C" || prec == "S") 2 * y - ctrlY else y
+                courbe(a, b, ox + nb(), oy + nb(), ox + nb(), oy + nb())
+            }
+            "Q", "T" -> {
+                val qx: Double; val qy: Double
+                if (cmd.uppercase(java.util.Locale.ROOT) == "Q") { qx = ox + nb(); qy = oy + nb() }
+                else { qx = if (prec == "Q" || prec == "T") 2 * x - ctrlX else x; qy = if (prec == "Q" || prec == "T") 2 * y - ctrlY else y }
+                val f = ox + nb(); val g = oy + nb()
+                val x0 = x; val y0 = y
+                courbe(x0 + (2.0 / 3.0) * (qx - x0), y0 + (2.0 / 3.0) * (qy - y0), f + (2.0 / 3.0) * (qx - f), g + (2.0 / 3.0) * (qy - g), f, g)
+                ctrlX = qx; ctrlY = qy
+            }
+            "A" -> {
+                val rx = nb(); val ry = nb(); val ang = nb(); val grand = drap(); val sens = drap(); val f = ox + nb(); val g = oy + nb()
+                for (c in arcEnCourbesSvgDyn(x, y, rx, ry, ang, grand, sens, f, g)) courbe(c[0], c[1], c[2], c[3], c[4], c[5])
+            }
+            "Z" -> { commandes.append('Z'); x = departX; y = departY }
+            else -> i++
+        }
+        prec = cmd.uppercase(java.util.Locale.ROOT)
+    }
+    return commandes.toString() to DoubleArray(valeurs.size) { valeurs[it] }
+}
+
+private fun cheminFormeSvgDyn(tag: String, attrs: Map<String, String>): String? {
+    fun n(cle: String, def: Double = 0.0) = Regex("^[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?").find(attrs[cle]?.trim() ?: "")?.value?.toDoubleOrNull() ?: def
+    return when (tag) {
+        "path" -> attrs["d"]
+        "circle" -> { val r = n("r"); if (r <= 0.0) null else { val cx = n("cx"); val cy = n("cy"); "M" + (cx - r) + " " + cy + "A" + r + " " + r + " 0 1 0 " + (cx + r) + " " + cy + "A" + r + " " + r + " 0 1 0 " + (cx - r) + " " + cy + "Z" } }
+        "ellipse" -> { val rx = n("rx"); val ry = n("ry"); if (rx <= 0.0 || ry <= 0.0) null else { val cx = n("cx"); val cy = n("cy"); "M" + (cx - rx) + " " + cy + "A" + rx + " " + ry + " 0 1 0 " + (cx + rx) + " " + cy + "A" + rx + " " + ry + " 0 1 0 " + (cx - rx) + " " + cy + "Z" } }
+        "line" -> "M" + n("x1") + " " + n("y1") + "L" + n("x2") + " " + n("y2")
+        "polyline", "polygon" -> {
+            val pts = (attrs["points"] ?: "").trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+            if (pts.size < 4) null else buildString {
+                var k = 0
+                while (k + 1 < pts.size) { append(if (k == 0) 'M' else 'L').append(pts[k]).append(' ').append(pts[k + 1]); k += 2 }
+                if (tag == "polygon") append('Z')
+            }
+        }
+        "rect" -> {
+            val x = n("x"); val y = n("y"); val l = n("width"); val h = n("height")
+            if (l <= 0.0 || h <= 0.0) null else {
+                val r = kotlin.math.min(n("rx", n("ry")), kotlin.math.min(l / 2.0, h / 2.0))
+                if (r <= 0.0) "M" + x + " " + y + "H" + (x + l) + "V" + (y + h) + "H" + x + "Z"
+                else "M" + (x + r) + " " + y + "H" + (x + l - r) + "A" + r + " " + r + " 0 0 1 " + (x + l) + " " + (y + r) + "V" + (y + h - r) + "A" + r + " " + r + " 0 0 1 " + (x + l - r) + " " + (y + h) + "H" + (x + r) + "A" + r + " " + r + " 0 0 1 " + x + " " + (y + h - r) + "V" + (y + r) + "A" + r + " " + r + " 0 0 1 " + (x + r) + " " + y + "Z"
+            }
+        }
+        else -> null
+    }
+}
+
+private fun declsCssSvgDyn(texte: String): List<Pair<String, String>> =
+    texte.split(';').mapNotNull { m ->
+        val idx = m.indexOf(':')
+        if (idx < 0) null else {
+            val k = m.substring(0, idx).trim().lowercase(java.util.Locale.ROOT)
+            val v = m.substring(idx + 1).replace(Regex("!\\s*important\\s*$", RegexOption.IGNORE_CASE), "").trim()
+            if (k.isNotEmpty() && v.isNotEmpty()) k to v else null
+        }
+    }
+
+internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
+    val propre = texteSvg.removePrefix("\uFEFF")
+        .replace(Regex("<!--[\\s\\S]*?-->"), "")
+        .replace(Regex("<\\?[\\s\\S]*?\\?>"), "")
+        .replace(Regex("<!DOCTYPE[^>]*>", RegexOption.IGNORE_CASE), "")
+    val entete = Regex("<svg\\b([^>]*)>", RegexOption.IGNORE_CASE).find(propre) ?: return null
+    val attrsRacine = lireAttributsSvgDyn(entete.groupValues[1])
+    val corps = propre.substring(entete.range.last + 1).replace(Regex("</svg>\\s*$", RegexOption.IGNORE_CASE), "")
+    val racine = NoeudSvgDyn("svg", attrsRacine)
+    var courant = racine
+    val motifBalise = Regex("<style\\b([^>]*)>([\\s\\S]*?)</style>|<(/?)([\\w:-]+)((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>", RegexOption.IGNORE_CASE)
+    for (m in motifBalise.findAll(corps)) {
+        if (m.groups[2] != null) {
+            courant.enfants.add(NoeudSvgDyn("style", lireAttributsSvgDyn(m.groupValues[1]), courant, m.groupValues[2].replace("<!\\[CDATA\\[|\\]\\]>".toRegex(), "")))
+            continue
+        }
+        val brut = m.groupValues[4].lowercase(java.util.Locale.ROOT).removePrefix("svg:")
+        val tag = when (brut) { "lineargradient" -> "linearGradient"; "radialgradient" -> "radialGradient"; else -> brut }
+        if (m.groupValues[3] == "/") {
+            var n: NoeudSvgDyn? = courant
+            while (n != null && n !== racine) { if (n.tag.equals(tag, ignoreCase = true)) { courant = n.parent ?: racine; break }; n = n.parent }
+            continue
+        }
+        val noeud = NoeudSvgDyn(tag, lireAttributsSvgDyn(m.groupValues[5]), courant)
+        courant.enfants.add(noeud)
+        if (m.groupValues[6] != "/") courant = noeud
+    }
+
+    fun dim(cle: String): Double? {
+        val b = attrsRacine[cle]?.trim() ?: return null
+        if (b.isEmpty() || b.endsWith("%")) return null
+        return Regex("^[-+]?(?:\\d+\\.?\\d*|\\.\\d+)").find(b)?.value?.toDoubleOrNull()?.takeIf { it > 0.0 }
+    }
+    val vb = attrsRacine["viewBox"]?.trim()?.split(Regex("[\\s,]+"))?.mapNotNull { it.toDoubleOrNull() }
+    val bx: Double; val by: Double; val bw: Double; val bh: Double
+    if (vb != null && vb.size == 4 && vb[2] > 0.0 && vb[3] > 0.0) { bx = vb[0]; by = vb[1]; bw = vb[2]; bh = vb[3] }
+    else { val l = dim("width"); val h = dim("height"); bx = 0.0; by = 0.0; bw = l ?: h ?: 24.0; bh = h ?: l ?: 24.0 }
+
+    // Règles CSS simples des <style> du SVG (balise, .classe, #id).
+    class RegleCss(val sel: String, val poids: Int, val decls: List<Pair<String, String>>)
+    val regles = ArrayList<RegleCss>()
+    fun lireStyles(n: NoeudSvgDyn) {
+        if (n.tag == "style" && n.texte != null) {
+            val css = n.texte.replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
+            var idx = 0
+            while (idx < css.length) {
+                val o = css.indexOf('{', idx); if (o < 0) break
+                var prof = 1; var f = o + 1
+                while (f < css.length && prof > 0) { if (css[f] == '{') prof++ else if (css[f] == '}') prof--; f++ }
+                val tete = css.substring(idx, o).trim()
+                val dedans = css.substring(o + 1, (f - 1).coerceAtLeast(o + 1))
+                idx = f
+                if (!tete.startsWith("@")) {
+                    val ds = declsCssSvgDyn(dedans)
+                    for (s in tete.split(',')) {
+                        val st = s.trim()
+                        val poids = st.count { it == '#' } * 10000 + st.count { it == '.' } * 100 + (if (st.isNotEmpty() && st[0].isLetter()) 1 else 0)
+                        if (st.isNotEmpty()) regles.add(RegleCss(st, poids, ds))
+                    }
+                }
+            }
+        }
+        n.enfants.forEach(::lireStyles)
+    }
+    lireStyles(racine)
+
+    fun correspondSimple(sel: String, n: NoeudSvgDyn): Boolean {
+        val m = Regex("^([a-zA-Z][\\w-]*|\\*)?((?:[.#][\\w-]+)*)$").matchEntire(sel) ?: return false
+        val t = m.groupValues[1]
+        if (t.isNotEmpty() && t != "*" && !t.equals(n.tag, ignoreCase = true)) return false
+        val classes = (n.attrs["class"] ?: "").split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
+        for (mod in Regex("[.#][\\w-]+").findAll(m.groupValues[2])) {
+            val v = mod.value
+            if (v[0] == '#' && n.attrs["id"] != v.substring(1)) return false
+            if (v[0] == '.' && v.substring(1) !in classes) return false
+        }
+        return true
+    }
+
+    val heritees = setOf("fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "color", "visibility")
+    val presentation = heritees + setOf("opacity", "display", "transform", "vector-effect", "stop-color", "stop-opacity")
+    val stylesNoeuds = HashMap<NoeudSvgDyn, Map<String, String>>()
+    fun calculerStyles(n: NoeudSvgDyn, parent: Map<String, String>?) {
+        val s = LinkedHashMap<String, String>()
+        if (parent != null) for ((k, v) in parent) if (k in heritees) s[k] = v
+        fun poser(k: String, v: String) { if (v == "inherit") { val h = parent?.get(k); if (h != null) s[k] = h else s.remove(k) } else s[k] = v }
+        for ((k, v) in n.attrs) if (k.lowercase(java.util.Locale.ROOT) in presentation) poser(k.lowercase(java.util.Locale.ROOT), v)
+        val applicables = regles.filter { r ->
+            val parts = r.sel.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (parts.isEmpty() || !correspondSimple(parts.last(), n)) false
+            else if (parts.size == 1) true
+            else {
+                var cur = n.parent
+                var pi = parts.size - 2
+                while (cur != null && pi >= 0) { if (correspondSimple(parts[pi], cur)) pi--; cur = cur.parent }
+                pi < 0
+            }
+        }.sortedBy { it.poids }
+        for (r in applicables) for ((k, v) in r.decls) poser(k, v)
+        n.attrs["style"]?.let { for ((k, v) in declsCssSvgDyn(it)) poser(k, v) }
+        stylesNoeuds[n] = s
+        for (e in n.enfants) calculerStyles(e, s)
+    }
+    calculerStyles(racine, null)
+
+    // Dégradés linéaires et radiaux.
+    fun partDeg(v: String?, d: Double): Double = if (v == null) d else if (v.trim().endsWith("%")) (v.trim().dropLast(1).toDoubleOrNull() ?: (d * 100.0)) / 100.0 else (v.trim().toDoubleOrNull() ?: d)
+    val noeudsDeg = LinkedHashMap<String, NoeudSvgDyn>()
+    fun chercherDeg(n: NoeudSvgDyn) {
+        if ((n.tag == "linearGradient" || n.tag == "radialGradient") && !n.attrs["id"].isNullOrEmpty()) noeudsDeg[n.attrs["id"]!!] = n
+        n.enfants.forEach(::chercherDeg)
+    }
+    chercherDeg(racine)
+    fun arretsDe(n: NoeudSvgDyn, vus: MutableSet<NoeudSvgDyn> = HashSet()): org.json.JSONArray {
+        val arr = org.json.JSONArray()
+        for (e in n.enfants) if (e.tag == "stop") {
+            val st = stylesNoeuds[e] ?: emptyMap()
+            val c = couleurSvgDyn(st["stop-color"] ?: "black", st["stop-opacity"]?.toDoubleOrNull() ?: 1.0)
+            if (c != null) arr.put(org.json.JSONObject().put("p", partDeg(e.attrs["offset"], 0.0).coerceIn(0.0, 1.0)).put("c", c))
+        }
+        val lien = (n.attrs["href"] ?: n.attrs["xlink:href"])?.removePrefix("#")
+        if (arr.length() == 0 && lien != null && noeudsDeg.containsKey(lien) && vus.add(n)) return arretsDe(noeudsDeg[lien]!!, vus)
+        return arr
+    }
+    val lineaires = HashMap<String, org.json.JSONObject>()
+    val radiaux = HashMap<String, org.json.JSONObject>()
+    for ((id, n) in noeudsDeg) {
+        if (n.tag == "linearGradient") {
+            lineaires[id] = org.json.JSONObject()
+                .put("de", org.json.JSONArray().put(partDeg(n.attrs["x1"], 0.0)).put(partDeg(n.attrs["y1"], 0.0)))
+                .put("a", org.json.JSONArray().put(partDeg(n.attrs["x2"], 1.0)).put(partDeg(n.attrs["y2"], 0.0)))
+                .put("arrets", arretsDe(n))
+        } else {
+            val cx = partDeg(n.attrs["cx"], 0.5); val cy = partDeg(n.attrs["cy"], 0.5)
+            radiaux[id] = org.json.JSONObject().put("cx", cx).put("cy", cy).put("r", partDeg(n.attrs["r"], 0.5)).put("arrets", arretsDe(n))
+        }
+    }
+
+    val horsDessin = setOf("defs", "style", "title", "desc", "metadata", "lineargradient", "radialgradient", "filter", "clippath", "mask", "pattern", "marker", "symbol")
+    val formesConnues = setOf("path", "circle", "ellipse", "line", "polyline", "polygon", "rect")
+    val traces = org.json.JSONArray()
+
+    fun visiter(n: NoeudSvgDyn, m: DoubleArray, opacite: Double) {
+        val st = stylesNoeuds[n] ?: emptyMap()
+        if (st["display"] == "none") return
+        val tag = n.tag.lowercase(java.util.Locale.ROOT)
+        if (n !== racine && tag in horsDessin) return
+        val mIci = composerMatriceSvg(m, lireTransfoSvgDyn(st["transform"] ?: n.attrs["transform"]))
+        val opLocale = st["opacity"]?.toDoubleOrNull() ?: 1.0
+        val opTotale = (opacite * opLocale).coerceIn(0.0, 1.0)
+        if (tag !in formesConnues) {
+            for (e in n.enfants) visiter(e, mIci, opTotale)
+            return
+        }
+        if (st["visibility"] == "hidden") return
+        val d = cheminFormeSvgDyn(tag, n.attrs) ?: return
+        val (cmds, vals) = lireCheminSvgDyn(d)
+        if (cmds.isEmpty()) return
+        val valsArr = org.json.JSONArray()
+        var k = 0
+        while (k + 1 < vals.size) {
+            val x = vals[k]; val y = vals[k + 1]
+            valsArr.put(mIci[0] * x + mIci[2] * y + mIci[4])
+            valsArr.put(mIci[1] * x + mIci[3] * y + mIci[5])
+            k += 2
+        }
+        val echelleTrait = kotlin.math.sqrt(kotlin.math.abs(mIci[0] * mIci[3] - mIci[1] * mIci[2])).let { if (it > 0.0) it else 1.0 }
+        val fill = st["fill"] ?: "black"
+        val stroke = st["stroke"]
+        val fixe = st["vector-effect"] == "non-scaling-stroke"
+        fun parTrait(v: Double) = if (fixe) v else v * echelleTrait
+        val tr = org.json.JSONObject().put("commandes", cmds).put("valeurs", valsArr)
+        if (!fill.equals("none", ignoreCase = true) && !fill.equals("transparent", ignoreCase = true) && tag != "line") {
+            val urlFond = Regex("^url\\(\\s*#([^)\\s]+)\\s*\\)").find(fill)?.groupValues?.get(1)
+            val remp = org.json.JSONObject().put("opacite", (st["fill-opacity"]?.toDoubleOrNull() ?: 1.0).coerceIn(0.0, 1.0))
+            val cFond = couleurSvgDyn(fill)
+            if (cFond != null) remp.put("couleur", cFond)
+            if (urlFond != null && lineaires.containsKey(urlFond)) remp.put("degrade", lineaires[urlFond])
+            if (urlFond != null && radiaux.containsKey(urlFond)) remp.put("radial", radiaux[urlFond])
+            tr.put("remplissage", remp)
+        }
+        if (stroke != null && !stroke.equals("none", ignoreCase = true) && !stroke.equals("transparent", ignoreCase = true)) {
+            val ep = parTrait(st["stroke-width"]?.toDoubleOrNull() ?: 1.0)
+            if (ep > 0.0) {
+                val trObj = org.json.JSONObject()
+                    .put("epaisseur", ep)
+                    .put("opacite", (st["stroke-opacity"]?.toDoubleOrNull() ?: 1.0).coerceIn(0.0, 1.0))
+                couleurSvgDyn(stroke)?.let { trObj.put("couleur", it) }
+                if (fixe) trObj.put("fixe", true)
+                val dash = st["stroke-dasharray"]
+                if (dash != null && dash != "none") {
+                    val ts = dash.split(Regex("[\\s,]+")).mapNotNull { it.toDoubleOrNull()?.let(::parTrait) }
+                    if (ts.isNotEmpty()) {
+                        val ta = org.json.JSONArray(); ts.forEach { ta.put(it) }
+                        trObj.put("tirets", ta)
+                        st["stroke-dashoffset"]?.toDoubleOrNull()?.let { trObj.put("decalage", parTrait(it)) }
+                    }
+                }
+                st["stroke-linecap"]?.let { trObj.put("bout", it) }
+                st["stroke-linejoin"]?.let { trObj.put("jointure", it) }
+                tr.put("trait", trObj)
+            }
+        }
+        if (opTotale != 1.0) tr.put("op", opTotale)
+        traces.put(tr)
+    }
+
+    visiter(racine, doubleArrayOf(1.0, 0.0, 0.0, 1.0, -bx, -by), 1.0)
+    val res = org.json.JSONObject().put("largeur", bw).put("hauteur", bh).put("traces", traces)
+    val cadre = (attrsRacine["preserveAspectRatio"] ?: "").trim()
+    val cadrage = if (cadre.contains("slice")) "couvre" else if (cadre == "none") "etire" else null
+    if (cadrage != null) res.put("cadrage", cadrage)
+    val al = Regex("x(Min|Mid|Max)Y(Min|Mid|Max)").find(cadre)
+    if (al != null && cadrage != "etire" && (al.groupValues[1] != "Mid" || al.groupValues[2] != "Mid")) {
+        fun pl(s: String) = if (s == "Min") 0.0 else if (s == "Max") 1.0 else 0.5
+        res.put("alignement", org.json.JSONArray().put(pl(al.groupValues[1])).put(pl(al.groupValues[2])))
+    }
+    return res.toString()
+}
+
+// ─── Fin lecture SVG dynamique ───
 `;

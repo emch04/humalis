@@ -723,16 +723,24 @@ private extension Image {
     }
 }
 
+/** Les proportions d'une image. Avec « object-position », c'est la boîte qui décide : la part à montrer se calcule dans sa taille à elle. */
+private struct RapportHumalis: ViewModifier {
+    let proportions: CGFloat?, remplit: Bool, vise: Bool
+    @ViewBuilder func body(content: Content) -> some View { if vise && proportions == nil { content } else { content.aspectRatio(proportions, contentMode: remplit ? .fill : .fit) } }
+}
 struct ImageHumalis: View {
     let source: SourceMedia
     var description: String = ""
     var proportions: CGFloat? = nil
     var ajustement: AjustementHumalis = .contenir
+    /** « object-position » : la part de l'image gardée en vue quand elle dépasse son cadre. */
+    var visee: UnitPoint = .center
     @State private var chargee: ImageSysteme?
     @State private var echec = false
 
-    init(source: SourceMedia, description: String = "", proportions: CGFloat? = nil, ajustement: AjustementHumalis = .contenir) {
+    init(source: SourceMedia, description: String = "", proportions: CGFloat? = nil, ajustement: AjustementHumalis = .contenir, visee: UnitPoint = .center) {
         self.source = source
+        self.visee = visee
         self.description = description
         self.proportions = proportions
         self.ajustement = ajustement
@@ -747,10 +755,19 @@ struct ImageHumalis: View {
         return ImageSysteme(named: (nom as NSString).deletingPathExtension)
     }
 
-    private func dessin(_ image: Image) -> some View {
-        image
-            .resizable()
-            .aspectRatio(contentMode: ajustement == .remplir ? .fill : .fit)
+    @ViewBuilder private func dessin(_ image: Image) -> some View {
+        let vue = image.resizable().aspectRatio(contentMode: ajustement == .remplir ? .fill : .fit)
+        if visee == .center { vue } else {
+            // La première garde la taille ; la seconde, posée dessus, montre la part voulue.
+            vue.opacity(0).accessibilityHidden(true).frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).overlay {
+                GeometryReader { g in
+                    let t = chargee?.size ?? .zero, l = g.size.width / max(1, t.width), h = g.size.height / max(1, t.height)
+                    let k = ajustement == .remplir ? max(l, h) : min(l, h)
+                    image.resizable().frame(width: t.width * k, height: t.height * k)
+                        .offset(x: (g.size.width - t.width * k) * visee.x, y: (g.size.height - t.height * k) * visee.y)
+                }
+            }
+        }
     }
 
     private func charger() async {
@@ -791,7 +808,7 @@ struct ImageHumalis: View {
             else if echec { Image(systemName: "photo").foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44) }
             else { ProgressView().frame(minWidth: 44, minHeight: 44) }
         }
-        .aspectRatio(proportions, contentMode: ajustement == .remplir ? .fill : .fit)
+        .modifier(RapportHumalis(proportions: proportions, remplit: ajustement == .remplir, vise: visee != .center))
         .frame(maxWidth: .infinity)
         .clipped()
         .accessibilityElement()

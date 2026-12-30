@@ -117,7 +117,7 @@ import { BARRE_ONGLETS_KT } from './barre-onglets.js';
 import { IMAGES_DE_WIDGETS_KT, TAILLES_WIDGET_ANDROID, WIDGET_DESSINE_KT, WIDGET_DESSINE_XML } from './widget-dessine.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
-import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
+import { dessinsSvgProjetKt, lireSvgComplet, PEINDRE_DESSIN_KT } from './peindre-dessin.js';
 import { PLACER_DESSIN_KT } from './placer-dessin.js';
 import { chaineKotlin, cleJson, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
 import { GenerateurPage, type ContexteAndroid } from './page.js';
@@ -1641,7 +1641,21 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   // Les tâches et les canaux : seulement quand le programme en lance.
   if (utiliseTaches(application)) ecrireCode('Taches.kt', kotlin(paquet, TACHES_KT));
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));
-  ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
+  const svgsLocaux = [];
+  const clesSvgVues = new Set<string>();
+  for (const [chemin, info] of options.medias ?? []) {
+    if (!/\.svg$/i.test(chemin) || info.contenu === undefined) continue;
+    const texteSvg = Buffer.from(info.contenu, 'base64').toString('utf8');
+    const copie = nomDeLaCopie(chemin);
+    const cle = info.dossier ? cheminPropre(chemin) : (ressources.get(copie) ?? ressources.get(chemin) ?? copie.replace(/[^A-Za-z0-9._-]/g, '_'));
+    if (clesSvgVues.has(cle)) continue;
+    const lu = lireSvgComplet(cle, texteSvg);
+    if (lu) {
+      clesSvgVues.add(cle);
+      svgsLocaux.push(lu);
+    }
+  }
+  ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT) + dessinsSvgProjetKt(svgsLocaux));
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
   const avecRendSource = emploieRendSource(application);
   const avecLectures = !!application.pagesGardees;

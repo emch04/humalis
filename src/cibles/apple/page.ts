@@ -1819,6 +1819,7 @@ export class GenerateurPage implements HotePage {
           e.ligne('}');
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
+          nomSeul.push(...nomSeul.map((l) => l.replace('.accessibilityLabel(', '.bulleHumalis(')));
           e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
           if (mis !== undefined) e.ligne('}');
         });
@@ -2480,8 +2481,8 @@ export class GenerateurPage implements HotePage {
     const ligneImage = `ImageHumalis(source: ${source}, description: ${description}${proportions}${ajustement ? `, ajustement: .${ajustement}` : ''})`;
     if (this.exact) {
       // « object-fit » : l'image remplit sa boîte (rognée au centre) ou y tient entière.
-      const lu = this.exact.de(noeud)?.ajustement;
-      const imageExacte = lu && !ajustement ? `ImageHumalis(source: ${source}, description: ${description}${proportions}, ajustement: .${lu})` : ligneImage;
+      const { ajustement: lu, visee } = this.exact.de(noeud) ?? {};
+      const imageExacte = lu && !ajustement ? `ImageHumalis(source: ${source}, description: ${description}${proportions}, ajustement: .${lu}${visee ? `, visee: UnitPoint(x: ${visee[0]}, y: ${visee[1]})` : ''})` : ligneImage;
       // « cover » remplit la boîte, rognée ; « contain » y tient entière, au centre (object-position du navigateur).
       const pleineBoite = '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)';
       const cadre = (lu ?? ajustement) === 'remplir' ? `${pleineBoite}.clipped()` : lu === 'contenir' ? pleineBoite : '';

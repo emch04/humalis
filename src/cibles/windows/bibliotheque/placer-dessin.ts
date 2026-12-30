@@ -167,6 +167,8 @@ public sealed partial class StyleDessine
     public double? Fg, Fs, Rt;
     /// <summary>L'épaisseur des quatre bords.</summary>
     public double[] BordsEp = new double[4];
+    /// <summary>« @keyframes » : les étapes de l'animation de l'élément, si le CSS en donne une.</summary>
+    public AnimationDessin? Animation;
 
     /// <summary>« largeur reglable » : le bord de la boîte se glisse, et son voisin prend la place qui reste.</summary>
     public bool Reglable;
@@ -187,7 +189,11 @@ public sealed partial class StyleDessine
     public static StyleDessine Lire(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var j = document.RootElement;
+        return LireElement(document.RootElement);
+    }
+
+    internal static StyleDessine LireElement(JsonElement j)
+    {
         string? T(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool B(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.True;
         double? N(string nom) => MesureDessin.Nombre(j, nom);
@@ -207,6 +213,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
+            Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
         };
         if (j.TryGetProperty("bd", out var bords))
         {
@@ -219,6 +226,199 @@ public sealed partial class StyleDessine
 
     /// <summary>Les couleurs et les textes, lus par la partie qui dessine.</summary>
     partial void LireAllure(JsonElement j);
+}
+
+/// <summary>« animation: arriver .4s ease .5s backwards » : où en est l'élément après ce temps, en secondes.</summary>
+public sealed class AnimationDessin
+{
+    public readonly double Duree, Attente, Fois;
+    public readonly double[] Courbe;
+    public readonly string Sens, Garde, Cle;
+    private readonly (double P, string Json, StyleDessine Style)[] etapes;
+
+    private AnimationDessin(double duree, double attente, double[] courbe, double fois, string sens, string garde, string cle, (double P, string Json, StyleDessine Style)[] etapes)
+    {
+        (Duree, Attente, Courbe, Fois, Sens, Garde, Cle, this.etapes) = (duree, attente, courbe, fois, sens, garde, cle, etapes);
+    }
+
+    public static AnimationDessin? Lire(JsonElement j)
+    {
+        var duree = MesureDessin.Nombre(j, "d") ?? 0;
+        if (duree <= 0 || !j.TryGetProperty("e", out var liste) || liste.ValueKind != JsonValueKind.Array) return null;
+        var attente = MesureDessin.Nombre(j, "r") ?? 0;
+        var fois = MesureDessin.Nombre(j, "n") ?? 1;
+        var sens = j.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+        var garde = j.TryGetProperty("f", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() ?? "" : "";
+        var courbe = j.TryGetProperty("c", out var c) && c.ValueKind == JsonValueKind.Array
+            ? c.EnumerateArray().Select(x => x.GetDouble()).ToArray()
+            : new[] { 0.25, 0.1, 0.25, 1.0 };
+        if (courbe.Length < 4) courbe = new[] { 0.25, 0.1, 0.25, 1.0 };
+        var etapes = liste.EnumerateArray().Select(e =>
+        {
+            var p = MesureDessin.Nombre(e, "p") ?? 0;
+            var sj = e.GetProperty("s");
+            return (p, sj.GetRawText(), StyleDessine.LireElement(sj));
+        }).ToArray();
+        return etapes.Length == 0 ? null : new AnimationDessin(duree, attente, courbe, fois, sens, garde, j.GetRawText(), etapes);
+    }
+
+    public bool Finie(double temps) => Fois > 0 && temps >= Attente + Duree * Fois;
+
+    public double EvaluerCourbe(double x)
+    {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        double x1 = Courbe[0], y1 = Courbe[1], x2 = Courbe[2], y2 = Courbe[3];
+        if (Math.Abs(x1 - y1) < 1e-6 && Math.Abs(x2 - y2) < 1e-6) return x;
+        double Bx(double t) => ((1 - 3 * x2 + 3 * x1) * t * t * t) + ((3 * x2 - 6 * x1) * t * t) + (3 * x1 * t);
+        double Dx(double t) => (3 * (1 - 3 * x2 + 3 * x1) * t * t) + (2 * (3 * x2 - 6 * x1) * t) + (3 * x1);
+        double By(double t) => ((1 - 3 * y2 + 3 * y1) * t * t * t) + ((3 * y2 - 6 * y1) * t * t) + (3 * y1 * t);
+        var t0 = x;
+        for (var i = 0; i < 6; i++)
+        {
+            var err = Bx(t0) - x;
+            if (Math.Abs(err) < 1e-6) return By(t0);
+            var d = Dx(t0);
+            if (Math.Abs(d) < 1e-6) break;
+            t0 = Math.Clamp(t0 - err / d, 0, 1);
+        }
+        double bas = 0, haut = 1;
+        t0 = x;
+        for (var i = 0; i < 12; i++)
+        {
+            var val = Bx(t0);
+            if (Math.Abs(val - x) < 1e-6) break;
+            if (val < x) bas = t0; else haut = t0;
+            t0 = (bas + haut) / 2;
+        }
+        return By(t0);
+    }
+
+    public StyleDessine A(double temps, StyleDessine repos)
+    {
+        if (temps < Attente && Garde != "backwards" && Garde != "both") return repos;
+        if (Finie(temps) && Garde != "forwards" && Garde != "both") return repos;
+        var fait = Math.Max(0.0, (temps - Attente) / Duree);
+        if (Fois > 0) fait = Math.Min(fait, Fois);
+        var tour = Fois > 0 && fait >= Fois ? (int)Math.Max(0, Math.Ceiling(fait) - 1) : (int)Math.Floor(fait);
+        var inverse = (Sens == "reverse" || Sens == "alternate-reverse") != ((Sens == "alternate" || Sens == "alternate-reverse") && tour % 2 == 1);
+        var part = fait - tour;
+        if (inverse) part = 1.0 - part;
+        var k = 0;
+        for (var i = 0; i < etapes.Length; i++) if (etapes[i].P <= part) k = i;
+        k = Math.Clamp(k, 0, Math.Max(0, etapes.Length - 2));
+        var de = etapes[k];
+        var vers = etapes[Math.Min(k + 1, etapes.Length - 1)];
+        var ici = vers.P > de.P ? Math.Clamp((part - de.P) / (vers.P - de.P), 0.0, 1.0) : 1.0;
+        var doux = inverse ? 1.0 - EvaluerCourbe(1.0 - ici) : EvaluerCourbe(ici);
+        if (doux <= 1e-5) return de.Style;
+        if (doux >= 1.0 - 1e-5) return vers.Style;
+        return EntreStyles(de.Json, vers.Json, doux);
+    }
+
+    private static readonly Dictionary<string, JsonElement> ValeursRepos = CreerValeursRepos();
+    private static Dictionary<string, JsonElement> CreerValeursRepos()
+    {
+        using var doc = JsonDocument.Parse("{\"op\":1.0,\"ro2\":0.0,\"ec\":[1.0,1.0],\"tx\":{\"p\":0.0},\"ty\":{\"p\":0.0},\"pa\":[0.0,0.0,0.0,0.0],\"ar\":[0.0,0.0,0.0,0.0]}");
+        return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
+    }
+
+    public static StyleDessine EntreStyles(string deJson, string versJson, double part)
+    {
+        using var docDe = JsonDocument.Parse(deJson);
+        using var docVers = JsonDocument.Parse(versJson);
+        var de = docDe.RootElement;
+        var vers = docVers.RootElement;
+        using var flux = new System.IO.MemoryStream();
+        using (var w = new Utf8JsonWriter(flux))
+        {
+            w.WriteStartObject();
+            var cles = new HashSet<string>();
+            foreach (var p in vers.EnumerateObject()) cles.Add(p.Name);
+            foreach (var p in de.EnumerateObject()) if (ValeursRepos.ContainsKey(p.Name)) cles.Add(p.Name);
+            foreach (var cle in cles)
+            {
+                if (cle == "ka") continue;
+                var aExiste = de.TryGetProperty(cle, out var a) || ValeursRepos.TryGetValue(cle, out a);
+                var bExiste = vers.TryGetProperty(cle, out var b) || ValeursRepos.TryGetValue(cle, out b);
+                if (!bExiste) continue;
+                w.WritePropertyName(cle);
+                if (!aExiste) b.WriteTo(w);
+                else EcrireMilieu(w, a, b, part);
+            }
+            w.WriteEndObject();
+        }
+        using var resultat = JsonDocument.Parse(flux.GetBuffer().AsMemory(0, (int)flux.Length));
+        return StyleDessine.LireElement(resultat.RootElement);
+    }
+
+    private static bool EstLongueur(JsonElement o)
+    {
+        if (o.ValueKind != JsonValueKind.Object) return false;
+        var vide = true;
+        foreach (var p in o.EnumerateObject())
+        {
+            vide = false;
+            if ((p.Name != "p" && p.Name != "c" && p.Name != "v" && p.Name != "w") || p.Value.ValueKind != JsonValueKind.Number) return false;
+        }
+        return !vide;
+    }
+
+    private static bool MemesCles(JsonElement a, JsonElement b)
+    {
+        var ca = new HashSet<string>();
+        foreach (var p in a.EnumerateObject()) ca.Add(p.Name);
+        var n = 0;
+        foreach (var p in b.EnumerateObject()) { if (!ca.Contains(p.Name)) return false; n++; }
+        return n == ca.Count;
+    }
+
+    private static void EcrireMilieu(Utf8JsonWriter w, JsonElement a, JsonElement b, double part)
+    {
+        if (a.ValueKind == JsonValueKind.Number && b.ValueKind == JsonValueKind.Number)
+        {
+            var va = a.GetDouble();
+            var vb = b.GetDouble();
+            w.WriteNumberValue(va + (vb - va) * part);
+            return;
+        }
+        if (a.ValueKind == JsonValueKind.Array && b.ValueKind == JsonValueKind.Array && a.GetArrayLength() == b.GetArrayLength())
+        {
+            w.WriteStartArray();
+            var ea = a.EnumerateArray();
+            var eb = b.EnumerateArray();
+            while (ea.MoveNext() && eb.MoveNext()) EcrireMilieu(w, ea.Current, eb.Current, part);
+            w.WriteEndArray();
+            return;
+        }
+        if (EstLongueur(a) && EstLongueur(b))
+        {
+            w.WriteStartObject();
+            foreach (var cle in new[] { "p", "c", "v", "w" })
+            {
+                var ha = a.TryGetProperty(cle, out var va);
+                var hb = b.TryGetProperty(cle, out var vb);
+                if (!ha && !hb) continue;
+                var na = ha ? va.GetDouble() : 0.0;
+                var nb = hb ? vb.GetDouble() : 0.0;
+                w.WriteNumber(cle, na + (nb - na) * part);
+            }
+            w.WriteEndObject();
+            return;
+        }
+        if (a.ValueKind == JsonValueKind.Object && b.ValueKind == JsonValueKind.Object && MemesCles(a, b))
+        {
+            w.WriteStartObject();
+            foreach (var p in b.EnumerateObject())
+            {
+                w.WritePropertyName(p.Name);
+                EcrireMilieu(w, a.GetProperty(p.Name), p.Value, part);
+            }
+            w.WriteEndObject();
+            return;
+        }
+        b.WriteTo(w);
+    }
 }
 
 /// <summary>Un enfant d'une boîte, tel que la mise en page le voit. Une mesure absente : l'élément choisit la sienne.</summary>

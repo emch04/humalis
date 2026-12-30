@@ -31,7 +31,8 @@ export interface HoteDessin {
   /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
   ordinaire(n: NoeudVue, boucles: string[], formulaire?: string): string | undefined;
   /** « fichier … » avec le bouton que le CSS dessine : son code reçoit « ouvrir », qui ouvre le choix de Windows. */
-  fichier(n: Widget, bouton: string): string | undefined;
+  fichier(n: Widget, bouton: string, erreur?: string): string | undefined;
+  partiesFichier?(n: Widget): { liste?: EntreeStyle; erreur?: EntreeStyle };
   texteDe(n: Element): string;
   clics(id: string): string | undefined;
   survols(id: string): string | undefined;
@@ -39,6 +40,7 @@ export interface HoteDessin {
   allerDuLien(n: Element): string | undefined;
   actionDuLien(n: Element): string | undefined;
   image(n: Element): string;
+  sourceMedia(v: Valeur): string;
   /** Le champ sans son libellé : la saisie seule. */
   saisie(n: Element, formulaire?: string, libelle?: string): string;
   visible(id: string): boolean;
@@ -46,6 +48,8 @@ export interface HoteDessin {
   textesDeFenetre(n: Extract<NoeudVue, { type: 'fenetre' }>): { titre: string; description?: string };
   /** Une variable de la page qui se lit et s'écrit : son signal. */
   signal(nom: string): string | undefined;
+  /** « quand l'ordre de … change » : l'appel de ses méthodes. */
+  ordre(nom: string): string | undefined;
   libelleEnfonce(): string;
   /** Un message de Humalis, dans les langues de l'application. */
   message(fr: string): string;
@@ -241,9 +245,20 @@ export class EcrivainDessin {
     this.rangs.pop();
     if (aChamps) this.h.poserLigne(dans);
     const source = this.x.expr(n.liste);
+    const fixes = ['rang', 'total'].filter((_, k) => !new RegExp(`\\b${[rang, total][k]}\\b`).test(corps)).map((mot) => `${mot}: false`);
+    if (n.deplacement) {
+      const signal = n.liste.type === 'variable' ? this.h.signal(n.liste.nom) : undefined;
+      if (!signal) this.h.avertir("« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.", n.ligne);
+      else if (n.liste.type === 'variable') {
+        const surOrdre = this.h.ordre(n.liste.nom);
+        return appel('Dessin.PourDeplacable', aChamps
+          ? [signal, `() => ${aChamps.suivi}.Suivre(${source}, ${dans ?? 'null'})`, `(${nom}, ${rang}, ${total}) => ${aChamps.suivi}.Ligne(${dans ?? 'null'}, ${rang}, ${aChamps.cle} => ${corps})`, ...(surOrdre ? [`surOrdre: ${surOrdre}`] : [])]
+          : [signal, `() => ${source}`, `(${nom}, ${rang}, ${total}) => ${corps}`, ...(surOrdre ? [`surOrdre: ${surOrdre}`] : []), ...fixes]);
+      }
+    }
     return appel('Dessin.Pour', aChamps
       ? [`() => ${aChamps.suivi}.Suivre(${source}, ${dans ?? 'null'})`, `(${nom}, ${rang}, ${total}) => ${aChamps.suivi}.Ligne(${dans ?? 'null'}, ${rang}, ${aChamps.cle} => ${corps})`]
-      : [`() => ${source}`, `(${nom}, ${rang}, ${total}) => ${corps}`, ...['rang', 'total'].filter((_, k) => !new RegExp(`\\b${[rang, total][k]}\\b`).test(corps)).map((mot) => `${mot}: false`)]);
+      : [`() => ${source}`, `(${nom}, ${rang}, ${total}) => ${corps}`, ...fixes]);
   }
 
   private composant(n: Appel, boucles: string[], formulaire?: string): string[] {
@@ -374,7 +389,8 @@ export class EcrivainDessin {
     const controle = sorte === 'case' ? (n.saisie?.interrupteur ? `Dessin.Interrupteur(${style}, ${lu})` : `Dessin.Case(${style}, ${lu})`)
       : sorte === 'liste' ? `Dessin.Liste(${style}, ${lu}, ${indice === 'null' ? this.h.message('Choisissez…') : indice})`
         : sorte === 'date' ? `Dessin.Ordinaire(${style}, ${lu})`
-          : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''}${oeil === undefined ? '' : `, oeil: () => ${this.code(oeil)}`})`;
+          : sorte === 'heure' ? `Dessin.Heure(${style}, ${lu}, ${indice})`
+            : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''}${oeil === undefined ? '' : `, oeil: () => ${this.code(oeil)}`})`;
     const pseudo = (code: string | undefined) => (code === undefined ? [] : [`Dessin.Ornement(() => ${this.code(code)})`]);
     const styleLabel = `() => ${this.h.visible(n.id) ? `EstVisible(${chaineCs(n.id)}) ? ${this.code(label.code)} : StyleDessine.Absent` : this.code(label.code)}`;
     // Sur le web, la case vient avant son libellé, la saisie après.
@@ -389,20 +405,49 @@ export class EcrivainDessin {
       const nom = n.reglages.iconeValeur ? this.choixDIcone(n.reglages.iconeValeur) : n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
       return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom})`);
     }
-    if (entree && n.genre === 'avatar' && !n.reglages.photo) {
+    if (entree && n.genre === 'avatar') {
       const nu = this.style(entree);
       const clics = n.nom !== undefined ? this.h.clics(n.id) : undefined;
-      const texte = `Dessin.Texte(${nu}, () => V.Initiales(${this.x.expr(n.contenu)}))`;
-      const code = clics ? `Dessin.Bouton(${this.style(entree, n.id)}, () => ${this.x.enTexte(n.nomLu ?? n.contenu)}, ${clics}, ${chaineCs(n.id)}, new object?[] { ${texte} })` : `Dessin.Boite(${this.style(entree, n.id)}, ${texte})`;
-      return this.avecEtat(n, code);
+      const nom = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur)
+        : n.reglages.descriptionLangues?.length ? `Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})`
+        : n.reglages.description !== undefined ? chaineCs(n.reglages.description)
+        : this.x.enTexte(n.nomLu ?? n.contenu);
+      if (!n.reglages.photo) {
+        const texte = `Dessin.Texte(${nu}, () => V.Initiales(${this.x.expr(n.contenu)}))`;
+        const code = clics ? `Dessin.Bouton(${this.style(entree, n.id)}, () => ${nom}, ${clics}, ${chaineCs(n.id)}, new object?[] { ${texte} })` : `Dessin.Boite(${this.style(entree, n.id)}, ${texte})`;
+        return this.avecEtat(n, code);
+      }
+      return this.avecEtat(n, appel('Dessin.Avatar', [
+        this.style(entree, n.id),
+        nu,
+        `() => ${nom}`,
+        `() => V.Initiales(${this.x.expr(n.contenu)})`,
+        `() => ${this.h.sourceMedia(n.reglages.photo)}`,
+        chaineCs(n.id),
+        ...(clics ? [`clic: ${clics}`] : []),
+      ]));
     }
     const choix = n.genre === 'fichier' ? this.h.exact.boutonFichier(n) : undefined;
     if (entree && choix) {
-      const nu = `() => ${this.code(choix.code)}`, nom = `() => ${this.x.enTexte(n.contenu)}`;
+      const choixStyle = choix as typeof choix & { selon?: EntreeStyle['selon'] };
+      const nu = this.style(choixStyle), nom = `() => ${this.x.enTexte(n.contenu)}`;
       const mot = n.reglages.icone !== undefined ? `Dessin.Icone(${nu}, () => ${chaineCs(n.reglages.icone)})` : `Dessin.Texte(${nu}, ${nom})`;
-      const orne = [choix.avant, choix.apres].map((c) => (c ? [`Dessin.Ornement(() => ${this.code(c)})`] : []));
-      const code = this.h.fichier(n, `ouvrir => Dessin.Bouton(${nu}, ${nom}, ouvrir, ${chaineCs(n.id)}, new object?[] { ${[...orne[0]!, mot, ...orne[1]!].join(', ')} })`);
-      return code === undefined ? undefined : this.avecEtat(n, `Dessin.Boite(${this.style(entree, n.id)}, ${code}, Fichiers.Nom(${this.h.signal(n.fichier!.variable)}))`);
+      const dedans = this.avecOrnements({ masque: false, ...choixStyle }, [mot]);
+      const parties = this.h.partiesFichier?.(n);
+      const sig = this.h.signal(n.fichier!.variable)!;
+      const morceauxListe = n.reglages.icone !== undefined || parties?.liste?.masque
+        ? []
+        : parties?.liste
+          ? [`Dessin.Si(() => Fichiers.TexteChoisi(${sig}).Length > 0, () => new object?[] { Dessin.Boite(${this.style(parties.liste)}, Dessin.Texte(${this.style(parties.liste)}, () => Fichiers.TexteChoisi(${sig}))) })`]
+          : [`Fichiers.Nom(${sig})`];
+      const avecErreur = parties?.erreur !== undefined;
+      const code = this.h.fichier(n, `ouvrir => Dessin.Bouton(${nu}, ${nom}, ouvrir, ${chaineCs(n.id)}, new object?[] { ${dedans.join(', ')} })`, avecErreur ? 'hErrFichier' : undefined);
+      if (code === undefined) return undefined;
+      const morceauxErreur = parties?.erreur && !parties.erreur.masque
+        ? [`Dessin.Si(() => V.T(hErrFichier.Lire()).Length > 0, () => new object?[] { Dessin.Alerte(${this.style(parties.erreur)}, () => V.T(hErrFichier.Lire())) })`]
+        : [];
+      const boite = appel('Dessin.Boite', [this.style(entree, n.id), code, ...morceauxListe, ...morceauxErreur]);
+      return this.avecEtat(n, avecErreur ? `Fichiers.AvecErreur(hErrFichier => ${boite})` : boite);
     }
     if (entree && n.genre === 'progression') {
       const maximum = n.maximumValeur ? this.x.enNombre(n.maximumValeur) : String(n.maximum ?? 100);

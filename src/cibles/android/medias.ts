@@ -425,21 +425,39 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -482,88 +500,174 @@ fun Modifier.effetHumalis(effet: String): Modifier = composed {
     }
 }
 
+/** Le modificateur de déplacement d'un élément de liste dans une page dessinée, posé directement sur sa boîte CSS. */
+internal val LocalDeplacementHumalis = compositionLocalOf<Modifier?> { null }
+
 /**
- * « avec deplacement » : un appui long prend l'élément, le doigt le déplace, le lâcher le dépose.
- * Le lecteur d'écran (TalkBack) propose « Monter » et « Descendre ». « apres » suit chaque déplacement terminé.
+ * « avec deplacement » : chaque élément garde sa place dans la mise en page qui l'entoure (colonne, rangée flex, grille)
+ * et se réordonne en 2D par appui long tactile, par glisser direct à la souris, au clavier (Espace pour prendre/déposer,
+ * flèches pour déplacer, Échap pour annuler, ou Alt+flèches) et par les actions « Monter » / « Descendre » de TalkBack.
  */
 @Composable
-fun ListeDeplacableHumalis(elements: List<Any?>, changer: (List<Any?>) -> Unit, apres: () -> Unit, contenu: @Composable ColumnScope.(Any?) -> Unit) {
+fun ListeDeplacableHumalis(elements: List<Any?>, changer: (List<Any?>) -> Unit, apres: () -> Unit, dessinee: Boolean = false, contenu: @Composable (Any?) -> Unit) {
     val actuels by rememberUpdatedState(elements)
     var pris by remember { mutableStateOf<String?>(null) }
-    var decalage by remember { mutableFloatStateOf(0f) }
-    val hauteurs = remember { mutableStateMapOf<String, Int>() }
+    var prisClavier by remember { mutableStateOf<String?>(null) }
+    var avantClavier by remember { mutableStateOf<List<Any?>?>(null) }
+    var decalage by remember { mutableStateOf(Offset.Zero) }
+    val places = remember { mutableStateMapOf<String, Rect>() }
     val vibreur = LocalHapticFeedback.current
-    val espace = with(LocalDensity.current) { 8.dp.toPx() }
     fun cleDe(element: Any?): String = identifiant(element).ifEmpty { element.hashCode().toString() }
     fun deplacer(depart: Int, arrivee: Int): Boolean {
         val l = actuels
-        if (depart !in l.indices || arrivee !in l.indices) return false
+        if (depart !in l.indices || arrivee !in l.indices || depart == arrivee) return false
         val m = l.toMutableList()
         m.add(arrivee, m.removeAt(depart))
         changer(m)
         return true
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (element in elements) {
-            val cle = cleDe(element)
-            key(cle) {
-                val estPris = pris == cle
-                Column(
-                    Modifier.fillMaxWidth()
-                        .onSizeChanged { hauteurs[cle] = it.height }
-                        .zIndex(if (estPris) 1f else 0f)
-                        .graphicsLayer {
-                            if (estPris) {
-                                translationY = decalage
-                                shadowElevation = 12f
-                                scaleX = 1.02f
-                                scaleY = 1.02f
-                            }
-                        }
-                        .pointerInput(cle) {
-                            val fin = {
-                                if (pris != null) {
-                                    pris = null
-                                    decalage = 0f
-                                    apres()
-                                }
-                            }
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    pris = cle
-                                    decalage = 0f
-                                    vibreur.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
-                                onDragEnd = fin,
-                                onDragCancel = fin,
-                            ) { changement, quantite ->
-                                changement.consume()
-                                decalage += quantite.y
-                                val i = actuels.indexOfFirst { cleDe(it) == cle }
-                                // Passé la moitié de l'élément voisin, les deux échangent leur place.
-                                if (decalage > 0 && i in 0 until actuels.size - 1) {
-                                    val h = (hauteurs[cleDe(actuels[i + 1])] ?: 0) + espace
-                                    if (decalage > h / 2 && deplacer(i, i + 1)) decalage -= h
-                                } else if (decalage < 0 && i > 0) {
-                                    val h = (hauteurs[cleDe(actuels[i - 1])] ?: 0) + espace
-                                    if (-decalage > h / 2 && deplacer(i, i - 1)) decalage += h
-                                }
-                            }
-                        }
-                        .semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction("Monter") {
-                                    val i = actuels.indexOfFirst { cleDe(it) == cle }
-                                    deplacer(i, i - 1).also { if (it) apres() }
-                                },
-                                CustomAccessibilityAction("Descendre") {
-                                    val i = actuels.indexOfFirst { cleDe(it) == cle }
-                                    deplacer(i, i + 1).also { if (it) apres() }
-                                },
-                            )
-                        },
-                ) { contenu(element) }
+    fun glisserDe(cle: String, quantite: Offset) {
+        decalage += quantite
+        val l = actuels
+        val i = l.indexOfFirst { cleDe(it) == cle }
+        val ici = places[cle] ?: return
+        if (i < 0) return
+        val centre = ici.center + decalage
+        val cible = l.indices.firstOrNull { j -> j != i && places[cleDe(l[j])]?.contains(centre) == true } ?: return
+        val autre = places[cleDe(l[cible])] ?: return
+        if (deplacer(i, cible)) {
+            decalage += ici.topLeft - autre.topLeft
+            vibreur.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    for (element in elements) {
+        val cle = cleDe(element)
+        key(cle) {
+            val foyer = remember { FocusRequester() }
+            val estPris = pris == cle
+            val estPrisClavier = prisClavier == cle
+            DisposableEffect(cle) { onDispose { places.remove(cle) } }
+            LaunchedEffect(estPrisClavier, elements.indexOfFirst { cleDe(it) == cle }) {
+                if (estPrisClavier) runCatching { foyer.requestFocus() }
             }
+            val finGlisser = {
+                if (pris == cle) {
+                    pris = null
+                    decalage = Offset.Zero
+                    apres()
+                }
+            }
+            val modificateur = Modifier
+                .onGloballyPositioned { places[cle] = it.boundsInRoot() }
+                .zIndex(if (estPris || estPrisClavier) 1f else 0f)
+                .graphicsLayer {
+                    if (estPris) {
+                        translationX = decalage.x
+                        translationY = decalage.y
+                    }
+                    if (estPris || estPrisClavier) {
+                        shadowElevation = 12f
+                        scaleX = 1.02f
+                        scaleY = 1.02f
+                    }
+                }
+                .focusRequester(foyer)
+                .focusable()
+                .onPreviewKeyEvent { touche ->
+                    if (touche.type != KeyEventType.KeyDown || touche.isCtrlPressed || touche.isMetaPressed) return@onPreviewKeyEvent false
+                    val code = touche.nativeKeyEvent.keyCode
+                    val i = actuels.indexOfFirst { cleDe(it) == cle }
+                    if (i < 0) return@onPreviewKeyEvent false
+                    when {
+                        !touche.isAltPressed && (code == android.view.KeyEvent.KEYCODE_SPACE || code == android.view.KeyEvent.KEYCODE_ENTER) -> {
+                            if (prisClavier == cle) {
+                                prisClavier = null
+                                avantClavier = null
+                                apres()
+                            } else {
+                                avantClavier = actuels.toList()
+                                prisClavier = cle
+                                vibreur.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            true
+                        }
+                        prisClavier == cle && code == android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                            avantClavier?.let(changer)
+                            avantClavier = null
+                            prisClavier = null
+                            true
+                        }
+                        (prisClavier == cle || touche.isAltPressed) && (code == android.view.KeyEvent.KEYCODE_DPAD_UP || code == android.view.KeyEvent.KEYCODE_DPAD_LEFT) -> {
+                            if (deplacer(i, i - 1) && touche.isAltPressed && prisClavier != cle) apres()
+                            true
+                        }
+                        (prisClavier == cle || touche.isAltPressed) && (code == android.view.KeyEvent.KEYCODE_DPAD_DOWN || code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) -> {
+                            if (deplacer(i, i + 1) && touche.isAltPressed && prisClavier != cle) apres()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .pointerInput(cle) {
+                    val seuil = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        var depart: Offset? = null
+                        var enCours = false
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull() ?: break
+                            if (ch.type != PointerType.Mouse) break
+                            if (ev.type == PointerEventType.Press && ev.buttons.isPrimaryPressed) {
+                                depart = ch.position
+                            } else if (depart != null && ch.pressed && ev.buttons.isPrimaryPressed) {
+                                val delta = ch.positionChange()
+                                if (!enCours && (ch.position - depart).getDistance() > seuil) {
+                                    enCours = true
+                                    pris = cle
+                                    decalage = Offset.Zero
+                                }
+                                if (enCours && delta != Offset.Zero) {
+                                    ch.consume()
+                                    glisserDe(cle, delta)
+                                }
+                            } else if (!ch.pressed) {
+                                if (enCours) {
+                                    ch.consume()
+                                    finGlisser()
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+                .pointerInput(cle) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            pris = cle
+                            decalage = Offset.Zero
+                            vibreur.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDragEnd = finGlisser,
+                        onDragCancel = finGlisser,
+                    ) { changement, quantite ->
+                        changement.consume()
+                        glisserDe(cle, quantite)
+                    }
+                }
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction("Monter") {
+                            val i = actuels.indexOfFirst { cleDe(it) == cle }
+                            deplacer(i, i - 1).also { if (it) apres() }
+                        },
+                        CustomAccessibilityAction("Descendre") {
+                            val i = actuels.indexOfFirst { cleDe(it) == cle }
+                            deplacer(i, i + 1).also { if (it) apres() }
+                        },
+                    )
+                }
+            if (dessinee) CompositionLocalProvider(LocalDeplacementHumalis provides modificateur) { contenu(element) }
+            else Box(modificateur) { contenu(element) }
         }
     }
 }
@@ -690,6 +794,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -774,13 +881,24 @@ fun GlisserHumalis(actions: List<ActionHumalis>, droite: List<ActionHumalis> = e
     }
 }
 
-/** « menu d'options » : un toucher prolongé sur l'élément ouvre ses options ; TalkBack les propose aussi. */
+/** « menu d'options » : un toucher prolongé ou un clic droit sur l'élément ouvre ses options ; TalkBack les propose aussi. */
 @Composable
 fun OptionsHumalis(actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
     var ouvert by remember { mutableStateOf(false) }
     val vibreur = LocalHapticFeedback.current
     Box(
         Modifier
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                            e.changes.forEach { it.consume() }
+                            ouvert = true
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(onLongPress = {
                     vibreur.performHapticFeedback(HapticFeedbackType.LongPress)

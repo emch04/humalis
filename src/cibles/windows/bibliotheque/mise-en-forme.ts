@@ -170,22 +170,22 @@ public static class TexteMisEnFormeDessine
     public static FrameworkElement Vue(Func<string> texte, string? id, Func<StyleDessine[]> parties)
     {
         // La même allure tant que rien ne change : le texte qui s'allonge ne refait que ses derniers blocs.
-        (StyleDessine[] De, ContexteDessin X, AllureDuCode Allure)? garde = null;
+        (StyleDessine[] De, ContexteDessin X, double Et, AllureDuCode Allure)? garde = null;
         return TexteMisEnForme.Vue(texte, id, () =>
         {
-            var (l, x) = (parties(), Dessin.ContexteSuivi);
-            if (garde is not { } g || !g.De.SequenceEqual(l) || g.X != x) garde = g = (l, x, Lire(l, x));
+            var (l, x, et) = (parties(), Dessin.ContexteSuivi, Dessin.EchelleTexteSuivie);
+            if (garde is not { } g || !g.De.SequenceEqual(l) || g.X != x || g.Et != et) garde = g = (l, x, et, Lire(l, x, et));
             return g.Allure;
         });
     }
 
-    private static AllureDuCode Lire(StyleDessine[] l, ContexteDessin x)
+    private static AllureDuCode Lire(StyleDessine[] l, ContexteDessin x, double et)
     {
         var (pre, code) = (l[0], l[1]);
         static Brush? Fond(StyleDessine s) => s.Fonds.FirstOrDefault()?.C is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : null;
         AllureDuCode.Teinte Teinte(StyleDessine s) => new(s.Pinceau, Fond(s));
         var p = pre.Interieur(null, x);
-        return new AllureDuCode(Fond(pre), pre.Coins[0] * x.Z, new Thickness(p[3], p[0], p[1], p[2]), code.Police.FontFamily, Math.Max(1, code.Taille * x.Z), code.Pinceau, Teinte(l[2]), Teinte(l[3]), Teinte(l[4]), pre.DefileCote);
+        return new AllureDuCode(Fond(pre), pre.Coins[0] * x.Z, new Thickness(p[3], p[0], p[1], p[2]), code.Police.FontFamily, Math.Max(1, code.Taille * x.Z * et), code.Pinceau, Teinte(l[2]), Teinte(l[3]), Teinte(l[4]), pre.DefileCote);
     }
 }
 `;

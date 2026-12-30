@@ -18,6 +18,7 @@ import { ALGEBRE_KT } from './algebre.js';
 import { STATISTIQUES_KT } from './statistiques.js';
 import { FOURIER_KT } from './fourier.js';
 import { EDO_KT } from './edo.js';
+import { ICONE_DESSIN_KT } from './peindre-dessin.js';
 
 /** Le paquet en tête du fichier, et les gabarits remis en Kotlin. */
 export const kotlin = (paquet: string, code: string): string => code.replace(/#\{/g, '${').replace('package PAQUET', `package ${paquet}`);
@@ -1313,6 +1314,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -1321,11 +1323,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1339,11 +1345,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -1353,8 +1371,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1443,6 +1466,69 @@ fun Modifier.entreeEnvoie(envoyer: () -> Unit): Modifier {
 @Composable
 fun OeilHumalis(visible: MutableState<Boolean>, dessin: androidx.compose.ui.graphics.vector.ImageVector) {
     IconButton(onClick = { visible.value = !visible.value }) { Icon(dessin, if (visible.value) "Masquer le mot de passe" else "Afficher le mot de passe") }
+}
+
+/** Le calendrier de Material 3 : il s'ouvre sur la date AAAA-MM-JJ déjà écrite, et rend la date choisie sous cette même forme. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ChoixDateHumalis(valeur: String, changer: (String) -> Unit, fermer: () -> Unit) {
+    val depart = remember(valeur) {
+        runCatching { java.time.LocalDate.parse(valeur.trim()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+    }
+    val etat = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = depart)
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = fermer,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    etat.selectedDateMillis?.let { ms ->
+                        val d = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        changer(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", d.year, d.monthValue, d.dayOfMonth))
+                    }
+                    fermer()
+                },
+                enabled = etat.selectedDateMillis != null,
+            ) { Text("Confirmer") }
+        },
+        dismissButton = { TextButton(onClick = fermer) { Text("Annuler") } },
+    ) { androidx.compose.material3.DatePicker(etat) }
+}
+
+/** L'horloge de Material 3 : elle s'ouvre sur l'heure HH:MM déjà écrite, et rend l'heure choisie sous cette même forme. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ChoixHeureHumalis(nom: String, valeur: String, changer: (String) -> Unit, fermer: () -> Unit) {
+    val (h, m) = remember(valeur) {
+        val lu = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(valeur.trim())
+        val heure = lu?.groupValues?.get(1)?.toIntOrNull()
+        val minute = lu?.groupValues?.get(2)?.toIntOrNull()
+        if (heure != null && minute != null && heure in 0..23 && minute in 0..59) heure to minute
+        else java.time.LocalTime.now().let { it.hour to it.minute }
+    }
+    val etat = androidx.compose.material3.rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = fermer,
+        title = { Text(nom) },
+        text = { androidx.compose.material3.TimePicker(etat) },
+        confirmButton = {
+            TextButton(onClick = {
+                changer(String.format(java.util.Locale.ROOT, "%02d:%02d", etat.hour, etat.minute))
+                fermer()
+            }) { Text("Confirmer") }
+        },
+        dismissButton = { TextButton(onClick = fermer) { Text("Annuler") } },
+    )
+}
+
+/** Le bouton d'ouverture du calendrier ou de l'horloge dans un champ Material. */
+@Composable
+fun BoutonDateHeureHumalis(genre: String, nom: String, valeur: String, actif: Boolean, dessin: androidx.compose.ui.graphics.vector.ImageVector, changer: (String) -> Unit) {
+    var ouvert by remember { mutableStateOf(false) }
+    IconButton(onClick = { ouvert = true }, enabled = actif) { Icon(dessin, "Choisissez…" + " : " + nom) }
+    if (ouvert && actif) {
+        if (genre == "date") ChoixDateHumalis(valeur, changer) { ouvert = false }
+        else ChoixHeureHumalis(nom, valeur, changer) { ouvert = false }
+    }
 }
 
 /** Le dernier message, en bas de l'écran, lu par TalkBack ; il disparaît seul, sauf « sans disparaitre ». */
@@ -1602,24 +1688,147 @@ fun GrilleHumalis(colonnes: Int, modifier: Modifier = Modifier, espacement: Dp =
 
 // ─── Les images ────────────────────────────────────────────────────────────
 
-internal val imagesLues = HashMap<String, Bitmap>()
+internal val imagesLues = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+internal val dessinsSvgLus = java.util.concurrent.ConcurrentHashMap<String, IconeDessin>()
+@Volatile private var finsImagesLues = -1
 
-internal suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
-    imagesLues[source]?.let { return@withContext it }
+/** Vrai uniquement pour l'adresse exacte du serveur du projet (même schéma https ou local, même hôte, même port, sans identifiants). */
+internal fun memeServeurPourJetonHumalis(cible: String, serveur: String): Boolean {
+    val u = try { java.net.URI(cible) } catch (_: Exception) { return false }
+    val s = try { java.net.URI(serveur.trim()) } catch (_: Exception) { return false }
+    if (u.rawUserInfo != null || s.rawUserInfo != null) return false
+    val schema = u.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+    val schemaServeur = s.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+    if (schema != schemaServeur) return false
+    val hote = u.host?.lowercase(java.util.Locale.ROOT) ?: return false
+    val hoteServeur = s.host?.lowercase(java.util.Locale.ROOT) ?: return false
+    if (hote != hoteServeur) return false
+    val local = hote in setOf("10.0.2.2", "localhost", "127.0.0.1", "::1", "[::1]")
+    if (schema != "https" && !(schema == "http" && local)) return false
+    fun portDe(uri: java.net.URI, sch: String) = if (uri.port != -1) uri.port else if (sch == "https") 443 else if (sch == "http") 80 else -1
+    val port = portDe(u, schema)
+    if (port <= 0 || port != portDe(s, schemaServeur)) return false
+    val base = s.rawPath?.trimEnd('/') ?: ""
+    if (base.isNotEmpty()) {
+        val chemin = u.rawPath ?: ""
+        if (chemin != base && !chemin.startsWith(base + "/")) return false
+    }
+    return true
+}
+
+/** Lit une image HTTP(S) sans jamais laisser une redirection emporter le jeton de session vers un autre hôte. */
+internal fun lireImageDistanteHumalis(
+    depart: String,
+    serveur: String,
+    jeton: String?,
+    lireOctets: (java.io.InputStream) -> ByteArray,
+): Pair<Int, ByteArray?> {
+    var courante = depart
+    for (saut in 0..5) {
+        val u = try { java.net.URI(courante) } catch (_: Exception) { return 0 to null }
+        val schema = u.scheme?.lowercase(java.util.Locale.ROOT)
+        if (schema != "http" && schema != "https") return 0 to null
+        val connexion = (URL(courante).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            useCaches = false
+            connectTimeout = 10000
+            readTimeout = 15000
+            if (!jeton.isNullOrEmpty() && memeServeurPourJetonHumalis(courante, serveur)) {
+                setRequestProperty("Authorization", "Bearer " + jeton)
+                setRequestProperty("x-humalis-mobile", "1")
+            }
+        }
+        try {
+            val code = connexion.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val cible = connexion.getHeaderField("Location")?.trim()?.takeIf { it.isNotEmpty() } ?: return 0 to null
+                courante = URL(URL(courante), cible).toString()
+                continue
+            }
+            if (code !in 200..299) return code to null
+            return code to connexion.inputStream.use(lireOctets)
+        } finally {
+            connexion.disconnect()
+        }
+    }
+    return 0 to null
+}
+
+/** Décode une adresse « data: » (en base64, en texte brut ou encodée en pourcentages, comme les SVG en ligne). */
+internal fun lireDataUriHumalis(source: String): ByteArray? {
+    val virgule = source.indexOf(',')
+    if (virgule < 5) return null
+    val entete = source.substring(5, virgule)
+    val corps = source.substring(virgule + 1)
+    if (entete.split(';').any { it.trim().equals("base64", ignoreCase = true) }) {
+        return try { java.util.Base64.getMimeDecoder().decode(corps) } catch (_: Exception) { null }
+    }
+    val texte = if (Regex("%[0-9A-Fa-f]{2}").containsMatchIn(corps)) {
+        try { java.net.URLDecoder.decode(corps.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { corps }
+    } else corps
+    return texte.toByteArray(Charsets.UTF_8)
+}
+
+/** Vrai si les octets lus sont ceux d'un dessin vectoriel SVG. */
+internal fun estSvgHumalis(octets: ByteArray): Boolean {
+    if (octets.isEmpty()) return false
+    val apercu = try { String(octets, 0, minOf(octets.size, 4096), Charsets.UTF_8) } catch (_: Exception) { return false }
+    val debut = apercu.removePrefix("\uFEFF")
+        .replace(Regex("<!--[\\s\\S]*?-->"), "")
+        .replace(Regex("<\\?[\\s\\S]*?\\?>"), "")
+        .replace(Regex("<!DOCTYPE[^>]*>", RegexOption.IGNORE_CASE), "")
+        .trimStart()
+    return debut.startsWith("<svg", ignoreCase = true)
+}
+
+internal suspend fun chargerImageOuSvg(source: String): Pair<Bitmap?, IconeDessin?> = withContext(Dispatchers.IO) {
+    val fins = Session.fins
+    if (finsImagesLues != fins) {
+        imagesLues.clear()
+        dessinsSvgLus.clear()
+        finsImagesLues = fins
+    }
+    if (source.isBlank()) return@withContext null to null
+    val propre = source.removePrefix("./")
+    DessinsSvgProjet.table[source]?.let { return@withContext null to it }
+    DessinsSvgProjet.table[propre]?.let { return@withContext null to it }
+    dessinsSvgLus[source]?.let { return@withContext null to it }
+    imagesLues[source]?.let { return@withContext it to null }
+    suspend fun distante(url: String): ByteArray? {
+        val jeton = Session.jeton
+        var rep = lireImageDistanteHumalis(url, Configuration.SERVEUR, jeton) { octetsBornes(it) }
+        if (rep.first == 401 && jeton != null && memeServeurPourJetonHumalis(url, Configuration.SERVEUR)) {
+            val neuf = Session.jetonNeuf("Bearer " + jeton)
+            if (neuf != null) rep = lireImageDistanteHumalis(url, Configuration.SERVEUR, neuf) { octetsBornes(it) }
+        }
+        return rep.second
+    }
     try {
         val octets: ByteArray = when {
-            source.startsWith("http://") || source.startsWith("https://") -> {
-                val connexion = URL(source).openConnection() as HttpURLConnection
-                connexion.connectTimeout = 10000
-                connexion.readTimeout = 15000
-                connexion.inputStream.use { octetsBornes(it) }
+            source.startsWith("http://") || source.startsWith("https://") -> distante(source) ?: return@withContext null to null
+            source.startsWith("//") -> distante("https:" + source) ?: return@withContext null to null
+            source.startsWith("/") -> {
+                val local = runCatching { Appli.contexte.assets.open(source.removePrefix("/")).use { it.readBytes() } }.getOrNull()
+                if (local != null) local
+                else {
+                    val baseServeur = Configuration.SERVEUR.trimEnd('/')
+                    val baseSite = Configuration.ADRESSE_DU_SITE.trimEnd('/')
+                    distante(baseServeur + source)
+                        ?: (if (baseSite.isNotEmpty() && baseSite != baseServeur) distante(baseSite + source) else null)
+                        ?: return@withContext null to null
+                }
             }
             // Une photo prise ou un fichier choisi, gardé par l'application.
             source.startsWith("file://") -> java.io.File(source.removePrefix("file://")).inputStream().use { octetsBornes(it) }
             source.startsWith("content://") -> Appli.contexte.contentResolver.openInputStream(Uri.parse(source))!!.use { octetsBornes(it) }
-            // Une image écrite en texte : la signature, ou une image envoyée par le serveur.
-            source.startsWith("data:") -> android.util.Base64.decode(source.substringAfter(","), android.util.Base64.DEFAULT)
-            else -> Appli.contexte.assets.open(source).use { it.readBytes() }
+            // Une image écrite en texte : la signature, un SVG ou une image envoyée par le serveur.
+            source.startsWith("data:") -> lireDataUriHumalis(source) ?: return@withContext null to null
+            else -> Appli.contexte.assets.open(propre).use { it.readBytes() }
+        }
+        if (estSvgHumalis(octets)) {
+            val dessin = IconeDessin.depuisSvg(String(octets, Charsets.UTF_8)) ?: return@withContext null to null
+            if (Session.fins == fins) dessinsSvgLus[source] = dessin
+            return@withContext null to dessin
         }
         // Une grande photo est réduite à la taille de l'écran : elle ne remplit pas la mémoire.
         val bornes = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1627,23 +1836,116 @@ internal suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatc
         var reduction = 1
         while (bornes.outWidth / (reduction * 2) >= 1600 || bornes.outHeight / (reduction * 2) >= 1600) reduction *= 2
         val image = BitmapFactory.decodeByteArray(octets, 0, octets.size, BitmapFactory.Options().apply { inSampleSize = reduction })
-        image?.also { imagesLues[source] = it }
+        image?.also { if (Session.fins == fins) imagesLues[source] = it } to null
     } catch (e: Exception) {
-        null
+        null to null
+    }
+}
+
+internal suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatchers.IO) {
+    imagesLues[source]?.let { return@withContext it }
+    val (bmp, svg) = chargerImageOuSvg(source)
+    if (bmp != null) return@withContext bmp
+    val fins = Session.fins
+    svg?.enBitmap()?.also { if (Session.fins == fins) imagesLues[source] = it }
+}
+
+/** L'état de lecture d'une image : en cours (« fini = false »), chargée, ou introuvable (« fini = true » sans image). */
+internal class EtatImageHumalis(val photo: Bitmap? = null, val svg: IconeDessin? = null, val fini: Boolean = false)
+
+/** L'icône vectorielle d'une image absente ou illisible : cadre photo avec montagnes, soleil et barre d'échec. */
+internal fun peindreImageEnEchecHumalis(d: DrawScope, teinte: Color, cote: Float) {
+    if (cote <= 4f) return
+    with(d) {
+        val trait = (cote * 0.085f).coerceIn(1.25f, 3f)
+        val x0 = (size.width - cote) / 2f
+        val y0 = (size.height - cote) / 2f
+        val coin = cote * 0.16f
+        drawRoundRect(teinte, Offset(x0, y0), Size(cote, cote), CornerRadius(coin, coin), Stroke(width = trait))
+        drawCircle(teinte, radius = cote * 0.09f, center = Offset(x0 + cote * 0.68f, y0 + cote * 0.32f))
+        val montagne = Path().apply {
+            moveTo(x0 + cote * 0.14f, y0 + cote * 0.78f)
+            lineTo(x0 + cote * 0.40f, y0 + cote * 0.48f)
+            lineTo(x0 + cote * 0.58f, y0 + cote * 0.66f)
+            lineTo(x0 + cote * 0.72f, y0 + cote * 0.54f)
+            lineTo(x0 + cote * 0.86f, y0 + cote * 0.78f)
+        }
+        drawPath(montagne, teinte, style = Stroke(width = trait, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(teinte, Offset(x0 + cote * 0.14f, y0 + cote * 0.14f), Offset(x0 + cote * 0.86f, y0 + cote * 0.86f), strokeWidth = trait, cap = StrokeCap.Round)
     }
 }
 
 /** Une image d'un fichier de l'application ou d'une adresse ; sans description, TalkBack l'ignore. */
 @Composable
 fun ImageHumalis(source: String, description: String?, modifier: Modifier = Modifier, remplir: Boolean = false) {
-    val image by produceState<Bitmap?>(imagesLues[source], source) { value = chargerImage(source) }
-    val lue = image
-    if (lue == null) {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    val propre = source.removePrefix("./")
+    val precompile = DessinsSvgProjet.table[source] ?: DessinsSvgProjet.table[propre]
+    val dejaBmp = imagesLues[source]
+    val dejaSvg = precompile ?: dessinsSvgLus[source]
+    val etat by produceState(
+        EtatImageHumalis(dejaBmp, dejaSvg, fini = source.isBlank() || dejaBmp != null || dejaSvg != null),
+        source, Session.personne, Session.fins,
+    ) {
+        value = when {
+            source.isBlank() -> EtatImageHumalis(fini = true)
+            precompile != null -> EtatImageHumalis(svg = precompile, fini = true)
+            else -> {
+                val (bmp, svg) = chargerImageOuSvg(source)
+                EtatImageHumalis(bmp, svg, fini = true)
+            }
+        }
+    }
+    val lue = etat.photo
+    val svg = etat.svg
+    if (svg != null) {
+        val encre = androidx.compose.material3.LocalContentColor.current
+        val peintre = remember(svg, encre) { svg.enPeintre(encre) }
+        Image(peintre, description, modifier, contentScale = if (remplir) ContentScale.Crop else ContentScale.Fit)
         return
     }
-    Image(lue.asImageBitmap(), description, modifier, contentScale = if (remplir) ContentScale.Crop else ContentScale.Fit)
+    if (lue != null) {
+        Image(lue.asImageBitmap(), description, modifier, contentScale = if (remplir) ContentScale.Crop else ContentScale.Fit)
+        return
+    }
+    val semantique = if (!description.isNullOrEmpty()) {
+        Modifier.semantics(mergeDescendants = true) {
+            contentDescription = description
+            role = Role.Image
+        }
+    } else Modifier
+    val teinte = MaterialTheme.colorScheme.onSurfaceVariant
+    if (!etat.fini) {
+        Box(
+            modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).background(MaterialTheme.colorScheme.surfaceVariant).then(semantique),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics { }, color = teinte, strokeWidth = 2.dp)
+        }
+        return
+    }
+    Box(
+        modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp).then(semantique),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(22.dp).clearAndSetSemantics { }) {
+                peindreImageEnEchecHumalis(this, teinte, size.minDimension)
+            }
+            if (!description.isNullOrEmpty()) {
+                Text(
+                    description,
+                    Modifier.clearAndSetSemantics { },
+                    color = teinte,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
+
+${ICONE_DESSIN_KT}
 
 // ─── Le clavier ────────────────────────────────────────────────────────────
 
@@ -2713,6 +3015,8 @@ object Session {
     val quandPersonnePartie = mutableListOf<() -> Unit>()
     private fun personnePartie() {
         fins++
+        imagesLues.clear()
+        dessinsSvgLus.clear()
         ValeursReservees.oublier()
         // Ses photos, ses enregistrements et ses téléchargements de passage.
         for (nom in listOf("humalis", "humalis-recus")) java.io.File(Appli.contexte.cacheDir, nom).deleteRecursively()

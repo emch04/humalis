@@ -54,7 +54,7 @@ public static class SaisiesGardees
         while (file.Count > 0)
         {
             var d = file.Pop();
-            if (d is System.Windows.Controls.TextBox { IsReadOnly: false } or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox or System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton or System.Windows.Controls.DatePicker
+            if (d is System.Windows.Controls.TextBox { IsReadOnly: false } or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox or System.Windows.Controls.CheckBox or System.Windows.Controls.RadioButton or System.Windows.Controls.DatePicker or ChoixHeureHumalis
                 && (AutomationProperties.GetAutomationId(d) is { Length: > 0 } dit ? dit : ((FrameworkElement)d).Name) is { Length: > 0 } nom)
             {
                 var sorte = $"{d.GetType().Name} {nom}";
@@ -72,6 +72,7 @@ public static class SaisiesGardees
         System.Windows.Controls.ComboBox l => l.SelectedIndex,
         System.Windows.Controls.Primitives.ToggleButton b => b.IsChecked,
         System.Windows.Controls.DatePicker j => j.SelectedDate,
+        ChoixHeureHumalis h => h.Valeur,
         _ => null,
     };
 
@@ -112,6 +113,7 @@ public static class SaisiesGardees
                     case System.Windows.Controls.ComboBox liste: liste.SelectedIndex = valeur as int? ?? -1; break;
                     case System.Windows.Controls.Primitives.ToggleButton b: b.IsChecked = valeur as bool?; break;
                     case System.Windows.Controls.DatePicker j: j.SelectedDate = valeur as DateTime?; break;
+                    case ChoixHeureHumalis h: h.PoserTexte(valeur as string ?? ""); break;
                 }
             }
         };
@@ -124,20 +126,49 @@ public static class SaisiesGardees
 public static class Apparence
 {
     public static readonly Signal Mode = new(Memoire.Lire("humalis:theme") as string ?? Configuration.ModeDepart);
+    private static readonly Signal systemeSombre = new(LireSystemeSombre());
+    private static bool systemeEcoute;
+
+    private static bool LireSystemeSombre()
+    {
+        try
+        {
+            using var cle = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return cle?.GetValue("AppsUseLightTheme") is int clair && clair == 0;
+        }
+        catch (Exception) { return false; }
+    }
+
+    private static void EcouterSysteme()
+    {
+        if (systemeEcoute) return;
+        systemeEcoute = true;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) =>
+        {
+            void Verifier()
+            {
+                var sombre = LireSystemeSombre();
+                if (sombre == V.B(systemeSombre.Valeur)) return;
+                systemeSombre.Ecrire(sombre);
+                if ((Mode.Valeur as string) is "sombre" or "clair") return;
+                var ecrit = SaisiesGardees.Relever();
+                Appliquer();
+                Routeur.Redessiner(ecrit);
+            }
+            if (System.Windows.Application.Current?.Dispatcher is { } fil && !fil.CheckAccess()) fil.BeginInvoke(Verifier);
+            else Verifier();
+        };
+    }
 
     public static bool Sombre
     {
         get
         {
+            EcouterSysteme();
             var mode = Mode.Lire() as string;
             if (mode == "sombre") return true;
             if (mode == "clair") return false;
-            try
-            {
-                using var cle = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-                return cle?.GetValue("AppsUseLightTheme") is int clair && clair == 0;
-            }
-            catch (Exception) { return false; }
+            return V.B(systemeSombre.Lire());
         }
     }
 
@@ -147,6 +178,7 @@ public static class Apparence
 #pragma warning disable WPF0001
     public static void Appliquer()
     {
+        EcouterSysteme();
         if (System.Windows.Application.Current is not { } app) return;
         app.ThemeMode = (Mode.Valeur as string) switch { "sombre" => ThemeMode.Dark, "clair" => ThemeMode.Light, _ => ThemeMode.System };
         if (app.MainWindow is { } fenetre) PeindreFenetre(fenetre);

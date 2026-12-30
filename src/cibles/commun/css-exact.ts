@@ -61,6 +61,12 @@ export interface StyleJ {
   lc?: number;
   /** « object-fit » d'une image : « cover » ou « contain ». */
   of?: string;
+  /** « object-position » : la part de l'image gardée en vue, de 0 (à gauche, en haut) à 1. */
+  oj?: [number, number];
+  /** « cursor » : le nom du curseur de la souris. */
+  cu?: string;
+  /** « user-select: text » ou « all » : le texte se sélectionne et se copie. */
+  se?: true;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
   /** Un bloc « fixed » sous un voisin dont le « z-index » est plus grand : il reste à sa place dans la page, au lieu d'être posé devant elle. */
@@ -345,6 +351,8 @@ export interface EntreeStyle {
   apres?: string;
   /** « object-fit » d'une image : remplir (cover) ou contenir (contain). */
   ajustement?: 'remplir' | 'contenir';
+  /** « object-position », de 0 à 1. */
+  visee?: [number, number];
   /** « font-size: 0 » : le texte ne se voit pas, et reste le nom que lit VoiceOver. */
   texteCache?: true;
   masque: boolean;
@@ -986,7 +994,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1009,8 +1017,10 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
   ['border-start-start-radius', 'border-top-left-radius'], ['border-start-end-radius', 'border-top-right-radius'], ['border-end-end-radius', 'border-bottom-right-radius'], ['border-end-start-radius', 'border-bottom-left-radius'],
 ]);
 
+/** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
+const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1423,6 +1433,8 @@ export class CssExact {
       }
       const ajustement = entrees.find((x) => x.ajustement)?.ajustement;
       if (ajustement) entree.ajustement = ajustement;
+      const visee = entrees.find((x) => x.visee)?.visee;
+      if (visee) entree.visee = visee;
       if (entrees.some((x) => x.texteCache)) entree.texteCache = true;
       const actif = choisir(entrees.map((x) => x.actif ?? x.code));
       if (actif !== code) entree.actif = actif;
@@ -1847,6 +1859,7 @@ export class CssExact {
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
     if ([style, ...(cas?.milieux.map((m) => m.style) ?? [])].some((s) => s.t !== undefined && s.t <= 0)) entree.texteCache = true;
     if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
+    if (style.of && style.oj) entree.visee = style.oj;
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;
     for (let p: Boite | undefined = b; p && !boucle; p = p.parent) boucle = p.boucle;
@@ -3343,6 +3356,7 @@ export class CssExact {
     };
     const tourne = (v: string) => { const a = angleCss(v.trim()); if (a !== undefined) s.ro2 = arrondir(a); return a !== undefined; };
     let tailles: string[] | undefined, places: string[] | undefined;
+    let taillesMasque: string | undefined, placeMasque: string | undefined;
     // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
     let rangIcone: number | undefined;
     const rangUrl = (v: string) => Math.max(0, parVirgules(v).findIndex((c) => /url\(/i.test(c)));
@@ -3570,6 +3584,11 @@ export class CssExact {
           break;
         }
         case 'object-fit': if (v === 'cover' || v === 'contain') s.of = v; else delete s.of; break;
+        case 'object-position': { const o = placeFond(v, ctx); if (o.x.c === 50 && o.y.c === 50) delete s.oj; else if (o.x.c !== undefined && o.y.c !== undefined) s.oj = [arrondir(o.x.c / 100), arrondir(o.y.c / 100)]; break; }
+        case 'cursor': { const c = parVirgules(v).at(-1)!.trim(); if (CURSEURS.has(c)) s.cu = c; else delete s.cu; break; }
+        case 'user-select': case '-webkit-user-select': if (v === 'text' || v === 'all') s.se = true; else delete s.se; break;
+        case 'mask-size': case '-webkit-mask-size': taillesMasque = parVirgules(v)[0]?.trim(); break;
+        case 'mask-position': case '-webkit-mask-position': placeMasque = parVirgules(v)[0]?.trim(); break;
         case '-webkit-line-clamp': case 'line-clamp': {
           const n = Number.parseInt(v, 10);
           if (n > 0) s.lc = n; else delete s.lc;
@@ -3613,6 +3632,11 @@ export class CssExact {
         case 'mask': case '-webkit-mask': case 'mask-image': case '-webkit-mask-image': {
           const ic = this.imageDeFond(v, true);
           if (ic !== undefined) { s.ic = ic; delete s.mk; }
+          // « mask: url(…) center / 16px 16px no-repeat » : la place et la taille suivent l'adresse.
+          if (p.endsWith('mask')) {
+            const [place = '', taille] = (parVirgules(v)[0] ?? '').replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/i, '').replace(/\b(?:(?:no-)?repeat(?:-[xy])?|round|space|(?:border|padding|content)-box|alpha|luminance|match-source|add)\b/g, '').split('/').map((x) => x.trim());
+            placeMasque = place || undefined; taillesMasque = taille || undefined;
+          }
           // « mask-image: radial-gradient(…) » : le fond s'efface là où le dégradé est transparent.
           else if (/^(?:-webkit-)?(?:radial|linear)-gradient\(/i.test(v.trim())) { const m = lireFond(v, ctx)?.find((f) => f.r || f.l); if (m) s.mk = m; }
           else if (v.trim() === 'none') { delete s.ic; delete s.mk; }
@@ -3628,8 +3652,12 @@ export class CssExact {
       if (taille) { delete f.im.s; delete f.im.w; delete f.im.h; Object.assign(f.im, tailleFond(taille, ctx)); }
       if (place) Object.assign(f.im, placeFond(place, ctx));
     });
+    // L'icône d'un masque : à sa taille, à sa place ; sans taille donnée, elle remplit la boîte.
+    const placeDuMasque = s.ic !== undefined && s.fi === undefined && taillesMasque && !/^(auto|contain|cover|100%( 100%)?)$/.test(taillesMasque)
+      ? { n: '', ...tailleFond(taillesMasque, ctx), ...placeFond(placeMasque ?? '0% 0%', ctx) } : undefined;
     // L'image de fond SVG : sa taille et sa place, si le CSS en donne. Sans taille, elle tient entière dans la boîte (« contain »).
     delete s.fip;
+    if (placeDuMasque) s.fip = placeDuMasque;
     if (s.fi !== undefined && rangIcone !== undefined) {
       const taille = tailles?.[rangIcone % tailles.length], place = places?.[rangIcone % places.length];
       const donnee = (taille !== undefined && taille !== 'auto') || (place !== undefined && place !== '0% 0%');
@@ -3806,7 +3834,7 @@ export class CssExact {
 
   /** Le code qui déclare tous les styles rencontrés ; une chaîne par style garde la compilation rapide. */
   swift(): string {
-    const lignes = [...this.styles].map(([json, nom]) => `    static let ${nom.slice('StylesDessines.'.length)} = StyleHumalis.lire(#"${json}"#)`);
+    const lignes = [...this.styles].map(([json, nom]) => `    static let ${nom.slice('StylesDessines.'.length)} = StyleHumalis.lire(#"${json.replaceAll('#', '\\u0023')}"#)`);
     const liste = (l: number[]) => l.map((n) => String(n)).join(', ');
     // Les plages de largeur et le mode sombre que lit varianteHumalis : le même ordre que resoudreVariantes.
     const plages = `enum PlagesDessinees {

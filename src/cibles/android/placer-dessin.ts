@@ -79,6 +79,8 @@ open class BoiteDuStyle(j: JSONObject) {
     /** « scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin. */
     /** Le texte d'un ornement (« content: "€ " »). */
     val motsDOrnement = j.mot("ct")
+    val visee = j.optJSONArray("oj")?.let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
+    val curseur = j.mot("cu"); val copiable = j.vrai("se")
     /** « anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence. */
     val nomDAncre = j.mot("nx"); val ancre = j.mot("xa"); val partsDAncre: List<Double?>? = j.optJSONArray("xc")?.let { l -> List(4) { (l.opt(it) as? Number)?.toDouble() } }
     val accroche = j.vrai("sp"); val accrochePar = j.mot("sa")

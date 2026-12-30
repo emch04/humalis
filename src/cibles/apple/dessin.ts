@@ -128,12 +128,13 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
+    var oj: [CGFloat]?, cu: String?, se: Bool?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case oj, cu, se, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -241,6 +242,9 @@ struct StyleHumalis: Codable, Hashable {
     var sp: Bool? { stockage.v.sp }
     var sa: String? { stockage.v.sa }
     var ct: String? { stockage.v.ct }
+    var oj: [CGFloat]? { stockage.v.oj }
+    var cu: String? { stockage.v.cu }
+    var se: Bool { stockage.v.se == true }
     var nx: String? { stockage.v.nx }
     var xa: String? { stockage.v.xa }
     var xc: [CGFloat?]? { stockage.v.xc }
@@ -964,56 +968,92 @@ struct LayoutBoiteHumalis: Layout {
     }
 
     // ─── Flex ───
+    /** Ce que « flex » sait de sa boîte : le sens, la place dans les deux axes. */
+    private struct AxesFlex { let colonne: Bool; let principal: CGFloat?; let croise: CGFloat?; let w: CGFloat?; let hSure: CGFloat?; let ecartP: CGFloat; let defaut: String }
+    private struct ItemFlex { var i: Int; var t: StyleHumalis?; var m: [CGFloat]; var mp: CGFloat; var mc: CGFloat; var depart: CGFloat; var base: CGFloat; var taille: CGFloat; var plancher: CGFloat?; var ct: CGFloat = 0; var fixeP: CGFloat?; var fixeC: CGFloat?; var etire: Bool }
+    private func borneC(_ v: CGFloat, _ t: StyleHumalis?, _ a: AxesFlex) -> CGFloat { borne(v, a.colonne ? t?.lm : t?.hm, a.colonne ? t?.lM : t?.hM, a.croise) }
+    /** Les marges « auto » en travers (« margin: 0 auto » dans une colonne) : au début, à la fin. */
+    private func autoC(_ t: StyleHumalis?, _ colonne: Bool) -> (Bool, Bool) { (t?.ma?[colonne ? 3 : 0].auto == true, t?.ma?[colonne ? 1 : 2].auto == true) }
+
+    /**
+     * Mesurer un enfant dessiné rappelle « flex » sur ses propres enfants, donc ce qui entoure cette mesure reste sur la pile à
+     * chaque niveau de la page. En Debug, une fonction garde une place pour chacune de ses valeurs : le calcul est donc coupé en
+     * avant, mesure, après, et seule la mesure, toute petite, est en cours pendant que les enfants se mesurent.
+     */
+    private func elementsFlex(_ sub: Subviews, _ flot: [Int], _ a: AxesFlex) -> [ItemFlex] {
+        var items: [ItemFlex] = []
+        for i in flot {
+            var it = itemAvantMesure(sub, i, a)
+            if it.base.isNaN { it.base = baseMesuree(sub[i], it, a) }
+            itemApresMesure(&it, a)
+            if it.t?.fb != nil, a.principal != nil, it.t?.lr != true { it.plancher = plancher(sub[i], it.t, a.colonne, it.fixeP, it.fixeC ?? a.croise.map { max(0, $0 - it.mc) }) }
+            itemBorne(&it, sub, flot, a)
+            items.append(it)
+        }
+        return items
+    }
+    private func baseMesuree(_ v: LayoutSubview, _ it: ItemFlex, _ a: AxesFlex) -> CGFloat {
+        let cx: CGFloat? = it.fixeC ?? (a.colonne && it.etire ? a.croise.map { max(0, $0 - it.mc) } : nil)
+        let mesure = v.sizeThatFits(a.colonne ? ProposedViewSize(width: cx, height: nil) : ProposedViewSize(width: nil, height: cx))
+        // Un cheveu de plus que la largeur mesurée : proposée au centième près, iOS passe parfois le dernier mot à la ligne.
+        guard a.colonne else { return mesure.width + 0.05 }
+        guard cx == nil, let croise = a.croise, mesure.width > croise - it.mc else { return mesure.height }
+        return v.sizeThatFits(ProposedViewSize(width: max(0, croise - it.mc, auMoins(v, it.t)), height: nil)).height
+    }
+    /** « base » n'est pas un nombre tant que le contenu doit la dire. */
+    private func itemAvantMesure(_ sub: Subviews, _ i: Int, _ a: AxesFlex) -> ItemFlex {
+        let colonne = a.colonne, principal = a.principal, w = a.w, hSure = a.hSure
+        let t = sub[i][CleItemHumalis.self]
+        let m = marges(t, w)
+        let mp = colonne ? m[0] + m[2] : m[1] + m[3], mc = colonne ? m[1] + m[3] : m[0] + m[2]
+        let fixeP = colonne ? t?.ha?.en(hSure, x) : t?.la?.en(w, x)
+        // « width: 100%; max-width: 646px » : la taille en travers reste dans ses bornes, l'alignement la place ensuite.
+        let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(hSure, x)).map { borneC($0, t, a) }
+        let etire = (t?.as_ ?? a.defaut) == "x" && fixeC == nil && (colonne || t?.ha == nil) && !(colonne && t?.lk != nil) && !autoC(t, colonne).0 && !autoC(t, colonne).1
+        var base = CGFloat.nan
+        if let b = t?.fb?.en(principal, x), !(t?.fb?.c == 0 && principal == nil) { base = b }
+        else if let fixeP { base = fixeP }
+        return ItemFlex(i: i, t: t, m: m, mp: mp, mc: mc, depart: 0, base: base, taille: 0, plancher: nil, fixeP: fixeP, fixeC: fixeC, etire: etire)
+    }
+    private func itemApresMesure(_ it: inout ItemFlex, _ a: AxesFlex) {
+        // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
+        it.base = max(it.base, autour(it.t, a.colonne, a.colonne ? a.croise : a.principal))
+        it.depart = it.base
+    }
+    private func itemBorne(_ it: inout ItemFlex, _ sub: Subviews, _ flot: [Int], _ a: AxesFlex) {
+        let t = it.t, colonne = a.colonne, principal = a.principal, w = a.w, ecartP = a.ecartP, i = it.i, mp = it.mp
+        var base = it.base
+        // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
+        if let bas = it.plancher { base = max(base, bas) }
+        let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
+        var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
+        // « largeur reglable » : elle laisse aux voisins leur largeur minimale.
+        if t?.lr == true, !colonne, let principal {
+            let voisins = flot.filter { $0 != i }.reduce(CGFloat(0)) { somme, j in
+                let v = sub[j][CleItemHumalis.self], mv = marges(v, w)
+                return somme + ecartP + mv[1] + mv[3] + (v?.lm?.en(principal, x).flatMap { $0 > 0 ? $0 : nil } ?? 120 * x.z)
+            }
+            maxi = min(maxi ?? .infinity, max(0, principal - voisins - mp))
+        }
+        if let maxi { base = min(base, maxi) }
+        if let mini { base = max(base, mini) }
+        it.depart = min(it.depart, maxi ?? .infinity)
+        it.base = base
+        it.taille = base
+    }
+
     private func flex(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int], _ hSure: CGFloat?) -> Disposition {
         let colonne = s.col == true
         let principal = colonne ? h : w, croise = colonne ? w : h
-        let ecartP = s.ecart(rangees: colonne, principal, x), ecartC = s.ecart(rangees: !colonne, croise, x)
-        struct It { var i: Int; var t: StyleHumalis?; var m: [CGFloat]; var mp: CGFloat; var mc: CGFloat; var depart: CGFloat; var base: CGFloat; var taille: CGFloat; var plancher: CGFloat?; var ct: CGFloat = 0; var fixeP: CGFloat?; var fixeC: CGFloat?; var etire: Bool }
+        let axes = AxesFlex(colonne: colonne, principal: principal, croise: croise, w: w, hSure: hSure, ecartP: s.ecart(rangees: colonne, principal, x), defaut: s.ai ?? "x")
+        return rangerFlex(elementsFlex(sub, flot, axes), sub, axes)
+    }
+    private func rangerFlex(_ mesures: [ItemFlex], _ sub: Subviews, _ axes: AxesFlex) -> Disposition {
+        let colonne = axes.colonne, principal = axes.principal, croise = axes.croise, ecartP = axes.ecartP, aligneDefaut = axes.defaut
+        let ecartC = s.ecart(rangees: !colonne, croise, x)
         func prop(_ p: CGFloat?, _ c: CGFloat?) -> ProposedViewSize { colonne ? ProposedViewSize(width: c, height: p) : ProposedViewSize(width: p, height: c) }
-        func axeP(_ t: CGSize) -> CGFloat { colonne ? t.height : t.width }
         func axeC(_ t: CGSize) -> CGFloat { colonne ? t.width : t.height }
-        let aligneDefaut = s.ai ?? "x"
-        func borneC(_ v: CGFloat, _ t: StyleHumalis?) -> CGFloat { borne(v, colonne ? t?.lm : t?.hm, colonne ? t?.lM : t?.hM, croise) }
-        /** Les marges « auto » en travers (« margin: 0 auto » dans une colonne) : au début, à la fin. */
-        func autoC(_ t: StyleHumalis?) -> (Bool, Bool) { (t?.ma?[colonne ? 3 : 0].auto == true, t?.ma?[colonne ? 1 : 2].auto == true) }
-        var items: [It] = flot.map { i in
-            let t = sub[i][CleItemHumalis.self]
-            let m = marges(t, w)
-            let mp = colonne ? m[0] + m[2] : m[1] + m[3], mc = colonne ? m[1] + m[3] : m[0] + m[2]
-            let fixeP = colonne ? t?.ha?.en(hSure, x) : t?.la?.en(w, x)
-            // « width: 100%; max-width: 646px » : la taille en travers reste dans ses bornes, l'alignement la place ensuite.
-            let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(hSure, x)).map { borneC($0, t) }
-            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && (colonne || t?.ha == nil) && !(colonne && t?.lk != nil) && !autoC(t).0 && !autoC(t).1
-            var base: CGFloat
-            if let b = t?.fb?.en(principal, x), !(t?.fb?.c == 0 && principal == nil) { base = b }
-            else if let fixeP { base = fixeP }
-            else {
-                let cx: CGFloat? = fixeC ?? (colonne && etire ? croise.map { max(0, $0 - mc) } : nil)
-                var mesure = sub[i].sizeThatFits(prop(nil, cx))
-                if colonne, cx == nil, let croise, axeC(mesure) > croise - mc { mesure = sub[i].sizeThatFits(prop(nil, max(0, croise - mc, auMoins(sub[i], t)))) }
-                // Un cheveu de plus que la largeur mesurée : proposée au centième près, iOS passe parfois le dernier mot à la ligne.
-                base = axeP(mesure) + (colonne ? 0 : 0.05)
-            }
-            // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
-            base = max(base, autour(t, colonne, colonne ? croise : principal))
-            let depart = base
-            // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
-            let bas = t?.fb != nil && principal != nil && t?.lr != true ? plancher(sub[i], t, colonne, fixeP, fixeC ?? croise.map { max(0, $0 - mc) }) : nil
-            if let bas { base = max(base, bas) }
-            let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
-            var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
-            // « largeur reglable » : elle laisse aux voisins leur largeur minimale.
-            if t?.lr == true, !colonne, let principal {
-                let voisins = flot.filter { $0 != i }.reduce(CGFloat(0)) { somme, j in
-                    let v = sub[j][CleItemHumalis.self], mv = marges(v, w)
-                    return somme + ecartP + mv[1] + mv[3] + (v?.lm?.en(principal, x).flatMap { $0 > 0 ? $0 : nil } ?? 120 * x.z)
-                }
-                maxi = min(maxi ?? .infinity, max(0, principal - voisins - mp))
-            }
-            if let maxi { base = min(base, maxi) }
-            if let mini { base = max(base, mini) }
-            return It(i: i, t: t, m: m, mp: mp, mc: mc, depart: min(depart, maxi ?? .infinity), base: base, taille: base, plancher: bas, fixeP: fixeP, fixeC: fixeC, etire: etire)
-        }
+        var items = mesures
         // Les lignes : une seule, sauf « flex-wrap: wrap ».
         var lignes: [[Int]] = [[]]
         if s.wr == true, let principal {
@@ -1084,7 +1124,7 @@ struct LayoutBoiteHumalis: Layout {
             }
             var hl = l.map { items[$0].ct + items[$0].mc }.max() ?? 0
             if lignes.count == 1, let croise { hl = croise }
-            for k in l where items[k].etire { items[k].ct = borneC(max(0, hl - items[k].mc), items[k].t) }
+            for k in l where items[k].etire { items[k].ct = borneC(max(0, hl - items[k].mc), items[k].t, axes) }
             let utilise = ecarts + l.reduce(0) { $0 + items[$1].taille + items[$1].mp }
             var reste = (principal ?? utilise) - utilise
             // Les marges « auto » prennent la place libre.
@@ -1128,7 +1168,7 @@ struct LayoutBoiteHumalis: Layout {
                 case "l": cpos = baseMax - (lignesDeBase[k] ?? 0)
                 default: break
                 }
-                switch autoC(it.t) {
+                switch autoC(it.t, colonne) {
                 case (true, true): cpos = max(0, hl - it.ct - it.mc) / 2 + debutC
                 case (true, false): cpos = hl - it.ct - (colonne ? it.m[1] : it.m[2])
                 case (false, true): cpos = debutC
@@ -1149,7 +1189,7 @@ struct LayoutBoiteHumalis: Layout {
         if s.rv || s.wv {
             let deCote = colonne ? s.wv : s.rv, deHaut = colonne ? s.rv : s.wv
             for n in places.indices {
-                let m = marges(sub[places[n].0][CleItemHumalis.self], w)
+                let m = marges(sub[places[n].0][CleItemHumalis.self], axes.w)
                 if deCote { places[n].1.origin.x = contenu.width - places[n].1.maxX + m[3] - m[1] }
                 if deHaut { places[n].1.origin.y = contenu.height - places[n].1.maxY + m[0] - m[2] }
             }
@@ -1907,7 +1947,15 @@ private struct DecorHumalis: View {
                 else { forme().fill(.ultraThinMaterial) }
             }
             if let ic = s.ic, ic < IconesDessinees.masques.count {
-                IconeTraceeHumalis(icone: IconesDessinees.masques[ic], couleur: (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
+                let icone = IconesDessinees.masques[ic], teinte = (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis
+                if s.fi == nil, let place = s.fip {
+                    // « mask-size: 16px 16px » : l'icône à sa taille, à sa place dans la boîte.
+                    GeometryReader { g in
+                        let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
+                        IconeTraceeHumalis(icone: icone, couleur: teinte).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                    }
+                    .clipped()
+                } else { IconeTraceeHumalis(icone: icone, couleur: teinte) }
             } else if let fo = s.fo, !fo.isEmpty {
                 if fo.count == 1, s.mk == nil, let c = fo[0].c { forme().fill(c.couleurHumalis) }
                 else { Canvas { ctx, t in dessiner(&ctx, t, fo) }.clipShape(forme()) }
@@ -2290,6 +2338,52 @@ struct BoiteHumalis<Contenu: View>: View {
             .rotationEffect(.degrees(s.ro2 ?? 0))
             .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
             .allowsHitTesting(s.cach != true && s.pe != true)
+            .modifier(SourisHumalis(curseur: s.cu, copiable: s.se))
+    }
+}
+
+/** « cursor » et « user-select: text » : le curseur de la souris sur Mac, et un texte qui se sélectionne et se copie. */
+struct SourisHumalis: ViewModifier {
+    let curseur: String?
+    let copiable: Bool
+    #if os(macOS)
+    private static func curseur(_ nom: String) -> NSCursor {
+        switch nom {
+        case "pointer": return .pointingHand
+        case "text": return .iBeam
+        case "not-allowed", "no-drop": return .operationNotAllowed
+        case "grab", "move", "all-scroll": return .openHand
+        case "grabbing": return .closedHand
+        case "ew-resize", "col-resize", "e-resize", "w-resize": return .resizeLeftRight
+        case "ns-resize", "row-resize", "n-resize", "s-resize": return .resizeUpDown
+        case "crosshair": return .crosshair
+        case "zoom-in": if #available(macOS 15.0, *) { return .zoomIn } else { return .arrow }
+        case "zoom-out": if #available(macOS 15.0, *) { return .zoomOut } else { return .arrow }
+        default: return .arrow
+        }
+    }
+    #endif
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(macOS)
+        if let curseur {
+            choisi(content).onContinuousHover { phase in
+                if case .active = phase { Self.curseur(curseur).set() } else { NSCursor.arrow.set() }
+            }
+        } else { choisi(content) }
+        #else
+        choisi(content)
+        #endif
+    }
+    @ViewBuilder private func choisi(_ content: Content) -> some View { if copiable { content.textSelection(.enabled) } else { content } }
+}
+extension View {
+    /** Le nom d'un bouton qui ne montre qu'une icône : la bulle d'aide au survol, sur Mac. VoiceOver le lit déjà. */
+    @ViewBuilder func bulleHumalis(_ nom: Text) -> some View {
+        #if os(macOS)
+        help(nom)
+        #else
+        self
+        #endif
     }
 }
 
@@ -3993,10 +4087,13 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
 }
 `;
 
+/** Du JSON dans une chaîne brute de Swift. « "# » la fermerait et « \#( » s'exécuterait : le dièse s'écrit \u0023, que JSON relit. */
+export const jsonEnSwift = (json: string): string => `#"${json.replaceAll('#', '\\u0023')}"#`;
+
 /** Les tables propres au projet : les icônes, puis les styles rencontrés. */
 export function tablesDessin(icones: IconeDessinee[], masques: IconeDessinee[], styles: string): string {
   const json = (i: IconeDessinee) => JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces, ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}), ...(i.reduit ? { reduit: i.reduit } : {}) });
-  const lire = (i: IconeDessinee) => `lire(#"${json(i)}"#)`;
+  const lire = (i: IconeDessinee) => `lire(${jsonEnSwift(json(i))})`;
   return `
 enum IconesDessinees {
     private static func lire(_ j: String) -> IconeJSON { try! JSONDecoder().decode(IconeJSON.self, from: Data(j.utf8)) }

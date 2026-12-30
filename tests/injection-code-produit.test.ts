@@ -14,7 +14,7 @@ import { pourLaCible } from '../src/ri/plateforme.js';
 const PIEGE = 'PIEGE\\(exit(7)) $PIEGE #PIEGE </string><x PIEGE=\'1\'> */ --> ]]>';
 const CSS = [
   '.humalis-ouverture { background: #e1262d; }', '.humalis-ouverture { background: #abcdef</color><string>PIEGE; }',
-  '.a::before { content: "PIEGE\\"\\\\(exit(7)) ${PIEGE()} #{PIEGE()}\\a fin"; }', '.b { font-family: "PIEGE\\"${PIEGE()}"; grid-area: PIEGE; -apple-visual-effect: PIEGE; }',
+  '.a::before { content: "PIEGE\\"#PIEGE()\\\\#(PIEGE()) \\"\\\\(exit(7)) ${PIEGE()} #{PIEGE()}\\a fin"; }', '.b { font-family: "PIEGE\\"${PIEGE()}"; grid-area: PIEGE; -apple-visual-effect: PIEGE; }',
   '.c { grid-template-areas: "PIEGE${PIEGE()} b" "c d"; appearance: PIEGE; }',
 ].join('\n');
 const D = 'dessinee pour 390 par 844';
@@ -35,7 +35,7 @@ const produire = (faire: (a: never, o: never) => unknown) => {
 
 /** Le code sans ses chaînes (« """ » comprises) ni ses commentaires. */
 function codeNu(texte: string): string {
-  return texte.replace(/"""[\s\S]*?"""|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '""');
+  return texte.replace(/#"(?:(?!"#|\\#\()[\s\S])*"#|"""[\s\S]*?"""|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '""');
 }
 /** Dans une chaîne, ce que Swift (« \( ») ou Kotlin (« $ ») seJouerait quand même. */
 const seJoue = (texte: string, langue: 'swift' | 'kt') =>
@@ -48,6 +48,9 @@ describe('un texte piégé reste un texte', () => {
   it('l’outil de cet essai voit un texte qui s’échappe', () => {
     expect(codeNu('let a = "x"; PIEGE() // "PIEGE"')).toContain('PIEGE');
     expect(codeNu('let a = "x\\"PIEGE" /* PIEGE */')).not.toContain('PIEGE');
+    expect(codeNu('lire(#"{"ct":"PIEGE\\""}"#)')).not.toContain('PIEGE');
+    expect(codeNu('lire(#"{"ct":"\\"#PIEGE()"}"#)')).toContain('PIEGE');
+    expect(codeNu('lire(#"{"ct":"\\#(PIEGE())"}"#)')).toContain('PIEGE');
     expect(seJoue('"a \\(PIEGE())"', 'swift')).toHaveLength(1);
     expect(seJoue('"a \\\\(PIEGE())"', 'swift')).toEqual([]);
     expect(seJoue('"a $PIEGE"', 'kt')).toHaveLength(1);

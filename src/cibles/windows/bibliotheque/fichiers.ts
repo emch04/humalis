@@ -49,19 +49,21 @@ public static class Fichiers
         return fiche;
     }
 
+    /// <summary>Crée un signal local pour recevoir le message de refus d'un choix de fichier dessiné.</summary>
+    public static T AvecErreur<T>(Func<Signal, T> construire) => construire(new Signal(""));
+
     /// <summary>Le bouton qui ouvre la fenêtre « Ouvrir », et le nom du fichier choisi à côté.</summary>
     /// <remarks>« extensions » : « accepte ".cbz", ".cbr" », reconnues au nom du fichier.</remarks>
-    public static FrameworkElement Choix(Func<string> libelle, Signal cible, (string nom, string[] mime)[] familles, double? octets = null, bool plusieurs = false, bool apercu = true, string? id = null, string[]? extensions = null, Func<Func<Task>, FrameworkElement>? dessine = null)
+    public static FrameworkElement Choix(Func<string> libelle, Signal cible, (string nom, string[] mime)[] familles, double? octets = null, bool plusieurs = false, bool apercu = true, string? id = null, string[]? extensions = null, string? icone = null, Signal? erreur = null, Func<Func<Task>, FrameworkElement>? dessine = null)
     {
         var autres = extensions ?? Array.Empty<string>();
-        Func<Task> ouvrir = () =>
+        void Recevoir(IReadOnlyList<string> chemins)
         {
-            var filtres = familles.Length == 0 && autres.Length == 0 ? new[] { "*.*" } : types.Where(t => Accepte(t.Value, familles.SelectMany(f => f.mime).ToArray())).Select(t => "*" + t.Key).Concat(autres.Select(e => "*" + e)).Distinct().ToArray();
-            var choix = new Microsoft.Win32.OpenFileDialog { Multiselect = plusieurs, Filter = $"{libelle()}|{string.Join(";", filtres)}|Tous les fichiers|*.*" };
-            if (choix.ShowDialog() != true) return Task.CompletedTask;
             var retenus = new Liste();
-            foreach (var chemin in choix.FileNames)
+            var rejets = new List<string>();
+            foreach (var chemin in chemins)
             {
+                if (!File.Exists(chemin)) continue;
                 var mime = MimeDe(chemin);
                 var extension = Path.GetExtension(chemin).ToLowerInvariant();
                 var parExtension = extension.Length > 0 && autres.Contains(extension);
@@ -69,12 +71,14 @@ public static class Fichiers
                 {
                     var raisons = familles.Select(f => refus.GetValueOrDefault(f.nom, f.nom)).ToList();
                     if (autres.Length > 0) raisons.Add("un fichier " + (autres.Length == 1 ? autres[0] : string.Join(", ", autres[..^1]) + " ou " + autres[^1]));
-                    Messages.Afficher($"« {Path.GetFileName(chemin)} » n'est pas {string.Join(" ni ", raisons)}.", "erreur");
+                    var msg = $"« {Path.GetFileName(chemin)} » n'est pas {string.Join(" ni ", raisons)}.";
+                    if (erreur is not null) rejets.Add(msg); else Messages.Afficher(msg, "erreur");
                     continue;
                 }
                 if (octets is double max && new FileInfo(chemin).Length > max)
                 {
-                    Messages.Afficher($"« {Path.GetFileName(chemin)} » est trop lourd : {V.Taille(max, max >= 1_048_576 ? "Mo" : "Ko")} au plus.", "erreur");
+                    var msg = $"« {Path.GetFileName(chemin)} » est trop lourd : {V.Taille(max, max >= 1_048_576 ? "Mo" : "Ko")} au plus.";
+                    if (erreur is not null) rejets.Add(msg); else Messages.Afficher(msg, "erreur");
                     continue;
                 }
                 var fiche = FicheDe(chemin, apercu);
@@ -82,12 +86,21 @@ public static class Fichiers
                 if (parExtension && !familles.Any(f => Accepte(mime, f.mime))) fiche["type"] = extension[1..];
                 retenus.Add(fiche);
             }
-            if (retenus.Count == 0) return Task.CompletedTask;
+            erreur?.Ecrire(string.Join(" ", rejets));
+            if (retenus.Count == 0) return;
             cible.Ecrire(plusieurs ? new Liste(V.L(cible.Valeur).Concat(retenus)) : retenus[0]);
+        }
+
+        Func<Task> ouvrir = () =>
+        {
+            var filtres = familles.Length == 0 && autres.Length == 0 ? new[] { "*.*" } : types.Where(t => Accepte(t.Value, familles.SelectMany(f => f.mime).ToArray())).Select(t => "*" + t.Key).Concat(autres.Select(e => "*" + e)).Distinct().ToArray();
+            var choix = new Microsoft.Win32.OpenFileDialog { Multiselect = plusieurs, Filter = $"{libelle()}|{string.Join(";", filtres)}|Tous les fichiers|*.*" };
+            if (choix.ShowDialog() == true) Recevoir(choix.FileNames);
             return Task.CompletedTask;
         };
         // Page dessinée : le bouton du CSS, dans la boîte qui le contient.
         if (dessine is not null) return dessine(ouvrir);
+        if (icone is not null) return UI.Bouton(libelle, ouvrir, id, icone: icone, iconeSeule: true);
         var bouton = UI.Bouton(libelle, ouvrir, id);
         var ligne = new StackPanel { Orientation = Orientation.Horizontal };
         ligne.Children.Add(bouton);
@@ -95,6 +108,13 @@ public static class Fichiers
         nom.Margin = new Thickness(12, 0, 0, 0);
         ligne.Children.Add(nom);
         return ligne;
+    }
+
+    /// <summary>Le texte décrivant le ou les fichiers choisis (vide sans fichier).</summary>
+    public static string TexteChoisi(Signal cible)
+    {
+        var v = cible.Lire();
+        return v is Liste l ? (l.Count == 0 ? "" : l.Count == 1 ? V.T(V.Champ(l[0], "nom")) : string.Join(", ", l.Select(x => V.T(V.Champ(x, "nom"))))) : V.T(V.Champ(v, "nom"));
     }
 
     /// <summary>Le nom du fichier choisi, ou leur nombre ; sans fichier, il ne prend aucune place.</summary>

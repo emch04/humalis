@@ -163,7 +163,8 @@ export class GenerateurPage implements HoteActions {
   private readonly textesChanges = new Map<string, string>();
   private readonly fenetres = new Set<string>();
   /** « appuie sur "controle+k" » et « avec raccourci » : les touches écoutées par la page, et ce qu'elles lancent. */
-  private readonly raccourcis: { touches: string; action: () => string }[] = [];
+  private readonly raccourcis: { touches: string; action: () => string; apresSaisie?: boolean }[] = [];
+  private readonly foyersChamps = new Map<string, string>();
   /** Vrai pendant l'écriture d'une ligne qui glisse : ses « action en glissant » n'y sont pas des boutons. */
   private dansGlisser = false;
   /** La prochaine boucle écrite est dans une liste : la puce de chaque ligne, selon sa place (zéro pour la première). */
@@ -354,12 +355,23 @@ export class GenerateurPage implements HoteActions {
       switch (noeud.type) {
         case 'element':
           if (noeud.ancre !== undefined) this.ancres.add(noeud.ancre);
-          // « bouton … avec raccourci "controle+s" » : la touche fait comme un clic, hors des boucles.
+          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire, [...boucles].reverse().find((b) => b.startsWith('cle_ligne_')));
+          // « bouton … avec raccourci "controle+s" » fait comme un clic ; « champ … avec raccourci "controle+k" » lui donne le focus.
           if (noeud.raccourci !== undefined && boucles.length === 0) {
             const id = noeud.id;
-            this.raccourcis.push({ touches: noeud.raccourci, action: () => (this.clics.get(id) ?? []).map((f) => this.appelFonction(f)).join('; ') });
+            if (noeud.genre === 'champ') {
+              const foyer = this.nomUnique(`foyer${majuscule(nomKotlin(sansGenre(id) || 'champ'))}`);
+              this.foyersChamps.set(id, foyer);
+              const t = noeud.raccourci.toLowerCase();
+              const apresSaisie = !t.includes('controle') && !t.includes('alt') && t !== 'echap' && !/^f\d+$/.test(t);
+              this.raccourcis.push({ touches: noeud.raccourci, apresSaisie, action: () => `try { ${foyer}.requestFocus() } catch (_: IllegalStateException) { }` });
+            } else {
+              this.raccourcis.push({
+                touches: noeud.raccourci,
+                action: () => (noeud.genre === 'lien' ? (this.actionDuLien(noeud) ?? '') : (this.clics.get(id) ?? []).map((f) => this.appelFonction(f)).join('; ')),
+              });
+            }
           }
-          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire, [...boucles].reverse().find((b) => b.startsWith('cle_ligne_')));
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) this.formulaireDe.set(noeud.id, formulaire);
           break;
         case 'formulaire':
@@ -623,6 +635,7 @@ export class GenerateurPage implements HoteActions {
       const posees = new Set(fenetresDe(this.ecran.vue));
       for (const [id, depart] of this.visibilites) e.ligne(`var ${this.visibilite(id)} by ${posees.has(id) ? 'remember' : 'garder'} { mutableStateOf(${depart}) }`);
       for (const nom of this.textesChanges.values()) e.ligne(`var ${nom} by garder { mutableStateOf<String?>(null) }`);
+      for (const foyer of this.foyersChamps.values()) e.ligne(`val ${foyer} = remember { FocusRequester() }`);
       for (const ancre of this.ancres) e.ligne(`val ${this.ancre(ancre)} = remember { BringIntoViewRequester() }`);
       if (this.ancres.size > 0) {
         // Un lien d'une autre page (« carte#desserts ») : la page descend jusqu'à l'ancre une fois dessinée.
@@ -698,13 +711,18 @@ export class GenerateurPage implements HoteActions {
       e.ligne();
       // Une page défile, avec ses marges ; un composant se place là où on l'écrit.
       const largeur = this.app.largeur ? `.widthIn(max = ${this.app.largeur}.dp)` : '';
-      const ecoute = this.raccourcis.map((r) => ({ touches: r.touches, code: r.action() })).filter((r) => r.code);
+      const ecoute = this.raccourcis.map((r) => ({ touches: r.touches, code: r.action(), apresSaisie: r.apresSaisie === true })).filter((r) => r.code);
       if (ecoute.length && !this.parametres) {
         e.ligne('val clavier = remember { FocusRequester() }');
         e.ligne('LaunchedEffect(Unit) { try { clavier.requestFocus() } catch (e: IllegalStateException) { } }');
       }
+      const avantSaisie = ecoute.filter((r) => !r.apresSaisie);
+      const apresSaisie = ecoute.filter((r) => r.apresSaisie);
+      const brancheTouches = (liste: typeof ecoute) => liste.map((r) => `correspond(evenement, ${chaineKotlin(r.touches)}) -> { portee.launch { ${r.code} }; true }`).join('; ');
       const touches = ecoute.length && !this.parametres
-        ? `.focusRequester(clavier).focusable().onPreviewKeyEvent { evenement -> when { ${ecoute.map((r) => `correspond(evenement, ${chaineKotlin(r.touches)}) -> { portee.launch { ${r.code} }; true }`).join('; ')}; else -> false } }`
+        ? `.focusRequester(clavier).focusable()`
+          + (avantSaisie.length ? `.onPreviewKeyEvent { evenement -> when { ${brancheTouches(avantSaisie)}; else -> false } }` : '')
+          + (apresSaisie.length ? `.onKeyEvent { evenement -> when { ${brancheTouches(apresSaisie)}; else -> false } }` : '')
         : '';
       const disposition = this.nomFonction === 'EnteteSite' || this.nomFonction === 'PiedSite';
       // « defilement interne » : la page dit sa hauteur visible (sous la barre, au-dessus du clavier) à ses zones.
@@ -939,14 +957,16 @@ export class GenerateurPage implements HoteActions {
         if (noeud.deplacement && noeud.liste.type === 'variable' && lue !== undefined) {
           // « avec deplacement » : la variable de liste prend le nouvel ordre ; « quand l'ordre … change » suit.
           const ordre = this.ordres.get(noeud.liste.nom);
-          e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }) { ${nom} ->`, () => {
+          const place = `liste(${lue}).indexOfFirst { it === ${nom} }`;
+          if (this.dessine) this.dessin!.rangs.push(`(${place}).coerceAtLeast(0), liste(${lue}).size`);
+          e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }${this.dessine ? ', dessinee = true' : ''}) { ${nom} ->`, () => {
             this.portee.variables.set(noeud.variable, nom);
-            const place = `liste(${lue}).indexOfFirst { it === ${nom} }`;
             if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}.cles(liste(${lue}), ${dansLigne}).getOrElse(${place}) { "" }`);
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (${place} + 1).toDouble()`);
             if (puce) this.ecrirePuce(e, puce(`(${place})`), () => this.ecrireCorps(e, noeud.corps));
             else this.ecrireCorps(e, noeud.corps);
           });
+          if (this.dessine) this.dessin!.rangs.pop();
           this.ligneIci = ligneAvant;
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
           else this.portee.variables.delete(noeud.variable);
@@ -1397,13 +1417,7 @@ export class GenerateurPage implements HoteActions {
   /** L'adresse d'une image (le nom de sa copie dans l'application, ou celle que la page donne) et ce que TalkBack en lit. */
   private sourceDImage(noeud: Extract<NoeudVue, { type: 'element' }>): { source: string; description: string } {
     const locale = noeud.image?.locale;
-    let source: string;
-    if (locale) {
-      if (/\.svg$/i.test(locale)) {
-        this.app.avertir(noeud.ligne, `l'image « ${locale} » est un SVG : Android ne sait pas l'afficher comme une photo. Utilisez un PNG, un JPEG ou un WebP ; à cet endroit, l'image reste vide.`);
-      }
-      source = chaineKotlin(this.app.ressource(nomDeLaCopie(locale)));
-    } else source = this.valeurs.t(noeud.contenu);
+    const source = locale ? chaineKotlin(this.app.ressource(nomDeLaCopie(locale))) : this.valeurs.t(noeud.contenu);
     return { source, description: noeud.image?.description ? this.valeurs.t(noeud.image.description) : 'null' };
   }
 
@@ -1618,7 +1632,7 @@ export class GenerateurPage implements HoteActions {
     // « "Haute" valeur "haute" » : la valeur, et le texte que la personne lit.
     const choix = saisie?.parmi && saisie.etiquettes ? `choixAvecEtiquettes(${this.valeurs.x(saisie.parmi)}, ${this.valeurs.x(saisie.etiquettes)})` : undefined;
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
-    const clavier = ({ email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' } as Record<string, string>)[sorte];
+    const clavier = ({ email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri' } as Record<string, string>)[sorte];
     return { v, base, saisie, sorte, changer, actif, choix, indice, clavier, libelle: this.valeurs.t(noeud.contenu) };
   }
 
@@ -1641,12 +1655,16 @@ export class GenerateurPage implements HoteActions {
     const lu = this.partiesDuChamp(noeud);
     if (!lu) return undefined;
     const { v, base, saisie, sorte, changer, actif, choix, indice, clavier, libelle } = lu;
+    if (sorte === 'date') this.app.icones.add('calendrier');
+    else if (sorte === 'heure') this.app.icones.add('horloge');
+    const sansCorrection = sorte === 'code' || sorte === 'date' || sorte === 'heure';
     return {
       variable: v, changer, libelle, ...(actif ? { actif } : {}),
       ...(indice ? { indice } : sorte === 'date' ? { indice: '"AAAA-MM-JJ"' } : sorte === 'heure' ? { indice: '"HH:MM"' } : {}),
       choix: choix ? `${choix}.map { (possible, montre) -> possible to montre }` : `liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) to texte(it) }`,
-      ...(sorte === 'code' ? { clavier: 'KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)' } : clavier ? { clavier: `KeyboardOptions(keyboardType = ${clavier})` } : {}),
+      ...(sansCorrection ? { clavier: 'KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)' } : clavier ? { clavier: `KeyboardOptions(keyboardType = ${clavier})` } : {}),
       ...(sorte === 'motDePasse' ? { oeil: this.oeil(e, base) } : {}),
+      ...(this.foyersChamps.has(noeud.id) ? { foyer: this.foyersChamps.get(noeud.id)! } : {}),
     };
   }
 
@@ -1655,19 +1673,21 @@ export class GenerateurPage implements HoteActions {
     if (!lu) return;
     const { v, base, saisie, sorte, changer, choix, indice, clavier, libelle } = lu;
     const desactive = lu.actif ? `enabled = ${lu.actif}, ` : '';
+    const foyer = this.foyersChamps.get(noeud.id);
+    const modFoyer = foyer ? `.focusRequester(${foyer})` : '';
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));
     const boucle = choix ? `for ((possible, montre) in ${choix}) {` : `for (possible in liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) }) {`;
     const montre = choix ? 'montre' : 'possible';
     switch (sorte) {
       case 'case':
-        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
+        e.bloc(`Row(Modifier${modFoyer}.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
           e.ligne(`${saisie?.interrupteur ? 'Switch' : 'Checkbox'}(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
           e.ligne('Spacer(Modifier.width(8.dp))');
           e.ligne(`Text(${libelle})`);
         });
         return;
       case 'choix':
-        e.bloc(`Column(Modifier.selectableGroup()${m}) {`, () => {
+        e.bloc(`Column(Modifier${modFoyer}.selectableGroup()${m}) {`, () => {
           e.ligne(`Text(${libelle}, style = MaterialTheme.typography.labelLarge)`);
           e.bloc(boucle, () => {
             e.bloc(`Row(Modifier.fillMaxWidth().selectable(selected = ${v} == possible, role = Role.RadioButton${desactive ? `, ${desactive.replace(/, $/, '')}` : ''}, onClick = { val it = possible; ${changer.slice(2, -2)} }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {`, () => {
@@ -1682,7 +1702,7 @@ export class GenerateurPage implements HoteActions {
         const ouvert = this.nomUnique(`${base}Ouvert`);
         e.ligne(`var ${ouvert} by remember { mutableStateOf(false) }`);
         e.bloc(`ExposedDropdownMenuBox(expanded = ${ouvert}, onExpandedChange = { ${ouvert} = it }${m ? `, modifier = Modifier${m}` : ''}) {`, () => {
-          e.ligne(`OutlinedTextField(${choix ? `${choix}.firstOrNull { it.first == ${v} }?.second ?: ${v}` : v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);
+          e.ligne(`OutlinedTextField(${choix ? `${choix}.firstOrNull { it.first == ${v} }?.second ?: ${v}` : v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier${modFoyer}.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);
           e.bloc(`ExposedDropdownMenu(expanded = ${ouvert}, onDismissRequest = { ${ouvert} = false }) {`, () => {
             e.bloc(boucle, () => {
               e.ligne(`DropdownMenuItem(text = { Text(${montre}) }, onClick = { val it = possible; ${changer.slice(2, -2)}; ${ouvert} = false })`);
@@ -1692,19 +1712,27 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
+        if (sorte === 'date') this.app.icones.add('calendrier');
+        else if (sorte === 'heure') this.app.icones.add('horloge');
         const oeil = sorte === 'motDePasse' ? this.oeil(e, base) : '', envoi = this.envoiDuChamp(noeud);
+        const sansCorrection = sorte === 'code' || sorte === 'date' || sorte === 'heure';
+        const optionsClavier = [
+          ...(sansCorrection ? ['capitalization = KeyboardCapitalization.None', 'autoCorrectEnabled = false', 'keyboardType = KeyboardType.Ascii'] : clavier ? [`keyboardType = ${clavier}`] : []),
+          ...(envoi ? ['imeAction = androidx.compose.ui.text.input.ImeAction.Done'] : []),
+        ];
         const reglages = [
           `label = { Text(${libelle}) }`,
           ...(indice ? [`placeholder = { Text(${indice}) }`] : sorte === 'date' ? ['placeholder = { Text("AAAA-MM-JJ") }'] : sorte === 'heure' ? ['placeholder = { Text("HH:MM") }'] : []),
-          ...(clavier || envoi ? [`keyboardOptions = KeyboardOptions(${[...(clavier ? [`keyboardType = ${clavier}`] : []), ...(envoi ? ['imeAction = androidx.compose.ui.text.input.ImeAction.Done'] : [])].join(', ')})`] : []),
+          ...(optionsClavier.length ? [`keyboardOptions = KeyboardOptions(${optionsClavier.join(', ')})`] : []),
           ...(envoi ? [`keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { defaultKeyboardAction(androidx.compose.ui.text.input.ImeAction.Done); ${envoi} })`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
-          ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
+          ...(sorte === 'code' ? ['textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
           ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
+          ...(sorte === 'date' || sorte === 'heure' ? [`trailingIcon = { BoutonDateHeureHumalis(${chaineKotlin(sorte)}, ${libelle}, ${v}, ${lu.actif ?? 'true'}, Icones.${sorte === 'date' ? 'calendrier' : 'horloge'}, ${changer}) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         const colle = this.collageDuChamp(noeud);
-        const champ = `OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = ${colle ? 'collage' : 'Modifier'}.fillMaxWidth()${m}${envoi ? `.entreeEnvoie { ${envoi} }` : ''})`;
+        const champ = `OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = ${colle ? 'collage' : 'Modifier'}.fillMaxWidth()${modFoyer}${m}${envoi ? `.entreeEnvoie { ${envoi} }` : ''})`;
         if (colle) e.bloc(`AvecCollage({ ${colle} }) { collage ->`, () => e.ligne(champ));
         else e.ligne(champ);
       }
@@ -1752,9 +1780,21 @@ export class GenerateurPage implements HoteActions {
       case 'etoiles': {
         this.app.icones.add('etoile');
         const max = noeud.maximum ?? 5;
-        e.bloc(`Row(Modifier.semantics(mergeDescendants = true) { ${noeud.reglages.description ? `contentDescription = ${description}; stateDescription` : 'contentDescription'} = formaterNombre(${this.valeurs.n(contenu)}) + " sur ${max}" }${m}) {`, () => {
+        const note = this.valeurs.n(contenu);
+        const lue = noeud.reglages.modifiable && contenu.type === 'variable' ? this.portee.variables.get(contenu.nom) : undefined;
+        if (lue) {
+          e.bloc(`Row(Modifier.selectableGroup().semantics { ${noeud.reglages.description ? `contentDescription = ${description}; stateDescription` : 'contentDescription'} = formaterNombre(${note}) + " sur ${max}" }${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
+            e.bloc(`for (rang in 1..${max}) {`, () => {
+              e.bloc(`Box(Modifier.sizeIn(minWidth = 36.dp, minHeight = 36.dp).selectable(selected = Math.round(${note}) == rang.toLong(), role = Role.RadioButton, onClick = { ${lue} = if (${lue} is Long) rang.toLong() else rang.toDouble() }).semantics { contentDescription = rang.toString() + " sur ${max}" }, contentAlignment = Alignment.Center) {`, () => {
+                e.ligne(`Icon(Icones.etoile, null, Modifier.size(24.dp), tint = if (rang <= Math.round(${note})) Color(0xFFF5A623) else MaterialTheme.colorScheme.outlineVariant)`);
+              });
+            });
+          });
+          return;
+        }
+        e.bloc(`Row(Modifier.semantics(mergeDescendants = true) { ${noeud.reglages.description ? `contentDescription = ${description}; stateDescription` : 'contentDescription'} = formaterNombre(${note}) + " sur ${max}" }${m}) {`, () => {
           e.bloc(`for (rang in 1..${max}) {`, () => {
-            e.ligne(`Icon(Icones.etoile, null, Modifier.size(20.dp), tint = if (rang <= Math.round(${this.valeurs.n(contenu)})) Color(0xFFF5A623) else MaterialTheme.colorScheme.outlineVariant)`);
+            e.ligne(`Icon(Icones.etoile, null, Modifier.size(20.dp), tint = if (rang <= Math.round(${note})) Color(0xFFF5A623) else MaterialTheme.colorScheme.outlineVariant)`);
           });
         });
         return;
@@ -2235,6 +2275,7 @@ export const IMPORTS = [
   'androidx.compose.ui.Modifier',
   'androidx.compose.ui.focus.FocusRequester',
   'androidx.compose.ui.focus.focusRequester',
+  'androidx.compose.ui.input.key.onKeyEvent',
   'androidx.compose.ui.input.key.onPreviewKeyEvent',
   'androidx.compose.ui.draw.alpha',
   'androidx.compose.ui.draw.clip',

@@ -125,7 +125,7 @@ public static class PeintreDessin
         var z = x.Z;
         if (ombres) Ombres(dc, s, r, z);
         var forme = Forme(r, s.Coins, z);
-        if (s.Masque is { } m && m < IconesDessinees.Masques.Length) IconesDessinees.Masques[m].Peindre(dc, r, Pinceau(s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre));
+        if (s.Masque is { } m && m < IconesDessinees.Masques.Length) IconesDessinees.Masques[m].Peindre(dc, s.IconeFond is null && s.PlaceIcone is { } ou ? Cadre(ou, new Size(IconesDessinees.Masques[m].Largeur, IconesDessinees.Masques[m].Hauteur), r, x) : r, Pinceau(s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre));
         else
         {
             if (s.Voile is { } voile && Degrade(voile, r, z) is { } efface) { dc.PushOpacityMask(efface); Fonds(dc, s, r, x, forme); dc.Pop(); }
@@ -433,9 +433,14 @@ public sealed class IconeTracee : FrameworkElement
 /// <summary>La case d'un « champ … avec case » : un carré, plein et coché dans la couleur « accent-color ».</summary>
 public sealed class CaseTracee : FrameworkElement
 {
+    private static readonly Brush FondDecocheSombre = StyleDessine.Geler(new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)));
+    private static readonly Pen BordDecocheClair = GelerPlume(Color.FromRgb(0x76, 0x76, 0x76));
+    private static readonly Pen BordDecocheSombre = GelerPlume(Color.FromRgb(0x8E, 0x8E, 0x93));
+    private static Pen GelerPlume(Color c) { var p = new Pen(StyleDessine.Geler(new SolidColorBrush(c)), 1); p.Freeze(); return p; }
+
     private StyleDessine style = StyleDessine.Racine;
-    private bool cochee;
-    public void Regler(StyleDessine? s, bool cochee) { style = s ?? style; this.cochee = cochee; InvalidateVisual(); }
+    private bool cochee, sombre;
+    public void Regler(StyleDessine? s, bool cochee, bool sombre) { style = s ?? style; this.cochee = cochee; this.sombre = sombre; InvalidateVisual(); }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -443,7 +448,12 @@ public sealed class CaseTracee : FrameworkElement
         if (cote <= 2) return;
         var r = new Rect((ActualWidth - cote) / 2 + 0.5, (ActualHeight - cote) / 2 + 0.5, cote - 1, cote - 1);
         var accent = StyleDessine.Geler(new SolidColorBrush(style.Accent ?? Color.FromRgb(0x00, 0x75, 0xFF)));
-        if (!cochee) { dc.DrawRoundedRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(0x76, 0x76, 0x76)), 1), r, 2, 2); return; }
+        if (!cochee)
+        {
+            var fond = style.Fonds.FirstOrDefault()?.C is { A: > 0 } cf ? StyleDessine.Geler(new SolidColorBrush(cf)) : sombre ? FondDecocheSombre : Brushes.White;
+            dc.DrawRoundedRectangle(fond, sombre ? BordDecocheSombre : BordDecocheClair, r, 2, 2);
+            return;
+        }
         dc.DrawRoundedRectangle(accent, null, r, 2, 2);
         var c = accent.Color;
         var clair = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255 > 0.6;
@@ -451,6 +461,55 @@ public sealed class CaseTracee : FrameworkElement
         Point P(double x, double y) => new(r.X + x * r.Width, r.Y + y * r.Height);
         dc.DrawLine(pen, P(0.22, 0.52), P(0.42, 0.72));
         dc.DrawLine(pen, P(0.42, 0.72), P(0.78, 0.30));
+    }
+}
+
+/// <summary>L'interrupteur du système Windows (« avec interrupteur », ou « appearance: auto » sur un bouton « enfonce »).</summary>
+public sealed class GlissiereTracee : FrameworkElement
+{
+    private static readonly Brush PisteSombre = StyleDessine.Geler(new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)));
+    private static readonly Brush PisteClaire = StyleDessine.Geler(new SolidColorBrush(Color.FromRgb(0xF3, 0xF3, 0xF3)));
+    private static readonly Brush RondSombre = StyleDessine.Geler(new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD8)));
+    private static readonly Brush RondClair = StyleDessine.Geler(new SolidColorBrush(Color.FromRgb(0x5A, 0x5A, 0x5E)));
+    private static readonly Pen BordSombre = GelerPlume(Color.FromRgb(0x9E, 0x9E, 0x9E));
+    private static readonly Pen BordClair = GelerPlume(Color.FromRgb(0x76, 0x76, 0x76));
+    private static Pen GelerPlume(Color c) { var p = new Pen(StyleDessine.Geler(new SolidColorBrush(c)), 1); p.Freeze(); return p; }
+
+    private StyleDessine style = StyleDessine.Racine;
+    private bool allume, sombre;
+    public void Regler(StyleDessine? s, bool allume, bool sombre) { style = s ?? style; this.allume = allume; this.sombre = sombre; InvalidateVisual(); }
+
+    protected override Size MeasureOverride(Size dispo)
+    {
+        var z = Dessin.Contexte.Z;
+        return new Size(Math.Min(40 * z, dispo.Width), Math.Min(20 * z, dispo.Height));
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var z = Dessin.Contexte.Z;
+        var l = ActualWidth > 2 ? ActualWidth : 40 * z;
+        var h = ActualHeight > 2 ? ActualHeight : 20 * z;
+        if (l <= 4 || h <= 4) return;
+        var r = new Rect(0.5, 0.5, l - 1, h - 1);
+        var rayon = r.Height / 2;
+        if (allume)
+        {
+            var accent = style.Accent is { } ac ? StyleDessine.Geler(new SolidColorBrush(ac)) : Apparence.Accent;
+            dc.DrawRoundedRectangle(accent, null, r, rayon, rayon);
+            var c = (accent as SolidColorBrush)?.Color ?? Color.FromRgb(0x00, 0x67, 0xC0);
+            var clair = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255 > 0.6;
+            var d = Math.Max(2, h * 0.6);
+            var marge = (h - d) / 2;
+            dc.DrawEllipse(clair ? Brushes.Black : Brushes.White, null, new Point(l - marge - d / 2, h / 2), d / 2, d / 2);
+        }
+        else
+        {
+            dc.DrawRoundedRectangle(sombre ? PisteSombre : PisteClaire, sombre ? BordSombre : BordClair, r, rayon, rayon);
+            var d = Math.Max(2, h * 0.6);
+            var marge = (h - d) / 2;
+            dc.DrawEllipse(sombre ? RondSombre : RondClair, null, new Point(marge + d / 2, h / 2), d / 2, d / 2);
+        }
     }
 }
 
@@ -465,12 +524,12 @@ public sealed class TexteDessine : FrameworkElement
     private readonly Dictionary<double, List<string>> coupes = new();
     private readonly Dictionary<string, double> largeurs = new();
 
-    public StyleDessine Allure { get => allure; set { if (ReferenceEquals(allure, value)) return; allure = value; Relire(); BoiteDessinee.Changer(this); } }
+    public StyleDessine Allure { get => allure; set { if (ReferenceEquals(allure, value)) return; allure = value; Choisissable(); Relire(); BoiteDessinee.Changer(this); } }
     public string Texte { get => texte; set { if (texte == value) return; texte = value; Relire(); BoiteDessinee.Changer(this); } }
 
-    internal void Relire() { coupes.Clear(); largeurs.Clear(); InvalidateMeasure(); InvalidateVisual(); }
+    internal void Relire() { choix = null; coupes.Clear(); largeurs.Clear(); InvalidateMeasure(); InvalidateVisual(); }
 
-    private double Z => Dessin.Contexte.Z;
+    private double Z => Dessin.Contexte.Z * Dessin.EchelleTexte;
     /// <summary>« capitalize » : la première lettre de chaque mot, sans toucher aux autres.</summary>
     private static string EnCapitale(string texte)
     {
@@ -606,9 +665,16 @@ public sealed class TexteDessine : FrameworkElement
         if (allure.Taille <= 0) return;
         var haut = HauteurDeLigne(allure, Z);
         var y = 0.0;
+        var rang = 0;
         foreach (var ligne in Couper(ActualWidth))
         {
             var x = allure.Ta switch { "c" => (ActualWidth - Largeur(ligne)) / 2, "e" => ActualWidth - Largeur(ligne), _ => 0 };
+            if (choix is { } c && ligne.Length > 0)
+            {
+                var (de, a) = Portion(c, rang, ligne.Length);
+                if (a > de) dc.DrawRectangle(SystemColors.HighlightBrush, null, new Rect(x + Largeur(ligne[..de]), y, Largeur(ligne[..a]) - Largeur(ligne[..de]), haut));
+            }
+            rang++;
             if (ligne.Length > 0) Ecrire(dc, ligne, x, y + LigneDeBase);
             y += haut;
         }
@@ -651,6 +717,90 @@ public sealed class TexteDessine : FrameworkElement
     }
 
     protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
+
+    // ─── « user-select: text » : la souris choisit, Ctrl+C ou le menu copie ───
+    /// <summary>La sélection : une ligne et une lettre, au départ et à l'arrivée.</summary>
+    private ((int Ligne, int Lettre) De, (int Ligne, int Lettre) A)? choix;
+    private bool enChoix;
+
+    private static (int De, int A) Portion(((int Ligne, int Lettre) De, (int Ligne, int Lettre) A) c, int ligne, int longueur)
+    {
+        var (de, a) = c.De.CompareTo(c.A) <= 0 ? (c.De, c.A) : (c.A, c.De);
+        if (ligne < de.Ligne || ligne > a.Ligne) return (0, 0);
+        return (Math.Min(longueur, ligne == de.Ligne ? de.Lettre : 0), Math.Min(longueur, ligne == a.Ligne ? a.Lettre : longueur));
+    }
+    private (int Ligne, int Lettre) Sous(Point p)
+    {
+        var lignes = Couper(ActualWidth);
+        if (lignes.Count == 0) return (0, 0);
+        var l = Math.Clamp((int)(p.Y / Math.Max(1, HauteurDeLigne(allure, Z))), 0, lignes.Count - 1);
+        var ligne = lignes[l];
+        var x = p.X - (allure.Ta switch { "c" => (ActualWidth - Largeur(ligne)) / 2, "e" => ActualWidth - Largeur(ligne), _ => 0 });
+        var i = 0;
+        while (i < ligne.Length && (Largeur(ligne[..i]) + Largeur(ligne[..(i + 1)])) / 2 < x) i++;
+        return (l, i);
+    }
+    private string Choisi => choix is not { } c ? "" : string.Join(texte.Contains('\n') ? "\n" : " ", Couper(ActualWidth).Select((l, i) => (l, p: Portion(c, i, l.Length), i)).Where(t => t.p.A > t.p.De).Select(t => t.l[t.p.De..t.p.A]));
+    private void ToutChoisir() { var l = Couper(ActualWidth); if (l.Count > 0) { choix = ((0, 0), (l.Count - 1, l[^1].Length)); InvalidateVisual(); } }
+    private void Copier()
+    {
+        // Un autre programme peut tenir le presse-papiers un instant : la copie est alors laissée, sans arrêter l'application.
+        if (Choisi is { Length: > 0 } t) try { Clipboard.SetText(t); } catch (System.Runtime.InteropServices.ExternalException) { }
+    }
+    private void Choisissable()
+    {
+        Focusable = allure.Copiable;
+        FocusVisualStyle = null;
+        System.Windows.Input.KeyboardNavigation.SetIsTabStop(this, false);
+        if (allure.Copiable) { Cursor ??= System.Windows.Input.Cursors.IBeam; ContextMenu ??= Menu(); }
+        else { choix = null; ContextMenu = null; ClearValue(CursorProperty); }
+    }
+    private System.Windows.Controls.ContextMenu Menu()
+    {
+        var copier = new System.Windows.Controls.MenuItem { Header = "Copier", InputGestureText = "Ctrl+C" };
+        var tout = new System.Windows.Controls.MenuItem { Header = "Tout sélectionner", InputGestureText = "Ctrl+A" };
+        copier.Click += (_, _) => Copier();
+        tout.Click += (_, _) => ToutChoisir();
+        var m = new System.Windows.Controls.ContextMenu { Items = { copier, tout } };
+        m.Opened += (_, _) => { if (Choisi.Length == 0) ToutChoisir(); };
+        return m;
+    }
+    protected override void OnMouseLeftButtonDown(System.Windows.Input.MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (!allure.Copiable) return;
+        Focus();
+        if (e.ClickCount > 1) { ToutChoisir(); e.Handled = true; return; }
+        var ici = Sous(e.GetPosition(this));
+        choix = (ici, ici);
+        enChoix = CaptureMouse();
+        e.Handled = true;
+        InvalidateVisual();
+    }
+    protected override void OnMouseMove(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!enChoix || choix is not { } c) return;
+        choix = (c.De, Sous(e.GetPosition(this)));
+        InvalidateVisual();
+    }
+    protected override void OnMouseLeftButtonUp(System.Windows.Input.MouseButtonEventArgs e) { base.OnMouseLeftButtonUp(e); if (enChoix) ReleaseMouseCapture(); }
+    protected override void OnLostMouseCapture(System.Windows.Input.MouseEventArgs e) { base.OnLostMouseCapture(e); enChoix = false; }
+    protected override void OnLostKeyboardFocus(System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        if (choix is null || ContextMenu is { IsOpen: true }) return;
+        choix = null;
+        InvalidateVisual();
+    }
+    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (!allure.Copiable || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (e.Key == System.Windows.Input.Key.C) { Copier(); e.Handled = true; }
+        else if (e.Key == System.Windows.Input.Key.A) { ToutChoisir(); e.Handled = true; }
+    }
+
     protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this);
     private sealed class Pair(TexteDessine t) : FrameworkElementAutomationPeer(t)
     {
