@@ -132,10 +132,16 @@ export function couleurCss(texte: string, couleurs: Set<string>): string | undef
  * Une liste de polices en C#. `livrees` : le nom du thème (en minuscules) → « #Famille », le nom que porte le fichier, livré dans
  * « Ressources/polices » ; les autres sont cherchées parmi celles de Windows.
  */
+function nomFamilleSurWindows(nom: string): string {
+  return nom.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '').replace(/[,#/\\:]+/g, ' ').trim();
+}
+
 export function familleCs(noms: string[], livrees: ReadonlyMap<string, string> = new Map()): string {
-  const chemins = noms.map((nom) => (livrees.has(nom.toLowerCase()) ? `./Ressources/polices/${livrees.get(nom.toLowerCase())}` : nom));
+  const chemins = noms
+    .map((nom) => (livrees.has(nom.toLowerCase()) ? `./Ressources/polices/${livrees.get(nom.toLowerCase())}` : nomFamilleSurWindows(nom)))
+    .filter((c) => c.length > 0);
   const liste = chaineCs(chemins.join(', '));
-  return chemins.some((c, i) => c !== noms[i]) ? `new FontFamily(new Uri("pack://application:,,,/"), ${liste})` : `new FontFamily(${liste})`;
+  return chemins.some((c) => c.startsWith('./Ressources/polices/')) ? `new FontFamily(new Uri("pack://application:,,,/"), ${liste})` : `new FontFamily(${liste})`;
 }
 
 export function styleDesDeclarations(declarations: [string, string][], couleurs: Set<string>, polices?: ReadonlyMap<string, string>): { proprietes: string[]; ignorees: string[] } {
