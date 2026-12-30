@@ -585,11 +585,10 @@ int hcs_wifi(const char *reseau, const char *cle, void *file) {
   wifi_config_t w = { 0 };
   size_t n_reseau = strlen(reseau);
   size_t n_cle = strlen(cle);
-  if (n_reseau > sizeof w.sta.ssid || n_cle >= sizeof w.sta.password) return (int)ESP_ERR_INVALID_ARG;
+  if (n_reseau > sizeof w.sta.ssid || n_cle > sizeof w.sta.password) return (int)ESP_ERR_INVALID_ARG;
   memcpy(w.sta.ssid, reseau, n_reseau);
   w.sta.ssid_len = (uint8_t)n_reseau;
   memcpy(w.sta.password, cle, n_cle);
-  w.sta.password[n_cle] = '\0';
   w.sta.threshold.authmode = n_cle > 0 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
   w.sta.pmf_cfg.capable = true;
   esp_wifi_set_config(WIFI_IF_STA, &w);

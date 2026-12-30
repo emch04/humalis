@@ -36,7 +36,7 @@ function executerCarteSimulee(source: string, scenario = 'fin a 100 ms\n'): { st
 }
 
 describe('Revue Carbon — Embarqué (ESP32 et micrologiciel C) : bornes Wi-Fi, anti-Evil-Twin et HTTPS OTA', () => {
-  it.skipIf(!ccPresent)('refuse un SSID > 32 octets, une clé Wi-Fi >= 64 octets et impose WIFI_AUTH_WPA2_PSK sur ESP32', () => {
+  it.skipIf(!ccPresent)('refuse un SSID > 32 octets, une clé Wi-Fi > 64 octets et impose WIFI_AUTH_WPA2_PSK sur ESP32', () => {
     const source = [
       'micrologiciel pour "esp32-s3" :',
       '    essayer :',
@@ -56,7 +56,7 @@ describe('Revue Carbon — Embarqué (ESP32 et micrologiciel C) : bornes Wi-Fi, 
     expect(res.stdout).not.toContain('ssid-trop-long-accepte');
     expect(res.stdout).not.toContain('cle-70-acceptee');
     expect(res.stdout).toContain('refus-ssid : le nom du réseau Wi-Fi fait au plus 32 octets.');
-    expect(res.stdout).toContain('refus-cle : la clé du réseau Wi-Fi fait au plus 63 octets.');
+    expect(res.stdout).toContain('refus-cle : la clé du réseau Wi-Fi fait au plus 64 octets.');
 
     // Sur ESP32 : exiger au minimum WPA2-PSK dès qu'une clé est fournie (empêche un Evil Twin ouvert) et terminer password par \0.
     expect(CARTE_ESP32_C).toContain('WIFI_AUTH_WPA2_PSK');

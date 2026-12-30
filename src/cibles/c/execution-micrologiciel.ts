@@ -1004,7 +1004,7 @@ static const char *hc_texte_c(HValeur v, char *dans, size_t place, const char *q
 static void *hc_file_evenements;
 
 void hc_wifi(HValeur reseau, HValeur cle) {
-  char r[33], c[64];
+  char r[33], c[65]; /* 64 : la clé déjà calculée, en chiffres hexadécimaux */
   hc_texte_c(reseau, r, sizeof r, "le nom du réseau Wi-Fi");
   hc_texte_c(cle, c, sizeof c, "la clé du réseau Wi-Fi");
   if (!r[0]) h_erreur("le nom du réseau Wi-Fi est vide : donnez-le (par le Bluetooth, par exemple) avant de se connecter.");

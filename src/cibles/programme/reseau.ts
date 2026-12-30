@@ -33,6 +33,11 @@ export const RESEAU_JS = `
 /** Une ligne reçue d'un mégaoctet au plus ; un paquet UDP de 65 507 octets au plus. */
 const LIGNE_MAX_HUMALIS = 1024 * 1024;
 const UDP_MAX_HUMALIS = 65507;
+/** Les messages d'avance qu'une connexion garde avant que « recevoir » les prenne : au-delà, l'autre côté patiente. */
+const AVANCE_MAX_HUMALIS = 1000;
+const POIDS_MAX_HUMALIS = 4 * 1024 * 1024;
+/** Un WebSocket ne sait pas faire patienter l'autre côté : au-delà de 64 Mo non lus, la connexion se ferme. */
+const POIDS_WEBSOCKET_HUMALIS = 64 * 1024 * 1024;
 /** Les ports écoutés, et tout ce qui est ouvert : « quitter » ferme tout. */
 const ecoutesHumalis = new Map();
 const ouvertsHumalis = new Set();
@@ -84,18 +89,29 @@ class FileHumalis {
     this.messages = [];
     this.attentes = [];
     this.finie = false;
+    this.poids = 0;
+  }
+  get pleine() {
+    return this.messages.length >= AVANCE_MAX_HUMALIS || this.poids >= POIDS_MAX_HUMALIS;
   }
   livrer(message) {
     const attente = this.attentes.shift();
     if (attente) attente(message);
-    else this.messages.push(message);
+    else {
+      this.messages.push(message);
+      this.poids += message.length;
+    }
   }
   finir() {
     this.finie = true;
     for (const attente of this.attentes.splice(0)) attente(null);
   }
   prendre() {
-    if (this.messages.length > 0) return Promise.resolve(this.messages.shift());
+    if (this.messages.length > 0) {
+      const message = this.messages.shift();
+      this.poids -= message.length;
+      return Promise.resolve(message);
+    }
     if (this.finie) return Promise.resolve(null);
     return new Promise((ok) => this.attentes.push(ok));
   }
@@ -124,6 +140,7 @@ class ConnexionTcpHumalis {
         this.tampon = '';
         socket.destroy();
       }
+      if (this.file.pleine) socket.pause();
     });
     socket.on('end', () => {
       if (this.tampon !== '') this.file.livrer(this.tampon);
@@ -140,7 +157,9 @@ class ConnexionTcpHumalis {
     return \`\${this.adresse}:\${this.port}\`;
   }
   recevoir() {
-    return this.file.prendre();
+    const message = this.file.prendre();
+    if (!this.file.pleine && this.socket.isPaused()) this.socket.resume();
+    return message;
   }
   envoyer(texte) {
     if (this.socket.destroyed || this.socket.writableEnded) return Promise.reject(new Error(\`« envoyer » : la connexion avec \${this.lieu} est fermée.\`));
@@ -307,6 +326,7 @@ class ConnexionWebsocketHumalis {
     socket.addEventListener('message', (evenement) => {
       const donnees = evenement.data;
       this.file.livrer(typeof donnees === 'string' ? donnees : Buffer.from(donnees).toString('utf8'));
+      if (this.file.poids > POIDS_WEBSOCKET_HUMALIS) socket.close();
     });
     socket.addEventListener('close', () => {
       this.file.finir();

@@ -13,6 +13,7 @@
  *
  * Écrit avec String.raw : le C s'écrit tel quel. `ecrireMondeC` y ajoute les tables du plan.
  */
+import { chaineC } from '../cibles/c/noms.js';
 import type { PlanDuModele } from './mjcf.js';
 
 export const MONDE_SIMULE_C = String.raw`/*
@@ -713,7 +714,6 @@ int main(int argc, char **argv) {
 }
 `;
 
-const chaineC = (texte: string): string => JSON.stringify(texte);
 const chaineOuNul = (texte: string | undefined): string => (texte === undefined ? 'NULL' : chaineC(texte));
 
 /** Les programmes liés au monde : leur nom (pour le journal) et le fichier où chaque robot est décrit. */
