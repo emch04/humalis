@@ -82,12 +82,15 @@ MainActor.assumeIsolated {
     attendre()
     for nom in ["a.png", "secret.txt", "gros.png", "dossier.png", "lien.png"] { etat.un = nil; deposer([nom], 225); print(nom, etat.un?.nom ?? "refusé", etat.un?.type ?? "-") }
     deposer(["a.png", "secret.txt", "b.png"], 75)
+    // Trop lourd : son poids suffit, il n'est jamais copié.
+    let passage = FileManager.default.enumerator(at: DossierDePassage.ouvert, includingPropertiesForKeys: nil)!.compactMap { ($0 as? URL)?.lastPathComponent }
+    print("copié", passage.contains { $0.contains("gros") })
     print("plusieurs", etat.plusieurs.map(\\.nom).sorted().joined(separator: ","))
 }
 `);
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
-      expect(spawnSync(join(d, 'p'), [deposes], { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['a.png a.png image', 'secret.txt refusé -', 'gros.png refusé -', 'dossier.png refusé -', 'lien.png refusé -', 'plusieurs a.png,b.png']);
+      expect(spawnSync(join(d, 'p'), [deposes], { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['a.png a.png image', 'secret.txt refusé -', 'gros.png refusé -', 'dossier.png refusé -', 'lien.png refusé -', 'copié false', 'plusieurs a.png,b.png']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 });

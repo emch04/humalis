@@ -397,6 +397,7 @@ export class EcrivainDessin {
             ...(nom !== undefined ? [`nom = ${nom}`] : []),
             ...(n.desactive === undefined ? [] : [`actif = ${n.desactive === true ? 'false' : `!(${this.h.valeurs.b(n.desactive)})`}`]),
             ...(n.enfonce === undefined ? [] : [`enfonce = ${n.enfonce === true ? 'true' : this.h.valeurs.b(n.enfonce)}`]),
+            ...(n.ouvrant ? [`ouvrant = ${chaineKotlin(n.ouvrant)}`] : []),
           ];
           const dessiner = () => e.bloc(`BoutonDessine(${args.join(', ')}${this.modificateur(autour)}) {`, () => this.avecOrnements(e, entree, () => this.contenuTexte(e, n, style), menu));
           // « appearance: auto » sur un bouton « enfonce » : la glissière d'Android.

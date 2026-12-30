@@ -107,6 +107,8 @@ describe('sur Windows', () => {
     // L'application ne se rouvre seule qu'après un oui, et seulement si sa fenêtre s'est vraiment fermée.
     expect(code).toMatch(/RelaunchAfterUpdate = true;[\s\S]*fenetre\.Close\(\);[\s\S]*else if \(!fermee\) _recherche\.RelaunchAfterUpdate = false;/);
     expect(code).toContain('MainWindow is not { IsVisible: true }');
+    // Une version plus neuve arrivée pendant la question : jamais deux questions à la fois, et on n'installe que la version nommée.
+    expect(code).toMatch(/_enQuestion \|\| [\s\S]*_enQuestion = true;[\s\S]*Confirmer\([\s\S]*if \(_version\?\.Version != version\.Version\) continue;\s+if \(!oui\) return;[\s\S]*finally \{ _enQuestion = false; \}/);
   });
   it('publier.ps1 signe sans montrer la clé dans ses arguments', () => {
     const script = lire(f, /^publier\.ps1$/);

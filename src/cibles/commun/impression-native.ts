@@ -107,6 +107,9 @@ ${FEUILLES_SWIFT}
     private(set) var papier: CGSize?
     /** Ce que la personne continue de voir pendant ce temps. */
     private(set) var cliche: Image?
+    /** La page qui part sur le papier : une autre fenêtre de l'application reste comme elle est. */
+    private var choisie: ObjectIdentifier?
+    func papier(_ page: PageAImprimerHumalis) -> CGSize? { choisie == ObjectIdentifier(page) ? papier : nil }
     @ObservationIgnored private var cadres: [UUID: (CGRect, StyleHumalis)] = [:]
     @ObservationIgnored fileprivate var reperes = NSHashTable<VueDeRepereHumalis>.weakObjects()
     @ObservationIgnored private var enCours = false
@@ -134,9 +137,21 @@ ${FEUILLES_SWIFT}
         return (entiers, sauts)
     }
 
+    /** La page de la fenêtre de devant, celle où la personne travaille ; une feuille ou une fenêtre de dialogue compte pour la sienne. */
+    private func devant() -> VueDeRepereHumalis? {
+        let visibles = reperes.allObjects.filter(\.visible)
+        #if os(macOS)
+        let cle = NSApplication.shared.keyWindow
+        for fenetre in [cle, cle?.sheetParent, NSApplication.shared.mainWindow] { if let fenetre, let vue = visibles.first(where: { $0.window === fenetre }) { return vue } }
+        #else
+        if let vue = visibles.first(where: { $0.window?.isKeyWindow == true && $0.window?.windowScene?.activationState == .foregroundActive }) { return vue }
+        #endif
+        return visibles.first
+    }
+
     /** La page affichée, en PDF, sur des feuilles de cette taille (en points d'imprimeur). */
     func pdf(feuille: CGSize) async -> Data? {
-        guard !enCours, let repere = reperes.allObjects.first(where: \.visible) else { return nil }
+        guard !enCours, let repere = devant() else { return nil }
         enCours = true
         defer { enCours = false }
         let zone = CGSize(width: feuille.width - 2 * marge, height: feuille.height - 2 * marge)
@@ -144,9 +159,10 @@ ${FEUILLES_SWIFT}
         let place = CGSize(width: zone.width / 0.75, height: zone.height / 0.75)
         cliche = repere.photo()
         cadres = [:]
+        choisie = repere.page.map(ObjectIdentifier.init)
         VarianteDessinHumalis.papier = place
         papier = place
-        defer { VarianteDessinHumalis.papier = nil; papier = nil; cliche = nil; cadres = [:] }
+        defer { VarianteDessinHumalis.papier = nil; papier = nil; choisie = nil; cliche = nil; cadres = [:] }
         // La page se place, puis ses images et ses textes se dessinent.
         try? await Task.sleep(for: .milliseconds(350))
         guard let couche = repere.couche else { return nil }
@@ -193,12 +209,18 @@ ${FEUILLES_SWIFT}
     }
 }
 
+/** Une page affichée, dans sa fenêtre. */
+@MainActor final class PageAImprimerHumalis { nonisolated init() {} }
+
+extension EnvironmentValues { @Entry var surLePapierHumalis = false }
+
 /** Dit où est une boîte sur le papier. */
 struct RepereDuPapierHumalis: View {
     let s: StyleHumalis
     @State private var id = UUID()
+    @Environment(\.surLePapierHumalis) private var imprimee
     var body: some View {
-        if ImpressionHumalis.commune.papier != nil {
+        if imprimee {
             GeometryReader { g in Color.clear.onChange(of: g.frame(in: .named("papierHumalis")), initial: true) { ImpressionHumalis.commune.noter(id, $1, s) } }
         }
     }
@@ -206,15 +228,17 @@ struct RepereDuPapierHumalis: View {
 
 extension View {
     /** Le contenu d'une page : sur le papier, à sa largeur, en clair, avec quatre points par pixel pour que le texte reste net. */
-    func surLePapierHumalis(_ papier: CGSize?) -> some View { modifier(SurLePapierHumalis(papier: papier)) }
+    func surLePapierHumalis(_ papier: CGSize?, _ page: PageAImprimerHumalis) -> some View { modifier(SurLePapierHumalis(papier: papier, page: page)) }
 }
 private struct SurLePapierHumalis: ViewModifier {
     let papier: CGSize?
+    let page: PageAImprimerHumalis
     @Environment(\.colorScheme) private var theme
     @Environment(\.displayScale) private var finesse
     func body(content: Content) -> some View {
         content.coordinateSpace(.named("papierHumalis"))
-            .background(RepereDeLaPageHumalis().accessibilityHidden(true))
+            .background(RepereDeLaPageHumalis(page: page).accessibilityHidden(true))
+            .environment(\.surLePapierHumalis, papier != nil)
             .environment(\.colorScheme, papier == nil ? theme : .light)
             .environment(\.displayScale, papier == nil ? finesse : 4)
     }
@@ -231,6 +255,7 @@ struct CommandeImprimerHumalis: Commands {
 }
 /** Une vue vide derrière la page : elle retrouve la couche où SwiftUI l'a dessinée. */
 @MainActor final class VueDeRepereHumalis: NSView {
+    var page: PageAImprimerHumalis?
     var visible: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor && enclosingScrollView.map { !$0.visibleRect.isEmpty } ?? false }
     var couche: CALayer? { enclosingScrollView?.documentView?.layer }
     func photo() -> Image? {
@@ -242,11 +267,13 @@ struct CommandeImprimerHumalis: Commands {
     }
 }
 private struct RepereDeLaPageHumalis: NSViewRepresentable {
-    func makeNSView(context: Context) -> VueDeRepereHumalis { let v = VueDeRepereHumalis(); ImpressionHumalis.commune.reperes.add(v); return v }
+    let page: PageAImprimerHumalis
+    func makeNSView(context: Context) -> VueDeRepereHumalis { let v = VueDeRepereHumalis(); v.page = page; ImpressionHumalis.commune.reperes.add(v); return v }
     func updateNSView(_ v: VueDeRepereHumalis, context: Context) {}
 }
 #else
 @MainActor final class VueDeRepereHumalis: UIView {
+    var page: PageAImprimerHumalis?
     private var defilement: UIScrollView? { var v = superview; while let ici = v { if let s = ici as? UIScrollView { return s }; v = ici.superview }; return nil }
     var visible: Bool { window != nil && defilement?.isHidden == false }
     /** La couche posée sur la page entière, dans la zone qui défile. */
@@ -261,7 +288,8 @@ private struct RepereDeLaPageHumalis: NSViewRepresentable {
     }
 }
 private struct RepereDeLaPageHumalis: UIViewRepresentable {
-    func makeUIView(context: Context) -> VueDeRepereHumalis { let v = VueDeRepereHumalis(); v.isUserInteractionEnabled = false; ImpressionHumalis.commune.reperes.add(v); return v }
+    let page: PageAImprimerHumalis
+    func makeUIView(context: Context) -> VueDeRepereHumalis { let v = VueDeRepereHumalis(); v.page = page; v.isUserInteractionEnabled = false; ImpressionHumalis.commune.reperes.add(v); return v }
     func updateUIView(_ v: VueDeRepereHumalis, context: Context) {}
 }
 #endif

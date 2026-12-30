@@ -4,6 +4,11 @@ import { octetsAEcrire } from '../src/cibles/binaire.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { compilerCompose, manqueCompose } from './aide-compose.js';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LECTURE_DES_STYLES_KT, TABLE_DES_STYLES_KT } from '../src/cibles/android/styles-par-numero.js';
+import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 
 // Une classe Java ne dépasse pas 65 535 constantes. Une fonction par style : avec 18 700 styles, une vraie application ne se
 // construisait plus (« Class too large: StylesDessines »).
@@ -74,4 +79,35 @@ describe('Android : autant de styles que l’application en veut', () => {
     const r = compilerCompose(produire(850).fichiers as never);
     expect(r).toEqual([]);
   }, 600_000);
+
+  const jvm = outilsJvm();
+  it.skipIf('raison' in jvm)('un fichier de styles absent, coupé ou abîmé laisse les pages s’ouvrir, sans leurs styles', () => {
+    if ('raison' in jvm) return;
+    const bon = Buffer.from(octetsAEcrire(produire(900).fichiers.get('app/src/main/resources/humalis/styles-dessines.bin') as never) as Uint8Array);
+    const abime = Buffer.from(bon); abime.fill(0xff, abime.length - 2000);
+    const cas = { bon, absent: undefined, vide: Buffer.alloc(0), coupe: bon.subarray(0, bon.length - 3000), abime } as const;
+    const d = mkdtempSync(join(tmpdir(), 'humalis-styles-abimes-'));
+    try {
+      writeFileSync(join(d, 'Log.kt'), 'package android.util\nobject Log { fun e(a: String, b: String, c: Throwable? = null): Int { println("journal"); return 0 } }\n');
+      const corps = (nom: string) => `object Dessin${nom} { fun choixHumalis(c: ChoixDessin): StyleDessine = StyleDessine.lire(c.texte) }
+${TABLE_DES_STYLES_KT.replaceAll('TableDesStyles', `Table${nom}`).replace('"/humalis/styles-dessines.bin"', `"/${nom}.bin"`)}
+object Styles${nom} {
+${LECTURE_DES_STYLES_KT.join('\n').replaceAll('TableDesStyles', `Table${nom}`).replaceAll('Dessin.choixHumalis', `Dessin${nom}.choixHumalis`)}
+}`;
+      writeFileSync(join(d, 'Essai.kt'), `class StyleDessine(val texte: String) { companion object { fun lire(t: String): StyleDessine { require(t.isNotEmpty()); return StyleDessine(t) } } }
+class ChoixDessin(val texte: String) { companion object { fun lire(t: String): ChoixDessin { require(t.isNotEmpty()); return ChoixDessin(t) } } }
+${Object.keys(cas).map(corps).join('\n')}
+fun main() {
+${Object.keys(cas).map((n) => `    println("${n} " + listOf(Styles${n}.s(0), Styles${n}.s(850), Styles${n}.v(0), Styles${n}.j(0, 0)).joinToString(" ") { if (it.texte == "{\\"d\\":\\"block\\"}") "sans" else "dessine" })`).join('\n')}
+}
+`);
+      mkdirSync(join(d, 'fichiers'));
+      for (const [n, o] of Object.entries(cas)) if (o) writeFileSync(join(d, 'fichiers', `${n}.bin`), o);
+      const lignes = executerKotlinJvm({ ...jvm, dependances: [...jvm.dependances, join(d, 'fichiers')] } as never, d, ['Log.kt', 'Essai.kt'], 'EssaiKt').trim().split('\n').filter((l) => l !== 'journal');
+      expect(lignes[0]).toMatch(/^bon dessine dessine dessine sans$/);
+      expect(lignes.slice(1, 3)).toEqual(['absent sans sans sans sans', 'vide sans sans sans sans']);
+      expect(lignes[3]).toMatch(/^coupe dessine .*sans/);
+      expect(lignes[4]).toMatch(/^abime dessine .*sans/);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 200_000);
 });

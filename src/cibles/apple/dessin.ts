@@ -3596,6 +3596,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
     var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
+    /** Son identité, pour n'imprimer que la page de la fenêtre de devant. */
+    @State private var page = PageAImprimerHumalis()
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
     @Environment(\.colorSchemeContrast) private var contraste
@@ -3608,12 +3610,12 @@ struct PageDessineeHumalis<Contenu: View>: View {
     }
     private var aSaTaille: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
-        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
         return GeometryReader { g in
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)
                     .environment(\.echelleHumalis, papier == nil ? agrandi : 1)
                     .environment(\.vueHumalis, papier ?? g.size)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: agrandi))
@@ -3634,14 +3636,14 @@ struct PageDessineeHumalis<Contenu: View>: View {
     }
     private var aLEchelle: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
-        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)
                     // Une page à l'échelle s'y tient aussi sur le papier : son dessin entier dans la largeur de la feuille.
                     .environment(\.echelleHumalis, papier.map { $0.width / largeur } ?? fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
                     .environment(\.vueHumalis, papier ?? g.size)
@@ -3669,10 +3671,10 @@ struct PageDessineeHumalis<Contenu: View>: View {
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit)) ?? pleinEcran
             let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: plein && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
-            let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+            let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, papier ?? CGSize(width: g.size.width, height: bords.hauteur))
                     .environment(\.zoneHautHumalis, bords.haut)
@@ -3695,7 +3697,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .ignoresSafeArea(.container, edges: fenetre == nil ? (plein ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
         }
         .modifier(SondeDuBasHumalis(barre: $barre))
-        .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier != nil { ImpressionHumalis.commune.cliche } }
+        .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier(page) != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;

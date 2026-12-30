@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -722,7 +723,7 @@ public static class Dessin
     }
 
     /// <summary>Un bouton ou un lien : un vrai bouton de Windows, dont tout le dessin vient du CSS.</summary>
-    public static BoutonDessine Bouton(Func<StyleDessine> style, Func<string> nom, Func<Task>? clic, string? id, object?[] contenu, Func<bool>? desactive = null, bool lien = false, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", bool principal = false)
+    public static BoutonDessine Bouton(Func<StyleDessine> style, Func<string> nom, Func<Task>? clic, string? id, object?[] contenu, Func<bool>? desactive = null, bool lien = false, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", bool principal = false, string? ouvrant = null)
     {
         object?[] dedans = contenu;
         if (enfonce is not null)
@@ -752,7 +753,9 @@ public static class Dessin
         ToolTipService.SetShowOnDisabled(b, true);
         b.ToolTipOpening += (_, e) => { if (Ecrit(b)) e.Handled = true; };
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
-        if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
+        // Un onglet et un déroulant ont leur propre état pour le Narrateur ; les autres boutons disent « enfoncé ».
+        if (enfonce is not null && ouvrant is not null) { (b.Ouvrant, b.Ouvert) = (ouvrant, enfonce); new Effet(() => b.DireLEtat(enfonce())); }
+        else if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
         // Sans action à lui, il laisse passer le clic : le menu posé sur ce bouton l'attend.
         if (clic is not null) b.Click += (_, e) => { e.Handled = true; UI.Lancer(clic); };
         return Poser(b, boite.StyleSuivi);
@@ -2021,10 +2024,36 @@ public sealed class BoutonDessine : Button, IPorteBoite
         ${css?.appuis.size ? 'if (Appui != null) { Appui.Ecrire(IsPressed); return; }\n        ' : ''}Boite.Opacity = IsPressed ? 0.75 : 1;
     }
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
-    private sealed class Pair(Button b, bool lien) : ButtonAutomationPeer(b)
+    /// <summary>« onglet » ou « deroulant » : ce que le Narrateur en dit, et son état.</summary>
+    internal string? Ouvrant;
+    internal Func<bool>? Ouvert;
+    internal void DireLEtat(bool oui)
     {
-        protected override AutomationControlType GetAutomationControlTypeCore() => lien ? AutomationControlType.Hyperlink : AutomationControlType.Button;
+        if (UIElementAutomationPeer.FromElement(this) is not { } pair) return;
+        if (Ouvrant == "onglet") pair.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !oui, oui);
+        else pair.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, oui ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded, oui ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
+    private sealed class Pair(BoutonDessine b, bool lien) : ButtonAutomationPeer(b), IExpandCollapseProvider, ISelectionItemProvider
+    {
+        private bool Oui => b.Ouvert is { } ouvert && Effet.SansSuivre(ouvert);
+        private void Toucher() { if (b.IsEnabled) b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b)); }
+        public override object? GetPattern(PatternInterface forme) => forme switch
+        {
+            PatternInterface.ExpandCollapse => b.Ouvrant == "deroulant" ? this : null,
+            PatternInterface.SelectionItem => b.Ouvrant == "onglet" ? this : null,
+            _ => base.GetPattern(forme),
+        };
+        public ExpandCollapseState ExpandCollapseState => Oui ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+        public void Expand() { if (!Oui) Toucher(); }
+        public void Collapse() { if (Oui) Toucher(); }
+        public bool IsSelected => Oui;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() { if (!Oui) Toucher(); }
+        public void AddToSelection() => Select();
+        public void RemoveFromSelection() { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => lien ? AutomationControlType.Hyperlink : b.Ouvrant == "onglet" ? AutomationControlType.TabItem : AutomationControlType.Button;
         // Son nom dit déjà ce que son contenu écrit.
         protected override List<AutomationPeer>? GetChildrenCore() => null;
     }

@@ -954,16 +954,22 @@ private let motsDesFamilles = ["images": "image", "audio": "audio", "videos": "v
 private let refusDesFamilles = ["images": "une image", "audio": "un son", "videos": "une vidéo", "pdf": "un PDF", "documents": "un document"]
 
 /** Un fichier déposé, copié à l'abri : celui du système disparaît dès qu'il est lu. Un dossier n'est pas un fichier. */
-@MainActor func fichierDeposeHumalis(_ depose: NSItemProvider) async -> URL? {
+/** Un fichier déposé : sa copie, ou son nom et son poids quand il dépasse le maximum (il n'est alors jamais copié). */
+enum FichierDeposeHumalis: Sendable { case copie(URL), tropGros(nom: String, taille: Double) }
+
+@MainActor func fichierDeposeHumalis(_ depose: NSItemProvider, maximum: Double? = nil) async -> FichierDeposeHumalis? {
     await withCheckedContinuation { suite in
         _ = depose.loadFileRepresentation(forTypeIdentifier: UTType.data.identifier) { url, _ in
             // Un lien se suit d'abord : c'est le vrai fichier que l'on contrôle, son nom et son poids.
             guard let url = url?.resolvingSymlinksInPath(), (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { suite.resume(returning: nil); return }
+            if let maximum, let poids = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, Double(poids) > maximum {
+                suite.resume(returning: .tropGros(nom: url.lastPathComponent, taille: Double(poids))); return
+            }
             let dossier = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString, isDirectory: true), copie = dossier.appendingPathComponent(url.lastPathComponent)
             do {
                 try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
                 try FileManager.default.copyItem(at: url, to: copie)
-                suite.resume(returning: copie)
+                suite.resume(returning: .copie(copie))
             } catch { suite.resume(returning: nil) }
         }
     }
@@ -1049,25 +1055,41 @@ struct ChoixFichierHumalis: View {
         guard actif, !deposes.isEmpty else { return false }
         let gardes = liste == nil ? Array(deposes.prefix(1)) : deposes
         Task {
-            var urls: [URL] = []
-            for d in gardes { if let url = await fichierDeposeHumalis(d) { urls.append(url) } }
+            var urls: [URL] = [], refus: [String] = []
+            // Une photo se réduit avant d'être gardée : son poids d'origine ne compte pas.
+            #if os(iOS)
+            let limite = photos ? nil : maximum
+            #else
+            let limite = maximum
+            #endif
+            for d in gardes {
+                switch await fichierDeposeHumalis(d, maximum: limite) {
+                case .copie(let url): urls.append(url)
+                case .tropGros(let nom, let taille): refus.append(refusDuPoids(gardes.count == 1 ? "Ce fichier" : nom, taille, maximum ?? 0))
+                case nil: break
+                }
+            }
             defer { for url in urls { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
             #if os(iOS)
             if photos, let url = urls.first { poserPhoto(try? Data(contentsOf: url)); return }
             #endif
-            recevoir(urls.isEmpty ? .failure(CocoaError(.fileReadUnknown)) : .success(urls))
+            recevoir(urls.isEmpty && refus.isEmpty ? .failure(CocoaError(.fileReadUnknown)) : .success(urls), refus, seul: gardes.count == 1)
         }
         return true
     }
 
-    private func recevoir(_ resultat: Result<[URL], Error>) {
+    private func refusDuPoids(_ sujet: String, _ taille: Double, _ maximum: Double) -> String {
+        "\(sujet) est trop gros : \(ecrireTaille(taille)), le maximum est \(ecrireTaille(maximum))."
+    }
+
+    private func recevoir(_ resultat: Result<[URL], Error>, _ dejaRefuses: [String] = [], seul: Bool? = nil) {
         guard case .success(let urls) = resultat else { erreur = "Vos fichiers n'ont pas pu s'ouvrir. Réessayez."; return }
         var gardes: [FichierChoisi] = []
-        var refus: [String] = []
+        var refus = dejaRefuses
         for source in urls {
             let acces = source.startAccessingSecurityScopedResource()
             defer { if acces { source.stopAccessingSecurityScopedResource() } }
-            let sujet = urls.count == 1 ? "Ce fichier" : source.lastPathComponent
+            let sujet = seul ?? (urls.count == 1) ? "Ce fichier" : source.lastPathComponent
             // Le poids d'abord : un fichier trop gros n'est pas copié.
             let trouvee = Double((try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
@@ -1075,7 +1097,7 @@ struct ChoixFichierHumalis: View {
             guard tropGros || (try? FileManager.default.copyItem(at: source, to: copie)) != nil else { refus.append("\(sujet) n'a pas pu être lu."); continue }
             let taille = tropGros ? trouvee : Double((try? copie.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             if let maximum, taille > maximum {
-                refus.append("\(sujet) est trop gros : \(ecrireTaille(taille)), le maximum est \(ecrireTaille(maximum)).")
+                refus.append(refusDuPoids(sujet, taille, maximum))
                 continue
             }
             let mime = UTType(filenameExtension: source.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -1136,7 +1158,7 @@ struct ChoixFichierHumalis: View {
             if !erreur.isEmpty { Text(verbatim: erreur).foregroundStyle(Couleurs.rouge).font(.footnote) }
         }
         #if !os(watchOS) && !os(tvOS)
-        .fileImporter(isPresented: $ouvert, allowedContentTypes: types, allowsMultipleSelection: liste != nil, onCompletion: recevoir)
+        .fileImporter(isPresented: $ouvert, allowedContentTypes: types, allowsMultipleSelection: liste != nil, onCompletion: { recevoir($0) })
         .onDrop(of: [.data], isTargeted: nil) { deposer($0) }
         #endif
         #if os(iOS)

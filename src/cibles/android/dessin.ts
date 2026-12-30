@@ -179,6 +179,9 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -1413,16 +1416,22 @@ private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, deCote: Boolea
 
 /** Un bouton ou un lien : tout son dessin vient du CSS ; TalkBack le lit comme un bouton d'Android. */
 @Composable
-fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, ${css?.appuis.size ? 'appuiCss: EtatDessin? = null, ' : ''}contenu: @Composable () -> Unit) {
+fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, ouvrant: String? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, ${css?.appuis.size ? 'appuiCss: EtatDessin? = null, ' : ''}contenu: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val appuye by ${css?.appuis.size ? '(appuiCss?.source ?: source)' : 'source'}.collectIsPressedAsState()
     val ouvrirDroit = appuiLong ?: if (optionsMenu != null) action else null
-    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
-    if (enfonce != null) m = m.semantics { selected = enfonce }
+    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, null, enabled = actif, role = if (ouvrant == "onglet") Role.Tab else Role.Button, onLongClick = appuiLong) { action?.invoke() }
+    // TalkBack dit « développé » ou « réduit » pour un déroulant, et propose de l'ouvrir ou de le fermer ; « sélectionné » pour un onglet.
+    fun SemanticsPropertyReceiver.etat() {
+        if (enfonce == null) return
+        if (ouvrant != "deroulant") selected = enfonce
+        else if (enfonce) collapse { action?.invoke(); true } else expand { action?.invoke(); true }
+    }
+    if (enfonce != null) m = m.semantics { etat() }
     if (optionsMenu != null) m = m.semantics { customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }
     if (nom != null) m = m.clearAndSetSemantics {
         contentDescription = nom
-        if (enfonce != null) selected = enfonce
+        etat()
         if (optionsMenu != null) customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
     }
     CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye${css?.appuis.size ? ' && appuiCss == null' : ''}) 0.75f else 1f, contenu = if (nom == null) contenu else { { contenu(); BulleDuNom(nom, ${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source) } }) }
