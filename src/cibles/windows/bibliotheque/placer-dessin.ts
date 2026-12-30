@@ -177,6 +177,11 @@ public sealed partial class StyleDessine
     public double? Fg, Fs, Rt;
     /// <summary>« display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas.</summary>
     public double[]? Espaces;
+    /// <summary>« direction: rtl » : son contenu se range de droite à gauche. « writing-mode: vertical-… » : les lignes de son texte sont debout.</summary>
+    public bool DeDroite, Debout;
+    /// <summary>« column-count », « column-width » : un contenu en colonnes de journal.</summary>
+    public int? NombreDeColonnes;
+    public double? LargeurDeColonne;
     /// <summary>À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas.</summary>
     public int Papier;
     public bool Joints, ColonnesFixes, EnBas;
@@ -228,6 +233,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
+            DeDroite = B("dr"), Debout = E("ev") is not null, NombreDeColonnes = E("cn"), LargeurDeColonne = N("cw"),
             Papier = E("pj") ?? 0, Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
             Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
         };
@@ -644,11 +650,66 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var flot = Flot();
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
-        return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), "table" => Tableau(w, h, flot, false), "rangee" => Rangee(h, flot), _ => Bloc(w, h, flot) };
+        if (!s.DeDroite) return Ranger(w, h, flot);
+        // De droite à gauche : tout se place comme de gauche à droite, puis se retourne.
+        miroir = true;
+        Disposition d;
+        try { d = Ranger(w, h, flot); } finally { miroir = false; }
+        var large = w is null || s.D == "table" ? d.L : w.Value;
+        return d with { Places = d.Places.Select(p => (p.Rang, p.Cadre with { X = large - p.Cadre.X - p.Cadre.L })).ToList() };
+    }
+    private bool miroir;
+    /// <summary>L'alignement écrit vaut pour l'écran ; retourné, un texte aligné à gauche se place à la fin.</summary>
+    private string? Aligne => !miroir ? s.Ta : s.Ta switch { "e" => "s", "c" => "c", _ => "e" };
+
+    private Disposition Ranger(double? w, double? h, List<int> flot)
+    {
+        return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), "table" => Tableau(w, h, flot, false), "rangee" => Rangee(h, flot), _ => w is { } place && (s.NombreDeColonnes ?? s.LargeurDeColonne) is not null ? Journal(place, flot) : Bloc(w, h, flot) };
     }
 
-    private double[] Marges(StyleDessine? t, double? place) => t?.Ma is { } m ? m.Select(v => v?.En(place, x) ?? 0).ToArray() : new double[4];
-    private static bool Auto(StyleDessine? t, int cote) => t?.Ma is { } m && m[cote] is null;
+    /// <summary>« column-count: 3 » : le contenu coule d'une colonne à l'autre, toutes à peu près de la même hauteur ; un élément n'est jamais coupé en deux.</summary>
+    private Disposition Journal(double w, List<int> flot)
+    {
+        var ecart = s.Ecart(false, w, x);
+        var n = Math.Max(1, Math.Min(s.NombreDeColonnes ?? int.MaxValue, s.LargeurDeColonne is { } l ? Math.Max(1, (int)((w + ecart) / (l * x.Z + ecart))) : int.MaxValue));
+        var large = (w - (n - 1) * ecart) / n;
+        var d = Bloc(large, null, flot);
+        if (n == 1 || d.Places.Count == 0) return d;
+        // Ce qui se touche en hauteur (une ligne) reste ensemble.
+        var bandes = new List<List<(int Rang, CadreDessin Cadre)>>();
+        var bas = double.NegativeInfinity;
+        foreach (var p in d.Places.OrderBy(p => p.Cadre.Y))
+        {
+            if (p.Cadre.Y < bas - 0.01) bandes[^1].Add(p); else bandes.Add(new() { p });
+            bas = Math.Max(bas, p.Cadre.Y + p.Cadre.H);
+        }
+        double Haut(int k) => k == 0 ? 0 : bandes[k].Min(p => p.Cadre.Y);
+        double Fin(int k) => bandes[k].Max(p => p.Cadre.Y + p.Cadre.H);
+        // Le premier de chaque colonne, si aucune ne dépasse cette hauteur.
+        List<int> Remplir(double limite)
+        {
+            var lus = new List<int> { 0 };
+            for (var k = 1; k < bandes.Count; k++) if (Fin(k) - Haut(lus[^1]) > limite + 0.01) lus.Add(k);
+            return lus;
+        }
+        var petite = Enumerable.Range(0, bandes.Count).Max(k => Fin(k) - Haut(k));
+        var grande = Math.Max(petite, d.H);
+        if (Remplir(petite).Count <= n) grande = petite;
+        else for (var i = 0; i < 40; i++) { var m = (petite + grande) / 2; if (Remplir(m).Count > n) petite = m; else grande = m; }
+        var debuts = Remplir(grande);
+        var places = new List<(int, CadreDessin)>();
+        for (var k = 0; k < bandes.Count; k++)
+        {
+            var colonne = debuts.FindLastIndex(q => q <= k);
+            foreach (var (rang, c) in bandes[k]) places.Add((rang, c with { X = c.X + colonne * (large + ecart), Y = c.Y - Haut(debuts[colonne]) }));
+        }
+        var haute = Enumerable.Range(0, debuts.Count).Max(c => Fin((c + 1 < debuts.Count ? debuts[c + 1] : bandes.Count) - 1) - Haut(debuts[c]));
+        return new Disposition(w, Math.Max(haute, d.H - Haut(debuts[^1])), places);
+    }
+
+    private double[] Marges(StyleDessine? t, double? place) => t?.Ma is { } m ? Enumerable.Range(0, 4).Select(c => m[Cote(c)]?.En(place, x) ?? 0).ToArray() : new double[4];
+    private int Cote(int c) => miroir && c % 2 == 1 ? 4 - c : c;
+    private bool Auto(StyleDessine? t, int cote) => t?.Ma is { } m && m[Cote(cote)] is null;
 
     // ─── Le flot normal ───
 
@@ -673,7 +734,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             foreach (var l in lignes)
             {
                 double total = l.Sum(e => e.T.L + e.G + e.D), haut = l.Max(e => e.T.H);
-                var cx = w is { } place ? s.Ta switch { "c" => (place - total) / 2, "e" => place - total, _ => 0 } : 0;
+                var cx = w is { } place ? Aligne switch { "c" => (place - total) / 2, "e" => place - total, _ => 0 } : 0;
                 // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
                 foreach (var (rang, t, g, d) in l)
                 {
@@ -1279,7 +1340,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             // Une largeur maximale s'applique aussi à un élément étiré : il reste alors au début de sa case.
             if (fw is null && c.T is not null) tw = Borner(tw, c.T.Lm, c.T.LM, lc);
             if (enH != "x" && fh is null) th = sub[c.Rang].Mesurer(tw, null).H;
-            var ou = sansStyle && enL == "x" ? s.Ta : enL;
+            var ou = sansStyle && enL == "x" ? Aligne : enL;
             var ox = Auto(c.T, 3) ? (Auto(c.T, 1) ? (dispoL - tw) / 2 : dispoL - tw) : Decalage(ou, dispoL - tw);
             var oy = Auto(c.T, 0) ? (Auto(c.T, 2) ? (dispoH - th) / 2 : dispoH - th) : Decalage(enH, dispoH - th);
             places.Add((c.Rang, new CadreDessin(px + m[3] + ox, py + m[0] + oy, tw, th, enH != "x" && fh is null)));

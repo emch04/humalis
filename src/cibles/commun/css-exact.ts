@@ -83,6 +83,9 @@ export interface StyleJ {
    */
   es?: [number, number]; cl?: true; tf?: true; cb?: true;
   /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas entre deux feuilles. */ pj?: number;
+  /** « direction: rtl » : ce qu'elle contient se range de droite à gauche. */ dr?: true;
+  /** « writing-mode: vertical-rl » (1) ou « vertical-lr » (2) : les lignes du texte sont debout. */ ev?: 1 | 2;
+  /** « column-count », « column-width » : un contenu en colonnes de journal. */ cn?: number; cw?: number;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
   /** Un bloc « fixed » sous un voisin dont le « z-index » est plus grand : il reste à sa place dans la page, au lieu d'être posé devant elle. */
@@ -356,7 +359,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -1076,7 +1079,7 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -3395,9 +3398,13 @@ export class CssExact {
       if (/light-dark\(/i.test(x)) x = selonLeTheme(x, this.courant.sombre);
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
-    const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [COTES_LOGIQUES[p] ?? p, resoudre(v, p)] as [string, string]);
+    // Le sens de l'écriture d'abord : « margin-inline-start » est la marge de droite quand on écrit de droite à gauche.
+    const sens = declarations.filter(([p]) => p === 'direction').at(-1)?.[1], droite = sens === 'rtl' || (sens !== 'ltr' && parent.dr === true);
+    const logique = (p: string): string => { const lu = COTES_LOGIQUES[p]; return !lu ? p : droite && /inline-(start|end)|-(start|end)-radius$/.test(p) ? lu.replace(/left|right/, (c) => (c === 'left' ? 'right' : 'left')) : lu; };
+    const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [logique(p), resoudre(v, p)] as [string, string]);
     for (const [p, v] of decl) if (MELANGE_INCONNU.test(v)) this.noter(`${p}: ${v}`, 'le dessin mélange les couleurs « in srgb », « in srgb-linear », « in oklab », « in oklch » et « in hsl » : ce mélange-là n\'est pas repris');
     const h: Herite = { ...parent, vars };
+    if (droite) h.dr = true; else delete h.dr;
     const contexte0: Contexte = { taille: parent.t, dessin, courante: parent.c };
 
     // D'abord ce dont dépendent les autres : la taille du texte, puis la couleur courante.
@@ -3479,7 +3486,8 @@ export class CssExact {
         case 'font-variant-numeric': if (v.includes('tabular')) h.nb = true; else delete h.nb; break;
         case 'line-height': lireLigne(v, h.t); break;
         case 'letter-spacing': { if (v === 'normal') delete h.tr; else { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) h.tr = m.p; } break; }
-        case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
+        case 'text-align': h.ta = { left: 's', center: 'c', right: 'e', end: droite ? 's' : 'e' }[v] ?? (droite ? 'e' : 's'); break;
+        case 'writing-mode': { const n = /^(vertical-rl|sideways-rl|tb-rl)$/.test(v) ? 1 : /^(vertical-lr|sideways-lr|tb-lr|tb)$/.test(v) ? 2 : 0; if (n) h.ev = n; else delete h.ev; break; }
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : v === 'capitalize' ? 'm' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
@@ -3623,6 +3631,9 @@ export class CssExact {
           if (!s.pj) delete s.pj;
           break;
         }
+        case 'column-count': if (Number(v) > 0) s.cn = Number(v); else delete s.cn; break;
+        case 'column-width': { const m = lg(v)?.p; if (m) s.cw = m; else delete s.cw; break; }
+        case 'columns': { delete s.cn; delete s.cw; for (const m of parEspaces(v)) { if (/^\d+$/.test(m)) s.cn = Number(m); else { const l = lg(m)?.p; if (l) s.cw = l; } } break; }
         case 'border-spacing': { const m = parEspaces(v).map((x) => mesure(x, ctx)?.p ?? 0); s.es = [m[0] ?? 0, m[1] ?? m[0] ?? 0]; break; }
         case 'border-collapse': if (v === 'collapse') s.cl = true; else delete s.cl; break;
         case 'table-layout': if (v === 'fixed') s.tf = true; else delete s.tf; break;
@@ -3660,7 +3671,7 @@ export class CssExact {
         case 'margin-block': case 'margin-inline': case 'padding-block': case 'padding-inline': {
           const [debut, fin] = parEspaces(v).map(p.startsWith('margin') ? mg : lg) as (Marge | undefined)[];
           const suite = fin ?? debut;
-          const [i, j] = p.endsWith('block') ? [0, 2] : [3, 1];
+          const [i, j] = p.endsWith('block') ? [0, 2] : droite ? [1, 3] : [3, 1];
           if (debut === undefined || suite === undefined) break;
           if (p.startsWith('margin')) { s.ma ??= [{ p: 0 }, { p: 0 }, { p: 0 }, { p: 0 }]; s.ma[i!] = debut; s.ma[j!] = suite; }
           else { poserInterieur(s, i!, debut as Mesure); poserInterieur(s, j!, suite as Mesure); }
@@ -3703,7 +3714,7 @@ export class CssExact {
         case 'bottom': cote('bo', v); break;
         case 'left': cote('le', v); break;
         case 'inset': { const q = quatre(parEspaces(v)); if (q) (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { delete s[k]; cote(k, q[i]!); }); break; }
-        case 'inset-inline': case 'inset-block': { const [d, f = d] = parEspaces(v); const [un, deux] = p.endsWith('inline') ? (['le', 'ri'] as const) : (['to', 'bo'] as const); cote(un, d!); cote(deux, f!); break; }
+        case 'inset-inline': case 'inset-block': { const [d, f = d] = parEspaces(v); const [un, deux] = p.endsWith('inline') ? (droite ? ['ri', 'le'] as const : ['le', 'ri'] as const) : (['to', 'bo'] as const); cote(un, d!); cote(deux, f!); break; }
         case 'anchor-name': { const n = parVirgules(v)[0]!.trim(); if (n.startsWith('--')) s.nx = n; else delete s.nx; break; }
         case 'position-anchor': if (v.startsWith('--')) s.xa = v; else delete s.xa; break;
         case 'z-index': if (v === 'auto') delete s.z; else s.z = Number(v); break;
@@ -3901,6 +3912,8 @@ export class CssExact {
       if (placeEnHauteur === 'middle') s.cv = true; else if (placeEnHauteur === 'bottom') s.cb = true;
       delete s.lM;
     }
+    // Des colonnes de journal : dans une boîte ordinaire seulement, et une ligne d'écart entre elles si le CSS n'en dit rien.
+    if (s.cn || s.cw) { if (s.d && s.d !== 'block') { delete s.cn; delete s.cw; } else if (s.gc === undefined && !s.gm) s.gc = h.t; }
     if (s.d === 'table') { if (!s.la && !s.lk) s.lk = 'f'; } else { delete s.es; delete s.cl; delete s.tf; }
     // « sticky » sans haut donné ne s'arrête nulle part : c'est un élément ordinaire.
     if (s.sk) { if (s.to) { s.sk = s.to; for (const k of ['to', 'ri', 'bo', 'le'] as const) delete s[k]; } else delete s.sk; }
@@ -3944,7 +3957,10 @@ export class CssExact {
     if (h.li !== undefined) s.li = h.li;
     if (h.lp !== undefined) s.lp = h.lp;
     if (h.tr !== undefined) s.tr = h.tr;
-    if (h.ta) s.ta = h.ta;
+    // Sans alignement écrit, une ligne commence du côté où l'on écrit.
+    if (h.ta) s.ta = h.ta; else if (h.dr) s.ta = 'e';
+    if (h.dr) s.dr = true;
+    if (h.ev) s.ev = h.ev;
     if (h.cas) s.cas = h.cas;
     if (h.nw) s.nw = true;
     if (h.eg) s.eg = true;

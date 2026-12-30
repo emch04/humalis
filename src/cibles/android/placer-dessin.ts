@@ -81,6 +81,12 @@ open class BoiteDuStyle(j: JSONObject) {
     val motsDOrnement = j.mot("ct")
     val visee = j.optJSONArray("oj")?.let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
     val tirets = j.mot("bt")
+    /** « direction: rtl » : son contenu se range de droite à gauche. */
+    val deDroite = j.vrai("dr")
+    /** « writing-mode: vertical-… » : les lignes de son texte sont debout. */
+    val debout = j.nombre("ev") != null
+    /** « column-count », « column-width » : un contenu en colonnes de journal. */
+    val nombreDeColonnes = j.nombre("cn")?.toInt(); val largeurDeColonne = j.nombre("cw")
     /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas. */
     val papier = j.nombre("pj")?.toInt() ?: 0
     /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
@@ -301,11 +307,54 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         var flot = flot()
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if ((s.d == "flex" || s.d == "grid") && flot.any { (sub[it].style?.ordre ?: 0) != 0 }) flot = flot.sortedBy { sub[it].style?.ordre ?: 0 }
-        return when (s.d) { "flex" -> flex(w, h, flot); "grid" -> grille(w, h, flot); "table" -> tableau(w, h, flot, false); "rangee" -> rangee(h, flot); else -> bloc(w, h, flot) }
+        if (!s.deDroite) return ranger(w, h, flot)
+        // De droite à gauche : tout se place comme de gauche à droite, puis se retourne.
+        miroir = true
+        val d = try { ranger(w, h, flot) } finally { miroir = false }
+        val large = if (w == null || s.d == "table") d.l else w
+        return Disposition(d.l, d.h, d.places.map { PlaceDessin(it.rang, it.cadre.copy(x = large - it.cadre.x - it.cadre.l)) })
+    }
+    private var miroir = false
+    /** L'alignement écrit vaut pour l'écran ; retourné, un texte aligné à gauche se place à la fin. */
+    private val aligne: String? get() = if (!miroir) s.ta else when (s.ta) { "e" -> "s"; "c" -> "c"; else -> "e" }
+
+    private fun ranger(w: Double?, h: Double?, flot: List<Int>): Disposition {
+        return when (s.d) { "flex" -> flex(w, h, flot); "grid" -> grille(w, h, flot); "table" -> tableau(w, h, flot, false); "rangee" -> rangee(h, flot); else -> if (w != null && (s.nombreDeColonnes != null || s.largeurDeColonne != null)) journal(w, flot) else bloc(w, h, flot) }
     }
 
-    private fun marges(t: BoiteDuStyle?, place: Double?): DoubleArray = t?.ma?.let { m -> DoubleArray(4) { m[it]?.en(place, x) ?: 0.0 } } ?: DoubleArray(4)
-    private fun auto(t: BoiteDuStyle?, cote: Int): Boolean = t?.ma?.let { it[cote] == null } ?: false
+    /** « column-count: 3 » : le contenu coule d'une colonne à l'autre, toutes à peu près de la même hauteur ; un élément n'est jamais coupé en deux. */
+    private fun journal(w: Double, flot: List<Int>): Disposition {
+        val ecart = s.ecart(false, w, x)
+        val parLargeur = s.largeurDeColonne?.let { max(1, ((w + ecart) / (it * x.z + ecart)).toInt()) }
+        val n = max(1, min(s.nombreDeColonnes ?: Int.MAX_VALUE, parLargeur ?: Int.MAX_VALUE))
+        val large = (w - (n - 1) * ecart) / n
+        val d = bloc(large, null, flot)
+        if (n == 1 || d.places.isEmpty()) return d
+        // Ce qui se touche en hauteur (une ligne) reste ensemble.
+        val bandes = mutableListOf<MutableList<PlaceDessin>>()
+        var bas = Double.NEGATIVE_INFINITY
+        for (p in d.places.sortedBy { it.cadre.y }) {
+            if (p.cadre.y < bas - 0.01) bandes.last() += p else bandes += mutableListOf(p)
+            bas = max(bas, p.cadre.y + p.cadre.h)
+        }
+        fun haut(k: Int) = if (k == 0) 0.0 else bandes[k].minOf { it.cadre.y }
+        fun fin(k: Int) = bandes[k].maxOf { it.cadre.y + it.cadre.h }
+        /** Le premier de chaque colonne, si aucune ne dépasse cette hauteur. */
+        fun remplir(limite: Double): List<Int> { val debuts = mutableListOf(0); for (k in 1 until bandes.size) if (fin(k) - haut(debuts.last()) > limite + 0.01) debuts += k; return debuts }
+        var petite = bandes.indices.maxOf { fin(it) - haut(it) }
+        var grande = max(petite, d.h)
+        if (remplir(petite).size > n) repeat(40) { val m = (petite + grande) / 2; if (remplir(m).size > n) petite = m else grande = m } else grande = petite
+        val debuts = remplir(grande)
+        val places = bandes.flatMapIndexed { k, b ->
+            val colonne = debuts.indexOfLast { it <= k }
+            b.map { PlaceDessin(it.rang, it.cadre.copy(x = it.cadre.x + colonne * (large + ecart), y = it.cadre.y - haut(debuts[colonne]))) }
+        }
+        return Disposition(w, max(debuts.indices.maxOf { c -> fin((debuts.getOrNull(c + 1) ?: bandes.size) - 1) - haut(debuts[c]) }, d.h - haut(debuts.last())), places)
+    }
+
+    private fun marges(t: BoiteDuStyle?, place: Double?): DoubleArray = t?.ma?.let { m -> DoubleArray(4) { m[cote(it)]?.en(place, x) ?: 0.0 } } ?: DoubleArray(4)
+    private fun cote(c: Int) = if (miroir && c % 2 == 1) 4 - c else c
+    private fun auto(t: BoiteDuStyle?, cote: Int): Boolean = t?.ma?.let { it[cote(cote)] == null } ?: false
 
     // ─── Le flot normal ───
 
@@ -330,7 +379,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             for (l in lignes) {
                 val total = l.sumOf { it.large }
                 val haut = l.maxOf { it.t.h }
-                var cx = if (w == null) 0.0 else when (s.ta) { "c" -> (w - total) / 2; "e" -> w - total; else -> 0.0 }
+                var cx = if (w == null) 0.0 else when (aligne) { "c" -> (w - total) / 2; "e" -> w - total; else -> 0.0 }
                 // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
                 for (e in l) {
                     cx += e.g
@@ -872,7 +921,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             // Une largeur maximale s'applique aussi à un élément étiré : il reste alors au début de sa case.
             if (fw == null && c.t != null) tw = borner(tw, c.t.lm, c.t.lM, lc)
             if (enH != "x" && fh == null) th = sub[c.rang].mesurer(tw, null).h
-            val ou = if (sansStyle && enL == "x") s.ta else enL
+            val ou = if (sansStyle && enL == "x") aligne else enL
             val ox = if (auto(c.t, 3)) (if (auto(c.t, 1)) (dispoL - tw) / 2 else dispoL - tw) else decalage(ou, dispoL - tw)
             val oy = if (auto(c.t, 0)) (if (auto(c.t, 2)) (dispoH - th) / 2 else dispoH - th) else decalage(enH, dispoH - th)
             places += PlaceDessin(c.rang, CadreDessin(px + m[3] + ox, py + m[0] + oy, tw, th, enH != "x" && fh == null))

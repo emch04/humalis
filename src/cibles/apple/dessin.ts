@@ -132,14 +132,14 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
+    var dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -192,6 +192,12 @@ struct StyleHumalis: Codable, Hashable {
     var gre: Int? { get { stockage.v.gre } set { ecrire { $0.gre = newValue } } }
     var pv: [Double]? { stockage.v.pv }
     /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
+    /** « direction: rtl » : son contenu se range de droite à gauche. « writing-mode: vertical-… » : les lignes de son texte sont debout. */
+    var dr: Bool { stockage.v.dr == true }
+    var ev: Int? { stockage.v.ev }
+    /** « column-count », « column-width » : un contenu en colonnes de journal. */
+    var cn: Int? { stockage.v.cn }
+    var cw: CGFloat? { stockage.v.cw }
     /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas. */
     var pj: Int? { stockage.v.pj }
     var es: [CGFloat]? { stockage.v.es }
@@ -798,6 +804,9 @@ struct LayoutBoiteHumalis: Layout {
     let x: ContexteDessin
     /** Une rangée de tableau seulement. */
     var rangee: RangeeTableauHumalis?
+    /** Le temps de placer un contenu écrit de droite à gauche : ses marges de gauche et de droite s'échangent, puis tout se retourne. */
+    private var miroir = false
+    init(s: StyleHumalis, x: ContexteDessin, rangee: RangeeTableauHumalis? = nil) { self.s = s; self.x = x; self.rangee = rangee }
 
     struct Resultat { var taille: CGSize; var places: [(Int, CGRect)]; var colonnes: ColonnesHumalis? }
     final class Memoire { var r: [String: Resultat] = [:] }
@@ -923,7 +932,7 @@ struct LayoutBoiteHumalis: Layout {
         let sure = s.ha != nil || s.hm?.en(nil, x) != h
         if let rangee {
             let r = rangeeDeTableau(rangee, p.width, h.map { max(0, $0 - vert) }, sub)
-            let places = r.places.map { ($0.0, $0.1.offsetBy(dx: pa[3] + bd[3], dy: pa[0] + bd[0])) }
+            let places = r.places.map { ($0.0, (s.dr ? CGRect(x: r.contenu.width - $0.1.maxX, y: $0.1.minY, width: $0.1.width, height: $0.1.height) : $0.1).offsetBy(dx: pa[3] + bd[3], dy: pa[0] + bd[0])) }
             return Resultat(taille: CGSize(width: fini(p.width) ?? r.contenu.width + horiz, height: h ?? borne(r.contenu.height + vert, s.hm, s.hM, nil)), places: places)
         }
         var interieur = disposer(w.map { max(0, $0 - horiz) }, h.map { max(0, $0 - vert) }, sub, sure: sure)
@@ -969,20 +978,66 @@ struct LayoutBoiteHumalis: Layout {
         if s.d == "flex" || s.d == "grid", flot.contains(where: { (sub[$0][CleItemHumalis.self]?.or ?? 0) != 0 }) {
             flot.sort { (sub[$0][CleItemHumalis.self]?.or ?? 0, $0) < (sub[$1][CleItemHumalis.self]?.or ?? 0, $1) }
         }
+        if s.dr, !miroir {
+            var m = self
+            m.miroir = true
+            var d = m.disposer(w, h, sub, sure: sure)
+            let large = s.d == "table" ? d.contenu.width : w ?? d.contenu.width
+            d.places = d.places.map { ($0.0, CGRect(x: large - $0.1.maxX, y: $0.1.minY, width: $0.1.width, height: $0.1.height)) }
+            return d
+        }
         switch s.d {
         case "flex": return flex(w, h, sub, flot, sure ? h : nil)
         case "grid": return grille(w, h, sub, flot)
         case "table": return tableau(w, h, sub, flot, etroit: false)
-        default: return bloc(w, sure ? h : nil, sub, flot)
+        default:
+            if let w, s.cn != nil || s.cw != nil { return journal(w, sub, flot) }
+            return bloc(w, sure ? h : nil, sub, flot)
         }
     }
 
+    /** « column-count: 3 » : le contenu coule d'une colonne à l'autre, toutes à peu près de la même hauteur ; un élément n'est jamais coupé en deux. */
+    private func journal(_ w: CGFloat, _ sub: Subviews, _ flot: [Int]) -> Disposition {
+        let ecart = s.ecart(rangees: false, w, x)
+        let parLargeur = s.cw.map { max(1, Int((w + ecart) / ($0 * x.z + ecart))) }
+        let n = max(1, min(s.cn ?? .max, parLargeur ?? .max))
+        let large = (w - CGFloat(n - 1) * ecart) / CGFloat(n)
+        let d = bloc(large, nil, sub, flot)
+        if n == 1 || d.places.isEmpty { return d }
+        // Ce qui se touche en hauteur (une ligne) reste ensemble.
+        var bandes: [[(Int, CGRect)]] = [], bas = -CGFloat.infinity
+        for p in d.places.sorted(by: { $0.1.minY < $1.1.minY }) {
+            if p.1.minY < bas - 0.01 { bandes[bandes.count - 1].append(p) } else { bandes.append([p]) }
+            bas = max(bas, p.1.maxY)
+        }
+        let hauts = bandes.enumerated().map { $0.offset == 0 ? 0 : $0.element.map(\.1.minY).min()! }, fins = bandes.map { $0.map(\.1.maxY).max()! }
+        /** Le premier de chaque colonne, si aucune ne dépasse cette hauteur. */
+        func remplir(_ limite: CGFloat) -> [Int] {
+            var debuts = [0]
+            for k in bandes.indices.dropFirst() where fins[k] - hauts[debuts[debuts.count - 1]] > limite + 0.01 { debuts.append(k) }
+            return debuts
+        }
+        var petite = bandes.indices.map { fins[$0] - hauts[$0] }.max()!, grande = max(petite, d.contenu.height)
+        if remplir(petite).count <= n { grande = petite } else { for _ in 0..<40 { let m = (petite + grande) / 2; if remplir(m).count > n { petite = m } else { grande = m } } }
+        let debuts = remplir(grande)
+        var places: [(Int, CGRect)] = []
+        for (k, b) in bandes.enumerated() {
+            let colonne = debuts.lastIndex { $0 <= k }!
+            for (i, r) in b { places.append((i, r.offsetBy(dx: CGFloat(colonne) * (large + ecart), dy: -hauts[debuts[colonne]]))) }
+        }
+        let haute = debuts.indices.map { fins[($0 + 1 < debuts.count ? debuts[$0 + 1] : bandes.count) - 1] - hauts[debuts[$0]] }.max()!
+        return Disposition(contenu: CGSize(width: w, height: max(haute, d.contenu.height - hauts[debuts[debuts.count - 1]])), places: places)
+    }
+
     private func marges(_ t: StyleHumalis?, _ base: CGFloat?) -> [CGFloat] {
-        guard let m = t?.ma else { return [0, 0, 0, 0] }
+        guard let m = quatre(t) else { return [0, 0, 0, 0] }
         return m.map { $0.m?.en(base, x) ?? 0 }
     }
+    private func quatre(_ t: StyleHumalis?) -> [MargeHumalis]? { t?.ma.map { miroir ? [$0[0], $0[3], $0[2], $0[1]] : $0 } }
+    /** L'alignement écrit vaut pour l'écran ; retourné, un texte aligné à gauche se place à la fin. */
+    private var aligne: String? { !miroir ? s.ta : s.ta == "e" ? "s" : s.ta == "c" ? "c" : "e" }
     private func alignerTexte(_ place: CGFloat, _ taille: CGFloat) -> CGFloat {
-        switch s.ta { case "c": return (place - taille) / 2; case "e": return place - taille; default: return 0 }
+        switch aligne { case "c": return (place - taille) / 2; case "e": return place - taille; default: return 0 }
     }
 
     // ─── Le flot normal ───
@@ -1033,7 +1088,7 @@ struct LayoutBoiteHumalis: Layout {
             var taille = sub[i].sizeThatFits(ProposedViewSize(width: cw, height: t?.ha?.en(h, x)))
             if t?.lk == "f", let dispo, taille.width > dispo { taille = sub[i].sizeThatFits(ProposedViewSize(width: dispo, height: t?.ha?.en(h, x))) }
             var ox = m[3]
-            if let w, let ma = t?.ma, ma[3].auto {
+            if let w, let ma = quatre(t), ma[3].auto {
                 let reste = w - taille.width - m[1]
                 ox = ma[1].auto ? reste / 2 : reste
             }
@@ -1056,7 +1111,7 @@ struct LayoutBoiteHumalis: Layout {
     private struct ItemFlex { var i: Int; var t: StyleHumalis?; var m: [CGFloat]; var mp: CGFloat; var mc: CGFloat; var depart: CGFloat; var base: CGFloat; var taille: CGFloat; var plancher: CGFloat?; var ct: CGFloat = 0; var fixeP: CGFloat?; var fixeC: CGFloat?; var etire: Bool }
     private func borneC(_ v: CGFloat, _ t: StyleHumalis?, _ a: AxesFlex) -> CGFloat { borne(v, a.colonne ? t?.lm : t?.hm, a.colonne ? t?.lM : t?.hM, a.croise) }
     /** Les marges « auto » en travers (« margin: 0 auto » dans une colonne) : au début, à la fin. */
-    private func autoC(_ t: StyleHumalis?, _ colonne: Bool) -> (Bool, Bool) { (t?.ma?[colonne ? 3 : 0].auto == true, t?.ma?[colonne ? 1 : 2].auto == true) }
+    private func autoC(_ t: StyleHumalis?, _ colonne: Bool) -> (Bool, Bool) { (quatre(t)?[colonne ? 3 : 0].auto == true, quatre(t)?[colonne ? 1 : 2].auto == true) }
 
     /**
      * Mesurer un enfant dessiné rappelle « flex » sur ses propres enfants, donc ce qui entoure cette mesure reste sur la pile à
@@ -1212,7 +1267,7 @@ struct LayoutBoiteHumalis: Layout {
             var reste = (principal ?? utilise) - utilise
             // Les marges « auto » prennent la place libre.
             let autos = l.flatMap { k -> [Int] in
-                guard let ma = items[k].t?.ma else { return [] }
+                guard let ma = quatre(items[k].t) else { return [] }
                 return (colonne ? [0, 2] : [3, 1]).filter { ma[$0].auto }.map { _ in k }
             }
             let parAuto = autos.isEmpty ? 0 : max(0, reste) / CGFloat(autos.count)
@@ -1239,7 +1294,7 @@ struct LayoutBoiteHumalis: Layout {
             }
             var pos = debut
             for k in l {
-                let it = items[k], ma = it.t?.ma
+                let it = items[k], ma = quatre(it.t)
                 let av = colonne ? it.m[0] : it.m[3], ap = colonne ? it.m[2] : it.m[1]
                 if let ma, ma[(colonne ? 0 : 3) ^ (s.rv ? 2 : 0)].auto { pos += parAuto }
                 pos += av
@@ -1401,7 +1456,7 @@ struct LayoutBoiteHumalis: Layout {
             places.append((i, CGRect(x: debut, y: 0, width: large(k), height: haute)))
             debut += large(k) + siennes.ecart
         }
-        return Disposition(contenu: CGSize(width: debut, height: haute), places: places)
+        return Disposition(contenu: CGSize(width: places.last?.1.maxX ?? 0, height: haute), places: places)
     }
 
     // ─── Grille ───
@@ -1582,11 +1637,11 @@ struct LayoutBoiteHumalis: Layout {
             if fw == nil { tw = borne(tw, c.t?.lm, c.t?.lM, lc) }
             if aS != "x" && fh == nil { th = sub[c.i].sizeThatFits(ProposedViewSize(width: tw, height: nil)).height }
             var ox = px + m[3], oy = py + m[0]
-            let jx = sansStyle && jS == "x" ? (s.ta ?? "s") : jS
+            let jx = sansStyle && jS == "x" ? (aligne ?? "s") : jS
             switch jx { case "c": ox += (dispoL - tw) / 2; case "e": ox += dispoL - tw; default: break }
             switch aS { case "c": oy += (dispoH - th) / 2; case "e": oy += dispoH - th; default: break }
             // Des marges « auto » prennent la place libre de la case, avant l'alignement.
-            if let ma = c.t?.ma {
+            if let ma = quatre(c.t) {
                 if ma[3].auto || ma[1].auto { ox = px + m[3] + (ma[3].auto ? max(0, dispoL - tw) / (ma[1].auto ? 2 : 1) : 0) }
                 if ma[0].auto || ma[2].auto { oy = py + m[0] + (ma[0].auto ? max(0, dispoH - th) / (ma[2].auto ? 2 : 1) : 0) }
             }
