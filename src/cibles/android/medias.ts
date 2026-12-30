@@ -985,6 +985,12 @@ fun VueWebHumalis(adresse: String, description: String, modifier: Modifier = Mod
                 settings.allowContentAccess = false
                 CookieManager.getInstance().setAcceptCookie(true)
                 webViewClient = object : WebViewClient() {
+                    // Seule une adresse https:// (ou about:blank) s'ouvre dans le cadre principal d'une vue web.
+                    override fun shouldOverrideUrlLoading(vue: WebView, demande: android.webkit.WebResourceRequest): Boolean {
+                        if (!demande.isForMainFrame) return false
+                        val schema = demande.url?.scheme?.lowercase(java.util.Locale.ROOT)
+                        return schema != "https" && schema != "about"
+                    }
                     // Le site est tombé (trop de mémoire, une page piégée) : sans réponse, Android fermerait toute l'application.
                     override fun onRenderProcessGone(vue: WebView, detail: RenderProcessGoneDetail): Boolean { arrets++; return true }
                     private var derniere: String? = null

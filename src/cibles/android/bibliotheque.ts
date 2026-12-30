@@ -1614,6 +1614,48 @@ fun partager(texte: String, titre: String?) {
     Appli.contexte.startActivity(Intent.createChooser(envoi, titre).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** Vérifie une adresse ouverte hors de l'application (navigateur, courriel sans pièce jointe, téléphone), comme sur Windows. */
+internal fun adresseExterneSureHumalis(propre: String): String? {
+    if (propre.isEmpty() || propre.length > 4096) return null
+    for (c in propre) {
+        val v = c.code
+        if (v <= 0x20 || v == 0x22 || v == 0x7F || v == 0x200B || v == 0x200E || v == 0x200F || v == 0x2028 || v == 0x2029 || v == 0xFEFF || (v in 0x202A..0x202E) || (v in 0x2066..0x2069)) {
+            return null
+        }
+    }
+    val uri = try { java.net.URI(propre) } catch (_: Exception) { return null }
+    val schema = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
+    return when (schema) {
+        "https", "http" -> {
+            if (uri.rawUserInfo != null || uri.host.isNullOrEmpty()) null else uri.toASCIIString()
+        }
+        "mailto" -> {
+            val specifique = uri.rawSchemeSpecificPart ?: return null
+            val q = specifique.indexOf('?')
+            if (q >= 0) {
+                val permis = setOf("to", "cc", "bcc", "subject", "body")
+                val requete = specifique.substring(q + 1).substringBefore('#')
+                for (morceau in requete.split('&', ';')) {
+                    if (morceau.isEmpty()) continue
+                    val brut = morceau.substringBefore('=')
+                    val champ = try { java.net.URLDecoder.decode(brut.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { return null }
+                    if (champ.trim().lowercase(java.util.Locale.ROOT) !in permis) return null
+                }
+            }
+            propre
+        }
+        "tel" -> {
+            if (uri.rawFragment != null) return null
+            val specifique = uri.rawSchemeSpecificPart ?: return null
+            if (specifique.contains('?') || specifique.contains('#')) return null
+            val numero = try { java.net.URLDecoder.decode(specifique.replace("+", "%2B"), "UTF-8").replace(" ", "") } catch (_: Exception) { return null }
+            if (!Regex("^\\+?[0-9][0-9\\-.()]{0,31}$").matches(numero)) null else "tel:" + numero
+        }
+        else -> null
+    }
+}
+// FIN_ADRESSE_EXTERNE_SURE
+
 /** Une adresse externe (https, mailto, tel) s'ouvre dans l'application du système ; les autres sont écartées. */
 fun ouvrirExterne(adresse: String) {
     // « /images/logo.svg » : un fichier du site, qui n'est pas dans l'application ; il s'ouvre sur le site en ligne
@@ -1621,9 +1663,9 @@ fun ouvrirExterne(adresse: String) {
     val lue = adresse.trim()
     val site = Configuration.ADRESSE_DU_SITE.ifEmpty { Configuration.SERVEUR.trimEnd('/') }
     val propre = if (lue.startsWith("/") && !lue.startsWith("//")) site + lue else lue
-    if (!Regex("^(https?:|mailto:|tel:)", RegexOption.IGNORE_CASE).containsMatchIn(propre)) return
+    val sure = adresseExterneSureHumalis(propre) ?: return
     try {
-        Appli.contexte.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(propre)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Appli.contexte.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sure)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: Exception) {
         Messages.afficher("Aucune application ne sait ouvrir cette adresse.", "erreur")
     }
@@ -2280,6 +2322,25 @@ object ValeursReservees {
 
 ${ADRESSES_KT.trim()}
 
+/** Vrai seulement pour une adresse de paiement https (ou http local de développement), sans userinfo ni hôte contourné. */
+internal fun adressePaiementSureHumalis(url: String): Boolean {
+    val propre = url.trim()
+    if (propre.isEmpty() || propre.length > 4096) return false
+    for (c in propre) {
+        val v = c.code
+        if (v <= 0x20 || v == 0x22 || v == 0x7F || v == 0x200B || v == 0x200E || v == 0x200F || v == 0x2028 || v == 0x2029 || v == 0xFEFF || (v in 0x202A..0x202E) || (v in 0x2066..0x2069)) {
+            return false
+        }
+    }
+    val uri = try { java.net.URI(propre) } catch (_: Exception) { return false }
+    if (uri.rawUserInfo != null) return false
+    val schema = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
+    val hote = uri.host?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return false
+    if (schema == "https") return true
+    return schema == "http" && hote in setOf("10.0.2.2", "localhost", "127.0.0.1", "::1", "[::1]")
+}
+// FIN_ADRESSE_PAIEMENT_SURE
+
 /** La réponse d'un envoi accepté ; elle peut être vide. */
 class EnvoiReussi(val valeur: Any?)
 
@@ -2520,7 +2581,7 @@ object Serveur {
     suspend fun payerOuEchouer(adresse: String, id: String) {
         val reponse = appel(adresse, "POST", fiche("retour" to "/"), id)
         val url = texte(champ(reponse, "url"))
-        if (!url.startsWith("https://") && !url.startsWith("http://10.0.2.2")) throw ErreurHumalis("Le paiement n'a pas pu s'ouvrir.")
+        if (!adressePaiementSureHumalis(url)) throw ErreurHumalis("Le paiement n'a pas pu s'ouvrir.")
         ouvrirExterne(url)
     }
 

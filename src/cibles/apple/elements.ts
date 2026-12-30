@@ -1810,6 +1810,14 @@ final class SuiviVueWebHumalis: NSObject, WKNavigationDelegate {
         }
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame == true {
+            let schema = navigationAction.request.url?.scheme?.lowercased() ?? ""
+            guard schema == "https" || schema == "about" else { decisionHandler(.cancel); return }
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         signaler(webView.url)
     }

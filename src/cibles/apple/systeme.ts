@@ -853,13 +853,48 @@ func fichierExterneSurHumalis(_ url: URL, interditsSupplementaires: [URL] = []) 
     if let message { Messages.commun.afficher(message, .reussite) }
 }
 
+/** Vérifie une adresse ouverte hors de l'application (navigateur, courriel sans pièce jointe, téléphone), comme sur Windows. */
+func adresseExterneSureHumalis(_ complete: String) -> URL? {
+    guard !complete.isEmpty, complete.count <= 4096 else { return nil }
+    for s in complete.unicodeScalars {
+        let v = s.value
+        if v <= 0x20 || v == 0x22 || v == 0x7F || v == 0x200B || v == 0x200E || v == 0x200F || v == 0x2028 || v == 0x2029 || v == 0xFEFF || (v >= 0x202A && v <= 0x202E) || (v >= 0x2066 && v <= 0x2069) {
+            return nil
+        }
+    }
+    guard let comp = URLComponents(string: complete), let schema = comp.scheme?.lowercased() else { return nil }
+    switch schema {
+    case "https", "http":
+        guard comp.user == nil, comp.password == nil, let hote = comp.host, !hote.isEmpty, let url = comp.url else { return nil }
+        return url
+    case "mailto":
+        let permis: Set<String> = ["to", "cc", "bcc", "subject", "body"]
+        if let requete = comp.percentEncodedQuery, !requete.isEmpty {
+            for morceau in requete.split(whereSeparator: { $0 == "&" || $0 == ";" }) where !morceau.isEmpty {
+                let brut = String(morceau.split(separator: "=", maxSplits: 1).first ?? "")
+                let champ = (brut.removingPercentEncoding ?? brut).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !permis.contains(champ) { return nil }
+            }
+        }
+        return comp.url
+    case "tel":
+        guard comp.percentEncodedQuery == nil, comp.percentEncodedFragment == nil else { return nil }
+        let numero = (comp.percentEncodedPath.removingPercentEncoding ?? comp.path).replacingOccurrences(of: " ", with: "")
+        guard numero.range(of: #"^\+?[0-9][0-9\-.()]{0,31}$"#, options: .regularExpression) != nil else { return nil }
+        return URL(string: "tel:" + numero)
+    default:
+        return nil
+    }
+}
+// FIN_ADRESSE_EXTERNE_SURE
+
 @MainActor func ouvrirExterne(_ adresse: String) {
     // « /images/logo.svg » : un fichier du site, qui n'est pas dans l'application ; il s'ouvre sur le site en ligne
     // (bloc « site : », ligne « adresse »), sinon sur le serveur.
     let propre = adresse.trimmingCharacters(in: .whitespaces)
     let site = Configuration.adresseDuSite.isEmpty ? String(Configuration.serveur.reversed().drop(while: { $0 == "/" }).reversed()) : Configuration.adresseDuSite
     let complete = propre.hasPrefix("/") && !propre.hasPrefix("//") ? site + propre : propre
-    guard let url = URL(string: complete), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else {
+    guard let url = adresseExterneSureHumalis(complete) else {
         Messages.commun.afficher("Ce lien ne peut pas s'ouvrir.", .erreur)
         return
     }
@@ -1084,6 +1119,24 @@ struct SourceHumalis: Sendable {
 ${NOMS_DE_CHAMPS_SWIFT}
 
 ${REPONSES_SWIFT}
+
+/** Vrai seulement pour une adresse de paiement https (ou http local de développement), sans userinfo ni hôte contourné. */
+func adressePaiementSureHumalis(_ url: String) -> Bool {
+    let propre = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !propre.isEmpty, propre.count <= 4096 else { return false }
+    for s in propre.unicodeScalars {
+        let v = s.value
+        if v <= 0x20 || v == 0x22 || v == 0x7F || v == 0x200B || v == 0x200E || v == 0x200F || v == 0x2028 || v == 0x2029 || v == 0xFEFF || (v >= 0x202A && v <= 0x202E) || (v >= 0x2066 && v <= 0x2069) {
+            return false
+        }
+    }
+    guard let comp = URLComponents(string: propre),
+          comp.user == nil, comp.password == nil,
+          let schema = comp.scheme?.lowercased(), let hote = comp.host?.lowercased(), !hote.isEmpty else { return false }
+    if schema == "https" { return true }
+    return schema == "http" && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(hote)
+}
+// FIN_ADRESSE_PAIEMENT_SURE
 
 /**
  * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
@@ -1556,7 +1609,7 @@ ${ADRESSES_SWIFT.trim()}
     func payerOuEchouer(_ adresse: String, id: String) async throws {
         guard let reponse = try await appel(adresse, comme: ValeurHumalis.self, methode: "POST", envoi: ["retour": .texte("/")], id: id) else { throw ErreurHumalis.refus(pasDeReponse) }
         let url = reponse["url"].enTexte
-        guard url.hasPrefix("https://") || url.hasPrefix("http://localhost") else { throw ErreurHumalis.refus("Le paiement n'a pas pu s'ouvrir.") }
+        guard adressePaiementSureHumalis(url) else { throw ErreurHumalis.refus("Le paiement n'a pas pu s'ouvrir.") }
         ouvrirExterne(url)
     }
 
