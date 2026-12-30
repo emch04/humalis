@@ -3,6 +3,7 @@
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
 import { RELECTURE_JS, relitLaPage } from '../commun/relecture.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { surveille } from './etat-serveur.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { avecTon } from '../commun/ton.js';
@@ -355,7 +356,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     const modelesVision = avecVision ? modelesVisionDans(partieWeb) : [];
     const argInitVision = modelesVision.length > 0 ? JSON.stringify(modelesVision) : '';
     const appelEnregistrer = `enregistrer(import.meta.url, [${couches.map((c, i) => `[${chaine(c.id)}, c${i}${c.parametres.length ? `, ${JSON.stringify(c.parametres)}` : ''}]`).join(', ')}], ${reservee});`;
-    fichiers.set(entree, `// Produit par Humalis : la page « ${ecran.nom} » et ses couches.
+    fichiers.set(entree, `// Produit par Humalis : la page « ${enCommentaire(ecran.nom)} » et ses couches.
 import { enregistrer } from '../humalis/navigation.js';
 ${avecVision ? "import { initialiserVisionHumalis } from '../humalis/vision.js';\n" : ''}${couches.map((c, i) => `import c${i} from '../couches/${c.fichier.split('/').pop()}';`).join('\n')}
 

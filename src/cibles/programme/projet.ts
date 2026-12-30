@@ -1,4 +1,5 @@
 import { experiencesProgrammeJs } from '../commun/experiences-js.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { IMPORTS_TABLEAUX, TABLEAUX_JS, TABLEAUX_NODE_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
 import { IMPORTS_OPTIM, OPTIM_NODE_JS } from '../commun/optim-js.js';
 import { IMPORTS_SYMBOLIQUE_NODE, SYMBOLIQUE_NODE_JS } from '../commun/symbolique-js.js';
@@ -493,7 +494,7 @@ ${nomJs(PRINCIPAL)}().then(() => {
       )
     : sansRetrait(GENERALISTE_JS);
   const code = `#!/usr/bin/env node
-// Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
+// Produit par Humalis depuis ${enCommentaire(options.source)} : un programme en ligne de commande.
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync, fsyncSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -562,7 +563,7 @@ export function genererCalculsServeur(fonctions: FonctionRI[], options: { nom: s
   const generateur = new GenerateurProgramme(vide, site, '', []);
   const corps = fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
   const avecVision = utiliseVision(fonctions);
-  return `// Produit par Humalis depuis ${options.source} : les calculs du serveur.
+  return `// Produit par Humalis depuis ${enCommentaire(options.source)} : les calculs du serveur.
 ${avecVision ? `import { ${NOMS_VISION_JS.filter((n) => n !== 'initialiserVisionHumalis').join(', ')} } from './vision.js';\n` : ''}${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${programmeJs()}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
 ${corps}
@@ -586,7 +587,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   const verifications = (application.essais ?? []).flatMap((essai) =>
     essai.verifications.map((v) => `await verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, async () => ${x(v.valeur)}, ${v.attendu ? `async () => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
   );
-  return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
+  return `// Produit par Humalis depuis ${enCommentaire(options.source)} : les essais de fonctions (humalis tester).
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 ${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecSymbolique ? IMPORTS_SYMBOLIQUE_NODE : ''}

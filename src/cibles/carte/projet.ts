@@ -10,6 +10,7 @@
  */
 import type { Application, ChampRosRI, MicrologicielRI, PiloteRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { GenerateurC, avecCarte, bibliothequesDeclarees, codeUtiliseMathsExactes, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
 import { FICHIERS_MATHS_C, SOURCES_MATHS_C } from '../c/maths-core-math.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
@@ -578,7 +579,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   const liens = bibliotheques.filter((b) => !nomsGeres.has(b));
   const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';
   return new Map([
-    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
+    ['CMakeLists.txt', `# Produit par Humalis depuis ${enCommentaire(options.source)} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ...[...natifs].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
     ...[...maths].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),

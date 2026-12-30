@@ -472,7 +472,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
 
   const kt = (nom: string, imports: string[], corps: string) => {
     const e = new EcrivainKotlin();
-    e.ligne(`// Produit par Humalis : ${nom}.`);
+    e.ligne(`// Produit par Humalis : ${enCommentaire(nom)}.`);
     e.ligne(`package ${paquet}`);
     e.ligne();
     for (const i of imports) e.ligne(`import ${i}`);
@@ -488,7 +488,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     const res = `widget_${ressource(w.nom, `${i + 1}`)}`;
     const quoi = `le widget « ${w.nom} »`;
     const e = new EcrivainKotlin();
-    e.ligne(`/** ${quoi.replace(/^l/, 'L')}, sur l'écran d'accueil. */`);
+    e.ligne(`/** ${enCommentaire(quoi.replace(/^l/, 'L'))}, sur l'écran d'accueil. */`);
     e.bloc(`class ${classe} : GlanceAppWidget() {`, () => {
       // L'image suit la vraie taille du widget, que l'on peut agrandir.
       if (ctx.dessine) e.ligne('override val sizeMode = SizeMode.Exact');
@@ -673,7 +673,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     for (const [i, a] of activites.entries()) {
       const quoi = `l'activité en direct « ${a.nom} »`;
       e.ligne();
-      e.ligne(`/** ${quoi.replace(/^l/, 'L')}. */`);
+      e.ligne(`/** ${enCommentaire(quoi.replace(/^l/, 'L'))}. */`);
       e.bloc(`private suspend fun contenuActivite${i + 1}(): ContenuActivite {`, () => {
         const valeurs = prelude(ctx, a.ecran, quoi, e);
         e.ligne('var titre = ""');
@@ -747,7 +747,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     for (const [i, o] of ouverts.entries()) {
       const quoi = `l'ouverture des fichiers ${o.extensions.join(', ')}`;
       const corps = corpsActions(ctx, actionsDe(o.ecran), new Map([['fichier', 'fichier']]), o.ligne, quoi, 'ouverte');
-      fonctions.ligne(`/** « quand on ouvre un fichier ${o.extensions.map((x) => `"${x}"`).join(' ou ')} ». */`);
+      fonctions.ligne(`/** « quand on ouvre un fichier ${enCommentaire(o.extensions.map((x) => `"${x}"`).join(' ou '))} ». */`);
       fonctions.ligne('@Suppress("UNUSED_PARAMETER", "UNUSED_VARIABLE", "NAME_SHADOWING")');
       fonctions.ligne(`suspend fun fichierOuvert${i + 1}(nav: NavHostController, fichier: Any?) {`);
       if (corps) fonctions.ligne(corps);
@@ -812,7 +812,7 @@ ${inconnus.flatMap((x) => [`.*\\\\.${x}`, `.*\\\\..*\\\\.${x}`]).map((p) => `   
       const locales = new Map(c.parametres.map((p) => [p, nomKotlin(p)]));
       const corps = corpsActions(ctx, actionsDe(c.ecran), locales, c.ligne, quoi, 'ouverte');
       const params = c.parametres.map((p) => `${nomKotlin(p)}: Any?`);
-      fonctions.ligne(`/** « commande vocale "${c.phrase}" » : l'assistant ouvre l'application, qui fait ce qui est écrit. */`);
+      fonctions.ligne(`/** « commande vocale "${enCommentaire(c.phrase)}" » : l'assistant ouvre l'application, qui fait ce qui est écrit. */`);
       fonctions.ligne('@Suppress("UNUSED_PARAMETER", "UNUSED_VARIABLE", "NAME_SHADOWING")');
       fonctions.ligne(`suspend fun commandeVocale${i + 1}(${['nav: NavHostController', ...params].join(', ')}) {`);
       if (c.vers) {
@@ -884,7 +884,7 @@ ${raccourcisXml.join('\n')}
     const corps = corpsActions(ctx, actionsDe(t.ecran), new Map(), t.ligne, quoi, 'sansPage');
     const icone = t.icone ?? 'zap';
     icones.add(icone);
-    ctx.ecrireCode(`${classe}.kt`, kt(quoi, ['android.os.Build', 'android.service.quicksettings.Tile', 'android.service.quicksettings.TileService', 'kotlinx.coroutines.CoroutineScope', 'kotlinx.coroutines.Dispatchers', 'kotlinx.coroutines.SupervisorJob', 'kotlinx.coroutines.launch'], `/** ${quoi.replace(/^l/, 'L')}, dans les réglages rapides (tirer deux fois le haut de l'écran). */
+    ctx.ecrireCode(`${classe}.kt`, kt(quoi, ['android.os.Build', 'android.service.quicksettings.Tile', 'android.service.quicksettings.TileService', 'kotlinx.coroutines.CoroutineScope', 'kotlinx.coroutines.Dispatchers', 'kotlinx.coroutines.SupervisorJob', 'kotlinx.coroutines.launch'], `/** ${enCommentaire(quoi.replace(/^l/, 'L'))}, dans les réglages rapides (tirer deux fois le haut de l'écran). */
 class ${classe} : TileService() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -960,7 +960,7 @@ ${corps}
     for (const [i, b] of boutons.entries()) {
       const corps = corpsActions(ctx, actionsDe(b.ecran), new Map(), b.ligne, `le bouton « ${b.bouton} » d'une notification`, 'sansPage');
       e.ligne();
-      e.ligne(`/** « quand l'utilisateur touche "${b.bouton}" dans une notification ». */`);
+      e.ligne(`/** « quand l'utilisateur touche "${enCommentaire(b.bouton)}" dans une notification ». */`);
       e.ligne('@Suppress("UNUSED_VARIABLE", "NAME_SHADOWING")');
       e.ligne(`suspend fun boutonNotification${i + 1}() {`);
       if (corps) e.ligne(corps);
@@ -1108,7 +1108,7 @@ ${corps}
     const classe = `Clavier${pascal(k.nom, `${i + 1}`)}`;
     const res = `clavier_${ressource(k.nom, `${i + 1}`)}`;
     const quoi = `le clavier « ${k.nom} »`;
-    ctx.ecrireCode(`${classe}.kt`, kt(quoi, ['android.content.res.Configuration', 'android.graphics.Color', 'android.inputmethodservice.InputMethodService', 'android.os.Build', 'android.view.Gravity', 'android.view.View', 'android.view.ViewGroup', 'android.widget.Button', 'android.widget.LinearLayout', 'android.widget.ScrollView'], `/** ${quoi.replace(/^l/, 'L')} : chaque touche écrit sa phrase là où l'on tape. */
+    ctx.ecrireCode(`${classe}.kt`, kt(quoi, ['android.content.res.Configuration', 'android.graphics.Color', 'android.inputmethodservice.InputMethodService', 'android.os.Build', 'android.view.Gravity', 'android.view.View', 'android.view.ViewGroup', 'android.widget.Button', 'android.widget.LinearLayout', 'android.widget.ScrollView'], `/** ${enCommentaire(quoi.replace(/^l/, 'L'))} : chaque touche écrit sa phrase là où l'on tape. */
 class ${classe} : InputMethodService() {
     private val touches = listOf(${k.touches.map((t) => `${chaineKotlin(t.texte)} to ${chaineKotlin(t.ecrit)}`).join(', ')})
 

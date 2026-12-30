@@ -10,6 +10,7 @@
 // La fonction n'ayant aucun effet (ni affichage, ni variable, ni erreur possible), la reprendre ne se voit pas : le
 // résultat est toujours celui de Node.
 import type { Action, Application, FonctionRI, Test, Valeur } from '../../ri/types.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { estCombine } from '../../ri/types.js';
 
 const LIMITE = 2 ** 53;
@@ -119,7 +120,7 @@ export function versionEntiere(f: FonctionRI, nomC: string, nomsC: Map<string, s
     });
   const entete = `H_PEUT_SERVIR static int64_t ${nomC}_e(${paramsC.map((c) => `int64_t ${c}`).join(', ')})`;
   const garde = `  if (${paramsC.map((c) => `!h_e_dans(${c})`).join(' || ')}) return H_E_DEBORDE;`;
-  const texte = `/* ${f.nom} en entiers machine : rend H_E_DEBORDE dès qu'un nombre sort de -2^53…2^53 (la version en doubles reprend) */\n${entete} {\n${garde}\n${actions(f.corps, '  ').join('\n')}\n  return H_E_DEBORDE;\n}\n`;
+  const texte = `/* ${enCommentaire(f.nom)} en entiers machine : rend H_E_DEBORDE dès qu'un nombre sort de -2^53…2^53 (la version en doubles reprend) */\n${entete} {\n${garde}\n${actions(f.corps, '  ').join('\n')}\n  return H_E_DEBORDE;\n}\n`;
   return { prototype: `${entete};`, texte };
 }
 
@@ -128,6 +129,6 @@ export function aiguillage(f: FonctionRI, nomC: string, paramsC: string[]): { pr
   const entete = `H_PEUT_SERVIR static double ${nomC}(${paramsC.map((c) => `double ${c}`).join(', ')})`;
   const sur = paramsC.map((c) => `h_e_sur(${c})`).join(' && ');
   const appel = `${nomC}_e(${paramsC.map((c) => `(int64_t)${c}`).join(', ')})`;
-  const texte = `/* ${f.nom} : la voie rapide en entiers machine, sinon la version en doubles (le même résultat que Node) */\n${entete} {\n  if (${sur}) {\n    int64_t r = ${appel};\n    if (r != H_E_DEBORDE) return (double)r;\n  }\n  return ${nomC}_d(${paramsC.join(', ')});\n}\n`;
+  const texte = `/* ${enCommentaire(f.nom)} : la voie rapide en entiers machine, sinon la version en doubles (le même résultat que Node) */\n${entete} {\n  if (${sur}) {\n    int64_t r = ${appel};\n    if (r != H_E_DEBORDE) return (double)r;\n  }\n  return ${nomC}_d(${paramsC.join(', ')});\n}\n`;
   return { prototype: `${entete};`, texte };
 }

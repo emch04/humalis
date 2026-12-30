@@ -261,7 +261,7 @@ function donneesSwift(types: Types): string {
   e.ligne('import Foundation');
   for (const s of types.tous()) {
     e.ligne();
-    e.ligne(`/** ${s.commentaire} */`);
+    e.ligne(`/** ${enCommentaire(s.commentaire)} */`);
     e.bloc(`struct ${s.nom}: FicheHumalis, Identifiable {`, () => {
       // Une fiche a un identifiant pour SwiftUI, même sans champ « id ».
       for (const c of s.champs) e.ligne(`var ${c.swift}: ${types.swift(c.type, c.opt)} = ${c.opt ? 'nil' : types.defaut(c.type)}`);

@@ -2,6 +2,7 @@ import { nomsDeLaRequete } from './api-externe.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
 import { repereLigne, repereNom } from '../lignes-humalis.js';
 import { lieuNote } from '../commun/noter.js';
+import { enCommentaire } from '../commun/commentaire.js';
 /**
  * « seul gerant peut faire … » et « tous les jours a 7 h : » : le code produit.
  * Une action tourne dans une transaction : un « refuser » ou une panne annule tout ce
@@ -884,7 +885,7 @@ class Ecriture {
       // Le message s'écrit dans la boîte d'envoi, dans la transaction : il part seulement si tout a réussi.
       case 'signaler':
         return i.vers.length === 0
-          ? `${r}// « ${i.message.replace(/\*\//g, '')} » : personne ne l'écoute dans le projet.`
+          ? `${r}// « ${enCommentaire(i.message)} » : personne ne l'écoute dans le projet.`
           : `${r}for (const vers of ${JSON.stringify(i.vers)}) await s.humalisBoite!.creer({ vers, message: ${chaine(i.message)}, corps: JSON.parse(JSON.stringify(${fiche(i.fiche)})), essais: 0, prochain: 0, cree: Date.now() });\n${r}travail.apres.push(async () => services?.reveiller());`;
       // « vider le cache de "livres" » : après la transaction, sur tous les exemplaires.
       case 'viderCache':
@@ -1084,7 +1085,7 @@ ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`;
 
-      return `      // « ${action.nom} » : fonction partagée par la route HTTP et les outils d'agents (mêmes droits, séparation et transaction).
+      return `      // « ${enCommentaire(action.nom)} » : fonction partagée par la route HTTP et les outils d'agents (mêmes droits, séparation et transaction).
       const ${fn} = async (idCible: string, corpsBrut: unknown, moiRecu: Record<string, unknown> | undefined, req?: unknown): Promise<Record<string, unknown> | null> => {
         const moi: Record<string, unknown> = moiRecu ?? {};
         void moi;
@@ -1602,7 +1603,7 @@ ${corps}
           })();
           terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});`;
 
-      return `      // « quand on recoit ${rl.methode} "${rl.chemin}" » (ligne ${rl.ligne}).
+      return `      // « quand on recoit ${rl.methode} "${enCommentaire(rl.chemin)}" » (ligne ${rl.ligne}).
       routeRequetesLibres.${methode}(${chaine(rl.chemin)}, verifierMorceauxAdresse, ${cache}${garde}${csrf}, async (req, res, next) => {
         try {
           const moi: Record<string, unknown> = ((req as unknown as { user?: Record<string, unknown> }).user) ?? {};

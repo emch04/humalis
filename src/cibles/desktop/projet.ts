@@ -1,4 +1,5 @@
 import { NOMBRE_ICONE_PRINCIPAL, PONT_ICONE, utiliseNombreIcone } from '../commun/nombre-icone.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { avecTon } from '../commun/ton.js';
 import { adresseDesMisesAJour } from '../commun/mises-a-jour.js';
 import type { Application, Etat } from '../../ri/types.js';
@@ -382,7 +383,7 @@ function principal(o: OptionsPrincipal): string {
   const chemins = [...(fichiers ? ['basename'] : []), 'dirname', 'extname', ...(fichiers ? ['isAbsolute'] : []), 'join', 'normalize', 'sep'];
   const discret = f.demarrage?.discret === true;
   const connexions = ["'self'", ...o.origines].join(' ');
-  return `// Produit par Humalis depuis ${o.source} : le processus principal de l'application de bureau.
+  return `// Produit par Humalis depuis ${enCommentaire(o.source)} : le processus principal de l'application de bureau.
 // Il ouvre la fenêtre, pose le menu, sert les pages construites par Vite
 // et relaie leurs requêtes vers le serveur (voir LISEZMOI.md).
 import { ${electron.join(', ')}, ${types.join(', ')} } from 'electron';

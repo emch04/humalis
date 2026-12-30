@@ -1,4 +1,5 @@
 import { ModeleAAdapter } from '../commun/modele-a-adapter.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { ENSEMBLE_TS } from './ensemble.js';
 import { codeGardeDesMembres, codePremierMembre, MEMBRES_TS } from './membres.js';
 import { avecModuleRefus, avecRefusPersonnalises, REFUS_TS } from './refus.js';
@@ -2168,7 +2169,7 @@ function donneesTs(serveur: ServeurRI): string {
   const blocs = serveur.donnees.map((d) => {
     const champs = d.champs.map((c) => `  ${camel(c.nom)}: ${typeTS(c.type)};`).join('\n');
     const schema = d.champs.map((c) => `  ${camel(c.nom)}: ${schemaChamp(c.type)},`).join('\n');
-    return `/** La donnée « ${d.nom} ». */
+    return `/** La donnée « ${enCommentaire(d.nom)} ». */
 export interface ${pascal(d.nom)} {
   id: string;
 ${champs}
@@ -2179,7 +2180,7 @@ ${schema}
 };`;
   });
   const avecFichiers = serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'));
-  return `// Produit par Humalis : les données du serveur « ${serveur.nom} ».
+  return `// Produit par Humalis : les données du serveur « ${enCommentaire(serveur.nom)} ».
 import type { Schema } from './humalis/verifier.js';
 ${avecFichiers ? `
 /** Un fichier reçu : son nom, son type et sa taille ; « cle » le retrouve sur le disque ou dans le seau, et ne sort jamais. */
@@ -2508,7 +2509,7 @@ function decrireDroits(droits: Record<Action, QuiPeut | null>, conditions?: Reco
 }
 
 function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTempsReel = '', hybride = false): string {
-  const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.journauxScelles ?? []).map((j) => `\n    /** « journal scelle ${j.nom} » ; par défaut, en mémoire. */\n    ${camel(j.nom)}?: MagasinScelle;`).join('') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
+  const stockages = serveur.donnees.map((d) => `    ${camel(d.nom)}: Stockage;`).join('\n') + (serveur.journauxScelles ?? []).map((j) => `\n    /** « journal scelle ${enCommentaire(j.nom)} » ; par défaut, en mémoire. */\n    ${camel(j.nom)}?: MagasinScelle;`).join('') + (serveur.projet ? `\n    /** La boîte d'envoi des messages aux autres services, et les messages reçus (par défaut, en mémoire). */\n    humalisBoite?: Stockage;\n    humalisRecus?: Stockage;${hybride ? '\n    /** Les sessions côté serveur (jetons composites) : l’empreinte de l’identifiant et le jeton chiffré. */\n    humalisSessions?: Stockage;' : ''}` : '');
   const avecCheminExact = serveur.routes.some((r) => r.chemin !== undefined) || avecScelles(serveur) || Boolean(serveur.routeComptes?.chemin) || Boolean(serveur.routeMonCompte?.chemin) || Boolean(serveur.requetesLibres?.length);
   const routesOrdonnees = avecCheminExact
     ? [...serveur.routes].sort((a, b) => {
@@ -2634,7 +2635,7 @@ ${verifParamsChamps('trouve')}          await servirPage(res, rangement, trouve.
         : '';
       // Une écriture réussie vide, avant de répondre, les copies des données qu'elle change.
       const videes = [...new Set([route.donnee, ...(route.creations ?? []).map((c) => c.donnee)])].filter((d) => donneesEnCache(serveur).has(d));
-      return `      // « ${route.adresse} » (ligne ${ligneLocale(route.ligne)}) — ${decrireDroits(route.droits)}.
+      return `      // « ${enCommentaire(route.adresse)} » (ligne ${ligneLocale(route.ligne)}) — ${enCommentaire(decrireDroits(route.droits))}.
       const ${variable} = express.Router(${paramsChemin.length ? '{ mergeParams: true }' : ''});
 ${paramsChemin.length ? `      ${variable}.use(verifierMorceauxAdresse);\n` : ''}${fichier ? `      const presenter${variable} = presenterFichiers('${cheminRoute}', '${champDuFichier}');
       ${variable}.use(presenter${variable});
@@ -2713,7 +2714,7 @@ ${codePaiements(route, variable, gardeLireUne, voirUne(), separee, donnee, verif
   const comptes = avecComptes(serveur);
   const envoisDansRoutes = serveur.routes.some((r) => r.envois?.length);
 
-  return `// Produit par Humalis : le serveur « ${serveur.nom} », assemblé avec les packs Astratra.
+  return `// Produit par Humalis : le serveur « ${enCommentaire(serveur.nom)} », assemblé avec les packs Astratra.
 import { createSaasApp, ${comptes ? 'createMemoryPasswordResetStore, type PasswordResetStore, ' : ''}type UsersStore } from '@astratra/saas-kit';
 import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []), ...(serveur.connexionApple ? ['createAppleIdTokenVerifier'] : []), ...(serveur.connexionGoogle || serveur.connexionApple ? ['IdTokenError'] : []), ...(serveur.invitations || serveur.inscriptionLibre || avecMcpServeur(serveur) ? ['createApiLimiter'] : []), ].map((n) => n + ', ').join('')}createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';
 import { AsyncLocalStorage } from 'node:async_hooks';

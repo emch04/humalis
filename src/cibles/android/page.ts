@@ -4,6 +4,7 @@
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
 import { actionsDeLaLigne } from '../commun/actions-de-ligne.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import type { ConditionsRecues, CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
@@ -561,7 +562,7 @@ export class GenerateurPage implements HoteActions {
     const evenements = this.ecrireFonctions();
 
     const e = new EcrivainKotlin();
-    e.ligne(`// Produit par Humalis depuis ${this.parametres ? 'le composant' : 'la page'} « ${this.ecran.nom} ».`);
+    e.ligne(`// Produit par Humalis depuis ${this.parametres ? 'le composant' : 'la page'} « ${enCommentaire(this.ecran.nom)} ».`);
     e.ligne(`package ${this.app.paquet}`);
     e.ligne();
     for (const i of IMPORTS) e.ligne(`import ${i}`);

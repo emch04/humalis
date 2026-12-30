@@ -1,4 +1,5 @@
 import { chaineC } from './noms.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
 import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, affecterC, emploiDuTempsC, fichierModeleC, optimiserC, tourneesC } from './optim-c.js';
@@ -866,7 +867,7 @@ export class GenerateurC {
       this.enveloppesTaches.add(nom);
       const f = this.fonctions.get(nom)!;
       this.prototypes.push(`static HValeur ${c}_tache(const HValeur *valeurs);`);
-      this.tirees.push(`/* « lancer tache ${nom}(…) » : le corps de la tâche. */
+      this.tirees.push(`/* « lancer tache ${enCommentaire(nom)}(…) » : le corps de la tâche. */
 static HValeur ${c}_tache(const HValeur *valeurs) {
   (void)valeurs;
   return ${this.appelEnValeur(nom, f.parametres.map((_, i) => `valeurs[${i}]`))};
@@ -892,7 +893,7 @@ static HValeur ${c}_tache(const HValeur *valeurs) {
       const f = this.fonctions.get(nom)!;
       const args = f.parametres.map((_, i) => `(nombre > ${i} ? valeurs[${i}] : H_RIEN_V)`);
       this.prototypes.push(`static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *valeurs);`);
-      this.tirees.push(`/* « ${nom} » passée comme valeur. */
+      this.tirees.push(`/* « ${enCommentaire(nom)} » passée comme valeur. */
 static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *valeurs) {
   (void)captures;
   (void)nombre;
@@ -1374,7 +1375,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     tete.length = 0;
     tete.push(...utiles);
     this.prototypes.push(`static HValeur ${nom}(const HValeur *captures, int nombre, const HValeur *valeurs);`);
-    this.tirees.push(`/* (${v.parametres.map((q) => q.nom).join(' et ')} donne …), ligne ${ligneLocale(this.ligne)} */
+    this.tirees.push(`/* (${enCommentaire(v.parametres.map((q) => q.nom).join(' et '))} donne …), ligne ${ligneLocale(this.ligne)} */
 static HValeur ${nom}(const HValeur *captures, int nombre, const HValeur *valeurs) {
   (void)captures;
   (void)nombre;
@@ -2290,7 +2291,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       const valeur = t.genre === 'nombre' ? (t.entier ? `h_entier(${appel})` : `h_nombre(${appel})`) : t.genre === 'texte' ? `h_depuis_c_texte(${appel})` : `h_booleen(${appel})`;
       lignes.push(`  return h_fermer(cadre, ${valeur});`);
     }
-    return `/* fonction ${f.nom} : « ${externe.symbole} » de ${externe.fichier ? `« ${externe.fichier.chemin} »` : `la bibliothèque C « ${externe.bibliotheque} »`} (${this.source}, ligne ${ligneLocale(f.ligne)}) */
+    return `/* fonction ${enCommentaire(f.nom)} : « ${enCommentaire(externe.symbole)} » de ${externe.fichier ? `« ${enCommentaire(externe.fichier.chemin)} »` : `la bibliothèque C « ${enCommentaire(externe.bibliotheque)} »`} (${enCommentaire(this.source)}, ligne ${ligneLocale(f.ligne)}) */
 ${entete} {
 ${lignes.join('\n')}
 }
@@ -2339,7 +2340,7 @@ ${lignes.join('\n')}
         retour: undefined,
         vide: true,
         avecCadre: true,
-        commentaire: `/* corps de la suite ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */`,
+        commentaire: `/* corps de la suite ${enCommentaire(signature)} (${enCommentaire(this.source)}, ligne ${ligneLocale(f.ligne)}) */`,
       });
       this.prototypes.push(`${r.entete};`);
       const appelsFil = f.parametres.map((_, i) => `h_v[${i}]`).join(', ');
@@ -2351,10 +2352,10 @@ ${lignes.join('\n')}
       const argsTableau = f.parametres.length
         ? `  HValeur h_args[] = { ${f.parametres.map((_, i) => `h_p${i}`).join(', ')} };\n  return h_suite_creer(${nomFil}, ${f.parametres.length}, h_args, ${lotMax});`
         : `  return h_suite_creer(${nomFil}, 0, NULL, ${lotMax});`;
-      const pubCode = `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */\n${entetePub} {\n${argsTableau}\n}\n`;
+      const pubCode = `/* ${enCommentaire(signature)} (${enCommentaire(this.source)}, ligne ${ligneLocale(f.ligne)}) */\n${entetePub} {\n${argsTableau}\n}\n`;
       return `${r.texte}\n${filCode}\n${pubCode}`;
     }
-    const commentaire = `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */`;
+    const commentaire = `/* ${enCommentaire(signature)} (${enCommentaire(this.source)}, ligne ${ligneLocale(f.ligne)}) */`;
     if (this.rapides.has(f.nom)) {
       // Trois morceaux : la version en doubles (f_d), la voie rapide en entiers machine (f_e), l'aiguillage (f).
       const c = this.nomsFonctions.get(f.nom)!;
@@ -2384,7 +2385,7 @@ ${lignes.join('\n')}
     this.retourBornesNatif = undefined;
     const prog = this.application.programme!;
     const formesLocales = this.formes.locales.get(PROGRAMME);
-    const r = this.corpsDeFonction({ nom: 'programme_humalis', parametres: [{ nom: 'arguments', type: { genre: 'liste', de: { genre: 'texte' } } }], corps: prog.corps, ligneDebut: prog.ligne, retour: undefined, vide: true, ...(formesLocales ? { formesLocales } : {}), commentaire: `/* programme : (${this.source}, ligne ${ligneLocale(prog.ligne)}) */` });
+    const r = this.corpsDeFonction({ nom: 'programme_humalis', parametres: [{ nom: 'arguments', type: { genre: 'liste', de: { genre: 'texte' } } }], corps: prog.corps, ligneDebut: prog.ligne, retour: undefined, vide: true, ...(formesLocales ? { formesLocales } : {}), commentaire: `/* programme : (${enCommentaire(this.source)}, ligne ${ligneLocale(prog.ligne)}) */` });
     this.prototypePrincipal = `${r.entete};`;
     return r.texte;
   }
@@ -2413,7 +2414,7 @@ ${lignes.join('\n')}
     for (const f of formes) {
       const noms = this.champsC.get(f.numero)!;
       l.push('');
-      l.push(`/* La forme ${f.numero} : « fiche avec ${f.champs.map((c) => `${c.nom} …`).join(' et ')} » ; ${f.champs.map((c) => `${c.nom} : ${decrire(c)}`).join(', ')}. */`);
+      l.push(`/* La forme ${f.numero} : « fiche avec ${enCommentaire(f.champs.map((c) => `${c.nom} …`).join(' et '))} » ; ${enCommentaire(f.champs.map((c) => `${c.nom} : ${decrire(c)}`).join(', '))}. */`);
       l.push(`struct HF_${f.numero} {`, '  HObjet tete;', ...f.champs.map((c, i) => `  ${typeC(c)}${noms[i]};`), '};');
       l.push(`static HCle hf_cles_${f.numero}[] = {${f.champs.map((c) => `{${chaineC(camel(c.nom))}, NULL}`).join(', ')}};`);
     }
@@ -2606,7 +2607,7 @@ ${formes.map((f) => {
     const fonctions = this.application.fonctions.map((f) => this.fonction(f));
     const principal = this.programme();
     return `/*
- * Produit par Humalis depuis ${this.source} : un programme en C.
+ * Produit par Humalis depuis ${enCommentaire(this.source)} : un programme en C.
  * Compilez-le avec : make   (la commande cc équivalente est dans LISEZMOI.md)
  *
  * Chaque valeur est un HValeur (voir humalis.h). Une variable Humalis est un pointeur vers sa case : *total lit la
@@ -2644,7 +2645,7 @@ ${this.formes.formes.length ? '  h_formes_liberer = hf_liberer;\n' : ''}  return
     if (carteEnCours) carteEnCours.champs = undefined;
     this.retourBornes = undefined;
     this.retourBornesNatif = undefined;
-    const r = this.corpsDeFonction({ nom, parametres: [], corps, ligneDebut: ligne, retour: undefined, vide: true, commentaire: `/* ${commentaire} (${this.source}, ligne ${ligneLocale(ligne)}) */` });
+    const r = this.corpsDeFonction({ nom, parametres: [], corps, ligneDebut: ligne, retour: undefined, vide: true, commentaire: `/* ${enCommentaire(commentaire)} (${enCommentaire(this.source)}, ligne ${ligneLocale(ligne)}) */` });
     this.prototypes.push(`${r.entete};`);
     return r.texte;
   }
@@ -2657,7 +2658,7 @@ ${this.formes.formes.length ? '  h_formes_liberer = hf_liberer;\n' : ''}  return
     const fonctions = this.application.fonctions.map((f) => this.fonction(f));
     const corpsCarte = corps();
     const code = `/*
- * Produit par Humalis depuis ${this.source} : le micrologiciel, en C.
+ * Produit par Humalis depuis ${enCommentaire(this.source)} : le micrologiciel, en C.
  * Chaque tâche, chaque interruption et le démarrage sont une fonction C ; la description de la carte est à la fin.
  * Les valeurs sont des HValeur (voir humalis.h) ; sur la carte, chaque tâche a sa zone de mémoire (humalis-carte.h).
  */
@@ -2904,10 +2905,10 @@ verifier: programme.c humalis.c humalis.h${prerequis}
 
 deboguer: programme.c humalis.c humalis.h${prerequis}
 \t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}`;
-  const makefile = `# Produit par Humalis depuis ${options.source}.
+  const makefile = `# Produit par Humalis depuis ${enCommentaire(options.source)}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
-#   make deboguer   pour lldb ou gdb (./programme-debogue) : points d'arrêt sur les lignes de ${options.source}
+#   make deboguer   pour lldb ou gdb (./programme-debogue) : points d'arrêt sur les lignes de ${enCommentaire(options.source)}
 #   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -ffp-contract=off -Wall -pthread

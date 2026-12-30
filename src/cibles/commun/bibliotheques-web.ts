@@ -11,6 +11,7 @@
 import type { Application, FonctionRI } from '../../ri/types.js';
 import type { TypeValeur } from '../../analyse/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
+import { enCommentaire } from './commentaire.js';
 import { camel } from '../web/noms.js';
 
 /** La forme attendue d'une valeur, écrite dans le code produit : `t` la sorte, `r` « ou rien », `n` ce qu'on dit d'elle. */
@@ -124,7 +125,7 @@ export function fonctionBibliothequeJs(f: FonctionRI, nomJs: (nom: string) => st
   const parametres = f.parametres.map((p) => nomJs(p.nom));
   const schema = externe.rendVide ? 'null' : JSON.stringify(schemaBibliotheque(f.retour, Boolean(f.retourOuRien)));
   return `async function ${nomJs(f.nom)}(${parametres.join(', ')}) {
-  // « ${externe.symbole} » de la bibliothèque web « ${externe.bibliotheque} » (${externe.web}), chargée au premier appel.
+  // « ${enCommentaire(externe.symbole)} » de la bibliothèque web « ${enCommentaire(externe.bibliotheque ?? '')} » (${enCommentaire(externe.web ?? '')}), chargée au premier appel.
   return bibliothequeHumalis(${JSON.stringify(externe.bibliotheque)}, ${charger}, ${JSON.stringify(externe.symbole)}, ${JSON.stringify(f.nom)}, [${parametres.join(', ')}], ${schema});
 }
 `;

@@ -4,13 +4,14 @@
  * requête en dit. Une boutique où la personne n'est pas répond « introuvable », comme une boutique qui n'existe pas.
  */
 import type { ServeurRI } from '../../ri/types.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { camel } from '../web/noms.js';
 
 /** Dans creerServeur, après l'enveloppe des stockages : la donnée des membres garde ses propres règles, partout où elle s'écrit. */
 export function codeGardeDesMembres(serveur: ServeurRI): string {
   const { groupe, selon } = serveur.rolesDans!;
   const nom = camel(selon);
-  return `  // « ${selon} » : une place par personne et par ${groupe}, un rôle connu, et toujours au moins un « ${serveur.roles![0]} ».
+  return `  // « ${enCommentaire(selon)} » : une place par personne et par ${enCommentaire(groupe)}, un rôle connu, et toujours au moins un « ${enCommentaire(serveur.roles![0]!)} ».
   const REGLES_MEMBRES = { groupe: ${JSON.stringify(camel(groupe))}, nomGroupe: ${JSON.stringify(groupe)}, roles: ${JSON.stringify(serveur.roles)} };
   const transactionSansGarde = transaction;
   transaction = (corps, cle) => transactionSansGarde((s) => corps({ ...s, ${nom}: garderLesMembres(s.${nom}, REGLES_MEMBRES) }), cle);
@@ -24,7 +25,7 @@ export function codeGardeDesMembres(serveur: ServeurRI): string {
 export function codePremierMembre(serveur: ServeurRI, complete: boolean, pascal: (nom: string) => string): string {
   const { groupe, selon } = serveur.rolesDans!;
   const place = `{ compte: moiDe(req)!.id, ${JSON.stringify(camel(groupe))}: cree.id, role: ${JSON.stringify(serveur.roles![0])} }`;
-  return `            // La personne qui crée une ${groupe} en est le premier « ${serveur.roles![0]} ».
+  return `            // La personne qui crée une ${enCommentaire(groupe)} en est le premier « ${enCommentaire(serveur.roles![0]!)} ».
             ${complete ? `const place = await completer${pascal(selon)}(${place});
             if ('erreur' in place) throw new Refus(place.erreur);
             await s.${camel(selon)}.creer(place.valeur);` : `await s.${camel(selon)}.creer(${place});`}`;

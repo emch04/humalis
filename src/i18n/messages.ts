@@ -478,7 +478,15 @@ export function libellesEnLangues(valeur: Valeur): Map<string, string> {
 }
 
 /** Une chaîne JavaScript entre apostrophes. */
-const apostrophes = (texte: string) => `'${texte.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+const apostrophes = (texte: string) =>
+  `'${texte
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)}'`;
 
 /** Le message en code : une chaîne seule, ou `t({ fr: '…', en: '…' })` avec plusieurs langues. */
 export function messageEnCode(message: MessageEnLangues, chaine: (texte: string) => string): string {

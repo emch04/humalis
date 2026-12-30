@@ -61,7 +61,7 @@ export function echapper(texte: string): string {
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
     .replace(/\t/g, '\\t')
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
     // Plusieurs fichiers passent ensuite par « kotlin() », qui change « #{ » en « ${ » : dans un texte de l'auteur
     // (un nom de modèle, une adresse, un message), « #{…} » deviendrait une expression Kotlin exécutée par l'application.
     .replace(/#\{/g, '\\u0023{');

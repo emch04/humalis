@@ -1,4 +1,5 @@
 import { avecTon } from '../commun/ton.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { signerHtml } from '../commun/signature.js';
 import { cssInterrupteur } from '../commun/interrupteur.js';
 import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
@@ -172,7 +173,7 @@ function produireProjetStatique(complete: Application, options: OptionsStatique)
     const fonctions = application.composants.map((c) => genererComposantStatique(c, site));
     fichiers.set(
       'composants.js',
-      `// Produit par Humalis depuis ${options.source} : les composants écrits en Humalis.
+      `// Produit par Humalis depuis ${enCommentaire(options.source)} : les composants écrits en Humalis.
 // Chacun reçoit ses paramètres et rend ses éléments, placés dans la page.
 'use strict';
 
@@ -899,7 +900,7 @@ function humalisJs(
     ...(serveur ? ['serveur', 'derniereRequete'] : []),
     ...(session ? ['utilisateur'] : []),
   ];
-  return `// Produit par Humalis depuis ${source} : les outils communs des pages.
+  return `// Produit par Humalis depuis ${enCommentaire(source)} : les outils communs des pages.
 // Du JavaScript écrit en clair, sans bibliothèque : on peut le reprendre à
 // la main. Un seul nom global, « humalis » ; chaque page prend ce qu'il lui
 // faut (const { creer } = humalis;).

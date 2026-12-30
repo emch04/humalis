@@ -15,7 +15,7 @@ import type { Application, Ecran, Etat } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HotePage } from './actions.js';
 import { SYMBOLES } from './icones.js';
-import { chaineSwift, nomPage, nomRoute, nomSwift } from './noms.js';
+import { chaineSwift, echapper, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { Valeurs, type Portee } from './valeurs.js';
 import type { CibleXcode } from './xcode.js';
@@ -185,7 +185,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
       const copie = /^var (\w+) = \1$/.exec(l);
       return !copie || new RegExp(`\\b${copie[1]}\\b`).test(texte);
     });
-    fonctions.push(`/** ${quoi[0]!.toUpperCase()}${quoi.slice(1)}. */\n@MainActor func ${nom}(${parametres}) async {\n${/\bjetons\./.test(texte) ? '  let jetons = JetonsRequetes()\n' : ''}${employes.map((l) => `  ${l}\n`).join('')}${texte}}\n`);
+    fonctions.push(`/** ${enCommentaire(`${quoi[0]!.toUpperCase()}${quoi.slice(1)}`)}. */\n@MainActor func ${nom}(${parametres}) async {\n${/\bjetons\./.test(texte) ? '  let jetons = JetonsRequetes()\n' : ''}${employes.map((l) => `  ${l}\n`).join('')}${texte}}\n`);
   };
   // Une fiche reçue du système (partage, fichier) : déclarée par l'analyse, remplie champ par champ.
   const ficheRecue = (nomEtat: string, champs: string[]) => (etat: Etat) => {
@@ -563,7 +563,7 @@ struct IntentionTuile${i + 1}: AppIntent {
   // Les commandes vocales : App Intents et AppShortcuts.
   vocales.forEach((v, i) => {
     const ouvre = v.vers !== undefined || v.ecran.gestionnaires.some((g) => g.actions.some((a) => a.type !== 'dire' && a.type !== 'locale'));
-    ligne(`/** La commande vocale « ${v.phrase} ». */
+    ligne(`/** La commande vocale « ${enCommentaire(v.phrase)} ». */
 struct CommandeVocale${i + 1}: AppIntent {
     static let title: LocalizedStringResource = ${chaineSwift(v.phrase.replace(/\{[^}]*\}/g, '…'))}
     static let openAppWhenRun: Bool = ${ouvre}${v.parametres.map((p) => `
@@ -586,7 +586,7 @@ struct CommandeVocale${i + 1}: AppIntent {
 struct CommandesVocalesHumalis: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {${vocales.map((v, i) => {
       const phrase = v.phrase.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim();
-      const echappee = phrase.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      const echappee = echapper(phrase);
       return `
         AppShortcut(intent: CommandeVocale${i + 1}(), phrases: ["${echappee} dans \\(.applicationName)", "\\(.applicationName) ${echappee}"], shortTitle: ${chaineSwift(phrase)}, systemImageName: "waveform")`;
     }).join('')}

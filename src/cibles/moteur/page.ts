@@ -12,6 +12,7 @@
  */
 
 import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
@@ -1344,7 +1345,7 @@ ${code}}
 
   /** Le début du fichier : ce qu'il importe, et ses gabarits. */
   private entete(code: string, chemin = '../humalis'): string {
-    return `// Produit par Humalis depuis ${this.source || this.ecran.nom} : « ${this.ecran.nom} ».
+    return `// Produit par Humalis depuis ${enCommentaire(this.source || this.ecran.nom)} : « ${enCommentaire(this.ecran.nom)} ».
 ${importsDe(code, chemin, this.moteur, this.site.partages.map((p) => nomJs(p.nom)))}
 ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.html)});`).join('\n')}`;
   }

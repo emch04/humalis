@@ -1,4 +1,5 @@
 import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { champsAffiches, contientUnChamp, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
@@ -145,7 +146,7 @@ export function genererPageStatique(ecran: Ecran, site: ContexteSite, source: st
 export function genererFonctionsStatique(fonctions: FonctionRI[], site: ContexteSite, source: string): string {
   const vide: ComposantHumalis = { nom: 'fonctions', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const generateur = new GenerateurPage(vide, site, '', []);
-  return `// Produit par Humalis depuis ${source} : les fonctions écrites en haut du fichier.
+  return `// Produit par Humalis depuis ${enCommentaire(source)} : les fonctions écrites en haut du fichier.
 'use strict';
 
 ${fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n')}`;
@@ -609,7 +610,7 @@ export class GenerateurPage {
       .replace(/^\n+/, '');
     const outils = OUTILS_PAGE.filter((o) => new RegExp(`\\b${o}(\\(|\\.)`).test(code) || new RegExp(`\\b${o}(\\(|\\.)`).test(this.site.codeDesFonctions ?? ''));
     const entete = [
-      `// Produit par Humalis depuis ${this.source} : la page « ${this.ecran.nom} ».`,
+      `// Produit par Humalis depuis ${enCommentaire(this.source)} : la page « ${enCommentaire(this.ecran.nom)} ».`,
       '// Son HTML contient déjà le contenu de départ, lisible sans JavaScript ;',
       '// ce script le redessine d’après l’état, après chaque événement.',
       "'use strict';",
@@ -645,7 +646,7 @@ export class GenerateurPage {
     // fichier se heurterait à celui du script de la page.
     const outils = OUTILS_PAGE.filter((o) => new RegExp(`\\b${o}(\\(|\\.)`).test(code));
     const prise = outils.length > 0 ? `  const { ${outils.join(', ')} } = humalis;\n` : '';
-    return `/** Le composant « ${this.ecran.nom} »${parametres ? ` : il reçoit ${parametres}` : ''}. */
+    return `/** Le composant « ${enCommentaire(this.ecran.nom)} »${parametres ? ` : il reçoit ${parametres}` : ''}. */
 function ${pascal(this.ecran.nom)}(${parametres ? `{ ${parametres} }` : ''}) {
 ${prise}${code}}
 `;
@@ -715,7 +716,7 @@ ${prise}${code}}
 
   protected ecrireCalcul(e: Ecrivain, nom: string, valeur: Valeur): void {
     e.ligne();
-    e.ligne(`/** « calcul ${nom} » : recalculé à chaque fois. */`);
+    e.ligne(`/** « calcul ${enCommentaire(nom)} » : recalculé à chaque fois. */`);
     e.bloc(`function ${nomJs(nom)}() {`, () => e.ligne(`return ${expressionJs(valeur, this.contexte)};`));
   }
 
