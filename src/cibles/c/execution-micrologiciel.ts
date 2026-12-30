@@ -994,6 +994,7 @@ static void hc_memoriser_si_besoin(HValeur *variable, HValeur valeur) {
 static const char *hc_texte_c(HValeur v, char *dans, size_t place, const char *quoi) {
   if (v.genre != H_TEXTE) h_erreur("%s est un texte.", quoi);
   HTexte *t = h_t(v);
+  if (memchr(t->car, 0, t->octets) != NULL) h_erreur("%s contient un octet nul interdit.", quoi);
   if (t->octets >= place) h_erreur("%s fait au plus %zu octets.", quoi, place - 1);
   memcpy(dans, t->car, t->octets);
   dans[t->octets] = 0;
@@ -1003,7 +1004,7 @@ static const char *hc_texte_c(HValeur v, char *dans, size_t place, const char *q
 static void *hc_file_evenements;
 
 void hc_wifi(HValeur reseau, HValeur cle) {
-  char r[HC_TEXTE_CARTE + 1], c[HC_TEXTE_CARTE + 1];
+  char r[33], c[64];
   hc_texte_c(reseau, r, sizeof r, "le nom du réseau Wi-Fi");
   hc_texte_c(cle, c, sizeof c, "la clé du réseau Wi-Fi");
   if (!r[0]) h_erreur("le nom du réseau Wi-Fi est vide : donnez-le (par le Bluetooth, par exemple) avant de se connecter.");
@@ -1105,12 +1106,38 @@ void hc_notifier(int i) {
   hcs_notifier(i, o, n);
 }
 
+static bool hc_adresse_maj_sure(const char *a) {
+  if (strncmp(a, "https://", 8) == 0) {
+    const char *reste = a + 8;
+    size_t autorite = strcspn(reste, "/?#");
+    return autorite > 0;
+  }
+  if (strncmp(a, "http://", 7) == 0) {
+    const char *reste = a + 7;
+    size_t autorite = strcspn(reste, "/?#");
+    if (autorite == 0) return false;
+    for (size_t i = 0; i < autorite; i++) if (reste[i] == '@' || reste[i] == '\\') return false;
+    size_t hote = autorite;
+    for (size_t i = 0; i < autorite; i++) if (reste[i] == ':') { hote = i; break; }
+    return (hote == 9 && strncmp(reste, "localhost", 9) == 0)
+        || (hote == 9 && strncmp(reste, "127.0.0.1", 9) == 0)
+        || (hote == 8 && strncmp(reste, "10.0.2.2", 8) == 0);
+  }
+  return false;
+}
+
 /* La clé publique hybride (ECDSA P-256 et ML-DSA-65) fait près de 3 ko de texte : copiée sur le tas, pas sur la pile. */
 void hc_mettre_a_jour(HValeur adresse, HValeur cle) {
   char a[512], raison[200];
   hc_texte_c(adresse, a, sizeof a, "l'adresse du micrologiciel");
+  if (!hc_adresse_maj_sure(a)) {
+    char montree[512];
+    hc_adresse_montree(a, montree, sizeof montree);
+    h_erreur("la mise à jour depuis « %s » est refusée : l'adresse doit commencer par « https:// ».", montree);
+  }
   if (cle.genre != H_TEXTE) h_erreur("la clé publique est un texte.");
   HTexte *t = h_t(cle);
+  if (memchr(t->car, 0, t->octets) != NULL) h_erreur("la clé publique contient un octet nul interdit.");
   if (t->octets > 8192) h_erreur("la clé publique fait au plus 8192 octets.");
   char *c = malloc(t->octets + 1);
   if (!c) h_erreur("la mémoire manque pour lire la clé publique.");

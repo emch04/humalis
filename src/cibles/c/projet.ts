@@ -1640,7 +1640,20 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             instruction(`hc_notifier(${i});`);
             return;
           }
-          case 'mettreAJour': instruction(`hc_mettre_a_jour(${v[0]}, ${v[1]});`); return;
+          case 'mettreAJour': {
+            const adr = a.valeurs[0];
+            if (adr?.type === 'texte' && adr.parties.every((p) => 'texte' in p)) {
+              const texteAdr = adr.parties.map((p) => ('texte' in p ? p.texte : '')).join('');
+              const httpsOk = /^https:\/\/[^/?#\s]+/.test(texteAdr);
+              const localQemuOk = /^http:\/\/(?:localhost|127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?(?:[/?#]|$)/.test(texteAdr);
+              if (!httpsOk && !localQemuOk) {
+                this.refuser("l'adresse d'une mise à jour doit commencer par « https:// ».");
+                return;
+              }
+            }
+            instruction(`hc_mettre_a_jour(${v[0]}, ${v[1]});`);
+            return;
+          }
           case 'valider': instruction('hc_valider_mise_a_jour();'); return;
           case 'dormir': {
             if (a.nom) {

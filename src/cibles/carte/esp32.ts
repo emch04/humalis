@@ -583,8 +583,15 @@ int hcs_wifi(const char *reseau, const char *cle, void *file) {
     esp_wifi_stop();
   }
   wifi_config_t w = { 0 };
-  strncpy((char *)w.sta.ssid, reseau, sizeof w.sta.ssid);
-  strncpy((char *)w.sta.password, cle, sizeof w.sta.password);
+  size_t n_reseau = strlen(reseau);
+  size_t n_cle = strlen(cle);
+  if (n_reseau > sizeof w.sta.ssid || n_cle >= sizeof w.sta.password) return (int)ESP_ERR_INVALID_ARG;
+  memcpy(w.sta.ssid, reseau, n_reseau);
+  w.sta.ssid_len = (uint8_t)n_reseau;
+  memcpy(w.sta.password, cle, n_cle);
+  w.sta.password[n_cle] = '\0';
+  w.sta.threshold.authmode = n_cle > 0 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+  w.sta.pmf_cfg.capable = true;
   esp_wifi_set_config(WIFI_IF_STA, &w);
   esp_err_t r = esp_wifi_start();
   if (r != ESP_OK) return (int)r;
@@ -928,7 +935,7 @@ int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t
   psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
   mbedtls_svc_key_id_t id;
   if (psa_import_key(&a, c->ec + 26, 65, &id) != PSA_SUCCESS) { free(c); snprintf(raison, place, "la clé publique est refusée."); return 1; }
-  esp_http_client_config_t hc = { .url = adresse, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
+  esp_http_client_config_t hc = { .url = adresse, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000, .disable_auto_redirect = true };
   esp_http_client_handle_t client = esp_http_client_init(&hc);
   int resultat = 1;
   if (esp_http_client_open(client, 0) != ESP_OK) { snprintf(raison, place, "le serveur ne répond pas."); goto fin; }
