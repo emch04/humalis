@@ -1107,7 +1107,7 @@ export class GenerateurPage implements HotePage {
         const d = this.ecran.dessin!;
         const jusquEnBas = this.app.cssExact!.basLu;
         const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: true | number[] }, ios: boolean) => {
-          const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
+          const fond = `${ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : ''}${this.app.cssExact!.pageBarree && lu.fond !== 'StyleHumalis.racine' ? `, barreDeDefilement: ${lu.fond}` : ''}`;
           const plein = ios ? `${lu.pleinEcran === true ? ', pleinEcran: true' : lu.pleinEcran ? `, pleinEcranParmi: [${lu.pleinEcran.join(', ')}]` : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
           e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}${!ios && d.pleine ? `, titre: ${titreCode}` : ''}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.

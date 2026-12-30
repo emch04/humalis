@@ -1152,7 +1152,7 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
             val mesure = rang.measure(c)
             layout(mesure.width, mesure.height) { Snapshot.withoutReadObservation { rangee.ouvrir(etat, noeud.accroches) }; mesure.place(0, 0) }
         }
-        if (!style.sansBarre) m = m.barreQuiDefile(etat, x.z, style.defileCote)
+        if (!style.sansBarre) m = m.barreQuiDefile(etat, x.z, style, style.defileCote)
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
         if (rangee != null) { m = m.onPlaced { rangee.contenu = it }; SuivreLAccroche(rangee, etat) }
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }
@@ -1409,7 +1409,7 @@ private class SousLeBouton : PopupPositionProvider {
 
 /** La barre d'une zone qui défile : elle paraît pendant le geste, puis s'efface, comme dans Chrome sur Android. « scrollbar-width: none » la retire. */
 @Composable
-private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, deCote: Boolean = false): Modifier {
+private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, s: StyleDessine, deCote: Boolean = false): Modifier {
     val force = remember(etat) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(etat) { snapshotFlow { etat.isScrollInProgress }.collectLatest { enCours -> if (enCours) force.snapTo(1f) else if (force.value > 0f) { delay(700); force.animateTo(0f) } } }
     return drawWithContent {
@@ -1417,10 +1417,12 @@ private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, deCote: Boolea
         val reste = etat.maxValue
         if (force.value <= 0f || reste <= 0 || reste == Int.MAX_VALUE) return@drawWithContent
         val toute = if (deCote) size.width else size.height
-        val trait = (4 * z).toFloat()
+        val trait = ((if (s.barreFine) 2.5 else 4.0) * z).toFloat()
         val longueur = (toute * toute / (toute + reste)).coerceIn(min(toute, trait * 8), toute)
         val debut = (toute - longueur) * etat.value / reste
-        drawRoundRect(Color.Gray.copy(alpha = 0.6f * force.value), if (deCote) Offset(debut, size.height - trait * 1.5f) else Offset(size.width - trait * 1.5f, debut), if (deCote) Size(longueur, trait) else Size(trait, longueur), androidx.compose.ui.geometry.CornerRadius(trait / 2))
+        val (curseur, piste) = s.barreCouleurs ?: listOf(Color.Gray.copy(alpha = 0.6f), Color.Transparent)
+        if (piste.alpha > 0f) drawRect(piste.copy(alpha = piste.alpha * force.value), if (deCote) Offset(0f, size.height - trait * 2) else Offset(size.width - trait * 2, 0f), if (deCote) Size(size.width, trait * 2) else Size(trait * 2, size.height))
+        drawRoundRect(curseur.copy(alpha = curseur.alpha * force.value), if (deCote) Offset(debut, size.height - trait * 1.5f) else Offset(size.width - trait * 1.5f, debut), if (deCote) Size(longueur, trait) else Size(trait, longueur), androidx.compose.ui.geometry.CornerRadius(trait / 2))
     }
 }
 
@@ -1872,7 +1874,7 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
                 CompositionLocalProvider(LocalDerriere provides null) { RacineDessinee(fond(), Modifier.fillMaxSize()) {} }
                 CompositionLocalProvider(LocalPageDessinee provides posees) {
                     Box(Modifier.placeDessin(gauche, haut, if (papier != null) entier(x.vueL) else l, h).quitterLaSaisie(h)) {
-                        RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z)).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
+                        RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre || fond().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z, fond())).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
                     }
                 }
             }

@@ -231,6 +231,8 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     }
     /** « scale(…) », et son point fixe en pour cent. */
     val echelle: DoubleArray? = j.optJSONArray("ec")?.let { doubleArrayOf(it.optDouble(0, 1.0), it.optDouble(1, 1.0)) }
+    /** « scrollbar-width: thin » ; « scrollbar-color » : le curseur, puis la piste. */
+    val barreFine = j.vrai("baf"); val barreCouleurs: List<Color>? = j.optJSONArray("bac")?.let { l -> List(l.length()) { couleurDessin(l.opt(it)) ?: Color.Transparent } }?.takeIf { it.size == 2 }
     /** « skew(…) », « matrix(…) » : a, b, c, d. */
     val matrice: DoubleArray? = j.optJSONArray("mt")?.let { m -> DoubleArray(4) { m.optDouble(it, if (it % 3 == 0) 1.0 else 0.0) } }
     val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }

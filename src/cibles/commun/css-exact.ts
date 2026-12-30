@@ -115,6 +115,7 @@ export interface StyleJ {
   pv?: CouleurJ; an?: true;
   /** « field-sizing: content » d'une zone de texte ; « scrollbar-width: none ». */
   au?: true; sn?: true;
+  /** « scrollbar-width: thin » ; « scrollbar-color » : la couleur du curseur, puis celle de la piste. */ baf?: true; bac?: [CouleurJ, CouleurJ];
   /**
    * « animation-timeline: scroll() » : ce que l'élément devient quand la page a défilé de `de` à `a` points (échelle, largeur, hauteur,
    * opacité) ; ox, oy : le point qui ne bouge pas, en pourcentages. Android seulement.
@@ -398,7 +399,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; /** « list-style-type ». */ pu?: string; dr?: true; ev?: 1 | 2; ti?: number; ba?: boolean; hy?: boolean; fca?: boolean; vars: Map<string, string> }
+interface Herite { /** « scrollbar-color ». */ bac?: [CouleurJ, CouleurJ]; t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; /** « list-style-type ». */ pu?: string; dr?: true; ev?: 1 | 2; ti?: number; ba?: boolean; hy?: boolean; fca?: boolean; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -454,6 +455,22 @@ svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-
 `;
 
 const NOMMEES = COULEURS_NOMMEES;
+/** Le curseur d'une barre dont le site ne dit que la piste ou la finesse. */
+const GRIS_DE_BARRE: CouleurJ = [0.5, 0.5, 0.5, 0.6];
+const PROPRIETES_DE_BARRE = { largeur: '-humalis-barre', curseur: '-humalis-barre-curseur', piste: '-humalis-barre-piste' } as const;
+/** « .zone::-webkit-scrollbar(-thumb, -track) » : la même chose, dite à la zone elle-même. */
+function reglesDeBarre(selecteur: string, declarations: [string, string, boolean][]): { selecteur: string; declarations: [string, string, boolean][] } {
+  const m = /^(.*?)::-webkit-scrollbar(-thumb|-track)?$/s.exec(selecteur.trim());
+  if (!m) return { selecteur, declarations };
+  const base = m[1]!.trim(), dites: [string, string, boolean][] = [];
+  for (const [p, v, i] of declarations) {
+    if (m[2]) { if (p === 'background' || p === 'background-color') dites.push([m[2] === '-thumb' ? PROPRIETES_DE_BARRE.curseur : PROPRIETES_DE_BARRE.piste, v, i]); }
+    else if (p === 'display' && v === 'none') dites.push([PROPRIETES_DE_BARRE.largeur, 'none', i]);
+    // Une barre de Chrome a 15 pixels, une fine en a 11 ou moins.
+    else if (p === 'width' && /^[\d.]+(px)?$/.test(v)) dites.push([PROPRIETES_DE_BARRE.largeur, parseFloat(v) === 0 ? 'none' : parseFloat(v) <= 11 ? 'thin' : 'auto', i]);
+  }
+  return { selecteur: !base || /[\s>+~]$/.test(m[1]!) ? `${base} *`.trim() : base, declarations: dites };
+}
 const ETATS = new Set(['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'visited', 'checked', 'disabled', 'selection', 'target', 'open', 'empty', 'invalid', 'valid', 'required', 'marker', '-webkit-scrollbar', '-webkit-search-cancel-button', 'backdrop', 'modal']);
 
 function separer(texte: string, separateur: (c: string) => boolean): string[] {
@@ -1121,7 +1138,7 @@ const PORTE_UNE_COULEUR = /color|^background|^border|^outline|shadow|^fill$|^str
 /** Le trait d'un texte souligné ou barré. */
 const STYLES_DU_TRAIT: Readonly<Record<string, 'w' | 'd' | 'p' | 'l' | undefined>> = { wavy: 'w', dashed: 'd', dotted: 'p', double: 'l' };
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(list-style(-type)?|counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration(-line|-style|-color|-thickness)?|text-underline-offset|text-indent|text-wrap(-style)?|(-webkit-)?hyphens|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
+const LUES = /^(list-style(-type)?|counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-(width|color)|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration(-line|-style|-color|-thickness)?|text-underline-offset|text-indent|text-wrap(-style)?|(-webkit-)?hyphens|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1232,7 +1249,7 @@ export class CssExact {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
         const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os !== undefined && media.os !== os ? { jamais: true } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
-        const declarations = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
+        const ecrites = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
           const deux = d.indexOf(':');
           if (deux <= 0) return [];
           const v = d.slice(deux + 1).trim();
@@ -1248,7 +1265,8 @@ export class CssExact {
         if (projet && /humalis-choix|\bradio\b|\bfieldset\b|\blegend\b|\blabel\b|\binput\b/.test(selecteur)) this.styleRadio = true;
         if (projet && selecteur.includes('::backdrop')) this.voiles = true;
         if (projet && /\.humalis-message-action\b/.test(selecteur)) this.actionMessage = true;
-        for (const ecrit of parVirgules(selecteur)) {
+        for (const brut of parVirgules(selecteur)) {
+          const { selecteur: ecrit, declarations } = reglesDeBarre(brut, ecrites);
           // « :is(.liste > h2, .x) » : un choix avec un combinateur devient un sélecteur à part.
           const deplies = deplierIs(ecrit);
           const lus = deplies.map(lireSelecteur);
@@ -1408,6 +1426,10 @@ export class CssExact {
   get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":') || json.includes('"bf":')); }
   /** Vrai si un texte découpe le fond de sa boîte (« background-clip: text »). */
   get aDuTexteDecoupe(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bct":true')); }
+  /** Vrai si une page dit comment est sa propre barre (« html { scrollbar-color: … } »). */
+  pageBarree = false;
+  /** Vrai si une barre de défilement a sa couleur ou sa finesse (« scrollbar-color », « scrollbar-width: thin »). */
+  get barres(): boolean { return [...this.styles.keys()].some((json) => json.includes('"baf":') || json.includes('"bac":')); }
   /** Vrai si un style incline un élément ou lui donne une matrice (« skew », « matrix »). */
   get deforme(): boolean { return [...this.styles.keys()].some((json) => json.includes('"mt":')); }
   /** Vrai si un style rencontré emploie un rayon de flou en direct (« backdrop-filter: blur(…) » ou « filter: blur(…) »). */
@@ -1839,7 +1861,11 @@ export class CssExact {
     const hPage = milieuPage.herite;
     // Le fond du site, de html à body : sur iPhone, il passe sous l'encoche et la barre du bas.
     const fond = [this.calculer(body, DEDANS, hHtml, dessin).style, this.calculer(html, DEDANS, heriteDeBase, dessin).style].find((s) => s.fo?.length)?.fo;
-    resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, ...(fond ? { fo: fond } : {}) });
+    // La barre de la page : ce que disent html, body ou la page elle-même.
+    const barres = [this.calculer(html, DEDANS, heriteDeBase, dessin), this.calculer(body, DEDANS, hHtml, dessin)].map(({ style, herite }) => ({ ...style, bac: herite.bac ?? style.bac }));
+    const [sn, baf, bac] = [barres.some((s) => s.sn) || !!milieuPage.style.sn, barres.some((s) => s.baf), barres.map((s) => s.bac).find(Boolean)];
+    if (sn || baf || bac) this.pageBarree = true;
+    resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, ...(fond ? { fo: fond } : {}), ...(sn ? { sn } : {}), ...(baf ? { baf } : {}), ...(bac ? { bac } : {}) });
     // La boîte main.humalis-page elle-même : marges, largeur maximale, fond.
     if (cadre !== 'barre') resolution.page = this.ref(milieuPage.style);
     // « avec style "lecture" si lecture » : la classe change aussi le style de ce qu'il y a dedans (« .lecture .liste »), et celui
@@ -3785,6 +3811,7 @@ export class CssExact {
         case '-webkit-text-fill-color': { if (/^(currentcolor|initial|unset|revert)$/i.test(v)) delete h.tfc; else { const c = couleur(v, h.c); if (c) h.tfc = c; } break; }
         case 'list-style': case 'list-style-type': { const g = genreDePuce(v); if (g) h.pu = g; break; }
         case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
+        case 'scrollbar-color': { const [a, b] = parEspaces(v).map((m) => couleur(m, h.c)); if (a && b) h.bac = [a, b]; else if (/^(auto|initial|revert)$/.test(v)) delete h.bac; else if (v !== 'unset') this.noter(`scrollbar-color: ${v}`, 'deux couleurs sont attendues : celle du curseur, puis celle de la piste'); break; }
         case 'forced-color-adjust': if (v === 'none') h.fca = true; else delete h.fca; break;
         case 'font-weight': graisse(v); break;
         case 'font-family': famille(v); break;
@@ -3868,6 +3895,8 @@ export class CssExact {
     // « translate », « rotate », « scale », puis « transform » : le CSS les applique dans cet ordre, quel que soit celui des règles.
     const forme: Record<'translate' | 'rotate' | 'scale' | 'transform', EtapeDeTransformation[]> = { translate: [], rotate: [], scale: [], transform: [] };
     let formeEcrite = '';
+    const barre: { largeur?: string; ancienne?: string; curseur?: CouleurJ; piste?: CouleurJ } = {};
+    const couleurDuFond = (v: string) => (v === 'none' ? ([0, 0, 0, 0] as CouleurJ) : parEspaces(v).map((m) => couleur(m, h.c)).find(Boolean));
     let tailles: string[] | undefined, places: string[] | undefined;
     let cellule = false, placeEnHauteur = '';
     let repetitions: ('r' | 'x' | 'y' | 'n')[] | undefined;
@@ -3964,7 +3993,10 @@ export class CssExact {
         case 'border-collapse': if (v === 'collapse') s.cl = true; else delete s.cl; break;
         case 'table-layout': if (v === 'fixed') s.tf = true; else delete s.tf; break;
         case 'vertical-align': placeEnHauteur = v; break;
-        case 'scrollbar-width': if (v === 'none') s.sn = true; else delete s.sn; break;
+        // « scrollbar-width » et « scrollbar-color » passent devant « ::-webkit-scrollbar », comme dans un navigateur.
+        case 'scrollbar-width': barre.largeur = v; break;
+        case PROPRIETES_DE_BARRE.largeur: barre.ancienne = v; break;
+        case PROPRIETES_DE_BARRE.curseur: case PROPRIETES_DE_BARRE.piste: { const c = couleurDuFond(v); if (c) barre[p === PROPRIETES_DE_BARRE.curseur ? 'curseur' : 'piste'] = c; break; }
         case 'grid-template-columns': s.co = lirePistes(v, ctx); break;
         case 'grid-template-rows': s.ro = lirePistes(v, ctx); break;
         // Les rangées créées au fil des cases, et le placement serré (« dense ») qui comble les trous.
@@ -4348,6 +4380,13 @@ export class CssExact {
     const dz = this.auDefilement(decl, s, lg, h.c);
     if (dz) s.dz = dz;
     else { const an = this.arriveeDe(declarations, decl, s, parent, dessin, _defaut); if (an) s.ka = an; }
+    // Une barre ne se peint que là où quelque chose défile : une zone ici, la page dans « resolution.fond ».
+    const largeurDeBarre = barre.largeur && !/^(auto|initial|unset|revert)$/.test(barre.largeur) ? barre.largeur : (barre.ancienne ?? 'auto');
+    if (largeurDeBarre === 'none') s.sn = true;
+    if (largeurDeBarre === 'thin') s.baf = true;
+    const anciennes: [CouleurJ, CouleurJ] | undefined = barre.curseur || barre.piste ? [barre.curseur ?? GRIS_DE_BARRE, barre.piste ?? [0, 0, 0, 0]] : undefined;
+    const couleursDeBarre = (s.sc || s.sx ? h.bac : undefined) ?? anciennes;
+    if (couleursDeBarre) s.bac = couleursDeBarre;
     return { style: s, herite: h };
   }
 

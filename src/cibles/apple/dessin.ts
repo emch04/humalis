@@ -122,7 +122,7 @@ extension Array where Element == Double {
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, gm: [MesureHumalis?]?, rv: Bool?, wv: Bool?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
-    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
+    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?${css?.barres ? ', baf: Bool?, bac: [[Double]]?' : ''}
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?, bct: Bool?
     /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
     var lk: String?
@@ -142,7 +142,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.deforme ? 'mt, ' : ''}${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, ${css?.barres ? 'baf, bac, ' : ''}pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.deforme ? 'mt, ' : ''}${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -238,7 +238,7 @@ struct StyleHumalis: Codable, Hashable {
     var an: Bool? { stockage.v.an }
     var au: Bool? { stockage.v.au }
     var sn: Bool? { stockage.v.sn }
-    /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
+${css?.barres ? '    var baf: Bool? { stockage.v.baf }\n    var bac: [[Double]]? { stockage.v.bac }\n' : ''}    /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
     var lr: Bool? { get { stockage.v.lr } set { ecrire { $0.lr = newValue } } }
     var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
     var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
@@ -2625,7 +2625,7 @@ struct BoiteHumalis<Contenu: View>: View {
             ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
         }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .coordinateSpace(.named("contenuHumalis"))
+            .coordinateSpace(.named("contenuHumalis"))${css?.barres ? '\n            .barreHumalis(s)' : ''}
     }
 
     @ViewBuilder private var corps: some View {
@@ -2657,7 +2657,7 @@ struct BoiteHumalis<Contenu: View>: View {
     private var rangee: some View {
         AuMoinsLaVueHumalis(largeur: visible?.width) {
             LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false) }
-        }
+        }${css?.barres ? '.barreHumalis(s)' : ''}
     }
 
     /** « min-height: 100% » dans une zone qui défile : la hauteur visible de cette zone. */
@@ -2696,7 +2696,62 @@ ${css?.deforme ? '            .modifier(InclinaisonHumalis(m: s.mt, fixe: s.poin
     }
 }
 
-${css?.deforme ? `/** « skew(…) », « matrix(…) » : la matrice du CSS (a, b, c, d) autour du point fixe ; le doigt suit la forme inclinée. */
+${css?.barres ? `extension View {
+    /** « scrollbar-color », « scrollbar-width: thin » : la barre de la zone autour. Un iPhone garde celle du système, comme Safari. */
+    @ViewBuilder func barreHumalis(_ s: StyleHumalis) -> some View {
+        #if os(macOS)
+        if s.bac != nil || s.baf == true { background(PoseLaBarreHumalis(couleurs: s.bac, fine: s.baf == true).accessibilityHidden(true)) } else { self }
+        #else
+        self
+        #endif
+    }
+}
+#if os(macOS)
+/** La barre du système, peinte aux couleurs du site : on la glisse et on y clique comme avant. */
+final class BarreHumalis: NSScroller {
+    var curseur: NSColor? { didSet { needsDisplay = true } }
+    var piste: NSColor? { didSet { needsDisplay = true } }
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+    override func drawKnob() {
+        guard let curseur else { super.drawKnob(); return }
+        let large = bounds.width < bounds.height
+        let r = rect(for: .knob).insetBy(dx: large ? 2.5 : 1, dy: large ? 1 : 2.5)
+        curseur.setFill()
+        NSBezierPath(roundedRect: r, xRadius: min(r.width, r.height) / 2, yRadius: min(r.width, r.height) / 2).fill()
+    }
+    override func drawKnobSlot(in r: NSRect, highlight: Bool) {
+        guard let piste else { super.drawKnobSlot(in: r, highlight: highlight); return }
+        piste.setFill()
+        r.fill()
+    }
+}
+private struct PoseLaBarreHumalis: NSViewRepresentable {
+    let couleurs: [[Double]]?
+    let fine: Bool
+    func makeNSView(context: Context) -> Vue { Vue() }
+    func updateNSView(_ v: Vue, context: Context) { v.regler(couleurs, fine) }
+    final class Vue: NSView {
+        private var couleurs: [[Double]]?, fine = false
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); poser() }
+        func regler(_ c: [[Double]]?, _ f: Bool) { (couleurs, fine) = (c, f); poser() }
+        private func couleur(_ i: Int) -> NSColor? { couleurs.flatMap { $0.count > i && $0[i].count == 4 ? NSColor(srgbRed: $0[i][0], green: $0[i][1], blue: $0[i][2], alpha: $0[i][3]) : nil } }
+        private func poser() {
+            guard let zone = enclosingScrollView else { return }
+            for (debout, ancienne) in [(true, zone.verticalScroller), (false, zone.horizontalScroller)] {
+                guard let ancienne else { continue }
+                let b = ancienne as? BarreHumalis ?? BarreHumalis(frame: ancienne.frame)
+                (b.curseur, b.piste) = (couleur(0), couleur(1))
+                b.controlSize = fine ? .small : .regular
+                if b !== ancienne { b.scrollerStyle = zone.scrollerStyle; if debout { zone.verticalScroller = b } else { zone.horizontalScroller = b } }
+            }
+            zone.tile()
+        }
+    }
+}
+#endif
+
+` : ''}${css?.deforme ? `/** « skew(…) », « matrix(…) » : la matrice du CSS (a, b, c, d) autour du point fixe ; le doigt suit la forme inclinée. */
 struct InclinaisonHumalis: GeometryEffect {
     let m: [CGFloat]?
     let fixe: UnitPoint
@@ -3606,6 +3661,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var pleinEcranParmi: [Int]? = nil
     /** Son CSS lit « env(safe-area-inset-bottom) » : sur iPhone, la page descend jusqu'au bas de l'écran. */
     var jusquEnBas = false
+    /** Ce que le CSS dit de la barre de la page : cachée, fine, ses couleurs. */
+    var barreDeDefilement: StyleHumalis? = nil
     /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
     var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
@@ -3628,7 +3685,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier, page)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     .environment(\.echelleHumalis, papier == nil ? agrandi : 1)
                     .environment(\.vueHumalis, papier ?? g.size)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: agrandi))
@@ -3639,6 +3696,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             // Une fenêtre dessinée commence sous la barre de titre : sans cette coupe, la page qui défile se voit, floue, derrière le titre.
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
@@ -3656,7 +3714,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier, page)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     // Une page à l'échelle s'y tient aussi sur le papier : son dessin entier dans la largeur de la feuille.
                     .environment(\.echelleHumalis, papier.map { $0.width / largeur } ?? fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
                     .environment(\.vueHumalis, papier ?? g.size)
@@ -3668,6 +3726,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             .frame(width: g.size.width, height: g.size.height)
         }
         .overlay(alignment: .topLeading) { if papier != nil { ImpressionHumalis.commune.cliche } }
@@ -3687,7 +3746,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier, page)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, papier ?? CGSize(width: g.size.width, height: bords.hauteur))
                     .environment(\.zoneHautHumalis, bords.haut)
@@ -3702,6 +3761,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             .scrollDismissesKeyboard(.interactively)
             .modifier(SansVoileDeBordHumalis(bords: (plein ? Edge.Set.top : []).union(jusquEnBas ? .bottom : [])))
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.

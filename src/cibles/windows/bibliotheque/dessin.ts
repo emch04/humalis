@@ -93,6 +93,9 @@ public sealed partial class StyleDessine
     public bool SansAllure, AuContenu, Systeme, CouleursGardees;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
     public bool SansBarre;
+    /// <summary>« scrollbar-width: thin » ; « scrollbar-color » : le curseur, puis la piste.</summary>
+    public bool BarreFine;
+    public Color[]? BarreCouleurs;
     /// <summary>« fixed », sous un voisin au « z-index » plus grand : il reste dans la page.</summary>
     public bool EnPlace;
     /// <summary>« scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin.</summary>
@@ -162,6 +165,8 @@ public sealed partial class StyleDessine
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
+        BarreFine = B("baf");
+        BarreCouleurs = j.TryGetProperty("bac", out var bac) ? bac.EnumerateArray().Select(Couleur).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo"); Matrice = Deux("mt");
         Cache = B("cach"); Traverse = B("pe"); DecoupeTexte = B("bct");
         ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitEpais = N("tde"); TraitTeinte = C("tdc"); TraitGenre = T("tds"); Retrait = N("ti") ?? 0; Equilibre = B("ba"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
@@ -1654,7 +1659,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     /// <summary>« scrollbar-width: none » : la zone défile sans barre, et sans lui laisser de place.</summary>
     private void MontrerBarre()
     {
-        if (zone is not null && !style.DefileCote) zone.VerticalScrollBarVisibility = style.SansBarre ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+${css?.barres ? '        if (zone is not null) BarresDuSite.Regler(zone, style);\n' : ''}        if (zone is not null && !style.DefileCote) zone.VerticalScrollBarVisibility = style.SansBarre ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
     }
 
     /// <summary>Cette boîte ne sert plus : elle rend son contenu, et n'entend plus ce qui y change.</summary>
@@ -2060,7 +2065,38 @@ public sealed class BoutonDessine : Button, IPorteBoite
     }
 }
 
-/// <summary>La page entière : sa boîte, à l'échelle de la fenêtre, et ce qui est posé dessus (« position: fixed »).</summary>
+${css?.barres ? `/// <summary>« scrollbar-color » et « scrollbar-width: thin » : la barre de Windows, peinte aux couleurs du site. Le contraste élevé garde la sienne.</summary>
+public static class BarresDuSite
+{
+    private static readonly Dictionary<string, Style> faites = new();
+    public static void Regler(ScrollViewer zone, StyleDessine? s)
+    {
+        if (s is null || (s.BarreCouleurs is not { Length: 2 } && !s.BarreFine) || SystemParameters.HighContrast) { zone.Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar)); return; }
+        var curseur = s.BarreCouleurs?[0] ?? Color.FromArgb(0x99, 0x80, 0x80, 0x80);
+        var piste = s.BarreCouleurs?[1] ?? Colors.Transparent;
+        var large = s.BarreFine ? 8 : 14;
+        var cle = curseur + "|" + piste + "|" + large;
+        if (!faites.TryGetValue(cle, out var style)) faites[cle] = style = Faire(curseur, piste, large);
+        zone.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = style;
+    }
+
+    private static Style Faire(Color curseur, Color piste, int large)
+    {
+        string Modele(bool debout) =>
+            "<ControlTemplate TargetType='ScrollBar'><Border Background='" + piste + "'><Track x:Name='PART_Track' IsDirectionReversed='" + (debout ? "True" : "False") + "'>"
+            + "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.Page" + (debout ? "Up" : "Left") + "Command' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>"
+            + "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.Page" + (debout ? "Down" : "Right") + "Command' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>"
+            + "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='" + curseur + "' CornerRadius='" + (large - 4) / 2 + "' Margin='2'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>"
+            + "</Track></Border></ControlTemplate>";
+        return (Style)System.Windows.Markup.XamlReader.Parse(
+            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>"
+            + "<Setter Property='Width' Value='" + large + "'/><Setter Property='MinWidth' Value='" + large + "'/><Setter Property='Template'><Setter.Value>" + Modele(true) + "</Setter.Value></Setter>"
+            + "<Style.Triggers><Trigger Property='Orientation' Value='Horizontal'><Setter Property='Width' Value='Auto'/><Setter Property='MinWidth' Value='0'/><Setter Property='Height' Value='" + large + "'/><Setter Property='MinHeight' Value='" + large + "'/>"
+            + "<Setter Property='Template'><Setter.Value>" + Modele(false) + "</Setter.Value></Setter></Trigger></Style.Triggers></Style>");
+    }
+}
+
+` : ''}/// <summary>La page entière : sa boîte, à l'échelle de la fenêtre, et ce qui est posé dessus (« position: fixed »).</summary>
 public sealed class PageDessinee : Grid
 {
     /// <summary>La page en train d'être construite.</summary>
@@ -2089,7 +2125,10 @@ public sealed class PageDessinee : Grid
         // Revenue devant après une autre page : l'échelle est celle de l'autre, la sienne se recalcule.
         var ouverte = false;
         Loaded += (_, _) => { if (ouverte) { vue = default; InvalidateMeasure(); } ouverte = true; };
-        // La hauteur visible n'est connue qu'après la mise en page (un zoom, une barre qui paraît) : la page se mesure de nouveau avec elle.
+${css?.barres ? `        Effet? barre = null;
+        Loaded += (_, _) => { if (ZoneDefilanteHumalis.Page is { } deLaPage) { barre?.Dispose(); barre = new Effet(() => BarresDuSite.Regler(deLaPage, fond())); } };
+        Unloaded += (_, _) => { barre?.Dispose(); barre = null; if (ZoneDefilanteHumalis.Page is { } deLaPage) BarresDuSite.Regler(deLaPage, null); };
+` : ''}        // La hauteur visible n'est connue qu'après la mise en page (un zoom, une barre qui paraît) : la page se mesure de nouveau avec elle.
         ZoneDefilanteHumalis.SuivreLaHauteur(this);
     }
 
