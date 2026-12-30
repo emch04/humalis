@@ -132,6 +132,7 @@ export interface StyleJ {
    * `to`, `ri`, `bo`, `le` gardent ce qui s'y ajoute.
    */
   xa?: string; xc?: (number | null)[];
+  /** « width: anchor-size(width) » : la largeur (l) ou la hauteur (h) de l'élément nommé, ajoutée à la mesure. */ xs?: { la?: 'l' | 'h'; ha?: 'l' | 'h'; lm?: 'l' | 'h'; hm?: 'l' | 'h' };
   /** « order », « text-decoration: underline », « pointer-events: none ». */
   or?: number; td?: string; pe?: boolean;
   /** Windows : « text-underline-offset », en pixels sous la ligne de base. */
@@ -1084,6 +1085,8 @@ const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|co
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
+/** « anchor-size(width) », « anchor-size(--bouton height) » : une taille de l'élément nommé. */
+const TAILLE_ANCRE = /anchor-size\(\s*(?:(--[\w-]+)\s+)?(width|height|inline|block)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
 const PARTS_ANCRE: Record<string, number> = { top: 0, left: 0, start: 0, center: 0.5, bottom: 1, right: 1, end: 1 };
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
@@ -3317,11 +3320,14 @@ export class CssExact {
   }
   /** « anchor(…) » hors d'une fenêtre : ces bords ne sont pas lus, l'élément garde sa place. */
   private sansAncre(b: Boite, lu: { style: StyleJ; herite: Herite }): { style: StyleJ; herite: Herite } {
-    if (!lu.style.xc || b.tag === 'dialog') return lu;
-    this.noter('anchor(…)', 'seule une fenêtre (« fenetre ») se pose contre un élément nommé');
+    if ((!lu.style.xc && !lu.style.xs) || b.tag === 'dialog') return lu;
+    // Une bulle ou un menu, posé en absolu à côté de l'élément nommé, dans la même boîte.
+    const nomme = (f: Boite) => f !== b && this.declarationsDe(f, DEDANS).some(([p, v]) => p === 'anchor-name' && v.split(',').map((x) => x.trim()).includes(lu.style.xa ?? ''));
+    if (lu.style.ab && !lu.style.fx && b.parent?.enfants.some(nomme)) return lu;
+    this.noter('anchor(…)', 'un élément se pose contre un élément nommé de la même boîte, en « position: absolute » ; une fenêtre (« fenetre »), contre tout élément nommé de la page');
     const style = { ...lu.style };
     (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { if (style.xc![i] !== null) delete style[k]; });
-    delete style.xc; delete style.xa;
+    delete style.xc; delete style.xa; delete style.xs;
     return { style, herite: lu.herite };
   }
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
@@ -3716,7 +3722,18 @@ export class CssExact {
           break;
         }
         case 'box-sizing': boiteAuBord = v === 'border-box'; break;
-        case 'width': case 'height': {
+        case 'width': case 'height': case 'min-width': case 'min-height': {
+          // « width: anchor-size(width) » : ce qui s'ajoute à la taille de l'élément nommé se lit comme une mesure ordinaire.
+          const champ = ({ width: 'la', height: 'ha', 'min-width': 'lm', 'min-height': 'hm' } as const)[p as 'width'], ancre = TAILLE_ANCRE.exec(v);
+          if (s.xs) delete s.xs[champ];
+          if (ancre) {
+            const m = lg(v.replace(TAILLE_ANCRE, '0px'));
+            if (m) { s[champ] = m; (s.xs ??= {})[champ] = /^(width|inline)$/i.test(ancre[2]!) ? 'l' : 'h'; if (ancre[1]) nomDirect = ancre[1]; }
+            if (p === 'width') delete s.lk;
+            break;
+          }
+          if (p === 'min-width') { if (v === 'auto') delete s.lm; else { const m = lg(v); if (m) s.lm = m; } break; }
+          if (p === 'min-height') { if (v === 'auto') delete s.hm; else { const m = lg(v); if (m) s.hm = m; } break; }
           const [taille, mini, maxi] = p === 'width' ? (['la', 'lm', 'lM'] as const) : (['ha', 'hm', 'hM'] as const);
           if (p === 'width') { if (v === 'max-content') s.lk = 'm'; else if (v === 'fit-content') s.lk = 'f'; else delete s.lk; }
           if (v === 'auto' || v.endsWith('content')) { delete s[taille]; break; }
@@ -3737,8 +3754,6 @@ export class CssExact {
           if (m) s[taille] = m;
           break;
         }
-        case 'min-width': { if (v === 'auto') delete s.lm; else { const m = lg(v); if (m) s.lm = m; } break; }
-        case 'min-height': { if (v === 'auto') delete s.hm; else { const m = lg(v); if (m) s.hm = m; } break; }
         case 'max-width': { if (v === 'none') delete s.lM; else { const m = lg(v); if (m) s.lM = m; } break; }
         case 'max-height': { if (v === 'none') delete s.hM; else { const m = lg(v); if (m) s.hM = m; } break; }
         case 'position':
@@ -3986,9 +4001,10 @@ export class CssExact {
     if (s.xc?.every((x) => x === null)) delete s.xc;
     if (s.xc) {
       // Sans élément nommé, ou sans « position: fixed » : ce bord ne vaut rien, comme dans un navigateur qui ne le trouve pas.
-      if (!s.fx || !s.xa) { (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { if (s.xc![i] !== null) delete s[k]; }); delete s.xc; }
+      if (!(s.fx || s.ab) || !s.xa) { (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { if (s.xc![i] !== null) delete s[k]; }); delete s.xc; }
     }
-    if (!s.xc) delete s.xa;
+    if (s.xs && (!Object.keys(s.xs).length || !(s.fx || s.ab) || !s.xa)) delete s.xs;
+    if (!s.xc && !s.xs) delete s.xa;
     // Le texte : tout est écrit sur chaque élément, l'héritage est déjà fait.
     s.t = h.t; s.g = h.g; s.c = h.c;
     if (h.f) s.f = h.f;

@@ -85,7 +85,6 @@ public sealed partial class StyleDessine
     public bool Accroche;
     public string? AccrochePar;
     /// <summary>« anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence.</summary>
-    public string? NomDAncre, Ancre;
     /// <summary>Le texte d'un ornement (« content: "€ " »).</summary>
     public string? Mots, Curseur, Tirets;
     public Brush? PinceauDeSaisie;
@@ -93,7 +92,6 @@ public sealed partial class StyleDessine
     public bool Copiable;
     /// <summary>« object-position », de 0 à 1.</summary>
     public (double X, double Y)? Visee;
-    public double?[]? PartsDAncre;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
@@ -148,8 +146,7 @@ public sealed partial class StyleDessine
         Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));
         Curseur = T("cu"); Copiable = B("se");
         if (j.TryGetProperty("oj", out var oj)) Visee = (oj[0].GetDouble(), oj[1].GetDouble());
-        Mots = T("ct"); NomDAncre = T("nx"); Ancre = T("xa");
-        if (j.TryGetProperty("xc", out var parts)) PartsDAncre = parts.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null).ToArray();
+        Mots = T("ct");
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Gardes = B("eg"); Coupure = T("cm");
     }
 
@@ -1215,15 +1212,27 @@ public static class Dessin
             dedans.AddRange(contenu());
             if (!obligatoire) dedans.Add(Bouton(() => partie("fermer"), () => "Fermer", () => { Fermer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => partie("fermer"), () => "×") }));
             // Ses bords et ses marges la placent dans l'écran (Coin) ; la boîte elle-même garde sa taille et son dessin.
-            static StyleDessine Seule(StyleDessine d) { var s = d.Copie(); s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = null; s.Ma = null; return s; }
+            var nomme = Effet.SansSuivre(() => boite().Ancre);
+            var contre = new Signal(nomme is null ? null : AncresDuCss.Cadre(nomme, FenetrePrincipale.Courante?.Couche));
+            Rect? Contre() => contre.Lire() as Rect?;
+            StyleDessine Seule(StyleDessine d)
+            {
+                var s = d.Copie();
+                s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = null; s.Ma = null;
+                // « width: anchor-size(width) » : à la largeur du bouton.
+                if (d.TaillesDAncre is { } dits)
+                {
+                    var la = Contre();
+                    MesureDessin? Plus(string champ, MesureDessin? m) => !dits.TryGetValue(champ, out var dit) ? m : la is { } c ? new MesureDessin { P = (m?.P ?? 0) + (dit == "l" ? c.Width : c.Height) / ContexteSuivi.Z } : null;
+                    (s.La, s.Ha, s.Lm, s.Hm) = (Plus("la", s.La), Plus("ha", s.Ha), Plus("lm", s.Lm), Plus("hm", s.Hm));
+                }
+                return s;
+            }
             var carte = BoiteAjustee(boite, Seule, Boite(() => partie("contenu"), dedans.ToArray()));
             etat?.Suivre(carte);
             new Effet(() => AutomationProperties.SetName(carte, titre()));
             if (description is not null) new Effet(() => AutomationProperties.SetHelpText(carte, description()));
             KeyboardNavigation.SetTabNavigation(carte, KeyboardNavigationMode.Cycle);
-            var nomme = Effet.SansSuivre(() => boite().Ancre);
-            var contre = new Signal(nomme is null ? null : AncresDuCss.Cadre(nomme, FenetrePrincipale.Courante?.Couche));
-            Rect? Contre() => contre.Lire() as Rect?;
             // La taille du menu une fois posé : elle dit s'il tient de ce côté du bouton.
             var pose = new Signal(null);
             if (nomme is not null) carte.SizeChanged += (_, e) => pose.Ecrire(e.NewSize);

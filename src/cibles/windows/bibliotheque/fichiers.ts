@@ -61,8 +61,11 @@ public static class Fichiers
         {
             var retenus = new Liste();
             var rejets = new List<string>();
-            foreach (var chemin in chemins)
+            foreach (var donne in chemins)
             {
+                if (!File.Exists(donne)) continue;
+                // Un lien se suit d'abord : c'est le vrai fichier que l'on contrôle, son nom et son poids.
+                var chemin = File.ResolveLinkTarget(donne, true)?.FullName ?? donne;
                 if (!File.Exists(chemin)) continue;
                 var mime = MimeDe(chemin);
                 var extension = Path.GetExtension(chemin).ToLowerInvariant();
@@ -98,10 +101,24 @@ public static class Fichiers
             if (choix.ShowDialog() == true) Recevoir(choix.FileNames);
             return Task.CompletedTask;
         };
+        // Un fichier déposé sur le bouton depuis l'Explorateur : les mêmes contrôles de type et de poids qu'un fichier choisi. Un dossier est ignoré.
+        T Deposable<T>(T element) where T : FrameworkElement
+        {
+            element.AllowDrop = true;
+            void Montrer(object _, DragEventArgs e) { e.Effects = element.IsEnabled && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; }
+            element.DragEnter += Montrer;
+            element.DragOver += Montrer;
+            element.Drop += (_, e) =>
+            {
+                e.Handled = true;
+                if (element.IsEnabled && e.Data.GetData(DataFormats.FileDrop) is string[] chemins) Recevoir(plusieurs ? chemins : chemins.Where(File.Exists).Take(1).ToArray());
+            };
+            return element;
+        }
         // Page dessinée : le bouton du CSS, dans la boîte qui le contient.
-        if (dessine is not null) return dessine(ouvrir);
-        if (icone is not null) return UI.Bouton(libelle, ouvrir, id, icone: icone, iconeSeule: true);
-        var bouton = UI.Bouton(libelle, ouvrir, id);
+        if (dessine is not null) return Deposable(dessine(ouvrir));
+        if (icone is not null) return Deposable(UI.Bouton(libelle, ouvrir, id, icone: icone, iconeSeule: true));
+        var bouton = Deposable(UI.Bouton(libelle, ouvrir, id));
         var ligne = new StackPanel { Orientation = Orientation.Horizontal };
         ligne.Children.Add(bouton);
         var nom = Nom(cible);

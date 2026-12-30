@@ -30,9 +30,9 @@ function produire(generer: unknown, feuille = css()): Map<string, string> {
   return new Map([...(generer as Generer)(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', feuille]]) }).fichiers].map(([c, t]) => [c, String(t)]));
 }
 /** Le style de la fenêtre, tel que l'application le lit. */
-const styleDuMenu = (generer: unknown, feuille?: string) => {
-  for (const t of produire(generer, feuille).values()) for (const m of t.matchAll(/\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?\\?"la\\?":\{\\?"p\\?":320\}(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g)) {
-    try { return JSON.parse(m[0].replaceAll('\\"', '"')) as Record<string, unknown>; } catch { /* un autre texte */ }
+const styleDuMenu = (generer: unknown, feuille?: string, repere = '"la":{"p":320}') => {
+  for (const t of produire(generer, feuille).values()) for (const m of t.replaceAll('\\"', '"').matchAll(/\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g)) {
+    if (m[0].includes(repere)) try { return JSON.parse(m[0]) as Record<string, unknown>; } catch { /* un autre texte */ }
   }
   return undefined;
 };
@@ -41,6 +41,12 @@ describe.each([['Apple', genererProjetApple], ['Android', genererProjetAndroid],
   it('chaque bord dit sur quelle part du bouton il se mesure, et ce qui s’y ajoute', () => {
     expect(styleDuMenu(generer)).toMatchObject({ xa: '--plus', xc: [null, null, 0, 0], bo: { p: 10 }, le: { p: 0 } });
     expect(styleDuMenu(generer, css('position:fixed;margin:0;inset:calc(anchor(--plus bottom) + 4px) anchor(--plus right) auto auto'))).toMatchObject({ xa: '--plus', xc: [1, 1, null, null], to: { p: 4 }, ri: { p: 0 } });
+  });
+  it('la largeur et la hauteur du bouton se lisent, seules ou dans un calcul', () => {
+    const lu = styleDuMenu(generer, css('position:fixed;margin:0;inset:calc(anchor(--plus bottom) + 4px) auto auto anchor(--plus left);width:anchor-size(--plus width);min-height:calc(anchor-size(--plus height) + 6px);max-width:777px'), '"lM":{"p":777}')!;
+    expect([lu.xa, lu.xs, lu.la, lu.hm]).toEqual(['--plus', { la: 'l', hm: 'h' }, { p: 0 }, { p: 6 }]);
+    const remplace = styleDuMenu(generer, css('position:fixed;margin:0;inset:anchor(--plus bottom) auto auto 0;width:anchor-size(--plus width);width:220px;max-width:777px'), '"lM":{"p":777}')!;
+    expect([remplace.xs, remplace.la]).toEqual([undefined, { p: 220 }]);
   });
   it('sans bouton nommé, ou remplacé par un bord ordinaire : rien ne reste', () => {
     const sans = styleDuMenu(generer, css('position:fixed;margin:0;inset:auto auto anchor(top) anchor(left)'))!;
@@ -63,7 +69,7 @@ import AppKit
 nonisolated(unsafe) var menu = CGRect.zero
 func style(_ j: String) -> StyleHumalis { StyleHumalis.lire(j) }
 let bouton = style("{\\"d\\":\\"block\\",\\"la\\":{\\"p\\":40},\\"ha\\":{\\"p\\":30},\\"nx\\":\\"--plus\\"}")
-let boite = style("{\\"d\\":\\"block\\",\\"ab\\":true,\\"fx\\":true,\\"la\\":{\\"p\\":200},\\"xa\\":\\"--plus\\",\\"xc\\":[null,null,0,0],\\"bo\\":{\\"p\\":10},\\"le\\":{\\"p\\":0}}")
+let boite = style("{\\"d\\":\\"block\\",\\"ab\\":true,\\"fx\\":true,\\"la\\":{\\"p\\":160},\\"xs\\":{\\"la\\":\\"l\\"},\\"xa\\":\\"--plus\\",\\"xc\\":[null,null,0,0],\\"bo\\":{\\"p\\":10},\\"le\\":{\\"p\\":0}}")
 // Un titre gardé pour VoiceOver seul : aucun de ses points (rouges) ne se voit.
 let cache = style("{\\"d\\":\\"block\\",\\"ma\\":[{\\"p\\":0},{\\"p\\":0},{\\"p\\":19.92},{\\"p\\":0}],\\"pa\\":[0,0,0,0],\\"ab\\":true,\\"la\\":{\\"p\\":1},\\"ha\\":{\\"p\\":1},\\"lm\\":{\\"p\\":0},\\"hm\\":{\\"p\\":0},\\"oh\\":true,\\"op\\":0,\\"t\\":24,\\"g\\":700,\\"c\\":[1,0,0,1],\\"li\\":1.5}")
 let contenu = style("{\\"d\\":\\"block\\",\\"ha\\":{\\"p\\":100}}")

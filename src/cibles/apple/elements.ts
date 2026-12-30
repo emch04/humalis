@@ -946,6 +946,22 @@ func octetsDuFichierHumalis(_ fichier: FichierChoisi?) async throws -> OctetsHum
 private let motsDesFamilles = ["images": "image", "audio": "audio", "videos": "video", "pdf": "pdf", "documents": "document"]
 private let refusDesFamilles = ["images": "une image", "audio": "un son", "videos": "une vidéo", "pdf": "un PDF", "documents": "un document"]
 
+/** Un fichier déposé, copié à l'abri : celui du système disparaît dès qu'il est lu. Un dossier n'est pas un fichier. */
+@MainActor func fichierDeposeHumalis(_ depose: NSItemProvider) async -> URL? {
+    await withCheckedContinuation { suite in
+        _ = depose.loadFileRepresentation(forTypeIdentifier: UTType.data.identifier) { url, _ in
+            // Un lien se suit d'abord : c'est le vrai fichier que l'on contrôle, son nom et son poids.
+            guard let url = url?.resolvingSymlinksInPath(), (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { suite.resume(returning: nil); return }
+            let dossier = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString, isDirectory: true), copie = dossier.appendingPathComponent(url.lastPathComponent)
+            do {
+                try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: url, to: copie)
+                suite.resume(returning: copie)
+            } catch { suite.resume(returning: nil) }
+        }
+    }
+}
+
 struct ChoixFichierHumalis: View {
     let libelle: String
     var fichier: Binding<FichierChoisi?>? = nil
@@ -958,6 +974,7 @@ struct ChoixFichierHumalis: View {
     var iconeSeule = false
     @State private var ouvert = false
     @State private var erreur = ""
+    @Environment(\.isEnabled) private var actif
     #if os(iOS)
     @State private var photo: PhotosPickerItem? = nil
 
@@ -968,7 +985,10 @@ struct ChoixFichierHumalis: View {
     private func recevoirPhoto(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         defer { photo = nil }
-        guard let donnees = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: donnees) else {
+        poserPhoto(try? await item.loadTransferable(type: Data.self))
+    }
+    private func poserPhoto(_ donnees: Data?) {
+        guard let donnees, let image = UIImage(data: donnees) else {
             erreur = "Cette photo n'a pas pu s'ouvrir. Réessayez."
             return
         }
@@ -1017,6 +1037,22 @@ struct ChoixFichierHumalis: View {
 
     private func ecrireTaille(_ octets: Double) -> String { formaterTaille(octets, octets >= 1_048_576 ? "Mo" : "Ko") }
 
+    /// Déposé sur le bouton depuis une autre application : les mêmes contrôles de type et de poids qu'un fichier choisi.
+    private func deposer(_ deposes: [NSItemProvider]) -> Bool {
+        guard actif, !deposes.isEmpty else { return false }
+        let gardes = liste == nil ? Array(deposes.prefix(1)) : deposes
+        Task {
+            var urls: [URL] = []
+            for d in gardes { if let url = await fichierDeposeHumalis(d) { urls.append(url) } }
+            defer { for url in urls { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) } }
+            #if os(iOS)
+            if photos, let url = urls.first { poserPhoto(try? Data(contentsOf: url)); return }
+            #endif
+            recevoir(urls.isEmpty ? .failure(CocoaError(.fileReadUnknown)) : .success(urls))
+        }
+        return true
+    }
+
     private func recevoir(_ resultat: Result<[URL], Error>) {
         guard case .success(let urls) = resultat else { erreur = "Vos fichiers n'ont pas pu s'ouvrir. Réessayez."; return }
         var gardes: [FichierChoisi] = []
@@ -1025,9 +1061,12 @@ struct ChoixFichierHumalis: View {
             let acces = source.startAccessingSecurityScopedResource()
             defer { if acces { source.stopAccessingSecurityScopedResource() } }
             let sujet = urls.count == 1 ? "Ce fichier" : source.lastPathComponent
+            // Le poids d'abord : un fichier trop gros n'est pas copié.
+            let trouvee = Double((try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
-            guard (try? FileManager.default.copyItem(at: source, to: copie)) != nil else { refus.append("\(sujet) n'a pas pu être lu."); continue }
-            let taille = Double((try? copie.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            let tropGros = maximum.map { trouvee > $0 } ?? false
+            guard tropGros || (try? FileManager.default.copyItem(at: source, to: copie)) != nil else { refus.append("\(sujet) n'a pas pu être lu."); continue }
+            let taille = tropGros ? trouvee : Double((try? copie.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
             if let maximum, taille > maximum {
                 refus.append("\(sujet) est trop gros : \(ecrireTaille(taille)), le maximum est \(ecrireTaille(maximum)).")
                 continue
@@ -1091,6 +1130,7 @@ struct ChoixFichierHumalis: View {
         }
         #if !os(watchOS) && !os(tvOS)
         .fileImporter(isPresented: $ouvert, allowedContentTypes: types, allowsMultipleSelection: liste != nil, onCompletion: recevoir)
+        .onDrop(of: [.data], isTargeted: nil) { deposer($0) }
         #endif
         #if os(iOS)
         .onChange(of: photo) { _, item in Task { await recevoirPhoto(item) } }

@@ -189,6 +189,15 @@ public sealed partial class StyleDessine
     /// <summary>À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas.</summary>
     public int Papier;
     public bool Joints, ColonnesFixes, EnBas;
+    /// <summary>« anchor-name », puis « position-anchor » : l'élément nommé contre lequel se poser.</summary>
+    public string? NomDAncre, Ancre;
+    /// <summary>« top: anchor(bottom) » : pour chaque bord (haut, droite, bas, gauche), la part de l'élément nommé d'où il se mesure.</summary>
+    public double?[]? PartsDAncre;
+    /// <summary>« anchor-size(width) » : la mesure (« la », « lm »…) s'ajoute à la largeur « l » ou à la hauteur « h » de l'élément nommé.</summary>
+    public Dictionary<string, string>? TaillesDAncre;
+    public double? SelonLAncre(string champ, MesureDessin? m, double? place, ContexteDessin x, TailleDessin? contre) =>
+        // L'élément nommé n'est pas là : la mesure ne vaut rien, comme dans un navigateur.
+        TaillesDAncre is null || !TaillesDAncre.TryGetValue(champ, out var dit) ? m?.En(place, x) : contre is { } c ? (m?.En(place, x) ?? 0) + (dit == "l" ? c.L : c.H) : null;
     /// <summary>L'épaisseur des quatre bords.</summary>
     public double[] BordsEp = new double[4];
     /// <summary>« @keyframes » : les étapes de l'animation de l'élément, si le CSS en donne une.</summary>
@@ -237,6 +246,9 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
+            NomDAncre = T("nx"), Ancre = T("xa"),
+            PartsDAncre = j.TryGetProperty("xc", out var xc) ? xc.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null).ToArray() : null,
+            TaillesDAncre = j.TryGetProperty("xs", out var xs) ? xs.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!) : null,
             Ecrit = T("ct") is not null, Compte = E("nu") ?? 0, DeDroite = B("dr"), Debout = E("ev") is not null, NombreDeColonnes = E("cn"), LargeurDeColonne = N("cw"),
             Papier = E("pj") ?? 0, Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
             Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
@@ -1384,25 +1396,37 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             // « position: fixed » : mesuré dans l'écran ; la page l'y pose.
             double bw = t.Fx ? x.VueL : l - bd[1] - bd[3], bh = t.Fx ? x.VueH : hauteur - bd[0] - bd[2];
             double? g = t.Le?.En(bw, x), d = t.Ri?.En(bw, x), haut = t.To?.En(bh, x), bas = t.Bo?.En(bh, x);
+            // « top: anchor(bottom) » : l'élément nommé, déjà placé dans cette boîte ; ses bords se mesurent depuis le même coin que les siens.
+            CadreDessin? contre = null;
+            if (!t.Fx && t.Ancre is { } nomme) foreach (var (rang, c0) in flot) if (sub[rang].Style?.NomDAncre == nomme) contre = c0 with { X = c0.X - bd[3], Y = c0.Y - bd[0] };
+            if (contre is { } k && t.PartsDAncre is { } parts)
+            {
+                if (parts[0] is { } p0) haut = k.Y + p0 * k.H + (haut ?? 0);
+                if (parts[1] is { } p1) d = bw - k.X - p1 * k.L + (d ?? 0);
+                if (parts[2] is { } p2) bas = bh - k.Y - p2 * k.H + (bas ?? 0);
+                if (parts[3] is { } p3) g = k.X + p3 * k.L + (g ?? 0);
+            }
+            TailleDessin? la = contre is { } k2 ? new TailleDessin(k2.L, k2.H) : null;
+            double miniL = t.SelonLAncre("lm", t.Lm, bw, x, la) ?? 0, miniH = t.SelonLAncre("hm", t.Hm, bh, x, la) ?? 0;
             var m = Marges(t, bw);
-            double? tw = t.La?.En(bw, x), th = t.Ha?.En(bh, x);
+            double? tw = t.SelonLAncre("la", t.La, bw, x, la), th = t.SelonLAncre("ha", t.Ha, bh, x, la);
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
             var centreL = (tw is not null || t.Lk is not null) && g is not null && d is not null && Auto(t, 3) && Auto(t, 1);
             var centreH = th is not null && haut is not null && bas is not null && Auto(t, 0) && Auto(t, 2);
             if (tw is null && t.Lk is null && g is { } g1 && d is { } d1) tw = Math.Max(0, bw - g1 - d1 - m[1] - m[3]);
             if (th is null && haut is { } h1 && bas is { } b1) th = Math.Max(0, bh - h1 - b1 - m[0] - m[2]);
-            if (tw is { } large) tw = Borner(large, t.Lm, t.LM, bw);
-            if (th is { } haute) th = Borner(haute, t.Hm, t.HM, bh);
+            if (tw is { } large) tw = Math.Max(Borner(large, null, t.LM, bw), miniL);
+            if (th is { } haute) th = Math.Max(Borner(haute, null, t.HM, bh), miniH);
             var mesure = sub[i].Mesurer(tw, th);
             // Rétrécie à son contenu, comme un navigateur, dans la place qui reste ; arrondie au point supérieur, le texte ne se coupe pas.
             if (tw is null)
             {
                 var reste = Math.Max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3]);
                 if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
-                var bornee = Borner(mesure.L, t.Lm, t.LM, bw);
+                var bornee = Math.Max(Borner(mesure.L, null, t.LM, bw), miniL);
                 if (bornee != mesure.L) mesure = sub[i].Mesurer(bornee, th);
             }
-            double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? mesure.H;
+            double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? Math.Max(mesure.H, miniH);
             var seule = PlaceSeule(t, flot, i, dedans, m, w, h, new CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]));
             var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : seule.X;
             var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : seule.Y;

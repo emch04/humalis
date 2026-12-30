@@ -102,9 +102,9 @@ describe('Apple, page dessinée : les places et les propriétés', () => {
     expect(s).toMatchObject({ or: 4, td: 'u', pe: true });
   });
   it('ce qui n’est pas repris est listé avec sa raison, et dit une seule fois', () => {
-    const { rapport, avertissements } = dessiner('p{mix-blend-mode:multiply;cursor:pointer;color:#112233}p:focus{color:red}p:active{color:red}a[target]{color:red}', '>texte "x"');
+    const { rapport, avertissements } = dessiner('p{mix-blend-mode:multiply;cursor:pointer;color:#112233}p:focus{color:red}p:visited{color:red}a[target]{color:red}', '>texte "x"');
     expect(rapport).toMatch(/mix-blend-mode/);
-    expect(rapport).toMatch(/p:active/);
+    expect(rapport).toMatch(/p:visited/);
     // Suivi : le focus d'un élément change son dessin.
     expect(rapport).not.toMatch(/p:focus/);
     expect(rapport).not.toMatch(/cursor/);

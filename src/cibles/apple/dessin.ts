@@ -134,12 +134,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
     var nu: Int?, dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
-    var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
+    var xs: [String: String]?, ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -203,6 +203,20 @@ struct StyleHumalis: Codable, Hashable {
     var ev: Int? { stockage.v.ev }
     /** « column-count », « column-width » : un contenu en colonnes de journal. */
     var cn: Int? { stockage.v.cn }
+    /** « anchor-size(width) » : cette mesure s'ajoute à la largeur (ou à la hauteur) de l'élément nommé. */
+    func aLaTaille(_ ancre: CGSize?, _ z: CGFloat) -> StyleHumalis {
+        guard let dits = stockage.v.xs else { return self }
+        var t = self
+        func plus(_ m: MesureHumalis?, _ champ: String) -> MesureHumalis? { guard let dit = dits[champ] else { return m }; return ancre.map { MesureHumalis(p: (m?.p ?? 0) + (dit == "l" ? $0.width : $0.height) / z) } }
+        t.la = plus(la, "la"); t.ha = plus(ha, "ha"); t.lm = plus(lm, "lm"); t.hm = plus(hm, "hm")
+        return t
+    }
+    func selonLAncre(_ champ: String, _ m: MesureHumalis?, _ base: CGFloat?, _ x: ContexteDessin, _ ancre: CGSize?) -> CGFloat? {
+        guard let dit = stockage.v.xs?[champ] else { return m?.en(base, x) }
+        // L'élément nommé n'est pas là : la mesure ne vaut rien, comme dans un navigateur.
+        guard let ancre else { return nil }
+        return (m?.en(base, x) ?? 0) + (dit == "l" ? ancre.width : ancre.height)
+    }
     var cw: CGFloat? { stockage.v.cw }
     /** À l'impression : 1, une feuille neuve avant lui ; 2, après lui ; 4, il ne se coupe pas. */
     var pj: Int? { stockage.v.pj }
@@ -1693,26 +1707,34 @@ struct LayoutBoiteHumalis: Layout {
             guard let t = sub[i][CleItemHumalis.self], t.estAbsolu, t.d != "none" else { continue }
             // « position: fixed » : mesuré dans l'écran ; ColleHumalis l'y pose.
             let bw = t.fx == true ? x.vue.width : taille.width - bd[1] - bd[3], bh = t.fx == true ? x.vue.height : taille.height - bd[0] - bd[2]
-            let g = t.le?.en(bw, x), d = t.ri?.en(bw, x), hh = t.to?.en(bh, x), b = t.bo?.en(bh, x)
-            let m = marges(t, bw)
-            var tw = t.la?.en(bw, x), th = t.ha?.en(bh, x)
+            var g = t.le?.en(bw, x), d = t.ri?.en(bw, x), hh = t.to?.en(bh, x), b = t.bo?.en(bh, x)
+            // « top: anchor(bottom) » : l'élément nommé, déjà placé dans cette boîte ; ses bords se mesurent depuis le même coin que les siens.
+            let contre = t.fx == true ? nil : t.xa.flatMap { nom in flot.last { sub[$0.0][CleItemHumalis.self]?.nx == nom }?.1.offsetBy(dx: -bd[3], dy: -bd[0]) }
+            if let contre, let parts = t.xc {
+                if let p = parts[0] { hh = contre.minY + p * contre.height + (hh ?? 0) }
+                if let p = parts[1] { d = bw - contre.minX - p * contre.width + (d ?? 0) }
+                if let p = parts[2] { b = bh - contre.minY - p * contre.height + (b ?? 0) }
+                if let p = parts[3] { g = contre.minX + p * contre.width + (g ?? 0) }
+            }
+            let m = marges(t, bw), miniL = t.selonLAncre("lm", t.lm, bw, x, contre?.size), miniH = t.selonLAncre("hm", t.hm, bh, x, contre?.size)
+            var tw = t.selonLAncre("la", t.la, bw, x, contre?.size), th = t.selonLAncre("ha", t.ha, bh, x, contre?.size)
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
             let auto = { (c: Int) in t.ma?[c].auto == true }
             let centreL = (tw != nil || t.lk != nil) && g != nil && d != nil && auto(3) && auto(1)
             let centreH = th != nil && hh != nil && b != nil && auto(0) && auto(2)
             if tw == nil, t.lk == nil, let g, let d { tw = max(0, bw - g - d - m[1] - m[3]) }
             if th == nil, let hh, let b { th = max(0, bh - hh - b - m[0] - m[2]) }
-            if let v = tw { tw = borne(v, t.lm, t.lM, bw) }
-            if let v = th { th = borne(v, t.hm, t.hM, bh) }
+            if let v = tw { tw = max(borne(v, nil, t.lM, bw), miniL ?? 0) }
+            if let v = th { th = max(borne(v, nil, t.hM, bh), miniH ?? 0) }
             var mesure = sub[i].sizeThatFits(ProposedViewSize(width: tw, height: th))
             // Rétrécie à son contenu, comme un navigateur, dans la place qui reste : arrondie au point supérieur, le texte ne se coupe pas.
             if tw == nil {
                 let reste = max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3])
                 if mesure.width > reste { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
-                let bornee = borne(mesure.width, t.lm, t.lM, bw)
+                let bornee = max(borne(mesure.width, nil, t.lM, bw), miniL ?? 0)
                 if bornee != mesure.width { mesure = sub[i].sizeThatFits(ProposedViewSize(width: bornee, height: th)) }
             }
-            let w = tw ?? ceil(mesure.width - 0.001), h = th ?? mesure.height
+            let w = tw ?? ceil(mesure.width - 0.001), h = th ?? max(mesure.height, miniH ?? 0)
             let seule = placeSeule(t, sub, flot, i, dedans, m, CGSize(width: w, height: h), CGRect(x: bd[3], y: bd[0], width: taille.width - bd[1] - bd[3], height: taille.height - bd[0] - bd[2]))
             let ox = centreL ? g! + (bw - g! - d! - w) / 2 + bd[3] : g.map { $0 + m[3] + bd[3] } ?? d.map { bw - $0 - w - m[1] + bd[3] } ?? seule.x
             let oy = centreH ? hh! + (bh - hh! - b! - h) / 2 + bd[0] : hh.map { $0 + m[0] + bd[0] } ?? b.map { bh - $0 - h - m[2] + bd[0] } ?? seule.y
@@ -3836,7 +3858,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                 if !obligatoire { Button("") { ouverte = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
                 #endif
                 ScrollView {
-                    BoiteHumalis(boiteSeuleHumalis(boite)) {
+                    BoiteHumalis(boiteSeuleHumalis(boite.aLaTaille(boite.xa.flatMap { AncresDuCssHumalis.commun.cadre($0) }?.size, z))) {
                         BoiteHumalis(styles["contenu"] ?? .racine) {
                             // Dans sa boîte : un titre que le CSS cache (un point de côté, « opacity: 0 ») reste lu par VoiceOver sans rien laisser voir.
                             BoiteHumalis(styles["titre"] ?? .racine) { Text(verbatim: titre).modifier(StyleTexteHumalis(styles["titre"] ?? .racine)).accessibilityAddTraits(.isHeader) }.itemHumalis(styles["titre"] ?? .racine)

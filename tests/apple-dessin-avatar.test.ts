@@ -45,6 +45,6 @@ describe('l’avatar d’une page dessinée', () => {
   });
 
   it('dans une ligne, l’icône d’un bouton est centrée sur son texte (vertical-align du site)', () => {
-    expect(dessin).toContain('y: y + (haut - t.height) / 2');
+    expect(dessin).toContain('(auDebut ? 0 : (haut - t.height) / 2)');
   });
 });

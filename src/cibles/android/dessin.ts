@@ -1695,7 +1695,7 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
     val defilement = rememberScrollState()
     val partir by rememberUpdatedState(fermer)
     RacineDessinee(remember(boite, x, contre, cotes.first, pose) { coinDeFenetre(boite, x, contre?.translate(-cotes.first.toFloat(), 0f), pose) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
-        BoiteDessinee(remember(boite) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null) }, modifier.onSizeChanged { pose = it }.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
+        BoiteDessinee(remember(boite, contre, x) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null).let { it.avec(*it.tailleesSur(contre?.let { c -> c.width / x.z }, contre?.let { c -> c.height / x.z })) } }, modifier.onSizeChanged { pose = it }.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
             BoiteDessinee(partie("contenu")) {
                 BoiteDessinee(remember(partie("titre")) { partie("titre") }, Modifier.titreDessin()) { TexteDessine(partie("titre"), titre) }
                 if (description != null) BoiteDessinee(partie("description")) { TexteDessine(partie("description"), description) }

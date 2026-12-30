@@ -94,6 +94,15 @@ open class BoiteDuStyle(j: JSONObject) {
     val curseur = j.mot("cu"); val copiable = j.vrai("se")
     /** « anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence. */
     val nomDAncre = j.mot("nx"); val ancre = j.mot("xa"); val partsDAncre: List<Double?>? = j.optJSONArray("xc")?.let { l -> List(4) { (l.opt(it) as? Number)?.toDouble() } }
+    /** « anchor-size(width) » : la mesure (« la », « lm »…) s'ajoute à la largeur « l » ou à la hauteur « h » de l'élément nommé. */
+    private val taillesDAncre = j.optJSONObject("xs")
+    /** Les tailles d'une fenêtre qui suivent l'élément nommé, en pixels du CSS. */
+    fun tailleesSur(l: Double?, h: Double?): Array<Pair<String, Any?>> = listOf("la" to la, "ha" to ha, "lm" to lm, "hm" to hm).mapNotNull { (champ, m) -> taillesDAncre?.mot(champ)?.let { champ to (if (it == "l") l else h)?.let { v -> JSONObject().put("p", (m?.p ?: 0.0) + v) } } }.toTypedArray()
+    fun selonLAncre(champ: String, m: MesureDessin?, base: Double?, x: ContexteDessin, contre: TailleDessin?): Double? {
+        val dit = taillesDAncre?.mot(champ)
+        // L'élément nommé n'est pas là : la mesure ne vaut rien, comme dans un navigateur.
+        return if (dit == null) m?.en(base, x) else if (contre == null) null else (m?.en(base, x) ?: 0.0) + if (dit == "l") contre.l else contre.h
+    }
     val accroche = j.vrai("sp"); val accrochePar = j.mot("sa")
     /** « overscroll-behavior: contain » : au bout du défilement, la page derrière ne bouge pas. */
     val retientLeGeste = j.vrai("rd")
@@ -958,30 +967,36 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             // « position: fixed » : mesuré dans l'écran ; la page l'y pose.
             val bw = if (t.fx) x.vueL else l - bd[1] - bd[3]
             val bh = if (t.fx) x.vueH else hauteur - bd[0] - bd[2]
-            val g = t.le?.en(bw, x)
-            val d = t.ri?.en(bw, x)
-            val haut = t.to?.en(bh, x)
-            val bas = t.bo?.en(bh, x)
+            // « top: anchor(bottom) » : l'élément nommé, déjà placé dans cette boîte ; ses bords se mesurent depuis le même coin que les siens.
+            val contre = if (t.fx || t.ancre == null) null else flot.lastOrNull { sub[it.rang].style?.nomDAncre == t.ancre }?.cadre?.let { it.copy(x = it.x - bd[3], y = it.y - bd[0]) }
+            fun part(cote: Int) = if (contre == null) null else t.partsDAncre?.get(cote)
+            val g = t.le?.en(bw, x).let { v -> part(3)?.let { contre!!.x + it * contre.l + (v ?: 0.0) } ?: v }
+            val d = t.ri?.en(bw, x).let { v -> part(1)?.let { bw - contre!!.x - it * contre.l + (v ?: 0.0) } ?: v }
+            val haut = t.to?.en(bh, x).let { v -> part(0)?.let { contre!!.y + it * contre.h + (v ?: 0.0) } ?: v }
+            val bas = t.bo?.en(bh, x).let { v -> part(2)?.let { bh - contre!!.y - it * contre.h + (v ?: 0.0) } ?: v }
             val m = marges(t, bw)
-            var tw = t.la?.en(bw, x)
-            var th = t.ha?.en(bh, x)
+            val la = contre?.let { TailleDessin(it.l, it.h) }
+            val miniL = t.selonLAncre("lm", t.lm, bw, x, la) ?: 0.0
+            val miniH = t.selonLAncre("hm", t.hm, bh, x, la) ?: 0.0
+            var tw = t.selonLAncre("la", t.la, bw, x, la)
+            var th = t.selonLAncre("ha", t.ha, bh, x, la)
             // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
             val centreL = (tw != null || t.lk != null) && g != null && d != null && auto(t, 3) && auto(t, 1)
             val centreH = th != null && haut != null && bas != null && auto(t, 0) && auto(t, 2)
             if (tw == null && t.lk == null && g != null && d != null) tw = max(0.0, bw - g - d - m[1] - m[3])
             if (th == null && haut != null && bas != null) th = max(0.0, bh - haut - bas - m[0] - m[2])
-            tw?.let { tw = borner(it, t.lm, t.lM, bw) }
-            th?.let { th = borner(it, t.hm, t.hM, bh) }
+            tw?.let { tw = max(borner(it, null, t.lM, bw), miniL) }
+            th?.let { th = max(borner(it, null, t.hM, bh), miniH) }
             var mesure = sub[i].mesurer(tw, th)
             // Rétrécie à son contenu, comme un navigateur, dans la place qui reste ; arrondie au point supérieur, le texte ne se coupe pas.
             if (tw == null) {
                 val reste = max(0.0, bw - (g ?: 0.0) - (d ?: 0.0) - m[1] - m[3])
                 if (mesure.l > reste) mesure = sub[i].mesurer(reste, th)
-                val bornee = borner(mesure.l, t.lm, t.lM, bw)
+                val bornee = max(borner(mesure.l, null, t.lM, bw), miniL)
                 if (bornee != mesure.l) mesure = sub[i].mesurer(bornee, th)
             }
             val w = tw ?: ceil(mesure.l - 0.001)
-            val h = th ?: mesure.h
+            val h = th ?: max(mesure.h, miniH)
             val seule = placeSeule(t, flot, i, dedans, m, w, h, CadreDessin(bd[3], bd[0], l - bd[1] - bd[3], hauteur - bd[0] - bd[2]))
             val px = if (centreL) g!! + (bw - g - d!! - w) / 2 + bd[3] else if (g != null) g + m[3] + bd[3] else if (d != null) bw - d - w - m[1] + bd[3] else seule.first
             val py = if (centreH) haut!! + (bh - haut - bas!! - h) / 2 + bd[0] else if (haut != null) haut + m[0] + bd[0] else if (bas != null) bh - bas - h - m[2] + bd[0] else seule.second
