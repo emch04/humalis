@@ -1859,7 +1859,7 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       case 'ondeMicro':
-        this.app.avertir(noeud.ligne, `« onde du micro » n'est pas encore dessinée sur la cible Android : elle est ignorée.`);
+        e.ligne(`OndeDuMicroHumalis(${m ? `Modifier${m}` : ''})`);
         return;
       case 'selecteurLangue':
         if (!this.app.langues) return;

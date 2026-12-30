@@ -1280,8 +1280,7 @@ export class GenerateurBloc implements HoteActions {
         code = 'UI.Chargement()';
         break;
       case 'ondeMicro':
-        this.avertir(`« onde du micro » n'est pas encore dessinée sur la cible Windows : elle est ignorée.`, n.ligne);
-        return 'UI.Pile()';
+        return 'new OndeDuMicro()';
       case 'selecteurLangue':
         return 'UI.SelecteurLangue()';
       case 'audio':

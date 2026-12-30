@@ -33,6 +33,10 @@ object EnregistrementHumalis {
         private set
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var finir: ((Boolean) -> Unit)? = null
+    private var ouvert: MediaRecorder? = null
+
+    /** « onde du micro » : la force de la voix, de 0 à 1 ; la crête d'Android, ramenée à une moyenne. */
+    fun niveau(): Double = try { (ouvert?.maxAmplitude ?: 0) / 32_767.0 * 0.4 } catch (_: IllegalStateException) { 0.0 }
 
     /** « arreter l'enregistrement » : le fichier est rendu à la phrase qui l'a commencé. */
     fun arreter() { finir?.invoke(true) }
@@ -52,6 +56,7 @@ object EnregistrementHumalis {
             if (!permis) return renoncer("L'accès au micro est refusé sur cet appareil.")
             val fichier = File(File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }, "audio-" + UUID.randomUUID() + ".m4a")
             val micro = ouvrir(fichier) ?: return renoncer("Le micro n'a pas pu être ouvert.")
+            ouvert = micro
             return attendre(micro, fichier)
         } finally {
             finir = null
@@ -98,6 +103,7 @@ object EnregistrementHumalis {
         fun terminer(garder: Boolean, panne: Boolean = false) = portee.launch(Dispatchers.Main.immediate) {
             if (fini) return@launch
             fini = true
+            ouvert = null
             if (panne) Messages.afficher("L'enregistrement a échoué.", "erreur")
             cycle?.removeObserver(derriere)
             // Arrêté tout de suite après le départ, le système n'a rien écrit et le dit par une erreur.

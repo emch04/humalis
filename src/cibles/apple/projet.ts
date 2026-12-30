@@ -112,6 +112,7 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { confidentialite, type DonneeRecueillie, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
+import { ondeMicroSwift } from '../commun/onde-micro-natif.js';
 import { dicteeSwift, usageDeLaDictee } from './dictee.js';
 import { PAQUET_WHISPER_APPLE, USAGE_RECONNAISSANCE, paquetWhisperApple, paroleSwift, utiliseParoleApple } from './parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
@@ -1884,6 +1885,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   // « dicter dans champ "Message" ».
   const avecDictee = /\bDicteeHumalis\b|\bdicteePossibleHumalis\(/.test(pagesCode);
   if (avecDictee) ecrire('Humalis/Dictee.swift', dicteeSwift(application, /\bEnregistrementHumalis\b/.test(pagesCode)));
+  if (/\bOndeDuMicroHumalis\(/.test(pagesCode)) ecrire('Humalis/OndeDuMicro.swift', ondeMicroSwift({ enregistrement: /\bEnregistrementHumalis\b/.test(pagesCode), dictee: avecDictee }));
   if (sonsSuivis) ecrire('Humalis/Sons.swift', SONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);

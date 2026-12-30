@@ -29,6 +29,20 @@ import Observation
 import UIKit
 #endif
 
+/** « onde du micro » : la force de la voix dictée. Le son arrive sur un autre fil que l'écran. */
+enum NiveauDeDicteeHumalis {
+    private static let verrou = NSLock()
+    nonisolated(unsafe) private static var dernier = 0.0
+    static func lire() -> Double { verrou.withLock { dernier } }
+    static func entendre(_ son: AVAudioPCMBuffer) {
+        guard let sons = son.floatChannelData?[0], son.frameLength > 0 else { return }
+        var somme: Float = 0
+        for i in 0..<Int(son.frameLength) { somme += sons[i] * sons[i] }
+        let force = Double((somme / Float(son.frameLength)).squareRoot())
+        verrou.withLock { dernier = force }
+    }
+}
+
 /** Le texte d'une dictée, posé après ce qui est écrit : « texte » est ce qui est entendu de la phrase en cours. */
 @MainActor struct TexteDicteHumalis {
     let lire: () -> String
@@ -86,6 +100,7 @@ nonisolated final class MicroDicteeHumalis: @unchecked Sendable {
         guard entree.sampleRate > 0, entree.channelCount > 0 else { throw ErreurHumalis.refus(${s(M.sansMicro)}) }
         let convertisseur = format.flatMap { $0 == entree ? nil : AVAudioConverter(from: entree, to: $0) }
         moteur.inputNode.installTap(onBus: 0, bufferSize: 4096, format: entree) { morceau, _ in
+            NiveauDeDicteeHumalis.entendre(morceau)
             guard let format, let convertisseur else { return recevoir(morceau) }
             let place = AVAudioFrameCount((Double(morceau.frameLength) * format.sampleRate / entree.sampleRate).rounded(.up)) + 32
             guard let sortie = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: place) else { return }

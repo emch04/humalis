@@ -34,9 +34,9 @@ export function seExcluent(x1: Test, x2: Test): boolean {
   return JSON.stringify(a.gauche) === JSON.stringify(b.gauche);
 }
 
-/** Vrai quand ces conditions donnent plus de seize styles pour un seul élément, sans compter les cas impossibles. */
-export function tropDeStyles(si: Test[]): boolean {
-  let reste = 16;
+/** Vrai quand ces conditions donnent plus de styles que « limite » pour un seul élément, sans compter les cas impossibles : six conditions libres. */
+export function tropDeStyles(si: Test[], limite = 64): boolean {
+  let reste = limite;
   const compter = (i: number, vraies: Test[]): void => {
     if (reste < 0) return;
     if (i === si.length) { reste--; return; }
@@ -50,6 +50,6 @@ export function tropDeStyles(si: Test[]): boolean {
   return reste < 0;
 }
 
-/** Trop de conditions libres : plus de seize styles, pour un seul élément. */
+/** Trop de conditions libres : plus de soixante-quatre styles, pour un seul élément. */
 export const refusStyleConditionnel = (classes: string[]) =>
-  `« avec style "${classes.join(' ')}" si … » : quatre conditions au plus sur un même élément (davantage si une seule peut être vraie : « mode est egal a "a" », « mode est egal a "b" »…). Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : ».`;
+  `« avec style "${classes.join(' ')}" si … » : six conditions au plus sur un même élément (davantage si une seule peut être vraie : « mode est egal a "a" », « mode est egal a "b" »…). Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : ».`;

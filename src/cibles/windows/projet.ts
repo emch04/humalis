@@ -106,6 +106,7 @@ import { GEOMETRIE_GRAPHIQUE_CS, GRAPHIQUE_DESSINE_CS } from './bibliotheque/gra
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
+import { ondeMicroCs } from '../commun/onde-micro-natif.js';
 import { dicteeCs, MOTEUR_DICTEE_CS } from './bibliotheque/dictee.js';
 import { COLLAGE_CS } from './bibliotheque/collage.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
@@ -999,6 +1000,7 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
     fichiers.set('Humalis/Dictee.cs', dicteeCs(application));
     fichiers.set('Humalis/MoteurDictee.cs', MOTEUR_DICTEE_CS);
   }
+  if (/\bnew OndeDuMicro\(/.test(codePages)) fichiers.set('Humalis/OndeDuMicro.cs', ondeMicroCs({ enregistrement: sansFenetre, dictee: avecDictee }));
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);

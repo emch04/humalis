@@ -74,6 +74,7 @@ import { DIRECT_KT, ENVOIS_KT, fondKotlin } from './temps-reel.js';
 import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js';
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
+import { ondeMicroKotlin } from '../commun/onde-micro-natif.js';
 import { dicteeKotlin, MOTEUR_DICTEE_KT } from './dictee.js';
 import { ENREGISTREMENT_KT } from './enregistrement.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
@@ -1776,6 +1777,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     ecrireCode('Dictee.kt', kotlin(paquet, dicteeKotlin(application)));
     ecrireCode('MoteurDictee.kt', kotlin(paquet, MOTEUR_DICTEE_KT));
   }
+  if (/\bOndeDuMicroHumalis\(/.test(codePages)) ecrireCode('OndeDuMicro.kt', kotlin(paquet, ondeMicroKotlin({ enregistrement: sansFenetre, dictee: avecDictee })));
   // La réécoute avant validation emploie les lecteurs de l'application.
   // Captures.kt contient toujours l'écran du micro, qui fait réécouter le son : recadrer ou scanner demande aussi Lecteurs.kt.
   if (avecCaptures) medias.lecteurs = true;

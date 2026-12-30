@@ -1623,7 +1623,7 @@ export class GenerateurPage implements HotePage {
    */
   private direAlluresOrdinaire(noeud: NoeudVue): void {
     if (['condition', 'repetition', 'locale', 'composant', 'marqueur', 'sousPage'].includes(noeud.type)) return;
-    if (noeud.type === 'element' && noeud.genre === 'champ') return;
+    if (noeud.type === 'element' && noeud.genre === 'champ' || noeud.type === 'widget' && noeud.genre === 'ondeMicro') return;
     if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options' || noeud.natif?.genre === 'glisser')) return;
     const sorte = 'genre' in noeud && typeof noeud.genre === 'string' ? `${noeud.type} ${noeud.genre}` : noeud.type;
     const nom = noeud.type === 'bloc' ? `le bloc « ${noeud.genre} »` : noeud.type === 'element' || noeud.type === 'widget' ? `« ${noeud.genre} »` : `« ${noeud.type} »`;
@@ -2698,8 +2698,8 @@ export class GenerateurPage implements HotePage {
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'ondeMicro':
-        this.app.avertir(noeud.ligne, `« onde du micro » n'est pas encore dessinée sur la cible Apple : elle est ignorée.`);
-        e.ligne('EmptyView()');
+        e.ligne('OndeDuMicroHumalis()');
+        this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'selecteurLangue':
         e.ligne('SelecteurLangueHumalis()');

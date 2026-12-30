@@ -2345,13 +2345,13 @@ export class CssExact {
         if (!dansUneBoucle || !litLaLigne) ailleurs.push(c);
       }
     }
-    // Au-delà de quatre conditions, celles du programme d'abord, puis la largeur d'un bloc (la mise en page), puis le survol et le focus.
+    // Au-delà de six conditions, celles du programme d'abord, puis la largeur d'un bloc (la mise en page), puis le survol et le focus.
     const place = (c: ClassesSi): number => { const etat = enEtat(c.si); return !etat ? 0 : etat.etat === 'largeur' ? 1 : 2; };
     const lues = [...siennes, ...plusHaut, ...ailleurs].sort((x, y) => place(x) - place(y));
-    // Seize styles au plus : quatre conditions libres, davantage quand elles s'excluent (« mode est egal a "a" », « … a "b" »).
+    // Six conditions libres au plus, davantage quand elles s'excluent (« mode est egal a "a" », « … a "b" ») ; le survol et le focus ne s'ajoutent que tant que les styles restent peu nombreux.
     const gardees: ClassesSi[] = [];
-    for (const c of lues) if (gardees.length < 7 && !tropDeStyles([...gardees, c].map((x) => x.si))) gardees.push(c);
-    if (gardees.length < lues.length) this.noter('avec style … si …', 'plus de quatre conditions de style touchent le même élément : au-delà de quatre, elles ne changent pas son style');
+    for (const c of lues) if (gardees.length < 9 && !tropDeStyles([...gardees, c].map((x) => x.si), place(c) ? 16 : 64)) gardees.push(c);
+    if (gardees.length < lues.length) this.noter('avec style … si …', 'trop de conditions de style touchent le même élément : au-delà de six, elles ne changent pas son style');
     return gardees;
   }
 

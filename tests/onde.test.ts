@@ -1,3 +1,9 @@
+import { avecSwift } from './aide-serveur-natif.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { ONDE_JS } from '../src/cibles/commun/onde-web.js';
@@ -55,16 +61,50 @@ describe('le code produit pour le web', () => {
   });
 });
 
-describe('les cibles natives, en attendant leur dessin', () => {
+const PROGRAMME_MICRO = `utiliser style "./e.css"
+
+page "message" en pleine fenetre dessinee pour 900 par 700 :
+    titre "Message"
+    variable note = rien
+    champ texte "Texte"
+    onde du micro
+    bouton "Parler"
+    bouton "Dicter"
+    quand l'utilisateur clique sur "Parler" :
+        enregistrer audio dans note sans fenetre
+    quand l'utilisateur clique sur "Dicter" :
+        dicter dans champ "Texte" sinon en ligne
+`;
+
+describe('les cibles natives', () => {
   const produire = { apple: genererProjetApple, android: genererProjetAndroid, windows: genererProjetWindows };
-  it.each(['apple', 'android', 'windows'] as const)('%s : compile, jette l’enregistrement, et dit ce qui n’est pas dessiné', (cible) => {
+  it.each(['apple', 'android', 'windows'] as const)('%s : l’onde du micro est dessinée, l’enregistrement se jette, et « avec onde » dit qu’il ne l’est pas encore', (cible) => {
     const { fichiers, diagnostics } = produire[cible](compiler(PROGRAMME).application!, { nom: 'Essai', source: 'a.humalis' } as never);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const avertis = diagnostics.filter((d) => d.gravite === 'avertissement').map((d) => d.message).join();
-    expect(avertis).toContain('« onde du micro »');
+    expect(avertis).not.toContain('« onde du micro »');
     expect(avertis).toContain('« avec onde »');
+    expect([...fichiers.values()].join('\n')).toMatch(cible === 'windows' ? /new OndeDuMicro\(\)/ : /\bOndeDuMicroHumalis\(\)/);
     expect([...fichiers.values()].join('\n')).toMatch(cible === 'windows' ? /EnregistrementSansFenetre\.Annuler\(\)/ : /EnregistrementHumalis(?:\.commun)?\.jeter\(\)/);
   });
+});
+
+describe('l’onde du micro avec l’enregistrement et la dictée, dans une page dessinée', () => {
+  const source = PROGRAMME_MICRO;
+  const produit = (faire: typeof genererProjetApple) => {
+    const { application, diagnostics } = compiler(source);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    return faire(application!, { nom: 'Essai', source: 'a.humalis', identifiant: 'fr.essai.a', fichiersStyle: new Map([['./e.css', '.a{color:#111}']]) } as never).fichiers as Map<string, unknown>;
+  };
+  it.skipIf(manqueCompose() !== null)('Android se compile', () => { expect(compilerCompose(produit(genererProjetAndroid as never))).toEqual([]); }, 600_000);
+  it.skipIf(!avecSwift)('Mac se compile', () => {
+    const d = mkdtempSync(join(tmpdir(), 'humalis-onde-'));
+    try {
+      const f = [...produit(genererProjetApple)].filter(([n, t]) => /\/(Humalis|Pages)\/\w+\.swift$/.test(n) && typeof t === 'string').map(([n, t]) => { const c = join(d, n.split('/').pop()!); writeFileSync(c, String(t)); return c; });
+      const r = spawnSync('swiftc', ['-typecheck', '-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...f], { encoding: 'utf8', timeout: 300_000 });
+      expect(r.stderr.split('\n').filter((l) => /error:/.test(l))).toEqual([]);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 400_000);
 });
 
 describe('le lecteur et l’onde, en marche', () => {

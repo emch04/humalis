@@ -12327,7 +12327,7 @@ page "message" :
   changes the page meanwhile. One recording at a time, ten minutes at most.
 - `annuler l'enregistrement` (cancel the recording) throws it all away: the variable does not change, nothing is kept or sent.
 - `onde du micro` (wave of the mic) draws the voice during the recording or the dictation, with the time passing. Otherwise
-  it takes no room. It is drawn on the web and desktop; the other targets ignore it, with a warning.
+  it takes no room. It is drawn on every target.
 - Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused.
   Leaving the page throws the recording away and turns the mic off.
 - The mic only opens on a gesture from the person: never when the page opens, nor from a timer.

@@ -282,6 +282,9 @@ private suspend fun langueInstallee(reconnaisseur: SpeechRecognizer, langue: Str
 }
 
 /** « decoupe » : l'application lit le micro et donne le son, en une seule session. Sinon le système écoute, phrase après phrase. */
+/** « onde du micro » : la force de la voix dictée, de 0 à 1. */
+object NiveauDeDictee { @Volatile var niveau = 0.0 }
+
 private class MoteurDuSystemeHumalis(private val reconnaisseur: SpeechRecognizer, private val langue: String, private val decoupe: Boolean) : MoteurDicteeHumalis {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var surTexte: (String, Boolean) -> Unit = { _, _ -> }
@@ -357,7 +360,8 @@ private class MoteurDuSystemeHumalis(private val reconnaisseur: SpeechRecognizer
     private val ecoute = object : RecognitionListener {
         override fun onReadyForSpeech(p: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(v: Float) {}
+        // En décibels, de -2 (silence) à 10 (voix forte).
+        override fun onRmsChanged(v: Float) { NiveauDeDictee.niveau = ((v + 2) / 12.0).coerceIn(0.0, 1.0).let { it * it * 0.3 } }
         override fun onBufferReceived(b: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(t: Int, p: Bundle?) {}

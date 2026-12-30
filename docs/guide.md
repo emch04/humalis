@@ -12357,7 +12357,7 @@ page "message" :
   change la page pendant ce temps. Un seul enregistrement à la fois, dix minutes au plus.
 - `annuler l'enregistrement` jette tout : la variable ne change pas, rien n'est gardé ni envoyé.
 - `onde du micro` dessine la voix pendant l'enregistrement ou la dictée, avec le temps qui passe. Le reste du temps, elle
-  ne prend aucune place. Elle est dessinée sur le web et le bureau ; les autres cibles l'ignorent, avec un avertissement.
+  ne prend aucune place. Elle est dessinée sur toutes les cibles.
 - Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé.
   Quitter la page jette l'enregistrement et éteint le micro.
 - Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie.

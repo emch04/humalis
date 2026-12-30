@@ -25,6 +25,13 @@ import UIKit
     @ObservationIgnored private var minuterie: Task<Void, Never>?
     @ObservationIgnored private var ecoutes: [NSObjectProtocol] = []
 
+    /** « onde du micro » : la force de la voix, de 0 à 1. */
+    var niveau: Double {
+        guard let enregistreur else { return 0 }
+        enregistreur.updateMeters()
+        return pow(10, Double(enregistreur.averagePower(forChannel: 0)) / 20)
+    }
+
     /** « arreter l'enregistrement » : le fichier est rendu à la phrase qui l'a commencé. */
     func arreter() { finir(garder: true) }
     /** La page (ou le composant) qui enregistre se ferme : rien n'est gardé, le micro s'éteint. */
@@ -53,6 +60,7 @@ import UIKit
             return renoncer("Le micro n'a pas pu être ouvert.")
         }
         nouveau.delegate = self
+        nouveau.isMeteringEnabled = true
         guard nouveau.record() else {
             #if os(iOS)
             Self.rendreSession()
