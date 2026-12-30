@@ -3313,8 +3313,9 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                 ScrollView {
                     BoiteHumalis(boiteSeuleHumalis(boite)) {
                         BoiteHumalis(styles["contenu"] ?? .racine) {
-                            Text(verbatim: titre).modifier(StyleTexteHumalis(styles["titre"] ?? .racine)).accessibilityAddTraits(.isHeader).itemHumalis(styles["titre"] ?? .racine)
-                            if let description { Text(verbatim: description).modifier(StyleTexteHumalis(styles["description"] ?? .racine)).itemHumalis(styles["description"] ?? .racine) }
+                            // Dans sa boîte : un titre que le CSS cache (un point de côté, « opacity: 0 ») reste lu par VoiceOver sans rien laisser voir.
+                            BoiteHumalis(styles["titre"] ?? .racine) { Text(verbatim: titre).modifier(StyleTexteHumalis(styles["titre"] ?? .racine)).accessibilityAddTraits(.isHeader) }.itemHumalis(styles["titre"] ?? .racine)
+                            if let description { BoiteHumalis(styles["description"] ?? .racine) { Text(verbatim: description).modifier(StyleTexteHumalis(styles["description"] ?? .racine)) }.itemHumalis(styles["description"] ?? .racine) }
                             contenu()
                             if !obligatoire {
                                 Button { ouverte = false } label: { BoiteHumalis(styles["fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(styles["fermer"] ?? .racine)) } }

@@ -64,6 +64,8 @@ nonisolated(unsafe) var menu = CGRect.zero
 func style(_ j: String) -> StyleHumalis { StyleHumalis.lire(j) }
 let bouton = style("{\\"d\\":\\"block\\",\\"la\\":{\\"p\\":40},\\"ha\\":{\\"p\\":30},\\"nx\\":\\"--plus\\"}")
 let boite = style("{\\"d\\":\\"block\\",\\"ab\\":true,\\"fx\\":true,\\"la\\":{\\"p\\":200},\\"xa\\":\\"--plus\\",\\"xc\\":[null,null,0,0],\\"bo\\":{\\"p\\":10},\\"le\\":{\\"p\\":0}}")
+// Un titre gardé pour VoiceOver seul : aucun de ses points (rouges) ne se voit.
+let cache = style("{\\"d\\":\\"block\\",\\"ma\\":[{\\"p\\":0},{\\"p\\":0},{\\"p\\":19.92},{\\"p\\":0}],\\"pa\\":[0,0,0,0],\\"ab\\":true,\\"la\\":{\\"p\\":1},\\"ha\\":{\\"p\\":1},\\"lm\\":{\\"p\\":0},\\"hm\\":{\\"p\\":0},\\"oh\\":true,\\"op\\":0,\\"t\\":24,\\"g\\":700,\\"c\\":[1,0,0,1],\\"li\\":1.5}")
 let contenu = style("{\\"d\\":\\"block\\",\\"ha\\":{\\"p\\":100}}")
 struct Vue: View {
     @ObservedObject var etat: Etat
@@ -71,7 +73,7 @@ struct Vue: View {
         ZStack(alignment: .topLeading) {
             Color.white
             if etat.la { BoiteHumalis(bouton) { EmptyView() }.itemHumalis(bouton).modifier(AncreDuCssHumalis(bouton)).offset(x: etat.x, y: etat.y) }
-            FenetreDessineeHumalis(ouverte: .constant(true), titre: "Pièces", obligatoire: true, boite: boite, styles: ["contenu": contenu, "titre": .absent]) {
+            FenetreDessineeHumalis(ouverte: .constant(true), titre: "Joindre", obligatoire: true, boite: boite, styles: ["contenu": contenu, "titre": cache]) {
                 Color.clear.frame(width: 200, height: 100).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menu = $0 }
             }
         }
@@ -88,12 +90,18 @@ MainActor.assumeIsolated {
         for _ in 0..<30 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)); f.contentView!.layoutSubtreeIfNeeded() }
         print(quoi, Int(menu.minX.rounded()), Int(menu.maxY.rounded()))
     }
-    dire("ouvert"); etat.x = 210; etat.y = 300; dire("déplacé"); etat.la = false; dire("parti")
+    dire("ouvert")
+    let v = f.contentView!, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+    v.cacheDisplay(in: v.bounds, to: r)
+    var rouges = 0
+    for y in 0..<r.pixelsHigh { for x in 0..<r.pixelsWide { if let c = r.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.2, c.redComponent > c.greenComponent + 0.15 { rouges += 1 } } }
+    print("titre", rouges)
+    etat.x = 210; etat.y = 300; dire("déplacé"); etat.la = false; dire("parti")
 }
 `);
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
-      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouvert 60 390', 'déplacé 210 290', 'parti 250 300']);
+      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouvert 60 390', 'titre 0', 'déplacé 210 290', 'parti 250 300']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 });
