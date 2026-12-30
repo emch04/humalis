@@ -365,14 +365,17 @@ private val REFUS_DES_FAMILLES = mapOf("images" to "une image", "audio" to "un s
 
 private fun ecrireTaille(octets: Double) = formaterTaille(octets, if (octets >= 1048576) "Mo" else "Ko")
 
-/** Refuse toute adresse file:// ou content:// pointant vers un fournisseur interne de l'application (ou encodé en %XX / inconnu). */
+/**
+ * Refuse toute adresse file:// ou content:// pointant vers un fournisseur interne de l'application, même écrit en %XX. Un
+ * fournisseur que le système ne montre pas est celui d'une autre application : une application voit toujours les siens.
+ */
 private fun adresseExterneSure(contexte: Context, adresse: Uri): Boolean {
     if (!adresse.scheme.equals("content", ignoreCase = true)) return false
     val brute = adresse.encodedAuthority?.takeIf { it.isNotEmpty() && !it.contains('%') } ?: return false
     val autorite = adresse.authority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() && it == brute.substringAfterLast('@') } ?: return false
     @Suppress("DEPRECATION")
     val fournisseur = try { contexte.packageManager.resolveContentProvider(autorite, 0) } catch (_: Exception) { null }
-    return fournisseur != null && fournisseur.packageName != contexte.packageName
+    return autorite != contexte.packageName && !autorite.startsWith(contexte.packageName + ".") && fournisseur?.packageName != contexte.packageName
 }
 
 /** Un fichier choisi, copié dans l'application : ce que la page peut lire (nom, taille, type, apercu). */

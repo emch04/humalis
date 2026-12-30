@@ -87,15 +87,13 @@ export function constructionApp(identifiant: string, nomAffiche: string, avec: {
   // whisper.cpp, la vision OpenCV 5.1.0, HiGHS et SymEngine : téléphones (arm64) et émulateurs (x86_64).
   const abisNatif = natifJeu || avec.whisper || avec.vision || avec.optim || avec.symbolique ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
   const idKt = JSON.stringify(identifiant).replace(/\$/g, '\\$');
+  // Android écrit lui-même le XML de « resValue » et y échappe « & » et « < » : le faire ici aussi donnerait « Tom &amp; Jerry » sur le téléphone.
   const ressourceNomAffiche = nomAffiche
     .replace(/[\x00-\x1f\x7f]/g, ' ')
     .replace(/\\/g, '\\\\')
     .replace(/'/g, "\\'")
     .replace(/"/g, '\\"')
-    .replace(/^([@?])/, '\\$1')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/^([@?])/, '\\$1');
   const nomAfficheKt = JSON.stringify(ressourceNomAffiche).replace(/\$/g, '\\$');
   return `// Produit par Humalis.
 ${IMPORTS_STRATE}

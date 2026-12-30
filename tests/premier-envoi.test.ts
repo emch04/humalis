@@ -31,7 +31,7 @@ function extraire(code: string, debut: RegExp): string {
   const de = lignes.findIndex((l) => debut.test(l));
   expect(de, String(debut)).toBeGreaterThanOrEqual(0);
   const retrait = /^ */.exec(lignes[de]!)![0];
-  const a = lignes[de]!.trimEnd().endsWith('{') ? lignes.findIndex((l, i) => i > de && l === `${retrait}}`) : de;
+  const a = lignes[de]!.trimEnd().endsWith('{') ? lignes.findIndex((l, i) => i > de && (l === `${retrait}}` || l === `${retrait}};`)) : de;
   return lignes.slice(de, a + 1).join('\n');
 }
 

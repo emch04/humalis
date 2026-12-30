@@ -317,7 +317,7 @@ fun adresseRecueSure(contexte: Context, adresse: Uri): Boolean {
     val autorite = adresse.authority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() && it == brute.substringAfterLast('@') } ?: return false
     @Suppress("DEPRECATION")
     val fournisseur = try { contexte.packageManager.resolveContentProvider(autorite, 0) } catch (e: Exception) { null }
-    return fournisseur != null && fournisseur?.packageName != contexte.packageName
+    return autorite != contexte.packageName && !autorite.startsWith(contexte.packageName + ".") && fournisseur?.packageName != contexte.packageName
 }
 
 /** Un fichier reçu d'une autre application : copié dans l'application, car la permission de le lire ne dure pas. */

@@ -77,15 +77,17 @@ describe('C20 — Sorties XML, plist, .xcscheme, .pbxproj, ressources Android et
       if (chemin.endsWith('.xml')) verifierXmlStrict(contenu, chemin);
     }
 
-    // La valeur écrite dans resValue("string", "app_name", "...") est injectée par AGP dans gradleResValues.xml (<string>…</string>).
+    // La valeur écrite dans resValue("string", "app_name", "...") part dans gradleResValues.xml, où AGP échappe lui-même « & » et « < » :
+    // l'échapper ici aussi afficherait « Tom &amp; Jerry » sous l'icône.
     const gradle = constructionApp('local.humalis.essai', "@string/secret & <Atelier> 'test'");
     const m = /resValue\("string", "app_name", ("(?:[^"\\]|\\.)*")\)/.exec(gradle);
     expect(m).not.toBeNull();
     const valeurJava = JSON.parse(m![1]!.replace(/\\\$/g, '$')) as string;
-    const gradleResValuesXml = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name" translatable="false">${valeurJava}</string>\n</resources>\n`;
+    const gradleResValuesXml = `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name" translatable="false">${valeurJava.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</string>\n</resources>\n`;
     verifierXmlStrict(gradleResValuesXml, 'gradleResValues.xml');
     expect(valeurJava.startsWith('\\@')).toBe(true);
     expect(valeurJava).toContain("\\'");
+    expect(valeurJava).toContain(' & <Atelier> ');
 
     const fb = firebaseXml({
       application: '1:123:android:abc',

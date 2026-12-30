@@ -276,7 +276,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
         devDependencies: { electron: VERSIONS_DESKTOP.electron, 'electron-builder': VERSIONS_DESKTOP.electronBuilder, typescript: VERSIONS.typescript, vite: VERSIONS.vite },
         // electron-builder tire encore tar 7 (extraction d'archives : liens qui sortent du dossier, en-têtes PAX forgés)
         // et minimatch 9 et 10 (motifs qui explosent) : des versions sans faille connue, l'empaquetage vérifié avec elles.
-        overrides: { tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10' },
+        overrides: { tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10', 'semver@>=7.0.0 <7.8.6': '^7.8.6' },
         build: {
           appId: `com.humalis.${slug}`,
           productName: options.nom,
@@ -776,7 +776,7 @@ ${o.captureAudio || o.captureVideo || o.reunion ? `    // Seules les captures d�
     session.defaultSession.setPermissionRequestHandler((_contenu, _permission, repondre) => repondre(false));
     session.defaultSession.setPermissionCheckHandler(() => false);`}
     protocol.handle(SCHEMA, servir);
-${o.secret ? '    ouvrirCoffre();\n' : ''}${o.icone ? '    ecouterLeNombreDeLIcone();\n' : ''}${o.cles ? `    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? '')${o.domainesCles.length > 0 ? `, [${o.domainesCles.map(chaine).join(', ')}]` : ''});\n` : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
+${o.secret ? '    ouvrirCoffre();\n' : ''}${o.icone ? '    ecouterLeNombreDeLIcone();\n' : ''}${o.cles ? `    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? '')${o.domainesCles.length > 0 ? `, [${o.domainesCles.map(chaine).join(', ')}, new URL(SERVEUR).hostname]` : ''});\n` : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
 ${f.demarrage ? '    preparerDemarrage();\n' : ''}${tray ? '    void poserLesIcones();\n' : ''}${menusLinux ? '    poserLesMenusLinux();\n' : ''}${discret ? `    // « avec discret » : lancée par le démarrage de l'ordinateur, elle attend dans la barre du système, sans fenêtre.
     if (lanceeAuDemarrage() && !${fichiers ? 'process.argv.some((a) => a.startsWith(\'--humalis-forme=\') || formeDuFichier(a) !== undefined)' : 'false'}) {
       if (process.platform === 'darwin') app.dock?.hide();

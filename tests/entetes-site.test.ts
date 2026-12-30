@@ -96,7 +96,7 @@ describe('une adresse venue d’une variable ne lance jamais de code', () => {
     const moteur = genererProjetMoteur(appli, { nom: 'e', source: 'e.humalis' }).get('src/humalis/moteur.js') as string;
     const statique = genererProjetStatique(appli, { nom: 'e', source: 'e.humalis' }).get('humalis/humalis.js') as string;
     for (const code of [moteur, statique]) {
-      expect(code).toContain("['javascript:', 'vbscript:', 'data:text/html']");
+      for (const refuse of ["'javascript:'", "'vbscript:'", "'data:"]) expect(code).toContain(refuse);
       expect(code).not.toContain('\u0000');
     }
   });

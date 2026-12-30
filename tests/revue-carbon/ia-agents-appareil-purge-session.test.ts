@@ -165,6 +165,7 @@ describe('Revue Carbon — persistance inter-comptes de la mémoire et du journa
     local.api.setItem('humalis:agents:journal', JSON.stringify([{ agent: 'coach', detail: 'Secret Alice' }]));
     local.api.setItem('humalis:agents:memoire:coach:alice', JSON.stringify([{ role: 'user', contenu: 'Secret Alice' }]));
 
+    let coupe = false;
     const ecouteurs = new Map<string, Set<(e: unknown) => void>>();
     const contexte = vm.createContext({
       console,
@@ -186,7 +187,13 @@ describe('Revue Carbon — persistance inter-comptes de la mémoire et du journa
       navigator: { onLine: true },
       setTimeout,
       clearTimeout,
-      createSessionClient: () => ({ request: async () => ({}) }),
+      createSessionClient: () => ({
+        call: async (_chemin: string, lancer: () => Promise<{ status: number }>) => {
+          const reponse = await lancer();
+          if (reponse.status === 401) throw Object.assign(new Error('401'), { status: 401 });
+          return reponse;
+        },
+      }),
       SessionExpiredError: class SessionExpiredError extends Error {},
       signal: (v: unknown) => ({ v }),
       nettoyer: () => {},
@@ -200,12 +207,15 @@ describe('Revue Carbon — persistance inter-comptes de la mémoire et du journa
         for (const fn of ecouteurs.get(ev.type) ?? []) fn(ev);
         return true;
       },
-      fetch: async () => ({
+      fetch: async () => {
+        if (coupe) throw new TypeError('fetch failed');
+        return {
         ok: false,
         status: 401,
         headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ error: { message: 'Non connecté' } }),
-      }),
+        };
+      },
     });
     (contexte as Record<string, unknown>).globalThis = contexte;
     (contexte as Record<string, unknown>).window = contexte;
@@ -216,6 +226,21 @@ describe('Revue Carbon — persistance inter-comptes de la mémoire et du journa
 
     const apresExpiration = [...local.map.keys()].filter((k) => k.startsWith('humalis:agents:'));
     expect(apresExpiration).toEqual([]);
+
+    // Un visiteur sans compte garde la sienne : un refus (401) ne lui prend rien.
+    local.api.setItem('humalis:agents:memoire:coach:appareil', '[{"role":"user","contenu":"visiteur"}]');
+    await (contexte.relireSession as () => Promise<void>)();
+    if (typeof contexte.finDeSession === 'function') (contexte.finDeSession as () => unknown)();
+    else (contexte.finirDonneesPrivees as () => void)();
+    expect(local.api.getItem('humalis:agents:memoire:coach:appareil')).toContain('visiteur');
+
+    // La page s'ouvre sans réseau : personne n'est sorti, la mémoire d'Alice reste.
+    local.api.setItem('humalis:agents:compte', 'alice');
+    local.api.setItem('humalis:agents:memoire:coach:alice', '[{"role":"user","contenu":"Alice hors ligne"}]');
+    coupe = true;
+    await (contexte.relireSession as () => Promise<void>)();
+    coupe = false;
+    expect(local.api.getItem('humalis:agents:memoire:coach:alice')).toContain('Alice hors ligne');
 
     // Même contrôle sur une déconnexion explicite depuis la page « accueil » :
     local.api.setItem('humalis:agents:compte', 'alice');

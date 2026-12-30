@@ -856,7 +856,9 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 }
 
 function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false, avecWllama = false, isolation = false): string {
-  const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
+  // L'écriture d'une expression par le moteur JavaScript lui-même : une adresse avec « \ » fermait l'expression, et sa
+  // suite devenait du code, exécuté à la construction du site.
+  const reecritures = adresses.map((r) => `  [${new RegExp(motifDeRoute(r.chemin))}, ${chaine(`${r.fichier}index.html`)}],`);
   const pluginWllama = avecWllama ? `
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

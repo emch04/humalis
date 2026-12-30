@@ -147,6 +147,24 @@ page "accueil" :
     expect(hrefEspace).toBe('#');
   });
 
+  it('un chemin garde ses « / », un numéro son « + », un courriel son « @ », et « https://{site} » son hôte', () => {
+    const href = (adresse: string, valeur: string): string => {
+      const c = compiler(`page "accueil" :\n    variable v = "x"\n    titre "A"\n    lien "L" vers "${adresse}"\n`);
+      const couche = genererProjetMoteur(c.application!, { nom: 'app', source: 'app.humalis' }).get('src/couches/accueil.js')!;
+      const expression = /attribut\(r\[\d+\], 'href', \(\) => ([^\n]+)\);/.exec(couche)![1]!;
+      return new Function('v', `return (${expression});`)({ v: valeur }) as string;
+    };
+    expect(href('tel:{v}', '+33612345678')).toBe('tel:+33612345678');
+    expect(href('mailto:{v}', 'a+b@exemple.fr')).toBe('mailto:a+b@exemple.fr');
+    expect(href('mailto:{v}', 'a@exemple.fr?bcc=b@x.fr')).toBe('mailto:a@exemple.fr%3Fbcc%3Db@x.fr');
+    expect(href('https://exemple.fr/{v}', 'docs/guide été')).toBe('https://exemple.fr/docs/guide%20%C3%A9t%C3%A9');
+    expect(href('https://exemple.fr/{v}', '//x.fr?a=1#b')).toBe('https://exemple.fr///x.fr%3Fa%3D1%23b');
+    expect(href('https://{v}', 'exemple.fr:8080/a?b=1')).toBe('https://exemple.fr:8080/a?b=1');
+    expect(href('https://{v}/contact', 'exemple.fr')).toBe('https://exemple.fr/contact');
+    expect(href('https://{v}.exemple.fr/', 'x.test/')).toBe('https://x.test%2F.exemple.fr/');
+    expect(href('https://exemple.fr/r?q={v}', 'a/b&c')).toBe('https://exemple.fr/r?q=a%2Fb%26c');
+  });
+
   it('adresseDangereuse, poser(), creer() et avatar filtrent javascript: et data: exécutables (data:image/svg+xml sur href, javascript: sur avatar)', async () => {
     // 1. HTML statique : data:image/svg+xml et data:application/xhtml+xml interdits sur href et src d'iframe, data:image/png permis sur src d'image
     expect(adresseDangereuse('href', 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')).toBe(true);

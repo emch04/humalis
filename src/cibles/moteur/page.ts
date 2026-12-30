@@ -335,17 +335,32 @@ export class GenerateurMoteur extends GenerateurPage {
     return `\`${chemin}${requete.length ? `?${requete.join('&')}` : ''}\``;
   }
 
-  /** Une adresse à trous (« https://wa.me/…?text={message} ») : dès qu'un préfixe est écrit, chaque valeur insérée est encodée. */
+  /**
+   * Une adresse à trous (« https://wa.me/…?text={message} ») : dès qu'un préfixe est écrit, chaque valeur insérée est
+   * encodée selon sa place, pour ne changer ni l'hôte ni la suite de l'adresse. Un chemin garde ses « / », un numéro
+   * ou un courriel son « + » et son « @ » ; « https://{site} » laisse la valeur donner l'hôte, telle quelle.
+   */
   private adresseEncodee(valeur: Valeur): string {
     if (valeur.type !== 'texte' || valeur.versions || valeur.parties.every((p) => 'texte' in p)) return expressionJs(valeur, this.contexte);
-    let prefixee = false;
-    const morceaux = valeur.parties.map((p) => {
+    let avant = '';
+    const morceaux = valeur.parties.map((p, i) => {
       if ('texte' in p) {
-        if (p.texte.trim() !== '') prefixee = true;
+        avant += p.texte;
         return p.texte.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${').replace(/\n/g, '%0A');
       }
       const lu = expressionJs({ type: 'texte', parties: [p] }, this.contexte);
-      return prefixee ? `\${encodeURIComponent(${lu})}` : `\${${lu}}`;
+      const debut = avant.trim();
+      avant += '…';
+      if (debut === '') return `\${${lu}}`;
+      const encode = `encodeURIComponent(${lu})`;
+      if (/[?#]/.test(debut)) return `\${${encode}}`;
+      if (/^[a-z][a-z0-9+.-]*:\/\/$/i.test(debut)) {
+        const suite = valeur.parties[i + 1];
+        return suite === undefined || ('texte' in suite && /^[/?#]/.test(suite.texte)) ? `\${${lu}}` : `\${${encode}}`;
+      }
+      if (/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+|…[^/]*|\/[^/]+)\//i.test(debut)) return `\${${encode}.replaceAll('%2F', '/')}`;
+      if (/^[a-z][a-z0-9+.-]*:(?!\/\/)/i.test(debut)) return `\${${encode}.replaceAll('%2B', '+').replaceAll('%40', '@')}`;
+      return `\${${encode}}`;
     });
     return `\`${morceaux.join('')}\``;
   }

@@ -118,7 +118,7 @@ function verifierProprietaireAgents(id) {
 let compteAgents = 'appareil';
 globalThis.addEventListener?.('humalis:session', (e) => {
   compteAgents = e?.detail === null || e?.detail === undefined ? 'appareil' : String(e.detail);
-  verifierProprietaireAgents(e?.detail);
+  if (!e?.sansReponse) verifierProprietaireAgents(e?.detail);
 });
 globalThis.addEventListener?.('humalis:fin-de-session', (e) => {
   if (!e?.detail || e.detail.partie) { compteAgents = 'appareil'; oublierAgentsAppareil(); }

@@ -1623,14 +1623,17 @@ internal fun adresseExterneSureHumalis(propre: String): String? {
             return null
         }
     }
-    val uri = try { java.net.URI(propre) } catch (_: Exception) { return null }
-    val schema = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
+    // Lue à la main : java.net.URI refuse des adresses courantes (« mon_site.exemple.fr », « été.fr », « ?q=a|b »).
+    val schema = propre.substringBefore(':', "").lowercase(java.util.Locale.ROOT)
     return when (schema) {
         "https", "http" -> {
-            if (uri.rawUserInfo != null || uri.host.isNullOrEmpty()) null else uri.toASCIIString()
+            val suite = propre.substring(schema.length + 1)
+            val autorite = suite.removePrefix("//").takeWhile { it != '/' && it != '?' && it != '#' }
+            // « \\ » vaut « / » pour un navigateur : l'hôte affiché ne serait pas l'hôte ouvert.
+            if (!suite.startsWith("//") || propre.contains('\\') || autorite.contains('@') || autorite.substringBeforeLast(':').isEmpty() || autorite.startsWith(":")) null else propre
         }
         "mailto" -> {
-            val specifique = uri.rawSchemeSpecificPart ?: return null
+            val specifique = propre.substring(schema.length + 1)
             val q = specifique.indexOf('?')
             if (q >= 0) {
                 val permis = setOf("to", "cc", "bcc", "subject", "body")
@@ -1645,8 +1648,7 @@ internal fun adresseExterneSureHumalis(propre: String): String? {
             propre
         }
         "tel" -> {
-            if (uri.rawFragment != null) return null
-            val specifique = uri.rawSchemeSpecificPart ?: return null
+            val specifique = propre.substring(schema.length + 1)
             if (specifique.contains('?') || specifique.contains('#')) return null
             val numero = try { java.net.URLDecoder.decode(specifique.replace("+", "%2B"), "UTF-8").replace(" ", "") } catch (_: Exception) { return null }
             if (!Regex("^\\+?[0-9][0-9\\-.()]{0,31}$").matches(numero)) null else "tel:" + numero
@@ -1663,7 +1665,7 @@ fun ouvrirExterne(adresse: String) {
     val lue = adresse.trim()
     val site = Configuration.ADRESSE_DU_SITE.ifEmpty { Configuration.SERVEUR.trimEnd('/') }
     val propre = if (lue.startsWith("/") && !lue.startsWith("//")) site + lue else lue
-    val sure = adresseExterneSureHumalis(propre) ?: return
+    val sure = adresseExterneSureHumalis(propre) ?: run { Messages.afficher("Ce lien ne peut pas s'ouvrir.", "erreur"); return }
     try {
         Appli.contexte.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sure)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: Exception) {
@@ -2332,10 +2334,11 @@ internal fun adressePaiementSureHumalis(url: String): Boolean {
             return false
         }
     }
-    val uri = try { java.net.URI(propre) } catch (_: Exception) { return false }
-    if (uri.rawUserInfo != null) return false
-    val schema = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return false
-    val hote = uri.host?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return false
+    val schema = propre.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
+    val autorite = propre.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' }
+    if (propre.contains('\\') || autorite.contains('@')) return false
+    val hote = (if (autorite.startsWith("[")) autorite.substringBefore(']') + "]" else autorite.substringBefore(':')).lowercase(java.util.Locale.ROOT)
+    if (hote.isEmpty()) return false
     if (schema == "https") return true
     return schema == "http" && hote in setOf("10.0.2.2", "localhost", "127.0.0.1", "::1", "[::1]")
 }

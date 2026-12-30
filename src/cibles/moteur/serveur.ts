@@ -177,7 +177,8 @@ function verifierProprietaireAgents(id) {
 function finirDonneesPrivees() {
   const partie = compteVu !== null;
   if (partie) { finsDeSession++; noterCompte(null); }
-  purgerAgentsAppareil();
+  // Un visiteur n'a rien à perdre à un refus : seule la mémoire laissée par un compte s'efface.
+  if (partie) purgerAgentsAppareil(); else verifierProprietaireAgents(null);
   globalThis.dispatchEvent?.(new CustomEvent('humalis:fin-de-session', { detail: { partie } }));
 }
 globalThis.addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });
@@ -916,20 +917,22 @@ async function avecPatience(demander, sansFin) {
 export async function relireSession({ doux = false, recue = false, sortie = false } = {}) {
   const ici = personne.v?.id ?? null, avant = ici ?? compteVu, connue = pret.v;
   derniereLecture = Date.now();
-  let lue = null;
+  let lue = null, sansReponse = false;
   if (!sortieEnAttente() || (!sortie && connexions === 0 && await finirLaSortie())) {
     try {
       const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
       const reponse = await (doux ? LIRE_SESSION : avecPatience(() => LIRE_SESSION, false));
       if (doux && reponse.status >= 500) return;
+      sansReponse = reponse.status >= 500;
       const corps = reponse.ok ? await reponse.json() : null;
       lue = corps?.data?.id !== undefined ? corps.data : null;
     } catch (erreur) {
       if (doux && erreur?.statut !== 401) return;
+      sansReponse = erreur?.statut !== 401;
       if (MESSAGE_EXPIRATION) dire(erreur.message, 'avertissement');
     }
     // La personne est sortie pendant la lecture : cette réponse parle de la session d'avant.
-    if (sortieEnAttente()) lue = null;
+    if (sortieEnAttente()) { lue = null; sansReponse = false; }
   }
   // La même personne : rien ne se redessine.
   if (!doux || JSON.stringify(lue) !== JSON.stringify(personne.v)) personne.v = lue;
@@ -937,9 +940,10 @@ export async function relireSession({ doux = false, recue = false, sortie = fals
   if (apres !== ici) oublierSessionLectures();
   // Un autre compte que celui d'avant, même avant un rechargement de la page : ce qui était à l'ancien s'efface.
   if (avant !== null && String(apres) !== String(avant)) finirDonneesPrivees();
-  verifierProprietaireAgents(apres);
+  // Le serveur n'a pas répondu (page ouverte hors ligne) : personne n'est sorti, la mémoire des agents sur l'appareil reste.
+  if (!sansReponse) verifierProprietaireAgents(apres);
   if (apres !== null) noterCompte(String(apres));
-  globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: apres }));
+  globalThis.dispatchEvent?.(Object.assign(new CustomEvent('humalis:session', { detail: apres }), { sansReponse }));
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
   if (connue && !recue && !sortie && apres !== ici) canalDeSession?.postMessage('compte');
@@ -1103,7 +1107,7 @@ async function payer(adresse, id, dansUnEssai = false) {
   const corps = await reponse.json().catch(() => null);
   if (!reponse.ok || typeof corps?.url !== 'string' || !corps.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai, reponse.status);
   const urlPaiement = corps.url.trim();
-  if (!/^https:\/\/[^/\s]|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(urlPaiement)) return refuser("L'adresse de paiement reçue n'est pas sûre.", dansUnEssai, 502);
+  if (!/^https:\/\/[^/\s]|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(urlPaiement)) return refuser("Le paiement n'a pas pu s'ouvrir.", dansUnEssai, 502);
   location.assign(urlPaiement);
   return true;
 }

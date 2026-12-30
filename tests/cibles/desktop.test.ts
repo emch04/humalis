@@ -50,7 +50,7 @@ describe('cible desktop — le projet Electron', () => {
     // en-têtes PAX forgés) et minimatch 9 et 10 (motifs qui explosent). L'empaquetage a été rejoué pour de vrai avec
     // ces versions forcées : « npm audit » ne trouve plus rien.
     const paquet = JSON.parse(fichiers.get('package.json')!);
-    expect(paquet.overrides).toEqual({ tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10' });
+    expect(paquet.overrides).toEqual({ tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10', 'semver@>=7.0.0 <7.8.6': '^7.8.6' });
   });
 
   it('lance le processus principal compilé', () => {

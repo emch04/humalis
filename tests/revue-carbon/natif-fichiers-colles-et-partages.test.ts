@@ -114,15 +114,17 @@ fun main() {
     val casInterne = adresseRecueSure(ctx, Uri.parse("content://local.humalis.coffrenotes.fichiers/humalis/secret.csv"))
     val casInterneEncode = adresseRecueSure(ctx, Uri.parse("content://local.humalis.coffrenotes.%66ichiers/humalis/secret.csv"))
     val casMultiUserInterne = adresseRecueSure(ctx, Uri.parse("content://0@local.humalis.coffrenotes.fichiers/humalis/secret.csv"))
-    val casInconnu = adresseRecueSure(ctx, Uri.parse("content://fournisseur.fantome/secret"))
+    // Un fournisseur que le système ne montre pas (Android 11) est celui d’une autre application ; un nom de l’application, jamais.
+    val casInvisible = adresseRecueSure(ctx, Uri.parse("content://com.autre.nuage.documents/document/1"))
+    val casInconnu = adresseRecueSure(ctx, Uri.parse("content://local.humalis.coffrenotes.fantome/secret"))
     val casExterne = adresseRecueSure(ctx, Uri.parse("content://com.android.providers.media.documents/document/image%3A42"))
 
-    println("RESULTAT|" + listOf(casFile, casInterne, casInterneEncode, casMultiUserInterne, casInconnu, casExterne).joinToString("|"))
+    println("RESULTAT|" + listOf(casFile, casInterne, casInterneEncode, casMultiUserInterne, casInconnu, casInvisible, casExterne).joinToString("|"))
 }
 `;
       writeFileSync(join(dir, 'Essai.kt'), essaiKt);
       const sortie = executerKotlinJvm(jvm, dir, ['Essai.kt'], 'EssaiKt').trim();
-      expect(sortie).toBe('RESULTAT|false|false|false|false|false|true');
+      expect(sortie).toBe('RESULTAT|false|false|false|false|false|true|true');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -68,6 +68,10 @@ describe('C13 — Protection du jeton Bearer dans ImageHumalis et RedirectionsSu
         res.end();
         return;
       }
+      if (req.url === '/logo-du-site.png') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Accueil</title>');
+        return;
+      }
       res.writeHead(404).end('absent');
     });
     await new Promise<void>((r) => serveurApi.listen(0, '127.0.0.1', () => r()));
@@ -143,6 +147,7 @@ enum Coffre {
     }
 }
 
+enum ErreurHumalis: Error { case refus(String) }
 ${codeReponseBornee}
 ${codeRedir}
 ${codeImage}
@@ -154,6 +159,8 @@ struct EssaiC13 {
         let privee = await chargerImageDistanteHumalis("/api/photos/1/fichier")
         // 2. Image du site vitrine absente de l'API (repli vers adresseDuSite, sans jeton).
         let vitrine = await chargerImageDistanteHumalis("/banniere-publique.png")
+        // 2 bis. Le serveur répond sa page d'accueil à toute adresse inconnue : l'image vient du site.
+        let logo = await chargerImageDistanteHumalis("/logo-du-site.png")
         // 3. Redirection 302 depuis l'API authentifiée vers un autre port du même hôte.
         let redirigee = await chargerImageDistanteHumalis("/api/photos/redirection-autre-port")
 
@@ -173,7 +180,7 @@ struct EssaiC13 {
         }
         let fuiteRedirHttps = (redirHttpsAutrePort?.value(forHTTPHeaderField: "Authorization") ?? "") != ""
 
-        print("OCTETS|\\(privee?.count ?? -1)|\\(vitrine?.count ?? -1)|\\(redirigee?.count ?? -1)|FUITE_HTTPS:\\(fuiteRedirHttps)")
+        print("OCTETS|\\(privee?.count ?? -1)|\\(vitrine?.count ?? -1)|\\(redirigee?.count ?? -1)|\\(logo?.count ?? -1)|FUITE_HTTPS:\\(fuiteRedirHttps)")
     }
 }
 `;
@@ -187,7 +194,7 @@ struct EssaiC13 {
       // Aucune requête reçue par serveurTiers ne doit jamais porter le jeton Bearer !
       expect(recusTiers.filter((r) => r.auth !== '')).toEqual([]);
       // Et l'image privée de l'API ainsi que la bannière publique ont bien été chargées, sans fuite HTTPS inter-ports.
-      expect(sortie).toBe(`OCTETS|${PNG_1X1.length}|${PNG_1X1.length}|${PNG_1X1.length}|FUITE_HTTPS:false`);
+      expect(sortie).toBe(`OCTETS|${PNG_1X1.length}|${PNG_1X1.length}|${PNG_1X1.length}|${PNG_1X1.length}|FUITE_HTTPS:false`);
       expect(recusApi.some((r) => r.url === '/api/photos/1/fichier' && r.auth === 'Bearer jeton-secret-alice')).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });

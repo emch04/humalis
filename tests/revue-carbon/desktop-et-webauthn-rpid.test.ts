@@ -94,7 +94,7 @@ export const ipcMain = { handle: (nom, f) => handlers.set(nom, f) };
 
     // Extraire la liste des domaines passée par principal.ts si présente :
     const mAppel = /ouvrirLesCles\(NOM,\s*\([^)]*\)\s*=>\s*dansLApplication\([^)]*\)(?:,\s*(\[[^\]]*\]))?\)/.exec(principalTs);
-    const domaines = mAppel?.[1] ? (JSON.parse(mAppel[1].replace(/'/g, '"')) as string[]) : undefined;
+    const domaines = mAppel?.[1] ? (JSON.parse(mAppel[1].replace(/'/g, '"').replace('new URL(SERVEUR).hostname', '"localhost"')) as string[]) : undefined;
     modCles.ouvrirLesCles('Atelier', () => true, domaines);
 
     const creer = simule.handlers.get('humalis:cles:creer') as (ev: unknown, o: unknown) => Promise<{ ok: boolean; raison?: string }>;
@@ -131,6 +131,11 @@ export const ipcMain = { handle: (nom, f) => handlers.set(nom, f) };
       user: { id: 'dTE', name: 'alice@atelier.example' },
     });
     expect(tldSeul.ok).toBe(false);
+
+    // Le serveur de développement, sur cet ordinateur : ses clés portent « localhost », même quand le site a son domaine.
+    if (process.platform === 'darwin') {
+      expect((await creer(ev, { challenge: 'AQIDBA', rp: { id: 'localhost', name: 'Atelier' }, user: { id: 'dTE', name: 'alice@atelier.example' } })).ok).toBe(true);
+    }
 
     // 4. Domaine exact ("api.atelier.example") et domaine parent multi-labels ("atelier.example") -> acceptés (sur darwin où le gardien simulé tourne).
     if (process.platform === 'darwin') {

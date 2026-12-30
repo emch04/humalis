@@ -911,7 +911,8 @@ func memeServeurPourJetonHumalis(_ cible: URL, _ serveur: String) -> Bool {
 }
 
 private final class SansRedirectionImageHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    static let session = URLSession(configuration: .ephemeral, delegate: SansRedirectionImageHumalis(), delegateQueue: nil)
+    // Le cache ordinaire du système : une image déjà vue s'affiche sans la redemander (le serveur marque ses images privées « no-store »).
+    static let session = URLSession(configuration: .default, delegate: SansRedirectionImageHumalis(), delegateQueue: nil)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
     }
@@ -943,6 +944,8 @@ func chargerImageDistanteHumalis(_ adresse: String) async -> Data? {
                 continue
             }
             guard (200..<300).contains(http.statusCode) else { return nil }
+            // Un serveur qui répond sa page d'accueil à toute adresse inconnue n'a pas cette image : elle se cherche sur le site.
+            if http.mimeType?.lowercased() == "text/html" { return nil }
             return donnees
         }
         return nil

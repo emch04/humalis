@@ -1095,6 +1095,8 @@ public static class CleAcces
         var autorises = new HashSet<string>(DomainesDuProgramme, StringComparer.Ordinal);
         if (Uri.TryCreate(Configuration.Serveur, UriKind.Absolute, out var srv) && srv.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) && srv.Host.Length > 0)
             autorises.Add(srv.Host.ToLowerInvariant());
+        // Pendant le développement, le serveur de cet ordinateur : ses clés portent « localhost ».
+        if (autorises.Count > 0 && srv is { IsLoopback: true }) autorises.Add("localhost");
         if (autorises.Count > 0 && !autorises.Any(h => h == r || (r != "localhost" && r.Contains('.') && h.EndsWith("." + r, StringComparison.Ordinal))))
             throw new RefusCleAcces("SecurityError", -1);
         return r;
