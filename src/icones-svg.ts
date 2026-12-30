@@ -1,3 +1,4 @@
+import { angleCss } from './cibles/commun/couleurs-css.js';
 import { arbreSvg, composer, decomposer, IDENTITE, lireAnimation, lireAttributs as lireAttributsSvg, lireCourbe as courbeSvg, lireFeuilleSvg, lireOrigine, lireTransformation, stylesCalcules, type Matrice, type NoeudSvg, type StyleSvg } from './svg-lecture.js';
 
 /**
@@ -19,6 +20,8 @@ export interface TraceIcone {
   op?: number;
   /** « filter: url(#flou) » d'un feGaussianBlur : l'écart du flou, en unités du dessin. */
   flou?: number;
+  /** « clip-path: url(#rond) », ou un « mask » fait de formes blanches : les tracés dans lesquels celui-ci se voit, l'un après l'autre. */
+  coupes?: { commandes: string; valeurs: number[] }[];
   /** La transformation CSS de départ d'un élément animé (autour de « anim.origine »). */
   echelle?: [number, number];
   rotation?: number;
@@ -260,22 +263,86 @@ function flousDe(racine: NoeudSvg): Map<string, number | undefined> {
 /** Ce qui ne se dessine pas : les définitions, et ce qui sert de modèle. */
 const HORS_DESSIN = new Set(['defs', 'style', 'title', 'desc', 'metadata', 'linearGradient', 'radialGradient', 'filter', 'clippath', 'mask', 'pattern', 'marker', 'symbol', 'lineargradient', 'radialgradient']);
 const FORMES = new Set(['path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect']);
-const PAS_REPRIS = new Set(['text', 'image', 'use', 'foreignobject', 'animate', 'animatetransform', 'animatemotion', 'set', 'switch']);
+const PAS_REPRIS = new Set(['text', 'image', 'foreignobject', 'animate', 'animatetransform', 'animatemotion', 'set', 'switch']);
 const r4 = (x: number) => Number(x.toFixed(4));
+
+/** Au plus tant d'éléments recopiés par <use>, et de copies dans des copies : un fichier piégé ne fait pas gonfler le dessin. */
+const COPIES_AU_PLUS = 5000, PROFONDEUR_DES_COPIES = 8;
+/** <use href="#forme" x="4" y="2"> : la forme nommée, recopiée à cette place, comme dans un navigateur. */
+function recopierLesUse(fichier: NoeudSvg): void {
+  const parId = new Map<string, NoeudSvg>();
+  const nommer = (n: NoeudSvg) => { const id = n.attrs.get('id'); if (id && !parId.has(id)) parId.set(id, n); n.enfants.forEach(nommer); };
+  nommer(fichier);
+  let copies = 0;
+  const copier = (n: NoeudSvg, parent: NoeudSvg): NoeudSvg => {
+    copies++;
+    const c: NoeudSvg = { ...n, attrs: new Map([...n.attrs].filter(([k]) => k !== 'id')), enfants: [], parent };
+    c.enfants = copies > COPIES_AU_PLUS ? [] : n.enfants.map((e) => copier(e, c));
+    return c;
+  };
+  const visiter = (n: NoeudSvg, profondeur: number, ouverts: ReadonlySet<NoeudSvg>) => {
+    for (const e of n.enfants) {
+      if (e.tag.toLowerCase() !== 'use') { visiter(e, profondeur, ouverts); continue; }
+      const cible = parId.get((e.attrs.get('href') ?? e.attrs.get('xlink:href') ?? '').replace(/^#/, ''));
+      if (!cible || ouverts.has(cible) || profondeur >= PROFONDEUR_DES_COPIES || copies > COPIES_AU_PLUS) continue;
+      const nombre = (k: string) => parseFloat(e.attrs.get(k) ?? '') || 0;
+      const symbole = ['symbol', 'svg'].includes(cible.tag.toLowerCase()), boite = symbole ? (cible.attrs.get('viewBox') ?? '').trim().split(/[\s,]+/).map(Number) : [];
+      const [l, h] = [nombre('width'), nombre('height')], echelle = symbole && l && h && boite[2] && boite[3] ? Math.min(l / boite[2], h / boite[3]) : 1;
+      const deplace = `translate(${nombre('x')} ${nombre('y')})${echelle !== 1 ? ` scale(${echelle})` : ''}`;
+      const attrs = new Map([...e.attrs].filter(([k]) => !['href', 'xlink:href', 'x', 'y', 'width', 'height'].includes(k)));
+      e.tag = 'g';
+      e.attrs = attrs;
+      // La place de la copie est dans un groupe à elle : la transformation écrite sur le <use> reste la sienne.
+      const place: NoeudSvg = { tag: 'g', attrs: new Map([['transform', deplace]]), enfants: [], parent: e };
+      e.enfants = [place];
+      const copie = copier(symbole ? { ...cible, tag: 'g' } : cible, place);
+      if (symbole) copie.attrs = new Map([...copie.attrs].filter(([k]) => !['viewBox', 'width', 'height', 'preserveAspectRatio'].includes(k)));
+      place.enfants = [copie];
+      visiter(place, profondeur + 1, new Set([...ouverts, cible]));
+    }
+  };
+  visiter(fichier, 0, new Set());
+}
 
 /** Les tracés d'un symbole dans une lecture (ordinaire, ou « réduire les animations »). */
 function tracesDe(symbole: NoeudSvg, styles: Map<NoeudSvg, StyleSvg>, boite: number[], fichier: NoeudSvg, feuille: ReturnType<typeof lireFeuilleSvg>, nonLus: Set<string>): TraceIcone[] {
   const { lineaires, radiaux } = degradesDe(fichier, styles);
   const flous = flousDe(fichier);
   const traces: TraceIcone[] = [];
-  const visiter = (n: NoeudSvg, m: Matrice, opacite: number, flou: number | undefined) => {
+  const definitions = new Map<string, NoeudSvg>();
+  const definir = (n: NoeudSvg) => { const id = n.attrs.get('id'); if (id && ['clippath', 'mask'].includes(n.tag.toLowerCase())) definitions.set(id, n); n.enfants.forEach(definir); };
+  definir(fichier);
+  /** Les formes d'un <clipPath> (ou d'un <mask> tout blanc) réunies en un tracé, à la place de l'élément coupé. */
+  const coupeDe = (valeur: string | undefined, m: Matrice, masque: boolean): { commandes: string; valeurs: number[] } | undefined => {
+    const id = /^url\(\s*["']?#([^)"'\s]+)["']?\s*\)$/.exec(valeur ?? '')?.[1], lu = id === undefined ? undefined : definitions.get(id);
+    const unites = lu?.attrs.get(masque ? 'maskContentUnits' : 'clipPathUnits');
+    if (!lu || unites === 'objectBoundingBox') return undefined;
+    let commandes = '', possible = true;
+    const valeurs: number[] = [];
+    const reunir = (n: NoeudSvg, m: Matrice) => {
+      const st = styles.get(n), t = lireTransformation(st?.get('transform'));
+      if (!st || !t) { possible = false; return; }
+      const ici = composer(m, t), d = cheminDe(n.tag.toLowerCase(), (cle) => n.attrs.get(cle));
+      if (n !== lu && !d && n.tag.toLowerCase() !== 'g') { possible = false; return; }
+      if (d) {
+        const blanc = couleurSvg(st.get('fill') ?? 'black');
+        if (masque && !(blanc && blanc.every((x) => x > 0.99) && Number(st.get('opacity') ?? 1) === 1 && (st.get('stroke') ?? 'none') === 'none')) { possible = false; return; }
+        const c = lireChemin(d);
+        commandes += c.commandes;
+        for (let i = 0; i + 1 < c.valeurs.length; i += 2) valeurs.push(...appliquer(ici, [c.valeurs[i]!, c.valeurs[i + 1]!]));
+      }
+      n.enfants.forEach((e) => reunir(e, ici));
+    };
+    reunir(lu, m);
+    return possible && commandes ? { commandes, valeurs } : undefined;
+  };
+  type Coupes = NonNullable<TraceIcone['coupes']>;
+  const visiter = (n: NoeudSvg, m: Matrice, opacite: number, flou: number | undefined, coupes: Coupes) => {
     const st = styles.get(n)!;
     if (st.get('display') === 'none') return;
     const tag = n.tag.toLowerCase();
     if (n !== symbole && HORS_DESSIN.has(tag)) return;
     if (PAS_REPRIS.has(tag)) { nonLus.add(`<${n.tag}>`); return; }
-    if (st.has('clip-path') && st.get('clip-path') !== 'none') nonLus.add('clip-path');
-    if (st.has('mask') && st.get('mask') !== 'none') nonLus.add('mask');
     // Son flou : un feGaussianBlur ; un autre filtre est nommé.
     const filtre = /^url\(\s*#([^)\s]+)\s*\)$/.exec(st.get('filter') ?? '')?.[1];
     let sonFlou = flou;
@@ -292,9 +359,16 @@ function tracesDe(symbole: NoeudSvg, styles: Map<NoeudSvg, StyleSvg>, boite: num
     const enCss = n.attrs.get('transform') !== st.get('transform');
     const locale = enCss ? autour(sienne ?? IDENTITE) : (sienne ?? IDENTITE);
     const mIci = animeLaForme ? m : composer(m, locale);
+    let siennes = coupes;
+    for (const genre of ['clip-path', 'mask'] as const) {
+      const v = st.get(genre);
+      if (v === undefined || v === 'none') continue;
+      const c = coupeDe(v, mIci, genre === 'mask');
+      if (c) siennes = [...siennes, c]; else nonLus.add(genre);
+    }
     const sonOpacite = Number(st.get('opacity') ?? 1);
     if (!FORMES.has(tag)) {
-      for (const e of n.enfants) visiter(e, mIci, opacite * (Number.isNaN(sonOpacite) ? 1 : sonOpacite), sonFlou);
+      for (const e of n.enfants) visiter(e, mIci, opacite * (Number.isNaN(sonOpacite) ? 1 : sonOpacite), sonFlou, siennes);
       return;
     }
     const d = cheminDe(tag, (cle) => n.attrs.get(cle));
@@ -331,6 +405,7 @@ function tracesDe(symbole: NoeudSvg, styles: Map<NoeudSvg, StyleSvg>, boite: num
     };
     const op = r4(opacite * (Number.isNaN(sonOpacite) ? 1 : sonOpacite));
     if (op !== 1) trace.op = op;
+    if (siennes.length) trace.coupes = siennes;
     if (sonFlou !== undefined && sonFlou > 0) trace.flou = r4(sonFlou * echelleTrait);
     if (anim && !images) nonLus.add(`animation « ${anim.nom} » (aucun @keyframes de ce nom)`);
     if (anim && images?.length) {
@@ -352,7 +427,10 @@ function tracesDe(symbole: NoeudSvg, styles: Map<NoeudSvg, StyleSvg>, boite: num
             if (!t) { nonLus.add(`transform animé « ${v} »`); continue; }
             const dec = decomposer(t);
             sortie.echelle = dec.echelle;
-            if (dec.rotation !== 0) sortie.rotation = dec.rotation;
+            // « rotate(360deg) » est un tour entier, pas zéro : l'angle écrit, quand il dit la même place.
+            const angle = [...v.matchAll(/rotate\(\s*([^),\s]+)\s*[),]/g)].reduce((s, m) => s + (angleCss(/[a-z]$/i.test(m[1]!) ? m[1]! : `${m[1]}deg`) ?? NaN), 0);
+            const tours = (angle - dec.rotation) / 360, rotation = Number.isFinite(tours) && Math.abs(tours - Math.round(tours)) < 1e-3 ? r4(angle) : dec.rotation;
+            if (rotation !== 0) sortie.rotation = rotation;
             if (dec.translation[0] !== 0 || dec.translation[1] !== 0) sortie.translation = dec.translation;
           } else if (k === 'animation-timing-function') { const c = lireCourbe(v); if (c) sortie.courbe = c; }
           else nonLus.add(`« ${k} » animé`);
@@ -370,7 +448,7 @@ function tracesDe(symbole: NoeudSvg, styles: Map<NoeudSvg, StyleSvg>, boite: num
     }
     traces.push(trace);
   };
-  visiter(symbole, IDENTITE, 1, undefined);
+  visiter(symbole, IDENTITE, 1, undefined, []);
   return traces;
 }
 
@@ -382,10 +460,47 @@ function lireCourbe(v: string): [number, number, number, number] | undefined {
   return c ?? undefined;
 }
 
+/** Un élément du fichier, réécrit pour le site. */
+function ecrireSvg(n: NoeudSvg): string {
+  const attrs = [...n.attrs].map(([k, v]) => ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('');
+  return `<${n.tag}${attrs}>${n.texte ?? ''}${n.enfants.map(ecrireSvg).join('')}</${n.tag}>`;
+}
+
+/**
+ * Ce qu'une icône emploie du reste du fichier : les dégradés, les découpes, les filtres et les formes qu'elle nomme, de proche en proche,
+ * et le <style> du fichier quand elle a des classes. Sans eux, le site la montrerait sans ses couleurs ni son mouvement.
+ */
+function empruntsDe(interieur: string, fichier: NoeudSvg, textes: string[]): string {
+  const parId = new Map<string, NoeudSvg>();
+  const nommer = (n: NoeudSvg) => { if (n.tag.toLowerCase() === 'symbol') return; const id = n.attrs.get('id'); if (id && !parId.has(id)) parId.set(id, n); n.enfants.forEach(nommer); };
+  nommer(fichier);
+  const pris = new Map<string, string>(), propres = new Set([...interieur.matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]!));
+  const chercher = (texte: string) => {
+    for (const m of texte.matchAll(/url\(\s*(?:&quot;|["'])?#([^)"'&\s]+)|href\s*=\s*["']#([^"']+)["']/g)) {
+      const id = (m[1] ?? m[2])!, n = parId.get(id);
+      if (!n || pris.has(id) || propres.has(id)) continue;
+      pris.set(id, '');
+      const ecrit = ecrireSvg(n);
+      pris.set(id, ecrit);
+      chercher(ecrit);
+    }
+  };
+  chercher(interieur);
+  const style = /\bclass\s*=/.test(interieur + [...pris.values()].join('')) ? textes.filter((t) => !interieur.includes(t.trim())) : [];
+  if (style.length) chercher(style.join('\n'));
+  return `${style.length ? `<style>${style.join('\n')}</style>` : ''}${pris.size ? `<defs>${[...pris.values()].join('')}</defs>` : ''}`;
+}
+
 export function lireIconesSvg(contenu: string): IconeDessinee[] {
   const racineAttrs = /<svg\b([^>]*)>/i.exec(contenu)?.[1] ?? '';
   // Le fichier entier : ses <style> et ses <defs> valent pour chaque symbole.
-  const fichier = arbreSvg(contenu.replace(/^[\s\S]*?<svg\b[^>]*>/i, '').replace(/<\/svg>\s*$/i, ''), { tag: 'svg', attrs: lireAttributsSvg(racineAttrs), enfants: [] });
+  const lire = () => arbreSvg(contenu.replace(/^[\s\S]*?<svg\b[^>]*>/i, '').replace(/<\/svg>\s*$/i, ''), { tag: 'svg', attrs: lireAttributsSvg(racineAttrs), enfants: [] });
+  const fichier = lire(), ecrit = lire();
+  recopierLesUse(fichier);
+  // Le <style> écrit hors des icônes : il vaut pour chacune.
+  const communs: string[] = [];
+  const horsIcones = (n: NoeudSvg) => { if (n.tag.toLowerCase() === 'symbol') return; if (n.tag === 'style' && n.texte) communs.push(n.texte); n.enfants.forEach(horsIcones); };
+  horsIcones(ecrit);
   const textes: string[] = [];
   const styles = (n: NoeudSvg) => { if (n.tag === 'style' && n.texte) textes.push(n.texte); n.enfants.forEach(styles); };
   styles(fichier);
@@ -409,7 +524,7 @@ export function lireIconesSvg(contenu: string): IconeDessinee[] {
     const alignement: [number, number] | undefined = al && cadrage !== 'etire' && (al[1] !== 'Mid' || al[2] !== 'Mid') ? [place(al[1]!), place(al[2]!)] : undefined;
     const interieur = /<symbol\b[^>]*\bid\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/symbol>/gi;
     let svg = '';
-    for (const m of contenu.matchAll(interieur)) if (m[1] === nom) { svg = m[2]!.trim(); break; }
+    for (const m of contenu.matchAll(interieur)) if (m[1] === nom) { svg = m[2]!.trim(); svg = empruntsDe(svg, ecrit, communs) + svg; break; }
     return [{
       nom, largeur: boite[2] ?? 24, hauteur: boite[3] ?? 24, svg, traces,
       ...(cadrage ? { cadrage } : {}), ...(alignement ? { alignement } : {}),

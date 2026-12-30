@@ -360,35 +360,92 @@ public static class PeintreDessin
 /// <summary>Un dessin du projet (un SVG lu à la compilation) : ses tracés, dans leurs unités.</summary>
 public sealed class IconeDessin
 {
-    private sealed record Trace(Geometry Forme, JsonElement? Remplissage, JsonElement? Trait, double Opacite);
+    /// <summary>Une image d'une animation, puis une animation CSS : durée et délai en secondes, boucles (0 : sans fin).</summary>
+    private sealed record ImageAnimee(double P, double? Decalage, double? Opacite, double[]? Echelle, double Rotation, double[] Translation, double[]? Courbe);
+    private sealed record Animation(double Duree, double Delai, double Boucles, string? Sens, double[]? Courbe, double[] Origine, ImageAnimee[] Images);
+    private sealed record Trace(Geometry Forme, JsonElement? Remplissage, JsonElement? Trait, double Opacite, double Flou, Geometry[] Coupes, double[]? Echelle, double? Rotation, double[]? Translation, double? Decalage, Animation? Anim);
     public double Largeur { get; private init; }
     public double Hauteur { get; private init; }
     private string? cadrage;
     private double[] range = { 0.5, 0.5 };
     private List<Trace> traces = new();
+    /// <summary>Ses tracés quand la personne demande moins d'animations, s'ils changent.</summary>
+    private List<Trace>? reduits;
+    /// <summary>Vrai si un de ses tracés a des @keyframes.</summary>
+    public bool Anime => traces.Any(t => t.Anim is not null);
+    /// <summary>Vrai quand toutes ses animations sont finies, à cet instant.</summary>
+    public bool Finie(double t) => traces.All(x => x.Anim is not { } a || a.Boucles > 0 && t >= a.Delai + a.Duree * a.Boucles);
 
     public static IconeDessin Lire(string json)
     {
         var j = JsonDocument.Parse(json).RootElement;
         double[]? Nombres(JsonElement e, string nom) => e.TryGetProperty(nom, out var v) ? v.EnumerateArray().Select(n => n.GetDouble()).ToArray() : null;
+        List<Trace> Traces(JsonElement l) => l.EnumerateArray().Select(t => new Trace(
+            Chemin(t.GetProperty("commandes").GetString()!, Nombres(t, "valeurs")!), t.TryGetProperty("remplissage", out var r) ? r : null, t.TryGetProperty("trait", out var s) ? s : null,
+            MesureDessin.Nombre(t, "op") ?? 1, MesureDessin.Nombre(t, "flou") ?? 0,
+            t.TryGetProperty("coupes", out var cs) ? cs.EnumerateArray().Select(c => Chemin(c.GetProperty("commandes").GetString()!, Nombres(c, "valeurs")!)).ToArray() : Array.Empty<Geometry>(),
+            Nombres(t, "echelle"), MesureDessin.Nombre(t, "rotation"), Nombres(t, "translation"), t.TryGetProperty("trait", out var st) ? MesureDessin.Nombre(st, "decalage") : null,
+            t.TryGetProperty("anim", out var a) ? new Animation(MesureDessin.Nombre(a, "duree") ?? 0, MesureDessin.Nombre(a, "delai") ?? 0, MesureDessin.Nombre(a, "boucles") ?? 1, Mot(a, "sens"), Nombres(a, "courbe"), Nombres(a, "origine") ?? new double[2],
+                a.GetProperty("images").EnumerateArray().Select(i => new ImageAnimee(MesureDessin.Nombre(i, "p") ?? 0, MesureDessin.Nombre(i, "decalage"), MesureDessin.Nombre(i, "opacite"), Nombres(i, "echelle"), MesureDessin.Nombre(i, "rotation") ?? 0, Nombres(i, "translation") ?? new double[2], Nombres(i, "courbe"))).ToArray()) : null)).ToList();
         return new IconeDessin
         {
             Largeur = j.GetProperty("largeur").GetDouble(), Hauteur = j.GetProperty("hauteur").GetDouble(),
             cadrage = j.TryGetProperty("cadrage", out var c) ? c.GetString() : null, range = Nombres(j, "alignement") ?? new[] { 0.5, 0.5 },
-            traces = j.GetProperty("traces").EnumerateArray().Select(t =>
-            {
-                var forme = Chemin(t.GetProperty("commandes").GetString()!, Nombres(t, "valeurs")!);
-                double[]? echelle = Nombres(t, "echelle"), deplace = Nombres(t, "translation");
-                var tourne = MesureDessin.Nombre(t, "rotation");
-                if (echelle is not null || deplace is not null || tourne is not null)
-                {
-                    var m = new Matrix();
-                    m.Scale(echelle?[0] ?? 1, echelle?[1] ?? 1); m.Rotate(tourne ?? 0); m.Translate(deplace?[0] ?? 0, deplace?[1] ?? 0);
-                    forme = forme.Clone(); forme.Transform = new MatrixTransform(m); forme.Freeze();
-                }
-                return new Trace(forme, t.TryGetProperty("remplissage", out var r) ? r : null, t.TryGetProperty("trait", out var s) ? s : null, MesureDessin.Nombre(t, "op") ?? 1);
-            }).ToList(),
+            traces = Traces(j.GetProperty("traces")), reduits = j.TryGetProperty("reduit", out var re) ? Traces(re) : null,
         };
+    }
+
+    private static Matrix Matrice(Trace t, double[] s, double r, double[] d)
+    {
+        var o = t.Anim?.Origine ?? new double[2];
+        var m = new Matrix();
+        m.Translate(-o[0], -o[1]); m.Scale(s[0], s[1]); m.Rotate(r); m.Translate(d[0] + o[0], d[1] + o[1]);
+        return m;
+    }
+
+    /// <summary>Ses valeurs à cet instant (secondes depuis l'apparition), comme un navigateur joue ses @keyframes ; sans instant : au repos.</summary>
+    private static (double? Decalage, double Op, Matrix? Forme) Etat(Trace t, double? instant)
+    {
+        var arret = (S: t.Echelle ?? new[] { 1.0, 1.0 }, R: t.Rotation ?? 0, D: t.Translation ?? new double[2]);
+        Matrix? fixe = t.Echelle is not null || t.Rotation is not null || t.Translation is not null ? Matrice(t, arret.S, arret.R, arret.D) : null;
+        if (t.Anim is not { Duree: > 0 } a || instant is not { } quand) return (t.Decalage, t.Opacite, fixe);
+        var x = (quand - a.Delai) / a.Duree;
+        if (x < 0 || a.Boucles > 0 && x >= a.Boucles) return (t.Decalage, t.Opacite, fixe);
+        var tour = Math.Floor(x);
+        var impair = (long)tour % 2 == 1;
+        var p = x - tour;
+        if (a.Sens == "reverse" || a.Sens == "alternate" && impair || a.Sens == "alternate-reverse" && !impair) p = 1 - p;
+        T Valeur<T>(Func<ImageAnimee, (bool Dit, T V)> lire, T repos, Func<T, T, double, T> melange)
+        {
+            var images = a.Images.Select(im => (im.P, Lu: lire(im), C: im.Courbe ?? a.Courbe)).Where(i => i.Lu.Dit).Select(i => (i.P, i.Lu.V, i.C)).ToList();
+            if (images.Count == 0) return repos;
+            if (images[0].P > 0) images.Insert(0, (0, repos, a.Courbe));
+            if (images[^1].P < 1) images.Add((1, repos, a.Courbe));
+            var i = 0;
+            while (i + 2 < images.Count && p >= images[i + 1].P) i++;
+            var (p0, v0, c) = images[i];
+            var (p1, v1, _) = images[i + 1];
+            return melange(v0, v1, Courbe(c, p1 > p0 ? Math.Clamp((p - p0) / (p1 - p0), 0, 1) : 1));
+        }
+        double Ligne(double de, double vers, double u) => de + (vers - de) * u;
+        var tirets = t.Decalage is not null || a.Images.Any(i => i.Decalage is not null) ? Valeur(i => (i.Decalage is not null, i.Decalage ?? 0), t.Decalage ?? 0, Ligne) : (double?)null;
+        if (a.Images.Any(i => i.Echelle is not null))
+        {
+            var f = Valeur(i => (i.Echelle is not null, (S: i.Echelle ?? arret.S, R: i.Rotation, D: i.Translation)), arret,
+                (d, v, u) => (new[] { Ligne(d.S[0], v.S[0], u), Ligne(d.S[1], v.S[1], u) }, Ligne(d.R, v.R, u), new[] { Ligne(d.D[0], v.D[0], u), Ligne(d.D[1], v.D[1], u) }));
+            fixe = Matrice(t, f.S, f.R, f.D);
+        }
+        return (tirets, Valeur(i => (i.Opacite is not null, i.Opacite ?? 0), t.Opacite, Ligne), fixe);
+    }
+
+    /// <summary>Une courbe de temps CSS (« cubic-bezier ») : la part du chemin parcourue à la part u du temps.</summary>
+    private static double Courbe(double[]? c, double u)
+    {
+        if (c is not { Length: 4 }) return u;
+        double B(double t, double x1, double x2) => 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+        double de = 0, a = 1, k = u;
+        for (var i = 0; i < 24; i++) { k = (de + a) / 2; if (B(k, c[0], c[2]) < u) de = k; else a = k; }
+        return B(k, c[1], c[3]);
     }
 
     private static Geometry Chemin(string commandes, double[] v)
@@ -414,7 +471,7 @@ public sealed class IconeDessin
     }
 
     /// <summary>Peint dans ce cadre, à la couleur du texte là où le SVG dit « currentColor ».</summary>
-    public void Peindre(DrawingContext dc, Rect r, Brush encre)
+    public void Peindre(DrawingContext dc, Rect r, Brush encre, double? instant = null)
     {
         if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) return;
         double x = r.Width / Largeur, y = r.Height / Hauteur, e = cadrage == "couvre" ? Math.Max(x, y) : Math.Min(x, y);
@@ -422,24 +479,53 @@ public sealed class IconeDessin
         double ex = etire ? x : e, ey = etire ? y : e, dx = etire ? 0 : (r.Width - Largeur * e) * range[0], dy = etire ? 0 : (r.Height - Hauteur * e) * range[1];
         dc.PushClip(new RectangleGeometry(r));
         dc.PushTransform(new MatrixTransform(ex, 0, 0, ey, r.X + dx, r.Y + dy));
-        foreach (var t in traces)
+        foreach (var t in !SystemParameters.ClientAreaAnimation && reduits is not null ? reduits : traces)
         {
-            if (t.Opacite <= 0) continue;
+            var (decalage, op, transforme) = Etat(t, instant);
+            if (op <= 0) continue;
             Brush? plein = null;
             Pen? trait = null;
-            if (t.Remplissage is { } p) plein = Couleur(p, encre, t.Opacite);
+            if (t.Remplissage is { } p) plein = Couleur(p, encre, op);
             if (t.Trait is { } s)
             {
                 var k = s.TryGetProperty("fixe", out var fixe) && fixe.ValueKind == JsonValueKind.True ? 1 / Math.Max(0.001, Math.Min(ex, ey)) : 1;
                 var epaisseur = s.GetProperty("epaisseur").GetDouble() * k;
                 var bout = Mot(s, "bout") switch { "butt" => PenLineCap.Flat, "square" => PenLineCap.Square, _ => PenLineCap.Round };
-                trait = new Pen(Couleur(s, encre, t.Opacite), epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = Mot(s, "jointure") switch { "miter" => PenLineJoin.Miter, "bevel" => PenLineJoin.Bevel, _ => PenLineJoin.Round } };
-                if (s.TryGetProperty("tirets", out var tirets) && epaisseur > 0) trait.DashStyle = new DashStyle(tirets.EnumerateArray().Select(n => n.GetDouble() * k / epaisseur), (MesureDessin.Nombre(s, "decalage") ?? 0) * k / epaisseur);
+                trait = new Pen(Couleur(s, encre, op), epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = Mot(s, "jointure") switch { "miter" => PenLineJoin.Miter, "bevel" => PenLineJoin.Bevel, _ => PenLineJoin.Round } };
+                if (s.TryGetProperty("tirets", out var tirets) && epaisseur > 0) trait.DashStyle = new DashStyle(tirets.EnumerateArray().Select(n => n.GetDouble() * k / epaisseur), (decalage ?? 0) * k / epaisseur);
             }
-            dc.DrawGeometry(plein, trait, t.Forme);
+            var forme = t.Forme;
+            if (transforme is { } m) { forme = forme.Clone(); forme.Transform = new MatrixTransform(m); }
+            foreach (var coupe in t.Coupes) dc.PushClip(coupe);
+            if (t.Flou > 0) Flouter(dc, forme, plein, trait, t.Flou, Math.Min(ex, ey));
+            else dc.DrawGeometry(plein, trait, forme);
+            foreach (var _ in t.Coupes) dc.Pop();
         }
         dc.Pop();
         dc.Pop();
+    }
+
+    /// <summary>« feGaussianBlur » : WPF ne floute qu'un élément entier, la forme passe donc par une image, à la finesse de l'écran.</summary>
+    private static void Flouter(DrawingContext dc, Geometry forme, Brush? plein, Pen? trait, double flou, double echelle)
+    {
+        var place = forme.GetRenderBounds(trait);
+        if (place.IsEmpty) return;
+        place.Inflate(flou * 3, flou * 3);
+        // Deux points par point de l'écran au plus : un très grand dessin garde une image raisonnable.
+        var k = Math.Min(echelle * 2, 1600 / Math.Max(1, Math.Max(place.Width, place.Height)));
+        var (l, h) = ((int)Math.Ceiling(place.Width * k), (int)Math.Ceiling(place.Height * k));
+        if (l <= 0 || h <= 0) return;
+        var vue = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = Math.Max(0.1, flou * k * 2.5), KernelType = System.Windows.Media.Effects.KernelType.Gaussian, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } };
+        using (var toile = vue.RenderOpen())
+        {
+            toile.PushTransform(new MatrixTransform(k, 0, 0, k, -place.X * k, -place.Y * k));
+            toile.DrawGeometry(plein, trait, forme);
+            toile.Pop();
+        }
+        var image = new RenderTargetBitmap(l, h, 96, 96, PixelFormats.Pbgra32);
+        image.Render(vue);
+        image.Freeze();
+        dc.DrawImage(image, place);
     }
 
     private static string? Mot(JsonElement j, string nom) => j.TryGetProperty(nom, out var v) ? v.GetString() : null;
@@ -469,14 +555,44 @@ public sealed class IconeTracee : FrameworkElement
 {
     private string nom = "";
     private Brush encre = Brushes.Black;
-    public IconeTracee() { AutomationProperties.SetName(this, ""); IsHitTestVisible = false; }
-    public void Regler(string nom, Brush encre) { (this.nom, this.encre) = (nom, encre); InvalidateVisual(); }
+    public IconeTracee()
+    {
+        AutomationProperties.SetName(this, "");
+        IsHitTestVisible = false;
+        Loaded += (_, _) => Jouer();
+        Unloaded += (_, _) => { if (image is not null) { CompositionTarget.Rendering -= image; image = null; } };
+    }
+    public void Regler(string nom, Brush encre)
+    {
+        var avant = this.nom;
+        (this.nom, this.encre) = (nom, encre);
+        if (nom != avant) Jouer();
+        InvalidateVisual();
+    }
+
+    // Un dessin animé se rejoue depuis son apparition, tant qu'il est à l'écran ; « Effets d'animation » coupé dans Windows : il reste au repos.
+    private readonly System.Diagnostics.Stopwatch depuis = new();
+    private EventHandler? image;
+    private void Jouer()
+    {
+        if (image is not null) { CompositionTarget.Rendering -= image; image = null; }
+        depuis.Reset();
+        if (!IsLoaded || !SystemParameters.ClientAreaAnimation || !IconesDessinees.Table.TryGetValue(nom, out var dessin) || !dessin.Anime) return;
+        depuis.Start();
+        image = (_, _) =>
+        {
+            if (!IsVisible) return;
+            InvalidateVisual();
+            if (dessin.Finie(depuis.Elapsed.TotalSeconds)) { CompositionTarget.Rendering -= image; image = null; }
+        };
+        CompositionTarget.Rendering += image;
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
         var place = new Rect(RenderSize);
         var teinte = SystemParameters.HighContrast ? PeintreDessin.PinceauTexteContraste(StyleDessine.Racine, this) : encre;
-        if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, teinte); return; }
+        if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, teinte, depuis.IsRunning ? depuis.Elapsed.TotalSeconds : null); return; }
         var cote = Math.Min(place.Width, place.Height);
         if (cote <= 0) return;
         if (IconesDessinees.Site.TryGetValue(nom, out var svg))

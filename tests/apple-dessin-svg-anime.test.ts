@@ -17,7 +17,7 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100" prese
 @keyframes c{from{stroke-dashoffset:40}to{stroke-dashoffset:-400}}</style>
 <path class="l" stroke="none" fill="none" d="M0 50 L400 50"/><g fill="#00ff00"><circle cx="380" cy="20" r="12"/></g></svg>`;
 const MEDIAS = new Map<string, unknown>([['./images/pouls.svg', { genre: 'image', dossier: true, contenu: Buffer.from(SVG).toString('base64') }]]);
-const CSS = 'body { margin: 0; } .humalis-page { padding: 0; margin: 0; max-width: none; }\n.scene { height: 100px; background: url("/images/pouls.svg") 50% 50% / cover no-repeat, #800000; }';
+const CSS = 'body { margin: 0; } .humalis-page { padding: 0; margin: 0; max-width: none; }\n.scene { height: 100px; background: url("/images/pouls.svg") 50% 50% / cover no-repeat, #800000; } .scene p { margin: 0; }';
 const SOURCE = programme('utiliser dossier "./images"', 'utiliser style "./page.css"', '', 'page "accueil" dessinee pour 400 par 300 :', '>bloc avec style "scene" :', '>>texte ""');
 
 describe('un fond SVG animé, dans une page dessinée', () => {

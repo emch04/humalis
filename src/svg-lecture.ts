@@ -33,7 +33,7 @@ export function arbreSvg(contenu: string, racine: NoeudSvg): NoeudSvg {
     }
     const tag = m[4]!.toLowerCase().replace(/^svg:/, '');
     if (m[3] === '/') {
-      for (let n: NoeudSvg | undefined = courant; n && n !== racine; n = n.parent) if (n.tag === tag) { courant = n.parent ?? racine; break; }
+      for (let n: NoeudSvg | undefined = courant; n && n !== racine; n = n.parent) if (n.tag.toLowerCase() === tag) { courant = n.parent ?? racine; break; }
       continue;
     }
     const noeud: NoeudSvg = { tag: tag === 'lineargradient' ? 'linearGradient' : tag === 'radialgradient' ? 'radialGradient' : tag === 'fegaussianblur' ? 'feGaussianBlur' : tag, attrs: lireAttributs(m[5] ?? ''), enfants: [], parent: courant };

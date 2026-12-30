@@ -1799,6 +1799,8 @@ struct TraceJSON: Codable {
     var trait: E?
     var op: Double?
     var flou: Double?
+    struct Coupe: Codable { var commandes: String; var valeurs: [Double] }
+    var coupes: [Coupe]?
     var echelle: [Double]?
     var rotation: Double?
     var translation: [Double]?
@@ -1863,10 +1865,11 @@ extension TraceJSON {
     }
 }
 
-private func chemin(_ t: TraceJSON, _ e: CGFloat, _ ey: CGFloat? = nil) -> Path {
+private func chemin(_ t: TraceJSON, _ e: CGFloat, _ ey: CGFloat? = nil) -> Path { cheminDeHumalis(t.commandes, t.valeurs, e, ey) }
+private func cheminDeHumalis(_ commandes: String, _ valeurs: [Double], _ e: CGFloat, _ ey: CGFloat? = nil) -> Path {
     var p = Path(), i = 0
-    func pt() -> CGPoint { defer { i += 2 }; return CGPoint(x: t.valeurs[i] * e, y: t.valeurs[i + 1] * (ey ?? e)) }
-    for c in t.commandes {
+    func pt() -> CGPoint { defer { i += 2 }; return CGPoint(x: valeurs[i] * e, y: valeurs[i + 1] * (ey ?? e)) }
+    for c in commandes {
         switch c {
         case "M": p.move(to: pt())
         case "L": p.addLine(to: pt())
@@ -1914,6 +1917,7 @@ extension TraceJSON {
         if let forme = etat.forme { p = p.applying(forme) }
         p = p.applying(place.transformation)
         var g = ctx
+        for c in coupes ?? [] { g.clip(to: cheminDeHumalis(c.commandes, c.valeurs, 1).applying(place.transformation)) }
         g.opacity = etat.op
         if let flou { g.addFilter(.blur(radius: flou * place.trait)) }
         if let r = remplissage {
@@ -1947,7 +1951,7 @@ extension TraceJSON {
         let sansCouleur = (remplissage.map { $0.couleur == nil && $0.degrade == nil && $0.radial == nil } ?? false) || (trait.map { $0.couleur == nil } ?? false)
         if sansCouleur && couleur == nil { return false }
         if bougeSaForme && trait?.fixe == true { return false }
-        return !(bougeSesTirets && flou != nil && etat(nil).forme != nil || bougeSesTirets && flou != nil && bougeSaForme)
+        return coupes == nil && !(bougeSesTirets && flou != nil && etat(nil).forme != nil || bougeSesTirets && flou != nil && bougeSaForme)
     }
 
     /** Son calque, au repos, puis son animation : le système la joue seul, l'app ne redessine rien. */

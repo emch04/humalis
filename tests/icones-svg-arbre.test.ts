@@ -81,3 +81,40 @@ describe('un SVG lu comme un navigateur', () => {
     expect(i.nonLus).toEqual(expect.arrayContaining(['<text>', '<image>', 'filtre « ombre »']));
   });
 });
+
+it('un tour entier reste un tour : « rotate(360deg) » fait tourner un rond de chargement', () => {
+  const tours = (images: string) => icone(`<style>.r{animation:t 1s linear infinite}@keyframes t{${images}}</style><path class="r" d="M0 0L1 1"/>`).traces[0]!.anim!.images.map((i) => i.rotation);
+  expect(tours('from{transform:rotate(0deg)}to{transform:rotate(360deg)}')).toEqual([undefined, 360]);
+  expect(tours('to{transform:translate(2px,0) rotate(-1turn) scale(2)}')).toEqual([-360]);
+  expect(tours('to{transform:rotate(90deg)}')).toEqual([90]);
+});
+
+describe('ce qu’une icône emprunte au reste du fichier', () => {
+  const lues = (defs: string, interieur: string) => lireIconesSvg(`<svg>${defs}<symbol id="i" viewBox="0 0 100 100">${interieur}</symbol><symbol id="seule" viewBox="0 0 10 10"><path d="M0 0L1 1"/></symbol></svg>`);
+  const icone = (defs: string, interieur: string) => lues(defs, interieur)[0]!;
+  it('<use> recopie la forme à sa place, avec la couleur donnée là où elle sert', () => {
+    const i = icone('<defs><rect id="b" width="10" height="20"/></defs>', '<use href="#b" x="5" y="7" fill="#fff"/><use xlink:href="#b" transform="scale(2)"/>');
+    expect(i.traces.map((t) => t.valeurs.slice(0, 2))).toEqual([[5, 7], [0, 0]]);
+    expect(i.traces[0]!.remplissage?.couleur).toEqual([1, 1, 1, 1]);
+    expect(i.traces[1]!.valeurs).toContain(40);
+    expect(i.nonLus).toBeUndefined();
+  });
+  it('une copie d’elle-même, ou des copies de copies par milliers, ne font pas gonfler le dessin', () => {
+    expect(icone('<defs><g id="a"><path d="M0 0L1 1"/><use href="#a"/></g></defs>', '<use href="#a"/>').traces.length).toBeLessThan(3);
+    const etages = Array.from({ length: 12 }, (_, k) => `<g id="e${k + 1}">${`<use href="#e${k}"/>`.repeat(10)}</g>`).join('');
+    const debut = Date.now(), i = icone(`<defs><path id="e0" d="M0 0L1 1"/>${etages}</defs>`, '<use href="#e12"/>');
+    expect(i.traces.length).toBeLessThan(6000);
+    expect(Date.now() - debut).toBeLessThan(5000);
+  });
+  it('« clip-path » et un « mask » blanc coupent le tracé ; un masque en dégradé est nommé', () => {
+    const defs = '<defs><clipPath id="c"><circle cx="50" cy="50" r="30"/></clipPath><mask id="m"><rect width="50" height="100" fill="white"/></mask><mask id="gris"><rect width="50" height="100" fill="#777"/></mask></defs>';
+    expect(icone(defs, '<g clip-path="url(#c)"><rect width="100" height="100" mask="url(#m)"/></g>').traces[0]!.coupes?.map((c) => c.valeurs.slice(0, 2))).toEqual([[20, 50], [0, 0]]);
+    expect(icone(defs, '<rect width="100" height="100" mask="url(#gris)"/>').nonLus).toEqual(['mask']);
+  });
+  it('le site reçoit les dégradés, les découpes et le <style> que l’icône nomme, et eux seuls', () => {
+    const [i, seule] = lues('<style>.t{animation:t 1s}@keyframes t{to{opacity:0}}</style><defs><linearGradient id="g" href="#h"/><linearGradient id="h"><stop offset="0" stop-color="red"/></linearGradient><filter id="libre"/></defs>', '<rect class="t" fill="url(#g)" width="9" height="9"/>');
+    expect(i!.svg).toMatch(/^<style>\.t\{.*<\/style><defs><linearGradient id="g" href="#h"><\/linearGradient><linearGradient id="h"><stop/s);
+    expect(i!.svg).not.toContain('libre');
+    expect(seule!.svg).toBe('<path d="M0 0L1 1"/>');
+  });
+});

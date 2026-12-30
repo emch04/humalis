@@ -1328,12 +1328,29 @@ private fun NatifDessine(nature: NoeudNatif.Nature, hauteur: Double?, plafond: D
     Layout(contenu, Modifier.then(LienDessin(noeud)), noeud)
 }
 
+/** « Réduire les animations » : un dessin animé reste au repos. */
+@Composable
+private fun dessinsAuRepos(): Boolean = remember { !android.animation.ValueAnimator.areAnimatorsEnabled() }
+/** Le temps écoulé depuis l'apparition d'un dessin animé, en secondes ; rien pour un dessin fixe. Il s'arrête quand tout est joué. */
+@Composable
+private fun instantDuDessin(d: IconeDessin?): androidx.compose.runtime.State<Double?> {
+    val instant = remember(d) { mutableStateOf<Double?>(null) }
+    val calme = dessinsAuRepos()
+    if (d?.anime == true && !calme) LaunchedEffect(d) {
+        val debut = androidx.compose.runtime.withFrameNanos { it }
+        do androidx.compose.runtime.withFrameNanos { instant.value = (it - debut) / 1e9 } while (!d.finie(instant.value ?: 0.0))
+    }
+    return instant
+}
+
 /** L'icône d'un élément : un dessin du projet, sinon celui de Humalis, à la taille et à la couleur de sa boîte. */
 @Composable
 fun IconeDessinee(style: StyleDessine, nom: String, dessin: ImageVector?, description: String? = null, modifier: Modifier = Modifier) {
     val sienne = IconesDessinees.table[nom]
     val m = if (description != null) Modifier.semantics { contentDescription = description; role = Role.Image } else Modifier
-    if (sienne != null) { BoiteDessinee(style, modifier.then(m).drawBehind { sienne.peindre(this, contenuDe(style, size), style.encre) }); return }
+    val instant = instantDuDessin(sienne)
+    val calme = dessinsAuRepos()
+    if (sienne != null) { BoiteDessinee(style, modifier.then(m).drawBehind { sienne.peindre(this, contenuDe(style, size), style.encre, instant.value, calme) }); return }
     val peintre = rememberVectorPainter(dessin ?: return)
     BoiteDessinee(style, modifier.then(m).drawBehind { val r = contenuDe(style, size); translate(r.left, r.top) { with(peintre) { draw(r.size, colorFilter = ColorFilter.tint(style.encre)) } } })
 }
@@ -1468,6 +1485,8 @@ fun ImageDessinee(style: StyleDessine, source: String, description: String?, mod
         }
     }.value
     val sienne = etat.svg
+    val instantSvg = instantDuDessin(sienne)
+    val calmeSvg = dessinsAuRepos()
     val photo = etat.photo
     val enEchec = etat.fini && sienne == null && photo == null
     val taille = sienne?.let { Size(it.largeur, it.hauteur) }
@@ -1498,7 +1517,7 @@ fun ImageDessinee(style: StyleDessine, source: String, description: String?, mod
             val k = if (style.ajustement == "cover") max(size.width / t.width, size.height / t.height) else min(size.width / t.width, size.height / t.height)
             val dedans = if (etire && style.la != null && style.ha != null) size else Size(t.width * k, t.height * k)
             val r = Rect(Offset((size.width - dedans.width) * (style.visee?.first ?: 0.5f), (size.height - dedans.height) * (style.visee?.second ?: 0.5f)), dedans)
-            if (sienne != null) sienne.peindre(this, r, style.encre) else if (photo != null) with(PeintreDessin) { image(photo, r) }
+            if (sienne != null) sienne.peindre(this, r, style.encre, instantSvg.value, calmeSvg) else if (photo != null) with(PeintreDessin) { image(photo, r) }
         }, noeud)
         contenu()
     }
@@ -2066,7 +2085,7 @@ export const DESSIN_KT = dessinKt();
 
 /** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
 export function tableDesIconesKt(icones: IconeDessinee[], masques: IconeDessinee[]): string {
-  const json = (i: IconeDessinee) => chaineKotlin(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces.map(({ anim: _a, ...t }) => t), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
+  const json = (i: IconeDessinee) => chaineKotlin(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces, ...(i.reduit ? { reduit: i.reduit } : {}), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
   // Une fonction par dessin : la machine d'Android refuse une classe dont le démarrage est trop long.
   return `
 /** Les dessins du projet : « utiliser icones », et ceux que nomme le CSS. */

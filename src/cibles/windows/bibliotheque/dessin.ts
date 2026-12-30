@@ -2124,7 +2124,7 @@ export const DESSIN_CS = dessinCs();
 
 /** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
 export function tableDesIconesCs(icones: IconeDessinee[], masques: IconeDessinee[], site: [string, string][] = []): string {
-  const json = (i: IconeDessinee) => chaineCs(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces.map(({ anim: _a, ...t }) => t), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
+  const json = (i: IconeDessinee) => chaineCs(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces, ...(i.reduit ? { reduit: i.reduit } : {}), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
   return `
 /// <summary>Les dessins du projet : « utiliser icones », et ceux que nomme le CSS.</summary>
 public static class IconesDessinees

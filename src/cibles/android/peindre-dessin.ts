@@ -39,7 +39,8 @@ export function dessinsSvgProjetKt(dessins: IconeDessinee[]): string {
       JSON.stringify({
         largeur: i.largeur,
         hauteur: i.hauteur,
-        traces: i.traces.map(({ anim: _a, ...t }) => t),
+        traces: i.traces,
+        ...(i.reduit ? { reduit: i.reduit } : {}),
         ...(i.cadrage ? { cadrage: i.cadrage } : {}),
         ...(i.alignement ? { alignement: i.alignement } : {}),
       }),
@@ -532,25 +533,83 @@ ${EFFETS_DESSIN_KT}`;
 export const ICONE_DESSIN_KT = String.raw`
 /** Un dessin vectoriel SVG (lu à la compilation ou à l'exécution) : ses tracés, dans leurs unités. */
 class IconeDessin(json: String) {
-    private class Trace(val forme: android.graphics.Path, val plein: org.json.JSONObject?, val trait: org.json.JSONObject?, val opacite: Double)
     private val j = org.json.JSONObject(json)
     val largeur = j.optDouble("largeur", 24.0).toFloat()
     val hauteur = j.optDouble("hauteur", 24.0).toFloat()
     private val cadrage = jMot(j, "cadrage")
     private val range = j.optJSONArray("alignement")?.let(::jNombres) ?: doubleArrayOf(0.5, 0.5)
-    private val traces: List<Trace> by lazy {
-        jObjets(j.optJSONArray("traces")).map { t ->
-            val forme = chemin(jMot(t, "commandes") ?: "", t.optJSONArray("valeurs")?.let(::jNombres) ?: DoubleArray(0))
-            val echelle = t.optJSONArray("echelle")?.let(::jNombres)
-            val deplace = t.optJSONArray("translation")?.let(::jNombres)
-            val tourne = jNombre(t, "rotation")
-            if (echelle != null || deplace != null || tourne != null) forme.transform(android.graphics.Matrix().apply {
-                setScale((echelle?.get(0) ?: 1.0).toFloat(), (echelle?.get(1) ?: 1.0).toFloat())
-                postRotate((tourne ?: 0.0).toFloat())
-                postTranslate((deplace?.get(0) ?: 0.0).toFloat(), (deplace?.get(1) ?: 0.0).toFloat())
-            })
-            Trace(forme, t.optJSONObject("remplissage"), t.optJSONObject("trait"), jNombre(t, "op") ?: 1.0)
+    private val traces: List<Trace> by lazy { jObjets(j.optJSONArray("traces")).map(::Trace) }
+    /** Ses tracés quand la personne demande moins d'animations, s'ils changent. */
+    private val reduits: List<Trace>? by lazy { j.optJSONArray("reduit")?.let { jObjets(it).map(::Trace) } }
+    /** Vrai si un de ses tracés a des @keyframes. */
+    val anime: Boolean get() = traces.any { it.anim != null }
+    /** Vrai quand toutes ses animations sont finies, à cet instant. */
+    fun finie(t: Double): Boolean = traces.all { val a = it.anim; a == null || a.boucles > 0 && t >= a.delai + a.duree * a.boucles }
+
+    /** Une image d'une animation, et une animation CSS : durée et délai en secondes, boucles (0 : sans fin). */
+    private class ImageAnimee(val p: Double, val decalage: Double?, val opacite: Double?, val echelle: DoubleArray?, val rotation: Double, val translation: DoubleArray, val courbe: DoubleArray?)
+    private class Animation(j: org.json.JSONObject) {
+        val duree = jNombre(j, "duree") ?: 0.0; val delai = jNombre(j, "delai") ?: 0.0; val boucles = jNombre(j, "boucles") ?: 1.0; val sens = jMot(j, "sens")
+        val courbe = j.optJSONArray("courbe")?.let(::jNombres); val origine = j.optJSONArray("origine")?.let(::jNombres) ?: DoubleArray(2)
+        val images = jObjets(j.optJSONArray("images")).map { ImageAnimee(jNombre(it, "p") ?: 0.0, jNombre(it, "decalage"), jNombre(it, "opacite"), it.optJSONArray("echelle")?.let(::jNombres), jNombre(it, "rotation") ?: 0.0, it.optJSONArray("translation")?.let(::jNombres) ?: DoubleArray(2), it.optJSONArray("courbe")?.let(::jNombres)) }
+    }
+    private class Etat(val decalage: Double?, val op: Double, val forme: android.graphics.Matrix?)
+
+    private inner class Trace(t: org.json.JSONObject) {
+        val forme = chemin(jMot(t, "commandes") ?: "", t.optJSONArray("valeurs")?.let(::jNombres) ?: DoubleArray(0))
+        val plein: org.json.JSONObject? = t.optJSONObject("remplissage")
+        val trait: org.json.JSONObject? = t.optJSONObject("trait")
+        val opacite = jNombre(t, "op") ?: 1.0
+        val flou = jNombre(t, "flou") ?: 0.0
+        val coupes = jObjets(t.optJSONArray("coupes")).map { chemin(jMot(it, "commandes") ?: "", it.optJSONArray("valeurs")?.let(::jNombres) ?: DoubleArray(0)) }
+        val anim = t.optJSONObject("anim")?.let(::Animation)
+        private val echelle = t.optJSONArray("echelle")?.let(::jNombres)
+        private val translation = t.optJSONArray("translation")?.let(::jNombres)
+        private val rotation = jNombre(t, "rotation")
+        private val decalage = trait?.let { jNombre(it, "decalage") }
+
+        private fun matrice(s: DoubleArray, r: Double, d: DoubleArray): android.graphics.Matrix {
+            val o = anim?.origine ?: DoubleArray(2)
+            return android.graphics.Matrix().apply { setTranslate(-o[0].toFloat(), -o[1].toFloat()); postScale(s[0].toFloat(), s[1].toFloat()); postRotate(r.toFloat()); postTranslate((d[0] + o[0]).toFloat(), (d[1] + o[1]).toFloat()) }
         }
+        /** Ses valeurs à cet instant (secondes depuis l'apparition), comme un navigateur joue ses @keyframes ; sans instant : au repos. */
+        fun etat(t: Double?): Etat {
+            val base = Triple(echelle ?: doubleArrayOf(1.0, 1.0), rotation ?: 0.0, translation ?: DoubleArray(2))
+            val repos = Etat(decalage, opacite, if (echelle != null || rotation != null || translation != null) matrice(base.first, base.second, base.third) else null)
+            val a = anim
+            if (a == null || t == null || a.duree <= 0) return repos
+            val x = (t - a.delai) / a.duree
+            if (x < 0 || (a.boucles > 0 && x >= a.boucles)) return repos
+            val tour = kotlin.math.floor(x)
+            val impair = tour.toLong() % 2 == 1L
+            val p = (x - tour).let { if (a.sens == "reverse" || (a.sens == "alternate" && impair) || (a.sens == "alternate-reverse" && !impair)) 1 - it else it }
+            fun <T : Any> valeur(lire: (ImageAnimee) -> T?, arret: T, melange: (T, T, Double) -> T): T {
+                val images = a.images.mapNotNull { im -> lire(im)?.let { Triple(im.p, it, im.courbe ?: a.courbe) } }.toMutableList()
+                if (images.isEmpty()) return arret
+                if (images.first().first > 0) images.add(0, Triple(0.0, arret, a.courbe))
+                if (images.last().first < 1) images.add(Triple(1.0, arret, a.courbe))
+                var i = 0
+                while (i + 2 < images.size && p >= images[i + 1].first) i++
+                val (p0, v0, c) = images[i]
+                val (p1, v1) = images[i + 1]
+                return melange(v0, v1, courbe(c, if (p1 > p0) ((p - p0) / (p1 - p0)).coerceIn(0.0, 1.0) else 1.0))
+            }
+            fun ligne(de: Double, vers: Double, u: Double) = de + (vers - de) * u
+            val tirets = if (decalage != null || a.images.any { it.decalage != null }) valeur({ it.decalage }, decalage ?: 0.0, ::ligne) else null
+            val forme = if (a.images.none { it.echelle != null }) repos.forme else valeur({ im -> im.echelle?.let { Triple(it, im.rotation, im.translation) } }, base) { d, v, u ->
+                Triple(DoubleArray(2) { ligne(d.first[it], v.first[it], u) }, ligne(d.second, v.second, u), DoubleArray(2) { ligne(d.third[it], v.third[it], u) })
+            }.let { matrice(it.first, it.second, it.third) }
+            return Etat(tirets, valeur({ it.opacite }, opacite, ::ligne), forme)
+        }
+    }
+
+    /** Une courbe de temps CSS (« cubic-bezier ») : la part du chemin parcourue à la part u du temps. */
+    private fun courbe(c: DoubleArray?, u: Double): Double {
+        if (c == null || c.size != 4) return u
+        fun b(t: Double, x1: Double, x2: Double) = 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t
+        var de = 0.0; var a = 1.0; var t = u
+        repeat(24) { t = (de + a) / 2; if (b(t, c[0], c[2]) < u) de = t else a = t }
+        return b(t, c[1], c[3])
     }
 
     private fun chemin(commandes: String, v: DoubleArray): android.graphics.Path {
@@ -560,7 +619,7 @@ class IconeDessin(json: String) {
     }
 
     /** Peint sur une toile Android, à la couleur du texte là où le SVG dit « currentColor ». */
-    fun peindreSurToile(c: android.graphics.Canvas, gauche: Float, haut: Float, droite: Float, bas: Float, encre: Color) {
+    fun peindreSurToile(c: android.graphics.Canvas, gauche: Float, haut: Float, droite: Float, bas: Float, encre: Color, temps: Double? = null, calme: Boolean = false) {
         val large = droite - gauche
         val haute = bas - haut
         if (large <= 0f || haute <= 0f || largeur <= 0f || hauteur <= 0f) return
@@ -576,30 +635,38 @@ class IconeDessin(json: String) {
         c.clipRect(gauche, haut, droite, bas)
         c.translate(gauche + dx, haut + dy)
         c.scale(ex, ey)
-        for (t in traces) {
-            if (t.opacite <= 0) continue
-            t.plein?.let { c.drawPath(t.forme, pinceau(it, encre, t.opacite)) }
+        for (t in if (calme) reduits ?: traces else traces) {
+            val etat = t.etat(temps)
+            if (etat.op <= 0) continue
+            c.save()
+            for (coupe in t.coupes) c.clipPath(coupe)
+            // Le dessin de la forme, transformée : un trait garde son épaisseur, comme dans un navigateur elle grossit avec elle.
+            val forme = etat.forme?.let { m -> android.graphics.Path(t.forme).apply { transform(m) } } ?: t.forme
+            val flou = if (t.flou > 0) android.graphics.BlurMaskFilter(kotlin.math.max(0.1, t.flou * 1.73).toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL) else null
+            t.plein?.let { c.drawPath(forme, pinceau(it, encre, etat.op, forme).apply { maskFilter = flou }) }
             t.trait?.let { s ->
                 val k = if (s.opt("fixe") == true) 1f / kotlin.math.max(0.001f, kotlin.math.min(ex, ey)) else 1f
-                val p = pinceau(s, encre, t.opacite)
+                val p = pinceau(s, encre, etat.op, forme)
+                p.maskFilter = flou
                 p.style = android.graphics.Paint.Style.STROKE
                 p.strokeWidth = (s.optDouble("epaisseur", 1.0) * k).toFloat()
                 p.strokeCap = when (jMot(s, "bout")) { "butt" -> android.graphics.Paint.Cap.BUTT; "square" -> android.graphics.Paint.Cap.SQUARE; else -> android.graphics.Paint.Cap.ROUND }
                 p.strokeJoin = when (jMot(s, "jointure")) { "miter" -> android.graphics.Paint.Join.MITER; "bevel" -> android.graphics.Paint.Join.BEVEL; else -> android.graphics.Paint.Join.ROUND }
                 s.optJSONArray("tirets")?.let(::jNombres)?.takeIf { it.isNotEmpty() && it.any { n -> n > 0 } }?.let { l ->
                     val tirets = if (l.size % 2 == 0) l else l + l
-                    p.pathEffect = android.graphics.DashPathEffect(FloatArray(tirets.size) { (tirets[it] * k).toFloat() }, ((jNombre(s, "decalage") ?: 0.0) * k).toFloat())
+                    p.pathEffect = android.graphics.DashPathEffect(FloatArray(tirets.size) { (tirets[it] * k).toFloat() }, ((etat.decalage ?: 0.0) * k).toFloat())
                 }
-                if (p.strokeWidth > 0) c.drawPath(t.forme, p)
+                if (p.strokeWidth > 0) c.drawPath(forme, p)
             }
+            c.restore()
         }
         c.restore()
     }
 
     /** Peint dans ce cadre Compose, à la couleur du texte là où le SVG dit « currentColor ». */
-    fun peindre(d: androidx.compose.ui.graphics.drawscope.DrawScope, r: androidx.compose.ui.geometry.Rect, encre: Color) {
+    fun peindre(d: androidx.compose.ui.graphics.drawscope.DrawScope, r: androidx.compose.ui.geometry.Rect, encre: Color, temps: Double? = null, calme: Boolean = false) {
         if (r.width <= 0 || r.height <= 0) return
-        d.drawIntoCanvas { toile -> peindreSurToile(toile.nativeCanvas, r.left, r.top, r.right, r.bottom, encre) }
+        d.drawIntoCanvas { toile -> peindreSurToile(toile.nativeCanvas, r.left, r.top, r.right, r.bottom, encre, temps, calme) }
     }
 
     /** Un peintre vectoriel Compose aux proportions du SVG, pour « ImageHumalis ». */
@@ -622,7 +689,7 @@ class IconeDessin(json: String) {
         return image
     }
 
-    private fun pinceau(j: org.json.JSONObject, encre: Color, opacite: Double): android.graphics.Paint {
+    private fun pinceau(j: org.json.JSONObject, encre: Color, opacite: Double, forme: android.graphics.Path): android.graphics.Paint {
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         val part = (opacite * (jNombre(j, "opacite") ?: 1.0)).coerceIn(0.0, 1.0).toFloat()
         val l = j.optJSONObject("degrade")
@@ -641,6 +708,9 @@ class IconeDessin(json: String) {
             val a = l.optJSONArray("a")?.let(::jNombres) ?: DoubleArray(2)
             android.graphics.LinearGradient(de[0].toFloat(), de[1].toFloat(), a[0].toFloat(), a[1].toFloat(), couleurs, places, android.graphics.Shader.TileMode.CLAMP)
         } else android.graphics.RadialGradient(r!!.optDouble("cx").toFloat(), r.optDouble("cy").toFloat(), kotlin.math.max(0.01, r.optDouble("r")).toFloat(), couleurs, places, android.graphics.Shader.TileMode.CLAMP)
+        // Les proportions d'un dégradé se lisent dans la boîte de la forme.
+        val boite = android.graphics.RectF().also { forme.computeBounds(it, true) }
+        p.shader.setLocalMatrix(android.graphics.Matrix().apply { setScale(kotlin.math.max(0.001f, boite.width()), kotlin.math.max(0.001f, boite.height())); postTranslate(boite.left, boite.top) })
         p.alpha = kotlin.math.round(part * 255).toInt()
         return p
     }
