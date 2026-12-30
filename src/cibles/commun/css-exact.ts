@@ -145,6 +145,10 @@ export interface StyleJ {
   or?: number; td?: string; pe?: boolean;
   /** Windows : « text-underline-offset », en pixels sous la ligne de base. */
   uo?: number;
+  /** « text-decoration-color », « -style » (w : ondulé, d : tirets, p : points, l : double) et « -thickness », en pixels. */
+  tdc?: CouleurJ; tds?: 'w' | 'd' | 'p' | 'l'; tde?: number;
+  /** « text-indent », en pixels ; « text-wrap: balance » ; « hyphens: auto ». */
+  ti?: number; ba?: true; hy?: true;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
   /** Android, Windows : le style d'un <option> de la liste ouverte, et celui du choix coché (« option:checked »). */ choixListe?: StyleJ; choixCoche?: StyleJ;
@@ -392,7 +396,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; /** « list-style-type ». */ pu?: string; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; /** « list-style-type ». */ pu?: string; dr?: true; ev?: 1 | 2; ti?: number; ba?: boolean; hy?: boolean; fca?: boolean; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -1085,7 +1089,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-origin|-webkit-overflow-scrolling|list-style-(position|image)|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|text-size-adjust|-webkit-text-size-adjust|touch-action|background-origin|-webkit-overflow-scrolling|list-style-(position|image)|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1112,8 +1116,10 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Une propriété où « Menu » ou « Canvas » nomme une couleur du système, et non une place de grille, une police ou un texte. */
 const PORTE_UNE_COULEUR = /color|^background|^border|^outline|shadow|^fill$|^stroke$|^text-decoration$|^column-rule/;
+/** Le trait d'un texte souligné ou barré. */
+const STYLES_DU_TRAIT: Readonly<Record<string, 'w' | 'd' | 'p' | 'l' | undefined>> = { wavy: 'w', dashed: 'd', dotted: 'p', double: 'l' };
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(list-style(-type)?|counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
+const LUES = /^(list-style(-type)?|counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration(-line|-style|-color|-thickness)?|text-underline-offset|text-indent|text-wrap(-style)?|(-webkit-)?hyphens|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -3638,7 +3644,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], '-webkit-text-fill-color': ['tfc'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'list-style-type': ['pu'], 'list-style': ['pu'], 'forced-color-adjust': ['fca'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], '-webkit-text-fill-color': ['tfc'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-indent': ['ti'], 'text-wrap': ['ba'], hyphens: ['hy'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'list-style-type': ['pu'], 'list-style': ['pu'], 'forced-color-adjust': ['fca'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -3685,7 +3691,7 @@ export class CssExact {
         case 'font-variant-numeric': if (v.includes('tabular')) h.nb = true; else delete h.nb; break;
         case 'line-height': lireLigne(v, h.t); break;
         case 'letter-spacing': { if (v === 'normal') delete h.tr; else { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) h.tr = m.p; } break; }
-        case 'text-align': h.ta = { left: 's', center: 'c', right: 'e', end: droite ? 's' : 'e' }[v] ?? (droite ? 'e' : 's'); break;
+        case 'text-align': h.ta = { left: 's', center: 'c', justify: 'j', right: 'e', end: droite ? 's' : 'e' }[v] ?? (droite ? 'e' : 's'); break;
         case 'writing-mode': { const n = /^(vertical-rl|sideways-rl|tb-rl)$/.test(v) ? 1 : /^(vertical-lr|sideways-lr|tb-lr|tb)$/.test(v) ? 2 : 0; if (n) h.ev = n; else delete h.ev; break; }
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : v === 'capitalize' ? 'm' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
@@ -3786,9 +3792,23 @@ export class CssExact {
         case 'stroke-opacity': { const n = parseFloat(v); if (!Number.isNaN(n)) { opaciteDuTrait = v.trim().endsWith('%') ? n / 100 : n; teinterLeTrait(); } break; }
         case 'order': s.or = Number(v) || 0; break;
         case 'pointer-events': if (v === 'none') s.pe = true; else delete s.pe; break;
-        case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
-        // Les autres systèmes placent le trait eux-mêmes.
-        case 'text-underline-offset': { const m = this.courant.os === 'windows' ? mesure(v, { ...contexte0, taille: h.t }) : undefined; if (m?.p !== undefined) s.uo = m.p; else delete s.uo; break; }
+        case 'text-decoration': case 'text-decoration-line':
+          if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td;
+          if (p === 'text-decoration-line') break;
+          delete s.tdc; delete s.tds; delete s.tde;
+          for (const mot of parEspaces(v)) {
+            if (/^(underline|line-through|overline|none|solid|auto|from-font|inherit|initial|unset|blink)$/.test(mot)) continue;
+            const genre = STYLES_DU_TRAIT[mot], m = genre ? undefined : mesure(mot, { ...contexte0, taille: h.t }), c = genre || m ? undefined : couleur(mot, h.c);
+            if (genre) s.tds = genre; else if (m?.p !== undefined) s.tde = m.p; else if (c) s.tdc = c;
+          }
+          break;
+        case 'text-decoration-style': { const genre = STYLES_DU_TRAIT[v]; if (genre) s.tds = genre; else delete s.tds; break; }
+        case 'text-decoration-color': { const c = couleur(v, h.c); if (c) s.tdc = c; else delete s.tdc; break; }
+        case 'text-decoration-thickness': { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) s.tde = m.p; else delete s.tde; break; }
+        case 'text-underline-offset': { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) s.uo = m.p; else delete s.uo; break; }
+        case 'text-indent': { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p) h.ti = arrondir(m.p); else delete h.ti; break; }
+        case 'text-wrap': case 'text-wrap-style': if (/\bbalance\b/.test(v)) h.ba = true; else delete h.ba; break;
+        case 'hyphens': case '-webkit-hyphens': if (v === 'auto') h.hy = true; else delete h.hy; break;
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
           // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
@@ -4212,6 +4232,11 @@ export class CssExact {
     if (h.lp !== undefined) s.lp = h.lp;
     if (h.tr !== undefined) s.tr = h.tr;
     // Sans alignement écrit, une ligne commence du côté où l'on écrit.
+    if (!s.td) { delete s.tdc; delete s.tds; delete s.tde; delete s.uo; }
+    if (h.ti) s.ti = h.ti;
+    if (h.ba) s.ba = true;
+    if (h.hy && this.courant.os === 'android') s.hy = true;
+    if (h.ta === 'j' && (this.courant.os === 'macos' || this.courant.os === 'ios')) this.noter('text-align: justify', 'le texte d\'une application Apple n\'étire pas ses espaces : il est aligné au début de la ligne');
     if (h.ta) s.ta = h.ta; else if (h.dr) s.ta = 'e';
     if (h.dr) s.dr = true;
     if (h.ev) s.ev = h.ev;

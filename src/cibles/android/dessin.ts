@@ -440,8 +440,18 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
     private fun couche(l: Double?): TailleDessin {
         val naturelle = ceil(couper(null).multiParagraph.maxIntrinsicWidth.toDouble())
         if (l == null || naturelle <= l + 0.05) return TailleDessin(naturelle, couper(naturelle).size.height.toDouble())
-        val t = couper(l)
-        return TailleDessin(if (allure.uneLigne) l else min(l, large(t)), t.size.height.toDouble())
+        val t = couper(equilibrer(l))
+        // « text-align: justify » : ses lignes vont d'un bord à l'autre.
+        return TailleDessin(if (allure.uneLigne || allure.ta == "j") l else min(l, large(t)), t.size.height.toDouble())
+    }
+    /** « text-wrap: balance » : la plus petite largeur qui garde le même nombre de lignes, jusqu'à six comme dans Chrome. */
+    private fun equilibrer(l: Double): Double {
+        if (!allure.equilibre || allure.uneLigne) return l
+        val lignes = couper(l).lineCount
+        if (lignes < 2 || lignes > 6) return l
+        var (bas, haut) = max(motLePlusLong(), l / 2) to l
+        while (haut - bas > 1) { val milieu = (bas + haut) / 2; if (couper(milieu).lineCount > lignes) bas = milieu else haut = milieu }
+        return ceil(haut)
     }
     override fun ligneDeBase(l: Double?, h: Double?): Double { val t = couper(mesurer(l, null).l); return t.firstBaseline.toDouble() }
     override fun minimum(hauteur: Boolean, l: Double?): Double {
@@ -1182,6 +1192,29 @@ fun OrnementDessine(style: StyleDessine) {
 
 // ─── Les éléments ───
 
+/** Le soulignement (ou la barre) que le CSS règle, sous chaque ligne : couleur, genre, épaisseur, distance. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.traitDuTexte(s: StyleDessine, pose: TextLayoutResult, z: Double) {
+    val epais = ((s.traitEpais ?: max(1.0, s.taille / 16)) * z).toFloat()
+    val teinte = s.traitTeinte ?: s.encre
+    for (i in 0 until pose.lineCount) {
+        val (de, a) = pose.getLineLeft(i) to pose.getLineRight(i)
+        if (a <= de) continue
+        val y = if (s.trait == "b") pose.getLineBaseline(i) - (s.taille * z * 0.3).toFloat() else pose.getLineBaseline(i) + ((s.traitDessous ?: s.taille * 0.12) * z).toFloat() + epais / 2
+        fun ligne(ou: Float, effet: androidx.compose.ui.graphics.PathEffect? = null, bout: StrokeCap = StrokeCap.Butt) = drawLine(teinte, Offset(de, ou), Offset(a, ou), epais, bout, effet)
+        when (s.traitGenre) {
+            "d" -> ligne(y, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(epais * 3, epais * 2)))
+            "p" -> ligne(y, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.01f, epais * 2)), StrokeCap.Round)
+            "l" -> { ligne(y); ligne(y + epais * 2) }
+            "w" -> {
+                val pas = epais * 4
+                val onde = Path().apply { moveTo(de, y); var x = de; var haut = true; while (x < a) { quadraticTo(x + pas / 2, y + (if (haut) -pas else pas) * 0.75f, x + pas, y); x += pas; haut = !haut } }
+                clipRect(de, y - pas, a, y + pas) { drawPath(onde, teinte, style = androidx.compose.ui.graphics.drawscope.Stroke(epais)) }
+            }
+            else -> ligne(y)
+        }
+    }
+}
+
 /** « accent » et « code » : les mots entourés de leurs signes (U+E010, U+E011, U+E012) prennent le style de leur <span> ou de leur <code>. */
 private fun motsMarques(texte: String, accent: StyleDessine?, code: StyleDessine?, lettres: Double): AnnotatedString {
     val sortie = AnnotatedString.Builder()
@@ -1215,6 +1248,7 @@ fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifi
         if (s.decoupeTexte) with(DegradesEtendusDessin) { peindreTexteDecoupe(s, pose, x, photos, boite ?: Rect(Offset.Zero, size)) }
         else if (s.debout) withTransform({ translate(size.width, 0f); rotate(90f, Offset.Zero) }) { drawText(pose) }
         else drawText(pose)
+        if (s.traitRegle) traitDuTexte(s, pose, x.z)
     }, noeud)
 }
 

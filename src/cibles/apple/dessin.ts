@@ -136,12 +136,13 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
     var nu: Int?, dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
+    var tdc: [Double]?, tds: String?, tde: CGFloat?, uo: CGFloat?, ti: CGFloat?, ba: Bool?
     var xs: [String: String]?, ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -156,6 +157,14 @@ struct StyleHumalis: Codable, Hashable {
     private var stockage: Stockage
 
     init() { stockage = Stockage(DonneesStyleHumalis()) }
+    /** « text-decoration-color », « -style » (w, d, p, l), « -thickness » et « text-underline-offset ». */
+    var tdc: [Double]? { stockage.v.tdc }
+    var tds: String? { stockage.v.tds }
+    var tde: CGFloat? { stockage.v.tde }
+    var uo: CGFloat? { stockage.v.uo }
+    /** « text-indent » ; « text-wrap: balance ». */
+    var ti: CGFloat? { stockage.v.ti }
+    var ba: Bool { stockage.v.ba == true }
     init(from decoder: Decoder) throws { stockage = Stockage(try DonneesStyleHumalis(from: decoder)) }
     func encode(to encoder: Encoder) throws { try stockage.v.encode(to: encoder) }
     static func == (a: StyleHumalis, b: StyleHumalis) -> Bool { a.stockage === b.stockage || a.stockage.v == b.stockage.v }
@@ -3186,13 +3195,23 @@ private struct MotsEntiersHumalis: Layout {
         guard s.cm == nil, let l = p.width, l.isFinite, l < CGFloat(texte.utf16.count) * (s.t ?? 16) * z * 1.2 else { return p }
         return ProposedViewSize(width: max(l, largeurDuMot(cache)), height: p.height)
     }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGSize { subviews.first?.sizeThatFits(place(proposal, cache)) ?? .zero }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGSize { subviews.first.map { $0.sizeThatFits(equilibrer(place(proposal, cache), $0, cache)) } ?? .zero }
+    /** « text-wrap: balance » : la plus petite largeur qui garde le même nombre de lignes, jusqu'à six comme dans Chrome. */
+    private func equilibrer(_ p: ProposedViewSize, _ texte: LayoutSubview, _ cache: Memoire) -> ProposedViewSize {
+        guard s.ba, let l = p.width, l.isFinite, l > 0 else { return p }
+        let une = texte.sizeThatFits(.unspecified).height, h = texte.sizeThatFits(ProposedViewSize(width: l, height: nil)).height
+        guard h > une * 1.5, h < une * 6.5 else { return p }
+        var bas = max(largeurDuMot(cache), l / 2), haut = l
+        while haut - bas > 1 { let milieu = (bas + haut) / 2; if texte.sizeThatFits(ProposedViewSize(width: milieu, height: nil)).height > h + 0.5 { bas = milieu } else { haut = milieu } }
+        return ProposedViewSize(width: haut.rounded(.up), height: p.height)
+    }
     /** La ligne de base du texte, pour l'aligner avec ses voisins (« align-items: baseline »). */
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGFloat? {
         guard guide == .firstTextBaseline || guide == .lastTextBaseline, let texte = subviews.first else { return nil }
         return bounds.minY + texte.dimensions(in: place(ProposedViewSize(width: bounds.width, height: proposal.height), cache))[guide]
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) {
+        // Déjà mis en équilibre par sa mesure, un texte garde cette largeur.
         subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: place(ProposedViewSize(width: bounds.width, height: proposal.height), cache))
     }
 }
@@ -3292,6 +3311,42 @@ private struct TexteDeboutHumalis: Layout {
     }
 }
 
+extension StyleHumalis {
+    /** Un soulignement dont le CSS règle la couleur, le genre, l'épaisseur ou la distance. */
+    var traitRegle: Bool { td != nil && (tdc != nil || tds != nil || tde != nil || uo != nil) }
+}
+/** Le soulignement (ou la barre) que le CSS règle, sous chaque ligne. */
+@available(iOS 18.0, macOS 15.0, *)
+struct TraitDuTexteHumalis: TextRenderer {
+    let s: StyleHumalis
+    let z: CGFloat
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        let v = s, t = (s.t ?? 16) * z, epais = v.tde.map { $0 * z } ?? max(1, t / 16)
+        let teinte = GraphicsContext.Shading.color((v.tdc ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
+        for ligne in layout {
+            ctx.draw(ligne)
+            let b = ligne.typographicBounds, de = b.origin.x, a = de + b.width
+            guard a > de else { continue }
+            let y = s.td == "b" ? b.origin.y - t * 0.3 : b.origin.y + (v.uo.map { $0 * z } ?? t * 0.12) + epais / 2
+            func droite(_ ou: CGFloat, _ style: StrokeStyle) { ctx.stroke(Path { $0.move(to: CGPoint(x: de, y: ou)); $0.addLine(to: CGPoint(x: a, y: ou)) }, with: teinte, style: style) }
+            switch v.tds {
+            case "d": droite(y, StrokeStyle(lineWidth: epais, dash: [epais * 3, epais * 2]))
+            case "p": droite(y, StrokeStyle(lineWidth: epais, lineCap: .round, dash: [0.01, epais * 2]))
+            case "l": droite(y, StrokeStyle(lineWidth: epais)); droite(y + epais * 2, StrokeStyle(lineWidth: epais))
+            case "w":
+                let pas = epais * 4
+                var onde = Path(), x = de, haut = true
+                onde.move(to: CGPoint(x: de, y: y))
+                while x < a { onde.addQuadCurve(to: CGPoint(x: x + pas, y: y), control: CGPoint(x: x + pas / 2, y: y + (haut ? -pas : pas) * 0.75)); x += pas; haut.toggle() }
+                var coupe = ctx
+                coupe.clip(to: Path(CGRect(x: de, y: y - pas, width: a - de, height: pas * 2)))
+                coupe.stroke(onde, with: teinte, lineWidth: epais)
+            default: droite(y, StrokeStyle(lineWidth: epais))
+            }
+        }
+    }
+}
+
 struct StyleTexteHumalis: ViewModifier {
     let s: StyleHumalis
     /** Le texte écrit, quand la page le connaît : un mot plus long que sa place reste entier. */
@@ -3324,7 +3379,16 @@ struct StyleTexteHumalis: ViewModifier {
     }
     /** « capitalize » : SwiftUI ne sait pas le faire, le texte est réécrit. */
     @ViewBuilder private func ecrit(_ content: Content) -> some View {
-        if s.cas == "m", let mots { texte(Text(verbatim: motsEnCapitaleHumalis(mots))) } else { texte(content) }
+        if s.traitRegle {
+            if #available(iOS 18.0, macOS 15.0, *) { mis(content).textRenderer(TraitDuTexteHumalis(s: s, z: z)) }
+            // Avant, le système place le trait lui-même : il en prend la couleur.
+            else { mis(content).underline(s.td == "u", color: s.tdc?.couleurHumalis).strikethrough(s.td == "b", color: s.tdc?.couleurHumalis) }
+        } else { mis(content) }
+    }
+    /** « text-indent » : une image vide, de la largeur du retrait, ouvre la première ligne. */
+    @ViewBuilder private func mis(_ content: Content) -> some View {
+        if let retrait = s.ti, let mots { texte(Text(Image(size: CGSize(width: max(0, retrait * z), height: 1)) { _ in }) + Text(verbatim: s.cas == "m" ? motsEnCapitaleHumalis(mots) : mots)) }
+        else if s.cas == "m", let mots { texte(Text(verbatim: motsEnCapitaleHumalis(mots))) } else { texte(content) }
     }
 
     private func texte<V: View>(_ content: V) -> some View {
@@ -3339,8 +3403,8 @@ struct StyleTexteHumalis: ViewModifier {
                 .font(police)
                 .foregroundStyle(encre)
                 .tracking((s.tr ?? 0) * z)
-                .underline(s.td == "u")
-                .strikethrough(s.td == "b")
+                .underline(s.td == "u" && !s.traitRegle)
+                .strikethrough(s.td == "b" && !s.traitRegle)
                 .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
                 .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
                 // Sans « truncationMode » : couper par « … » est déjà l'usage, et l'écrire tenait un « champ texte long » sur une ligne.

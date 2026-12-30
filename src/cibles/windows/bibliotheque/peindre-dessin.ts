@@ -677,6 +677,7 @@ public sealed class TexteDessine : FrameworkElement
         // Une phrase écrite de droite à gauche garde ses signes et ses nombres à leur place.
         if (allure.DeDroite) t = '\u202B' + t + '\u202C';
         var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), pinceau ?? EncreEffective, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (allure.TraitRegle) return f;
         if (allure.Trait == "u") f.SetTextDecorations(TextDecorations.Underline);
         else if (allure.Trait == "b") f.SetTextDecorations(TextDecorations.Strikethrough);
         return f;
@@ -723,10 +724,12 @@ public sealed class TexteDessine : FrameworkElement
             var mots = paragraphe.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (allure.UneLigne || double.IsInfinity(large)) { lignes.Add(string.Join(" ", mots)); continue; }
             var ligne = "";
+            // « text-indent » : la première ligne a moins de place.
+            double Place() => large - (lignes.Count == 0 ? allure.Retrait * Z : 0);
             foreach (var morceau in mots.SelectMany(Morceaux))
             {
                 var suite = ligne.Length == 0 ? morceau.Texte : ligne + (morceau.Colle ? "" : " ") + morceau.Texte;
-                if (ligne.Length > 0 && Largeur(suite) > large + 0.05) { lignes.Add(ligne); suite = morceau.Texte; }
+                if (ligne.Length > 0 && Largeur(suite) > Place() + 0.05) { lignes.Add(ligne); suite = morceau.Texte; }
                 if (suite == morceau.Texte)
                 {
                     var tailles = (allure.Coupure is null ? new[] { morceau.Texte } : MotsDessin.Tailler(morceau.Texte, large, Largeur)).ToList();
@@ -773,13 +776,26 @@ public sealed class TexteDessine : FrameworkElement
         : allure.Coupure == "a" ? Lu.Where(c => !char.IsWhiteSpace(c)).Distinct().Select(c => Largeur(c.ToString())).DefaultIfEmpty(0).Max()
         : Lu.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(Morceaux).Select(m => Largeur(m.Texte)).DefaultIfEmpty(0).Max();
 
+    /// <summary>« text-wrap: balance » : la plus petite largeur qui garde le même nombre de lignes, jusqu'à six comme dans Chrome.</summary>
+    private double Equilibrer(double large)
+    {
+        if (!allure.Equilibre || allure.UneLigne || double.IsInfinity(large)) return large;
+        var lignes = Couper(large).Count;
+        if (lignes is < 2 or > 6) return large;
+        var (bas, haut) = (Math.Max(PlusLongMot, large / 2), large);
+        while (haut - bas > 1) { var milieu = (bas + haut) / 2; if (Couper(milieu).Count > lignes) bas = milieu; else haut = milieu; }
+        return Math.Ceiling(haut);
+    }
+
     protected override Size MeasureOverride(Size dispo)
     {
         if (allure.Taille <= 0) return new Size(0, 0);
         // Un texte debout (« writing-mode: vertical-rl ») se mesure couché : sa longueur devient sa hauteur.
         if (allure.Debout) dispo = new Size(dispo.Height, dispo.Width);
-        var lignes = Couper(dispo.Width);
-        var large = lignes.Count == 0 ? 0 : lignes.Max(Largeur);
+        var lignes = Couper(Equilibrer(dispo.Width));
+        var large = lignes.Count == 0 ? 0 : lignes.Select((l, r) => Largeur(l) + (r == 0 ? allure.Retrait * Z : 0)).Max();
+        // « text-align: justify » : ses lignes vont d'un bord à l'autre.
+        if (allure.Ta == "j" && lignes.Count > 1 && !double.IsInfinity(dispo.Width)) large = dispo.Width;
         if (allure.Debout) return new Size(lignes.Count * HauteurDeLigne(allure, Z), Math.Min(Math.Ceiling(large * 100) / 100, dispo.Width));
         // Arrondie au centième supérieur : placé dans sa propre largeur, le texte ne se coupe pas une seconde fois.
         return new Size(Math.Min(Math.Ceiling(large * 100) / 100, dispo.Width), lignes.Count * HauteurDeLigne(allure, Z));
@@ -812,7 +828,7 @@ public sealed class TexteDessine : FrameworkElement
         var haut = HauteurDeLigne(allure, Z);
         var large = allure.Debout ? ActualHeight : ActualWidth;
         var lignes = Couper(large);
-        double Depart(string ligne) => allure.Ta switch { "c" => (large - Largeur(ligne)) / 2, "e" => large - Largeur(ligne), _ => 0 };
+        double Depart(string ligne, int rang) => allure.Ta switch { "c" => (large - Largeur(ligne)) / 2, "e" => large - Largeur(ligne), _ => rang == 0 ? allure.Retrait * Z : 0 };
         // La première ligne est à droite, et se lit de haut en bas.
         if (allure.Debout) dc.PushTransform(new MatrixTransform(0, 1, -1, 0, ActualWidth, 0));
         if (choix is { } c)
@@ -822,7 +838,7 @@ public sealed class TexteDessine : FrameworkElement
             {
                 var ligne = lignes[r];
                 if (ligne.Length == 0) continue;
-                var x = Depart(ligne);
+                var x = Depart(ligne, r);
                 var (de, a) = Portion(c, r, ligne.Length);
                 if (a > de) dc.DrawRectangle(SystemColors.HighlightBrush, null, new Rect(x + Largeur(ligne[..de]), ySel, Largeur(ligne[..a]) - Largeur(ligne[..de]), haut));
             }
@@ -830,10 +846,16 @@ public sealed class TexteDessine : FrameworkElement
         void TracerTout(DrawingContext cible, Brush pinceau)
         {
             var y = 0.0;
-            foreach (var ligne in lignes)
+            for (var r = 0; r < lignes.Count; r++, y += haut)
             {
-                if (ligne.Length > 0) Ecrire(cible, ligne, Depart(ligne), y + LigneDeBase, pinceau);
-                y += haut;
+                var ligne = lignes[r];
+                if (ligne.Length == 0) continue;
+                var x = Depart(ligne, r);
+                var mots = allure.Ta == "j" && r < lignes.Count - 1 ? ligne.Split(' ', StringSplitOptions.RemoveEmptyEntries) : null;
+                if (mots is not { Length: > 1 }) { Ecrire(cible, ligne, x, y + LigneDeBase, pinceau); continue; }
+                // « justify » : la place qui reste se partage entre les espaces, sauf sur la dernière ligne.
+                var ecart = (large - x - mots.Sum(Largeur)) / (mots.Length - 1);
+                foreach (var mot in mots) { Ecrire(cible, mot, x, y + LigneDeBase, pinceau); x += Largeur(mot) + ecart; }
             }
         }
         if (allure.DecoupeTexte && !PeintreDessin.EnContraste(allure) && (allure.Fonds.Length > 0 || allure.IconeFond is not null || allure.Masque is not null))
@@ -858,9 +880,34 @@ public sealed class TexteDessine : FrameworkElement
         }
     }
 
+    /// <summary>Le soulignement (ou la barre) que le CSS règle : couleur, genre, épaisseur, distance.</summary>
+    private void TracerTrait(DrawingContext dc, double de, double a, double pied, Brush encre)
+    {
+        var t = allure.Taille * Z;
+        var epais = allure.TraitEpais is { } e ? e * Z : Math.Max(1, t / 16);
+        var y = allure.Trait == "b" ? pied - t * 0.3 : pied + (allure.SousLeTexte is { } d ? d * Z : t * 0.12) + epais / 2;
+        var teinte = allure.TraitTeinte is { } c && !PeintreDessin.EnContraste(allure) ? StyleDessine.Geler(new SolidColorBrush(c)) : encre;
+        var pen = new Pen(teinte, epais);
+        if (allure.TraitGenre == "d") (pen.DashStyle, pen.DashCap) = (new DashStyle(new double[] { 3, 2 }, 0), PenLineCap.Flat);
+        else if (allure.TraitGenre == "p") (pen.DashStyle, pen.DashCap) = (new DashStyle(new double[] { 0, 2 }, 0), PenLineCap.Round);
+        if (allure.TraitGenre == "w")
+        {
+            var (pas, onde) = (epais * 4, new PathFigure { StartPoint = new Point(de, y) });
+            var haut = true;
+            for (var x = de; x < a; x += pas, haut = !haut) onde.Segments.Add(new QuadraticBezierSegment(new Point(x + pas / 2, y + (haut ? -pas : pas) * 0.75), new Point(x + pas, y), true));
+            dc.PushClip(new RectangleGeometry(new Rect(de, y - pas, Math.Max(0, a - de), pas * 2)));
+            dc.DrawGeometry(null, pen, new PathGeometry(new[] { onde }));
+            dc.Pop();
+            return;
+        }
+        dc.DrawLine(pen, new Point(de, y), new Point(a, y));
+        if (allure.TraitGenre == "l") dc.DrawLine(pen, new Point(de, y + epais * 2), new Point(a, y + epais * 2));
+    }
+
     private void Ecrire(DrawingContext dc, string ligne, double x, double pied, Brush? pinceauForce = null)
     {
         var pinceau = pinceauForce ?? EncreEffective;
+        if (allure.TraitRegle) TracerTrait(dc, x, x + Largeur(ligne), pied, pinceau);
         if (LettreALettre(ligne) is { } lettres)
         {
             var (police, rangs, avances) = lettres;
@@ -869,6 +916,7 @@ public sealed class TexteDessine : FrameworkElement
 
             dc.DrawGlyphRun(pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
             var fin = x + avances.Sum();
+            if (allure.TraitRegle) return;
             if (allure.Trait == "u")
             {
                 var epais = Math.Max(Z, t / 10);

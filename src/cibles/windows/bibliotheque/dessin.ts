@@ -69,7 +69,14 @@ public sealed partial class StyleDessine
     public Color? ContourTrait, Remplissage;
     public double? EpaisseurTrait;
     /// <summary>« text-underline-offset », sous la ligne de base.</summary>
-    public double? SousLeTexte;
+    public double? SousLeTexte, TraitEpais;
+    /// <summary>Le trait d'un texte que le CSS règle : sa couleur, son genre (« w », « d », « p », « l »).</summary>
+    public Color? TraitTeinte;
+    public string? TraitGenre;
+    public bool TraitRegle => Trait is not null && (TraitTeinte is not null || TraitGenre is not null || TraitEpais is not null);
+    /// <summary>« text-indent » ; « text-wrap: balance ».</summary>
+    public double Retrait;
+    public bool Equilibre;
     public bool TraitFixe;
     /// <summary>La couleur de la valeur d'une barre de progression.</summary>
     public Color? Valeur;
@@ -155,7 +162,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe"); DecoupeTexte = B("bct");
-        ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
+        ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitEpais = N("tde"); TraitTeinte = C("tdc"); TraitGenre = T("tds"); Retrait = N("ti") ?? 0; Equilibre = B("ba"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));

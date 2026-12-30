@@ -234,6 +234,11 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     /** Il peint quelque chose : un fond, un trait, une ombre, une icône. */
     val seVoit get() = (!decoupeTexte && (fonds.isNotEmpty() || masque != null || iconeFond != null)) || ombres.isNotEmpty() || bords.any { it > 0 }
     val ajustement = j.mot("of"); val trait = j.mot("td")
+    /** Le trait que le CSS règle : sa couleur, son genre (« wavy »…), son épaisseur et sa distance ; Android ne sait pas les poser lui-même. */
+    val traitTeinte = couleurDessin(j.opt("tdc")); val traitGenre = j.mot("tds"); val traitEpais = j.nombre("tde"); val traitDessous = j.nombre("uo")
+    val traitRegle get() = trait != null && (traitTeinte != null || traitGenre != null || traitEpais != null || traitDessous != null)
+    /** « text-wrap: balance », « text-indent ». */
+    val equilibre = j.vrai("ba"); val retrait = j.nombre("ti") ?: 0.0
     val curseurDeSaisie = couleurDessin(j.opt("cr"))
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
     /** La couleur de la valeur d'une barre de progression. */
@@ -272,8 +277,11 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
             lineHeight = hauteurLigne?.let(::u) ?: interligne?.let { u(it * taille) } ?: TextUnit.Unspecified,
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             platformStyle = PlatformTextStyle(includeFontPadding = false),
-            textAlign = when (ta) { "c" -> TextAlign.Center; "e" -> TextAlign.End; else -> TextAlign.Start },
-            textDecoration = when (trait) { "u" -> TextDecoration.Underline; "b" -> TextDecoration.LineThrough; else -> null },
+            textAlign = when (ta) { "c" -> TextAlign.Center; "e" -> TextAlign.End; "j" -> TextAlign.Justify; else -> TextAlign.Start },
+            textIndent = if (retrait != 0.0) androidx.compose.ui.text.style.TextIndent(firstLine = u(retrait)) else null,
+            hyphens = if (j.vrai("hy")) androidx.compose.ui.text.style.Hyphens.Auto else androidx.compose.ui.text.style.Hyphens.Unspecified,
+            lineBreak = if (j.vrai("hy")) androidx.compose.ui.text.style.LineBreak.Paragraph else androidx.compose.ui.text.style.LineBreak.Unspecified,
+            textDecoration = if (traitRegle) null else when (trait) { "u" -> TextDecoration.Underline; "b" -> TextDecoration.LineThrough; else -> null },
             fontFeatureSettings = if (tabulaire) "tnum" else null,
         )
         ecrite = e to style

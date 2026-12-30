@@ -26,8 +26,7 @@ const page = (f: Map<string, string>) => [...f].find(([c, t]) => /PageAccueil\.|
 
 describe.each([
   ['Apple', genererProjetApple, /TexteMarqueHumalis\(/g],
-  ['Android', genererProjetAndroid, /TexteDessine\([^
-]*accent = /g],
+  ['Android', genererProjetAndroid, /TexteDessine\(.*accent = /g],
   ['Windows', genererProjetWindows, /Dessin\.Marque\(/g],
 ] as const)('%s', (_nom, generer, appels) => {
   it('le mot garde ses signes dans chaque langue, et sa phrase le dessine', () => {
