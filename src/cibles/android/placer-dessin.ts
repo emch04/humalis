@@ -221,6 +221,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
 
     /** Une zone qui défile de côté : son contenu a la largeur qu'il veut, jamais moins que la zone (une ligne courte la remplit). */
     fun derouler(largeur: Double?, hauteur: Double?): PlacesDessin {
+        // Un tableau se resserre jusqu'à ses plus longs mots avant de défiler, comme un texte ordinaire.
+        if (largeur != null && flot().any { sub[it].style?.d == "table" }) return calculer(max(largeur, minimum(false, null)), hauteur)
         val seul = calculer(null, hauteur)
         val voulue = max(largeur ?: 0.0, seul.taille.l)
         return if (voulue > 0) calculer(voulue, hauteur) else seul

@@ -1,3 +1,5 @@
+import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { TABLEAU_DESSINE_KT } from '../commun/tableau-de-donnees-dessine.js';
 import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
 import { partagerLesVariantes, type EcritureDesVariantes } from '../commun/variantes-partagees.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
@@ -1232,7 +1234,7 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
 
 function produireProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const { application: sansOnglets, onglets: textesDesOnglets } = separerOngletsLus(recue);
-  const complete = sansCalculsFragiles(sansOnglets);
+  const complete = tableauxDessines(sansCalculsFragiles(sansOnglets));
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);
@@ -1634,7 +1636,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   if (utiliseXml(application)) ecrireCode('XmlHumalis.kt', kotlin(paquet, XML_KT));
   // Les tableaux de données des pages : l'exécuteur de repli en Kotlin, et les fichiers lus, joints dans assets/
   // sous le nom que cheminTableauHumalis cherche.
-  if ([...fichiers.values()].some((c) => /\bDonneesTableauHumalis\b|\bTableauDonneesHumalis\(/.test(c))) {
+  if ([...fichiers.values()].some((c) => /\bDonneesTableauHumalis\b|\bTableauDonnees(Humalis|Dessine)\(/.test(c))) {
+    if ([...fichiers.values()].some((c) => /\bTableauDonneesDessine\(/.test(c))) ecrireCode('TableauDessine.kt', `package ${paquet}\n${TABLEAU_DESSINE_KT}`);
     ecrireCode('Tableaux.kt', `package ${paquet}\n${TABLEAUX_KT}`);
     ecrireCode('TableauxPages.kt', `package ${paquet}\n${TABLEAUX_PAGE_KT}`);
     for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`app/src/main/assets/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));

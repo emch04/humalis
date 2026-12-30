@@ -62,6 +62,7 @@ export interface HoteDessin {
   collageDuChamp(n: Element): string | undefined;
   /** Un graphique : ses libellés et ses séries, puis ses réglages. */
   graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string };
+  tableauDeDonnees(n: Extract<NoeudVue, { type: 'tableauDonnees' }>): string;
   options(noeuds: NoeudVue[]): string;
   ancre(nom: string): string;
   gestes(id: string | undefined): string;
@@ -204,6 +205,14 @@ export class EcrivainDessin {
         const { donnees, reglages } = this.h.graphique(n);
         const styles = [...parties].map(([cle, code]) => `${chaineKotlin(cle)} to ${this.code(code)}`).join(', ');
         this.avecEtat(e, n, (suivi) => e.ligne(`GraphiqueDessine(${this.lire(entree)}, ${donnees}, mapOf(${styles})${reglages}${this.modificateur(suivi)})`));
+        return true;
+      }
+      case 'tableauDonnees': {
+        const entree = this.h.exact.de(n), parties = this.h.exact.partiesDe(n);
+        if (!entree || !parties) { this.ordinaire(e, n); return true; }
+        if (entree.masque) return true;
+        const styles = [...parties].map(([cle, code]) => `${chaineKotlin(cle)} to ${this.code(code)}`).join(', ');
+        this.avecEtat(e, n, (suivi) => e.bloc(`BoiteDessinee(${this.style(e, entree)}${this.modificateur(suivi, true)}) {`, () => e.ligne(`TableauDonneesDessine(${this.h.tableauDeDonnees(n)}, styles = mapOf(${styles}))`)));
         return true;
       }
       default: this.ordinaire(e, n); return true;

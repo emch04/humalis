@@ -313,6 +313,7 @@ export class GenerateurPage implements HoteActions {
       envoiDuChamp: (n) => this.envoiDuChamp(n),
       collageDuChamp: (n) => this.collageDuChamp(n),
       graphique: (n) => this.graphiqueDessine(n),
+      tableauDeDonnees: (n) => this.tableauDeDonnees(n),
       options: (noeuds) => this.actionsSysteme(noeuds),
       ancre: (nom) => this.ancre(nom),
       gestes: (id) => {
@@ -1043,9 +1044,7 @@ export class GenerateurPage implements HoteActions {
         return this.ecrireGraphique(e, noeud);
       // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans la page.
       case 'tableauDonnees': {
-        const v = noeud.tableau;
-        const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
-        e.ligne(`TableauDonneesHumalis(${fond ? nomKotlin((v as { nom: string }).nom) : `(${this.valeurs.x(v)}) as? DonneesTableauHumalis`}${fond ? `, ${nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage = ${noeud.parPage})`);
+        e.ligne(`TableauDonneesHumalis(${this.tableauDeDonnees(noeud)})`);
         return;
       }
       case 'scene':
@@ -2120,6 +2119,12 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Le même graphique, pour une page dessinée : la couleur de chaque série par son nom, que le CSS du site connaît. */
+  private tableauDeDonnees(noeud: Extract<NoeudVue, { type: 'tableauDonnees' }>): string {
+    const v = noeud.tableau;
+    const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
+    return `${fond ? nomKotlin((v as { nom: string }).nom) : `(${this.valeurs.x(v)}) as? DonneesTableauHumalis`}${fond ? `, ${nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage = ${noeud.parPage}`;
+  }
+
   private graphiqueDessine(noeud: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string; reglages: string } {
     const { titre, etiquettes, liste } = this.donneesDuGraphique(noeud);
     const series = noeud.series.map((s) => {

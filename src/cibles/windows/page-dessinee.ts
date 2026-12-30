@@ -65,6 +65,8 @@ export interface HoteDessin {
   compteur(n: Widget, styles: string): string | undefined;
   /** Un graphique : ses données, puis ses mots et ses réglages ; le style de chaque partie s'écrit entre les deux. */
   graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string[]; reglages: string[] };
+  /** « tableau bilan par 50 » : ses données, son état, ses lignes par page. */
+  tableauDeDonnees(n: Extract<NoeudVue, { type: 'tableauDonnees' }>): string[];
   /** La ligne Humalis de ce qui s'écrit, pour les messages. */
   ligne(n: NoeudVue): void;
 }
@@ -215,6 +217,13 @@ export class EcrivainDessin {
         const { donnees, reglages } = this.h.graphique(n);
         const styles = `() => new()\n{\n  ${[...parties].map(([cle, code]) => `[${chaineCs(cle)}] = ${this.code(code)},`).join('\n  ')}\n}`;
         return [this.avecEtat(n, appel('GraphiquesDessines.Creer', [this.style(entree, n.id), ...donnees, styles, ...reglages]))];
+      }
+      case 'tableauDonnees': {
+        const entree = this.h.exact.de(n), parties = this.h.exact.partiesDe(n);
+        if (!entree || !parties) return this.ordinaire(n, boucles, formulaire);
+        if (entree.masque) return [];
+        const styles = `partie => partie switch { ${[...parties].map(([cle, code]) => `${chaineCs(cle)} => ${this.code(code)}`).join(', ')}, _ => StyleDessine.Racine }`;
+        return [this.avecEtat(n, appel('TableauDessine.Creer', [this.style(entree, n.id), ...this.h.tableauDeDonnees(n), styles]))];
       }
       default: return this.ordinaire(n, boucles, formulaire);
     }

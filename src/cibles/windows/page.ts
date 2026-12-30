@@ -671,6 +671,7 @@ export class GenerateurBloc implements HoteActions {
         return g && (['gauche', 'droite', 'haut', 'bas'] as const).map((s) => g[s] ?? 'null').join(', ');
       },
       composantNatif: (n) => this.composant(n),
+      tableauDeDonnees: (n) => this.tableauDeDonnees(n),
       graphique: (n) => {
         const { donnees, textes, enLangues } = this.donneesDuGraphique(n);
         const series = n.series.map((s) => `new SerieLue(${enLangues(s.nom, s.nomLangues)}, ${s.valeur !== undefined ? chaineCs(cleJson(s.valeur)) : 'null'}${s.couleur ? `, ${chaineCs(s.couleur)}` : ''})`);
@@ -790,9 +791,7 @@ export class GenerateurBloc implements HoteActions {
         return this.graphique(n);
       // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans la page.
       case 'tableauDonnees': {
-        const v = n.tableau;
-        const nom = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond' ? v.nom : undefined;
-        return `TableauxPage.Element(() => ${this.x.expr(v)} as TableauHumalis, ${nom ? `Etat(${chaineCs(nom)})` : 'null'}, ${n.parPage})`;
+        return `TableauxPage.Element(${this.tableauDeDonnees(n).join(', ')})`;
       }
       case 'scene':
         return this.parDessus(n, this.scene(n), boucles, formulaire);
@@ -1089,6 +1088,12 @@ export class GenerateurBloc implements HoteActions {
   }
 
   /** Un graphique : la liste, ses libellés, ses séries ; le dessin est fait par la bibliothèque. */
+  private tableauDeDonnees(n: Extract<NoeudVue, { type: 'tableauDonnees' }>): string[] {
+    const v = n.tableau;
+    const nom = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond' ? v.nom : undefined;
+    return [`() => ${this.x.expr(v)} as TableauHumalis`, nom ? `Etat(${chaineCs(nom)})` : 'null', String(n.parPage)];
+  }
+
   private graphique(n: Extract<NoeudVue, { type: 'graphique' }>): string {
     const { donnees, textes, enLangues } = this.donneesDuGraphique(n);
     const series = n.series.map((s, i) => {

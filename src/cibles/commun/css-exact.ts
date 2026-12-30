@@ -392,6 +392,7 @@ legend{padding:0 2px}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;inset:0;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
 @media (prefers-color-scheme:dark){input,textarea,select{border-color:#858585;background:#3b3b3b;color:#ffffff} dialog{border-color:#ffffff;background:#121212;color:#ffffff}}
+table{display:table;box-sizing:border-box;border-spacing:2px} caption{display:block;text-align:center} thead,tbody{display:table-row-group} tr{display:table-row} th,td{display:table-cell;padding:1px;vertical-align:middle} th{font-weight:700;text-align:center} .humalis-legende-de-tableau{display:contents}
 svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .humalis-colonne{display:flex;flex-direction:column;gap:.75rem}
@@ -2649,6 +2650,20 @@ export class CssExact {
           partie('button', ['humalis-fenetre-fermer'], contenu, 'fermer');
           break;
         }
+        case 'tableauDonnees': {
+          // Comme sur le site : <div><table><thead><tr><th>…, <tbody><tr><td>…, la phrase d'état et « Voir plus ». Ses rangées et ses
+          // colonnes viennent des données : aucune n'est sûrement la première ni la dernière.
+          const cadre = this.ajouter(n, parent, boucle, branches);
+          const partie = (tag: string, classes: string[], dans: Boite, cle: string, repetee = false): Boite => { const b: Boite = { partieDe: { noeud: n, cle }, tag, classes: new Set(classes), parent: dans, enfants: [], branches: [], ...(repetee ? { boucle: { cle } } : {}) }; dans.enfants.push(b); return b; };
+          const table = partie('table', [], cadre, 'table');
+          const tete = partie('tr', [], partie('thead', [], table, 'thead'), 'tete');
+          partie('th', [], tete, 'titre', true); partie('th', ['humalis-nombre'], tete, 'titre-nombre', true);
+          const rangee = partie('tr', [], partie('tbody', [], table, 'tbody'), 'rangee', true);
+          partie('td', [], rangee, 'cellule', true); partie('td', ['humalis-nombre'], rangee, 'cellule-nombre', true);
+          partie('p', ['humalis-tableau-etat'], cadre, 'etat');
+          partie('button', [], cadre, 'bouton');
+          break;
+        }
         case 'graphique': {
           // Comme sur le site : <figure>, ses deux <svg> et leurs formes, la légende, et la table dépliable.
           const f = this.ajouter(n, parent, boucle, branches);
@@ -2696,23 +2711,27 @@ export class CssExact {
     let tag = 'div';
     if (n.type === 'bloc') {
       // Comme sur le site : le contenu d'un onglet est son panneau ; « .humalis-onglet » est le bouton.
-      classes.add(n.genre === 'onglet' ? 'humalis-onglets-panneau' : `humalis-${n.genre}`);
+      if (!n.balise) classes.add(n.genre === 'onglet' ? 'humalis-onglets-panneau' : `humalis-${n.genre}`);
       // « avec defilement interne » : le bloc défile seul, avec la règle que le site lui donne.
       if (defilementDe(n.options)) classes.add('humalis-defilement-interne');
       if (n.natif?.genre === 'recherche') tag = 'input';
       else tag = ({ section: 'section', entete: 'header', pied: 'footer', menu: 'nav' } as Record<string, string>)[n.genre] ?? 'div';
+      if (n.balise) tag = n.balise;
     } else if (n.type === 'element') {
       // Comme sur le web, un élément ne porte que ses propres classes ; le <label> d'un champ porte humalis-champ.
       tag = { titre: 'h1', soustitre: 'h2', texte: 'p', bouton: 'button', lien: 'a', image: 'img', champ: 'input' }[n.genre] ?? 'div';
       // Comme sur le site : le premier titre de la page est un <h1>, les suivants des <h2> ; un soustitre suit son niveau.
       if (n.genre === 'titre') { tag = this.titreVu ? 'h2' : 'h1'; this.titreVu = true; }
       if (n.genre === 'soustitre') tag = `h${n.niveau ?? 2}`;
+      if (n.balise) tag = n.balise;
     } else if (n.type === 'formulaire') {
       tag = 'form';
       classes.add('humalis-formulaire');
     } else if (n.type === 'fenetre') {
       tag = 'dialog';
       classes.add('humalis-fenetre');
+    } else if (n.type === 'tableauDonnees') {
+      classes.add('humalis-tableau-donnees');
     } else if (n.type === 'graphique') {
       tag = 'figure';
       classes.add('humalis-graphique');

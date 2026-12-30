@@ -832,15 +832,15 @@ export class GenerateurPage implements HotePage {
     const cles = this.variablesLues(valeur).flatMap((v) => {
       const lue = this.portee.variables.get(v);
       if (!lue) return [];
-      if (tableaux.get(v) === 'fond') return [`AnyHashable(${nomSwift(v)}.map(ObjectIdentifier.init))`, `AnyHashable(${this.nomEtatRequete(v)})`];
+      if (tableaux.get(v) === 'fond') return [`.tableau(${nomSwift(v)}.map(ObjectIdentifier.init))`, `.etat(${this.nomEtatRequete(v)})`];
       if (lue.type.genre === 'fonction' || lue.type.genre === 'tableau') return [];
-      return [`AnyHashable(ValeurHumalis(${lue.code}))`];
+      return [`.valeur(ValeurHumalis(${lue.code}))`];
     });
     const construction = valeur.type === 'tableau' ? this.valeurs.tableauSwift(valeur.noeud) : `try tableauPresentHumalis(${this.valeurs.expr(valeur).code})`;
     const attente = this.etatsLusPar(valeur);
     e.ligne(`@State private var ${n}: DonneesTableauHumalis? = nil`);
     e.ligne(`@State private var ${etat} = EtatCalculHumalis()`);
-    e.ligne(`private var cle${N}: [AnyHashable] { [${cles.join(', ')}] }`);
+    e.ligne(`private var cle${N}: [CleDeCalculHumalis] { [${cles.join(', ')}] }`);
     e.bloc(`private func calculer${N}() async {`, () => {
       e.ligne('let construit: DonneesTableauHumalis');
       suite(e, 'do {', () => e.ligne(`construit = try { () throws -> DonneesTableauHumalis in ${construction} }()`));
@@ -1474,14 +1474,8 @@ export class GenerateurPage implements HotePage {
       case 'graphique':
         return this.ecrireGraphique(e, noeud);
       // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans le corps.
-      case 'tableauDonnees': {
-        this.portee.besoins.add('tableaux');
-        const v = noeud.tableau;
-        const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
-        const tableau = fond ? nomSwift((v as { nom: string }).nom) : this.valeurs.expr(v).code;
-        e.ligne(`TableauDonneesHumalis(tableau: ${tableau}${fond ? `, etat: ${this.nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage: ${noeud.parPage})`);
-        return;
-      }
+      case 'tableauDonnees':
+        return this.ecrireTableauDeDonnees(e, noeud);
       case 'scene':
         return this.ecrireScene(e, noeud);
       case 'vueDessus':
@@ -1503,6 +1497,15 @@ export class GenerateurPage implements HotePage {
         return;
       }
     }
+  }
+
+  /** « tableau bilan par 50 » ; « styles » : dessiné par le CSS du projet. */
+  private ecrireTableauDeDonnees(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'tableauDonnees' }>, styles?: string): void {
+    this.portee.besoins.add('tableaux');
+    const v = noeud.tableau;
+    const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
+    const tableau = fond ? nomSwift((v as { nom: string }).nom) : this.valeurs.expr(v).code;
+    e.ligne(`${styles === undefined ? 'TableauDonneesHumalis' : 'TableauDonneesDessineHumalis'}(tableau: ${tableau}${fond ? `, etat: ${this.nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage: ${noeud.parPage}${styles === undefined ? '' : `, styles: [${styles}]`})`);
   }
 
   // ─── « dessinee pour » : chaque élément dans sa boîte CSS ───
@@ -1776,6 +1779,13 @@ export class GenerateurPage implements HotePage {
       return true;
     }
     if (noeud.type === 'composant') return this.composantExact(e, noeud);
+    if (noeud.type === 'tableauDonnees') {
+      const parties = this.exact!.partiesDe(noeud);
+      if (!this.exact!.de(noeud) || !parties) return false;
+      const styles = [...parties].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join(', ');
+      this.boiteExacte(e, noeud, () => this.ecrireTableauDeDonnees(e, noeud, styles), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
+      return true;
+    }
     if (noeud.type === 'graphique') {
       const parties = this.exact!.partiesDe(noeud);
       if (!this.exact!.de(noeud) || !parties) return false;

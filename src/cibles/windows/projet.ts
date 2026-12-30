@@ -1,3 +1,5 @@
+import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { TABLEAU_DESSINE_CS } from '../commun/tableau-de-donnees-dessine.js';
 import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
@@ -778,7 +780,7 @@ export function genererProjetWindows(complete: Application, options: OptionsWind
 }
 
 function produireProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
-  const application = avecRefusDits(sansCalculsFragiles(separerOngletsLus(complete).application));
+  const application = avecRefusDits(tableauxDessines(sansCalculsFragiles(separerOngletsLus(complete).application)));
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
@@ -1252,7 +1254,8 @@ internal static class InitTexturesKtx2Humalis
   }
   // Les tableaux de données des pages : l'exécuteur de repli en C#, et les fichiers lus, copiés dans Donnees\ à côté de
   // l'application (et hors du fichier unique publié) sous le nom que TableauxPage.Chemin cherche.
-  const avecTableaux = [...fichiers.values()].some((c) => /\bTableauxPage\./.test(c));
+  const avecTableaux = [...fichiers.values()].some((c) => /\bTableauxPage\.|\bTableauDessine\./.test(c));
+  if ([...fichiers.values()].some((c) => /\bTableauDessine\./.test(c))) fichiers.set('Humalis/TableauDessine.cs', TABLEAU_DESSINE_CS);
   if (avecTableaux) {
     fichiers.set('Humalis/Tableaux.cs', TABLEAUX_CS);
     fichiers.set('Humalis/TableauxPages.cs', TABLEAUX_PAGE_CS);

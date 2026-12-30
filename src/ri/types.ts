@@ -1068,6 +1068,8 @@ export type NoeudVue =
       /** Identifiant stable : c'est par lui que les gestionnaires visent l'élément. */
       id: string;
       genre: GenreElement;
+      /** Le texte d'une cellule de tableau dessiné : sa balise sur le site. */
+      balise?: string;
       niveau?: number;
       contenu: Valeur;
       options: Option[];
@@ -1148,6 +1150,8 @@ export type NoeudVue =
   | {
       type: 'bloc';
       genre: GenreBloc;
+      /** Une partie d'un tableau dessiné : la balise que le site lui donne (cibles/commun/tableaux-dessines.ts). */
+      balise?: string;
       /** Un composant natif ; sans lui, le bloc et ses enfants font l'équivalent. */
       natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[]; /** « action en glissant vers la droite » ; sans lui, vers la gauche. */ sens?: 'droite' };
       /** « sur application : », « sur site : ». */

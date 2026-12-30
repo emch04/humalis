@@ -734,6 +734,8 @@ extension View {
  * la question, et zéro est une vraie largeur (« width: 0 »).
  */
 private let auPlusEtroitHumalis: CGFloat = 1 / 1024
+/** De même, pour une zone qui défile de côté : sa largeur naturelle, ou la plus petite si elle contient un tableau, qui se resserre avant de défiler. */
+private let quiDefileHumalis: CGFloat = 1 / 2048
 
 private func fini(_ v: CGFloat?) -> CGFloat? { if let v, v.isFinite { return v }; return nil }
 
@@ -854,6 +856,10 @@ struct LayoutBoiteHumalis: Layout {
     private func resultat(_ p: ProposedViewSize, _ sub: Subviews, _ cache: Memoire) -> Resultat {
         // Son contenu le plus étroit, sans la largeur que son style lui donne.
         if p.width == auPlusEtroitHumalis, p.height == auPlusEtroitHumalis { return Resultat(taille: CGSize(width: minimum(sub), height: 0), places: []) }
+        if p.width == quiDefileHumalis {
+            let tableau = sub.contains { $0[CleItemHumalis.self]?.d == "table" }
+            return resultat(ProposedViewSize(width: tableau ? minimum(sub) : nil, height: p.height), sub, cache)
+        }
         if p.width == auPlusEtroitHumalis {
             if let r = cache.r["mot"] { return r }
             let r = Resultat(taille: CGSize(width: borne(s.la?.en(nil, x) ?? minimum(sub), s.lm, s.lM, nil), height: 0), places: [])
@@ -2266,7 +2272,7 @@ private struct DecorHumalis: View {
 private struct AuMoinsLaVueHumalis: Layout {
     var largeur: CGFloat?
     private func taille(_ p: ProposedViewSize, _ sub: Subviews) -> ProposedViewSize {
-        ProposedViewSize(width: max(largeur ?? 0, sub.first?.sizeThatFits(.unspecified).width ?? 0), height: p.height)
+        ProposedViewSize(width: max(largeur ?? 0, sub.first?.sizeThatFits(ProposedViewSize(width: quiDefileHumalis, height: nil)).width ?? 0), height: p.height)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(taille(proposal, subviews)) ?? .zero }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

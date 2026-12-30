@@ -9,6 +9,8 @@ import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
+import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { TABLEAU_DESSINE_SWIFT } from '../commun/tableau-de-donnees-dessine.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
 import { experiencesParlentAuReseau, experiencesSwift } from '../commun/experiences-natif.js';
@@ -1522,7 +1524,7 @@ export function genererProjetApple(complete: Application, options: OptionsApple)
 
 function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   // L'espace fine disparaît presque dans les polices d'Apple (moins d'un point en gras) : « Quel projet? ».
-  const application = avecRefusDits(sansCalculsFragiles(sansEspaceFine(complete)));
+  const application = avecRefusDits(tableauxDessines(sansCalculsFragiles(sansEspaceFine(complete))));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;
@@ -1857,7 +1859,8 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   if (utiliseXml(application)) ecrire('Humalis/XmlHumalis.swift', XML_SWIFT);
   // Les tableaux de données des pages : l'exécuteur de repli en Swift, et les fichiers lus, joints à l'application
   // sous le nom que cheminTableauHumalis cherche.
-  if (/\bDonneesTableauHumalis\b|\bTableauDonneesHumalis\(/.test(pagesCode)) {
+  if (/\bDonneesTableauHumalis\b|\bTableauDonnees(Dessine)?Humalis\(/.test(pagesCode)) {
+    if (/\bTableauDonneesDessineHumalis\(/.test(pagesCode)) ecrire('Humalis/TableauDessine.swift', TABLEAU_DESSINE_SWIFT);
     ecrire('Humalis/Tableaux.swift', TABLEAUX_SWIFT);
     ecrire('Humalis/TableauxPages.swift', TABLEAUX_PAGE_SWIFT);
     for (const [chemin, contenu] of options.donneesTableaux ?? []) ecrire(`Ressources/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));

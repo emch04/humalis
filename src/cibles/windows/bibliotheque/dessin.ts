@@ -1687,7 +1687,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         try
         {
             places = Calculer(l, h, libre);
-            if (l is null && places.Taille.L < auMoins) places = Calculer(auMoins, h, libre);
+            // Dans une zone qui défile de côté, un tableau se resserre jusqu'à ses plus longs mots avant de défiler, comme un texte ordinaire.
+            if (l is null && auMoins > 0 && InternalChildren.Cast<UIElement>().Any(e => Dessin.StyleDe(e)?.D == "table")) places = Calculer(Math.Max(auMoins, Minimum(false, null)), h, libre);
+            else if (l is null && places.Taille.L < auMoins) places = Calculer(auMoins, h, libre);
             var placees = new HashSet<int>();
             foreach (var (rang, voulu) in places.Places)
             {

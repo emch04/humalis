@@ -966,7 +966,7 @@ func decouperCsvHumalis(_ texte: String, _ separateur: Unicode.Scalar, _ maximum
     return lignes
 }
 
-private func correspondHumalis(_ texte: String, _ motif: String) -> Bool {
+private func caseCorrespondHumalis(_ texte: String, _ motif: String) -> Bool {
     texte.range(of: motif, options: .regularExpression) != nil
 }
 
@@ -978,22 +978,22 @@ func valeurDeCaseHumalis(_ brute: String, _ type: String, _ virgule: Bool, _ ou:
     func refus(_ quoi: String) -> ErreurHumalis { .refus("\(ou) : « \(brute) » n’est pas \(quoi) (ligne \(ligne)).") }
     switch type {
     case "entier":
-        guard correspondHumalis(c, #"\A[+-]?[0-9]+\z"#), let n = Double(c), abs(n) <= 9007199254740991 else { throw refus("un nombre entier") }
+        guard caseCorrespondHumalis(c, #"\A[+-]?[0-9]+\z"#), let n = Double(c), abs(n) <= 9007199254740991 else { throw refus("un nombre entier") }
         return .nombre(n)
     case "nombre":
         let texte = virgule ? c.replacingOccurrences(of: ",", with: ".") : c
-        guard correspondHumalis(texte, #"\A[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\z"#), !(virgule && c.contains(".")), let n = Double(texte) else { throw refus("un nombre") }
+        guard caseCorrespondHumalis(texte, #"\A[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\z"#), !(virgule && c.contains(".")), let n = Double(texte) else { throw refus("un nombre") }
         return .nombre(n)
     case "decimal":
         let motif = virgule ? #"\A[+-]?([0-9]+(,[0-9]*)?|,[0-9]+)\z"# : #"\A[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)\z"#
-        guard correspondHumalis(c, motif) else { throw refus("un nombre décimal") }
+        guard caseCorrespondHumalis(c, motif) else { throw refus("un nombre décimal") }
         var texte = c.replacingOccurrences(of: ",", with: ".")
         if texte.hasSuffix(".") { texte.removeLast() }
         if texte.hasPrefix(".") || texte.hasPrefix("-.") || texte.hasPrefix("+.") { texte = texte.replacingOccurrences(of: ".", with: "0.") }
         return .decimal(try enDecimalHumalisEssai(.texte(texte)))
     case "date":
         let (a, m, j) = partiesDeDateHumalis(c)
-        guard correspondHumalis(c, #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z"#), m >= 1, m <= 12, j >= 1,
+        guard caseCorrespondHumalis(c, #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z"#), m >= 1, m <= 12, j >= 1,
               j <= calendrierUtcHumalis.range(of: .day, in: .month, for: calendrierUtcHumalis.date(from: DateComponents(year: a, month: m, day: 1))!)!.count else {
             throw refus("une date (AAAA-MM-JJ)")
         }
@@ -1060,6 +1060,9 @@ private func remplacerPremierPointHumalis(_ t: String) -> String {
  */
 export const TABLEAUX_PAGE_SWIFT = String.raw`// Produit par Humalis : les tableaux de données dans les pages.
 import SwiftUI
+
+/** Ce qu'un calcul de tableau lit : il recommence quand l'une de ces clés change. */
+enum CleDeCalculHumalis: Hashable, Sendable { case tableau(ObjectIdentifier?), etat(EtatCalculHumalis), valeur(ValeurHumalis) }
 
 /** L'état d'un calcul de tableau de la page : « bilan est en chargement », « erreur de bilan ». */
 struct EtatCalculHumalis: Hashable, Sendable {
