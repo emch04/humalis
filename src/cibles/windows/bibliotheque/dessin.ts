@@ -1065,6 +1065,15 @@ public static class Dessin
         Boite(nombre, Texte(nombre, () => V.Nombre(valeur.Lire()), id + "-valeur")),
         Bouton(plus, () => "Augmenter : " + nom(), () => UI.Pas(valeur, 1, minimum, maximum), id + "-plus", new object?[] { Texte(plus, () => "+") }, () => V.N(valeur.Lire()) >= maximum)), id);
 
+    /// <summary>« chargement » : l'anneau du site, un quart coloré qui tourne, puis son texte. Il ne tourne pas si Windows arrête les animations.</summary>
+    public static FrameworkElement Chargement(Func<StyleDessine> style, Func<string> nom, bool ecrit)
+    {
+        var anneau = new AnneauTrace(style);
+        var boite = ecrit ? Boite(style, anneau, Texte(style, nom)) : Boite(style, anneau);
+        new Effet(() => AutomationProperties.SetName(boite, nom()));
+        return boite;
+    }
+
     private static ContextMenu Options((Func<string> texte, Func<Task>? action)[] options)
     {
         var menu = new ContextMenu();

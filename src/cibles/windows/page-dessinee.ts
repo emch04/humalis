@@ -407,6 +407,14 @@ export class EcrivainDessin {
       const nom = n.reglages.iconeValeur ? this.choixDIcone(n.reglages.iconeValeur) : n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
       return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom}${n.reglages.descriptionValeur ? `, () => ${this.x.enTexte(n.reglages.descriptionValeur)}` : n.reglages.descriptionLangues?.length ? `, () => Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : n.reglages.description !== undefined ? `, () => ${chaineCs(n.reglages.description)}` : ''})`);
     }
+    if (entree && n.genre === 'badge') {
+      const style = this.style(entree, n.id);
+      return this.avecEtat(n, `Dessin.Boite(${style}, Dessin.Texte(${style}, () => ${this.x.enTexte(n.contenu)}))`);
+    }
+    if (entree && n.genre === 'chargement') {
+      const ecrit = n.contenu.type !== 'texte' || n.contenu.parties.length > 0;
+      return this.avecEtat(n, `Dessin.Chargement(${this.style(entree, n.id)}, () => ${ecrit ? this.x.enTexte(n.contenu) : this.h.message('Chargement')}, ${ecrit})`);
+    }
     if (entree && n.genre === 'avatar') {
       const nu = this.style(entree);
       const clics = n.nom !== undefined ? this.h.clics(n.id) : undefined;

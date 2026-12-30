@@ -467,6 +467,41 @@ public sealed class CaseTracee : FrameworkElement
     }
 }
 
+/// <summary>L'anneau d'un « chargement » : un quart coloré, sur une piste grise.</summary>
+public sealed class AnneauTrace : FrameworkElement
+{
+    private static readonly Brush Piste = StyleDessine.Geler(new SolidColorBrush(Color.FromArgb(89, 138, 138, 143)));
+    private readonly RotateTransform tour = new();
+    private StyleDessine style = StyleDessine.Racine;
+
+    public AnneauTrace(Func<StyleDessine> style)
+    {
+        AutomationProperties.SetName(this, "");
+        RenderTransformOrigin = new Point(0.5, 0.5);
+        RenderTransform = tour;
+        new Effet(() => { this.style = style(); InvalidateMeasure(); InvalidateVisual(); });
+        Loaded += (_, _) =>
+        {
+            if (!SystemParameters.ClientAreaAnimation) return;
+            tour.BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 360, new Duration(TimeSpan.FromSeconds(0.8))) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
+        };
+        Unloaded += (_, _) => tour.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
+
+    private double Cote => 1.25 * style.Taille * Dessin.Contexte.Z * Dessin.EchelleTexte;
+    protected override Size MeasureOverride(Size dispo) => new(Cote, Cote);
+    protected override void OnRender(DrawingContext dc)
+    {
+        var epais = Cote * 0.16;
+        var r = (Cote - epais) / 2;
+        var c = new Point(ActualWidth / 2, ActualHeight / 2);
+        dc.DrawEllipse(null, new Pen(Piste, epais), c, r, r);
+        Point Sur(double degres) => new(c.X + r * Math.Cos(degres * Math.PI / 180), c.Y + r * Math.Sin(degres * Math.PI / 180));
+        var quart = new PathGeometry(new[] { new PathFigure(Sur(-135), new PathSegment[] { new ArcSegment(Sur(-45), new Size(r, r), 0, false, SweepDirection.Clockwise, true) }, false) });
+        dc.DrawGeometry(null, new Pen(style.Pinceau, epais), quart);
+    }
+}
+
 /// <summary>L'interrupteur du système Windows (« avec interrupteur », ou « appearance: auto » sur un bouton « enfonce »).</summary>
 public sealed class GlissiereTracee : FrameworkElement
 {

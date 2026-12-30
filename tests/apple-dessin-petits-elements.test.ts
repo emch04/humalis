@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { avecSwift } from './aide-serveur-natif.js';
 
@@ -37,6 +38,14 @@ it('chacun est dessiné, et le système n’est annoncé que pour ce qui le gard
   expect(page).toMatch(/Group \{\s+EtoilesHumalis\(note: \$note[\s\S]*?\}\s+\.itemHumalis\(/);
   const avis = JSON.stringify(diagnostics ?? []);
   for (const g of ['badge', 'chargement', 'compteur', 'progression']) expect(avis).not.toContain(`« ${g} »`);
+});
+
+it('sur Windows aussi, badge et chargement suivent leur CSS', () => {
+  const { application } = compiler(SOURCE);
+  const page = String((genererProjetWindows(application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', CSS]]) } as never).fichiers as Map<string, unknown>).get('Pages/PageAccueil.cs'));
+  expect(page).toMatch(/Dessin\.Boite\([^\n]*Dessin\.Texte\([^\n]*"Neuf"\)\)/);
+  expect(page).toMatch(/Dessin\.Chargement\([^\n]*"Lecture", true\)/);
+  expect(page).not.toMatch(/UI\.(Badge|Chargement)\(/);
 });
 
 describe.skipIf(!avecSwift)('dans une vraie fenêtre Mac', () => {
