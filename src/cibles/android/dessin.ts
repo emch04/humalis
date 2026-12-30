@@ -298,7 +298,10 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
         if (enfants == null) relais?.maxIntrinsicWidth(0)
         return enfants ?: emptyList()
     }
-    private fun placer() = PlacerDessin(interieur(), contexte, lus(), contenant, photo)
+    private var colonnes: ColonnesDessin? = null
+    override fun cellules() = lus()
+    override fun poserColonnes(c: ColonnesDessin?) { if (colonnes != c) { colonnes = c; tailles.clear() } }
+    private fun placer() = PlacerDessin(interieur(), contexte, lus(), contenant, photo, colonnes)
 
     override fun contenir(largeur: Double?) { if (contenant != largeur) { contenant = largeur; tailles.clear(); minimums.clear() } }
 
@@ -360,6 +363,7 @@ internal class NoeudBoite : NoeudDessin(), MeasurePolicy {
         val lus = lire(measurables)
         enfants = lus
         val c = cadre
+        if (c?.colonnes != null) poserColonnes(c.colonnes)
         val voulue = c ?: CadreDessin(0.0, 0.0, if (constraints.hasBoundedWidth) constraints.maxWidth.toDouble() else 0.0, 0.0)
         val places = calculer(if (c != null || constraints.hasBoundedWidth) voulue.l else null, c?.h ?: if (constraints.hasFixedHeight) constraints.maxHeight.toDouble() else null, c?.libre ?: false)
         val mesures = places.places.map { p ->

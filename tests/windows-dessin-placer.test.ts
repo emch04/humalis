@@ -46,6 +46,7 @@ foreach (var cas in JsonDocument.Parse(File.ReadAllText("cas.json")).RootElement
         {
             if (boite.Enfants[rang].Style is { Reglable: true }) { var bord = boite.Placer(l, h, libre).Bords!.First(b => b.Rang == rang); Console.WriteLine($"£{cas.Name}|{boite.Enfants[rang].Numero}|{bord.Cote}|{bord.Min:0}|{bord.Max:0}"); }
             Console.WriteLine($"§{cas.Name}|{boite.Enfants[rang].Numero}|{x0 + c.X:0.00}|{y0 + c.Y:0.00}|{c.L:0.00}|{c.H:0.00}");
+            if (c.Colonnes is { } siennes) boite.Enfants[rang].PoserColonnes(siennes);
             Montrer(boite.Enfants[rang], x0 + c.X, y0 + c.Y, c.L, c.H, c.Libre);
         }
     }
@@ -66,11 +67,14 @@ sealed class Boite : IElementDessin
     public readonly List<Boite> Enfants;
     public StyleDessine? Style { get; }
     public Boite(JsonElement j, ContexteDessin x) { this.x = x; Numero = j.GetProperty("i").GetInt32(); Style = StyleDessine.Lire(j.GetProperty("s").GetString()!); if (j.TryGetProperty("r", out var r)) Style = Style.Regler(r.ValueKind == JsonValueKind.Number ? r.GetDouble() : null); Enfants = j.GetProperty("e").EnumerateArray().Select(e => new Boite(e, x)).ToList(); }
-    public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant }.Calculer(l, h, libre);
+    public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant, Colonnes = colonnes }.Calculer(l, h, libre);
     public TailleDessin Mesurer(double? l, double? h) => Placer(l, h).Taille;
     public double LigneDeBase(double? l, double? h) => 0;
-    public double Minimum(bool hauteur, double? l) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant }.Minimum(hauteur, l);
+    public double Minimum(bool hauteur, double? l) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant, Colonnes = colonnes }.Minimum(hauteur, l);
     private double? contenant;
+    private ColonnesDessin? colonnes;
+    public IReadOnlyList<IElementDessin> Cellules => Enfants;
+    public void PoserColonnes(ColonnesDessin? c) => colonnes = c;
     public void Contenir(double? largeur) => contenant = largeur;
 }
 `;

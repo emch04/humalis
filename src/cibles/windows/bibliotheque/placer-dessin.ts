@@ -14,7 +14,17 @@ namespace Humalis;
 
 public readonly record struct TailleDessin(double L, double H);
 /// <summary>La place d'un élément. « Libre » : sa hauteur est celle de son contenu ; un pourcentage de ses enfants ne s'y mesure pas.</summary>
-public readonly record struct CadreDessin(double X, double Y, double L, double H, bool Libre = false);
+public readonly record struct CadreDessin(double X, double Y, double L, double H, bool Libre = false, ColonnesDessin? Colonnes = null);
+/// <summary>Les colonnes d'un tableau, communes à toutes ses rangées ; « Ecart » : la place entre deux colonnes, négative si leurs traits se joignent.</summary>
+public sealed class ColonnesDessin(double[] largeurs, double ecart) : IEquatable<ColonnesDessin>
+{
+    public double[] Largeurs => largeurs;
+    public double Ecart => ecart;
+    public double Total => largeurs.Sum() + Math.Max(0, largeurs.Length - 1) * ecart;
+    public bool Equals(ColonnesDessin? autre) => autre is not null && autre.Ecart == ecart && autre.Largeurs.SequenceEqual(largeurs);
+    public override bool Equals(object? o) => Equals(o as ColonnesDessin);
+    public override int GetHashCode() => largeurs.Aggregate(ecart.GetHashCode(), HashCode.Combine);
+}
 
 /// <summary>L'échelle du dessin, et la place visible (« 100vh », « 100vw »).</summary>
 public sealed record ContexteDessin(double Z, double VueL, double VueH);
@@ -165,6 +175,9 @@ public sealed partial class StyleDessine
     public string? Lk;
     public MesureDessin? La, Ha, Lm, Hm, LM, HM, To, Ri, Bo, Le, Fb, Tx, Ty, Sk;
     public double? Fg, Fs, Rt;
+    /// <summary>« display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas.</summary>
+    public double[]? Espaces;
+    public bool Joints, ColonnesFixes, EnBas;
     /// <summary>L'épaisseur des quatre bords.</summary>
     public double[] BordsEp = new double[4];
     /// <summary>« @keyframes » : les étapes de l'animation de l'élément, si le CSS en donne une.</summary>
@@ -213,6 +226,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
+            Espaces = j.TryGetProperty("es", out var es) ? es.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null, Joints = B("cl"), ColonnesFixes = B("tf"), EnBas = B("cb"),
             Animation = j.TryGetProperty("ka", out var ka) && ka.ValueKind == JsonValueKind.Object ? AnimationDessin.Lire(ka) : null,
         };
         if (j.TryGetProperty("bd", out var bords))
@@ -435,6 +449,10 @@ public interface IElementDessin
     void Contenir(double? largeur);
     /// <summary>Une image : sans largeur choisie, elle garde la sienne au lieu de prendre toute la place.</summary>
     bool Remplace => false;
+    /// <summary>Les cellules d'une rangée de tableau.</summary>
+    IReadOnlyList<IElementDessin> Cellules => Array.Empty<IElementDessin>();
+    /// <summary>Le tableau donne à sa rangée la largeur de ses colonnes.</summary>
+    void PoserColonnes(ColonnesDessin? colonnes) { }
 }
 
 /// <summary>Le bord d'une boîte « largeur reglable » : à droite (1), à gauche (-1), ou aucun (0) sans voisin à côté d'elle ; et ses limites.</summary>
@@ -450,6 +468,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     public double? Contenant { get; init; }
     /// <summary>Une image : sa taille en pixels, zéro tant qu'elle n'est pas arrivée ; null pour une boîte ordinaire.</summary>
     public (double L, double H)? Naturelle { get; init; }
+    /// <summary>Pour une rangée de tableau : les colonnes qu'elle partage avec les autres.</summary>
+    public ColonnesDessin? Colonnes { get; init; }
     private double? HauteurDe(StyleDessine? t, double? h) => t?.Ha?.En(hauteurMinimale ? null : h, x);
 
     private sealed record Disposition(double L, double H, List<(int Rang, CadreDessin Cadre)> Places);
@@ -532,8 +552,10 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             if (voulue != dedans.L + horiz) { w = voulue; dedans = Disposer(Math.Max(0, voulue - horiz), Moins(h, vert)); }
         }
         double tw = w ?? dedans.L + horiz, th = h ?? dedans.H + vert;
+        // Un tableau ne descend jamais sous ses colonnes ni sous ses rangées, même dans une place plus petite.
+        if (s.D == "table") (tw, th) = (Math.Max(tw, dedans.L + horiz), Math.Max(th, dedans.H + vert));
         // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans un navigateur.
-        var centre = s.Cv ? Math.Max(0, th - vert - dedans.H) / 2 : 0;
+        var centre = s.Cv ? Math.Max(0, th - vert - dedans.H) / 2 : s.EnBas ? Math.Max(0, th - vert - dedans.H) : 0;
         double ox = pa[3] + bd[3], oy = pa[0] + bd[0];
         var places = dedans.Places.Select(p => (p.Rang, p.Cadre with { X = p.Cadre.X + ox, Y = p.Cadre.Y + oy + centre })).ToList();
         PlacerAbsolus(places, tw, th, bd, new CadreDessin(pa[3] + bd[3], pa[0] + bd[0], Math.Max(0, tw - pa[1] - pa[3] - bd[1] - bd[3]), Math.Max(0, th - pa[0] - pa[2] - bd[0] - bd[2])));
@@ -600,6 +622,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var pa = s.Interieur(Contenant ?? l, x);
         double horiz = pa[1] + pa[3] + (s.BordsEp[1] + s.BordsEp[3]) * x.Z, vert = pa[0] + pa[2] + (s.BordsEp[0] + s.BordsEp[2]) * x.Z;
         if (hauteur) return Disposer(Moins(l, horiz), null).H + vert;
+        if (s.D == "table") return horiz + Tableau(null, null, Flot(), true).L;
         double Chacun(int i)
         {
             var t = sub[i].Style;
@@ -610,7 +633,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var lus = Flot().Select(Chacun).ToList();
         if (lus.Count == 0) return horiz;
         // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
-        return horiz + (s.D == "flex" && !s.Col && !s.Wr ? lus.Sum() + (lus.Count - 1) * s.Ecart(false, null, x) : lus.Max());
+        return horiz + (s.D == "rangee" ? lus.Sum() : s.D == "flex" && !s.Col && !s.Wr ? lus.Sum() + (lus.Count - 1) * s.Ecart(false, null, x) : lus.Max());
     }
 
     private Disposition Disposer(double? w, double? h)
@@ -619,7 +642,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var flot = Flot();
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
-        return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), _ => Bloc(w, h, flot) };
+        return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), "table" => Tableau(w, h, flot, false), "rangee" => Rangee(h, flot), _ => Bloc(w, h, flot) };
     }
 
     private double[] Marges(StyleDessine? t, double? place) => t?.Ma is { } m ? m.Select(v => v?.En(place, x) ?? 0).ToArray() : new double[4];
@@ -902,6 +925,135 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             if (Math.Abs(depasse) < 0.001) return;
             libres = libres.Where(k => depasse > 0 ? k.Taille > bornes[k].Bas : k.Taille < bornes[k].Haut).ToList();
         }
+    }
+
+    // ─── Tableau ───
+
+    /// <summary>
+    /// La largeur des colonnes d'un tableau, comme un navigateur la calcule : une colonne ne descend pas sous son plus long mot, garde la
+    /// largeur ou la part donnée à l'une de ses cellules, et la place en plus suit la largeur de son contenu. « place » absente : le contenu.
+    /// </summary>
+    private double[] LargeursDesColonnes(List<List<IElementDessin>> rangees, double? voulue)
+    {
+        var n = rangees.Count == 0 ? 0 : rangees.Max(r => r.Count);
+        double[] mini = new double[n], maxi = new double[n];
+        var fixe = new bool[n];
+        var part = new double?[n];
+        var figees = s.ColonnesFixes && voulue is not null;
+        foreach (var r in figees ? rangees.Take(1) : rangees)
+            for (var k = 0; k < r.Count; k++)
+            {
+                var t = r[k].Style;
+                var donnee = t?.La?.En(null, x);
+                if (t?.La?.C is { } pc) part[k] = Math.Max(part[k] ?? 0, pc);
+                if (figees) { if (donnee is { } d) { fixe[k] = true; maxi[k] = Math.Max(maxi[k], d); } continue; }
+                var etroite = Math.Max(t is { Coupe: true } or { Defile: true } or { DefileCote: true } ? 0 : r[k].Minimum(false, null), t?.Lm?.En(null, x) ?? 0);
+                mini[k] = Math.Max(mini[k], etroite);
+                if (donnee is not null) fixe[k] = true;
+                maxi[k] = Math.Max(maxi[k], Math.Max(etroite, donnee ?? r[k].Mesurer(null, null).L));
+            }
+        if (voulue is not { } place) return maxi;
+        var l = (double[])maxi.Clone();
+        var reste = place;
+        var toutes = Enumerable.Range(0, n).ToList();
+        foreach (var k in toutes) if (part[k] is { } p) { l[k] = Math.Max(mini[k], place * p / 100); reste -= l[k]; }
+        var libres = toutes.Where(k => part[k] is null).ToList();
+        List<int> donnees = libres.Where(k => fixe[k]).ToList(), autos = libres.Where(k => !fixe[k]).ToList();
+        // De leur contenu le plus étroit à leur contenu entier, au prorata de ce qui les sépare.
+        void Entre(List<int> lesquelles, double dans)
+        {
+            var ecart = lesquelles.Sum(k => maxi[k] - mini[k]);
+            var part0 = ecart > 0 ? Math.Clamp((dans - lesquelles.Sum(k => mini[k])) / ecart, 0, 1) : 0;
+            foreach (var k in lesquelles) l[k] = mini[k] + (maxi[k] - mini[k]) * part0;
+        }
+        void Grandir(List<int> lesquelles, double plus)
+        {
+            var somme = lesquelles.Sum(k => l[k]);
+            foreach (var k in lesquelles) l[k] += somme > 0 ? plus * l[k] / somme : plus / lesquelles.Count;
+        }
+        if (figees)
+        {
+            var plus = Math.Max(0, reste - donnees.Sum(k => maxi[k]));
+            if (autos.Count > 0) foreach (var k in autos) l[k] = plus / autos.Count;
+            else if (libres.Count > 0) Grandir(donnees, plus);
+            else if (n > 0) Grandir(toutes, reste);
+        }
+        else
+        {
+            var plus = reste - libres.Sum(k => maxi[k]);
+            if (plus >= 0) { if (n > 0) Grandir(autos.Count > 0 ? autos : donnees.Count > 0 ? donnees : toutes, plus); }
+            else if (reste >= donnees.Sum(k => maxi[k]) + autos.Sum(k => mini[k])) Entre(autos, reste - donnees.Sum(k => maxi[k]));
+            else { foreach (var k in autos) l[k] = mini[k]; Entre(donnees, reste - autos.Sum(k => mini[k])); }
+        }
+        return l;
+    }
+
+    /// <summary>« etroit » : la plus petite largeur que le tableau accepte.</summary>
+    private Disposition Tableau(double? w, double? h, List<int> flot, bool etroit)
+    {
+        var rangees = flot.Where(i => sub[i].Style?.D == "rangee").ToDictionary(i => i, i => sub[i].Cellules.Where(e => e.Style is not { D: "none" } and not { Ab: true }).ToList());
+        var rangs = flot.Where(rangees.ContainsKey).ToList();
+        var listes = rangs.Select(i => rangees[i]).ToList();
+        // « border-collapse: collapse » : deux traits voisins n'en font qu'un, et celui du bord se pose sur celui du tableau.
+        var une = listes.FirstOrDefault()?.FirstOrDefault()?.Style?.BordsEp ?? new double[4];
+        double Rentre(int cote) => s.Joints ? Math.Min(une[cote], s.BordsEp[cote]) * x.Z : 0;
+        var ecartC = s.Joints ? -Math.Min(une[1], une[3]) * x.Z : (s.Espaces?[0] ?? 0) * x.Z;
+        var ecartL = s.Joints ? -Math.Min(une[0], une[2]) * x.Z : (s.Espaces?[1] ?? 0) * x.Z;
+        double bordC = s.Joints ? -Rentre(3) : ecartC, bordL = s.Joints ? -Rentre(0) : ecartL, finL = s.Joints ? -Rentre(2) : ecartL;
+        var autour = bordC + (s.Joints ? -Rentre(1) : ecartC);
+        var n = listes.Count == 0 ? 0 : listes.Max(l => l.Count);
+        var entreElles = Math.Max(0, n - 1) * ecartC;
+        if (etroit)
+        {
+            var seules = flot.Where(i => !rangees.ContainsKey(i)).Select(i => sub[i].Minimum(false, null)).DefaultIfEmpty(0).Max();
+            return new Disposition(Math.Max(seules, LargeursDesColonnes(listes, s.ColonnesFixes ? null : 0).Sum() + entreElles + (n > 0 ? autour : 0)), 0, new());
+        }
+        var colonnes = new ColonnesDessin(LargeursDesColonnes(listes, w is { } place ? Math.Max(0, place - autour - entreElles) : null), ecartC);
+        var large = Math.Max(w ?? 0, colonnes.Total + (n > 0 ? autour : 0));
+        var hautes = new Dictionary<int, double>();
+        foreach (var i in flot)
+        {
+            var fixe = sub[i].Style?.Ha?.En(null, x);
+            if (!rangees.ContainsKey(i)) { hautes[i] = sub[i].Mesurer(large, fixe).H; continue; }
+            sub[i].PoserColonnes(colonnes);
+            hautes[i] = Math.Max(sub[i].Mesurer(colonnes.Total, null).H, fixe ?? 0);
+        }
+        // Une hauteur donnée au tableau : ses rangées la partagent au prorata de la leur.
+        var ecartsL = rangs.Count == 0 ? 0 : bordL + (rangs.Count - 1) * ecartL + finL;
+        var leurs = rangs.Sum(i => hautes[i]);
+        if (h is { } haut && haut - hautes.Values.Sum() - ecartsL is > 0 and var plus && leurs > 0) foreach (var i in rangs) hautes[i] *= 1 + plus / leurs;
+        var places = new List<(int, CadreDessin)>();
+        double y = 0;
+        var commence = false;
+        foreach (var i in flot)
+        {
+            if (rangees.ContainsKey(i))
+            {
+                y += commence ? ecartL : bordL;
+                commence = true;
+                places.Add((i, new CadreDessin(bordC, y, colonnes.Total, hautes[i], false, colonnes)));
+            }
+            else places.Add((i, new CadreDessin(0, y, large, hautes[i], true)));
+            y += hautes[i];
+        }
+        if (commence) y += finL;
+        return new Disposition(large, Math.Max(h ?? 0, y), places);
+    }
+
+    /// <summary>Une rangée de tableau : ses cellules ont la largeur de leur colonne, et toutes la même hauteur.</summary>
+    private Disposition Rangee(double? h, List<int> flot)
+    {
+        var siennes = Colonnes ?? new ColonnesDessin(flot.Select(i => sub[i].Mesurer(null, null).L).ToArray(), 0);
+        double Large(int k) => k < siennes.Largeurs.Length ? siennes.Largeurs[k] : 0;
+        var haute = h ?? flot.Select((i, k) => Math.Max(sub[i].Mesurer(Large(k), null).H, sub[i].Style?.Ha?.En(null, x) ?? 0)).DefaultIfEmpty(0).Max();
+        var places = new List<(int, CadreDessin)>();
+        double debut = 0;
+        for (var k = 0; k < flot.Count; k++)
+        {
+            places.Add((flot[k], new CadreDessin(debut, 0, Large(k), haute, sub[flot[k]].Style?.Ha is null)));
+            debut += Large(k) + siennes.Ecart;
+        }
+        return new Disposition(siennes.Total, haute, places);
     }
 
     // ─── Grille ───

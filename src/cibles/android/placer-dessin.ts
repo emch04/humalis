@@ -15,7 +15,7 @@ import kotlin.math.min
 
 data class TailleDessin(val l: Double, val h: Double)
 /** La place d'un élément. « libre » : sa hauteur est celle de son contenu ; un pourcentage de ses enfants ne s'y mesure pas. */
-data class CadreDessin(val x: Double, val y: Double, val l: Double, val h: Double, val libre: Boolean = false)
+data class CadreDessin(val x: Double, val y: Double, val l: Double, val h: Double, val libre: Boolean = false, val colonnes: ColonnesDessin? = null)
 
 /** L'échelle du dessin, la place visible (« 100vh », « 100vw »), et ce que le système couvre en haut et en bas (« env(safe-area-inset-top) »). */
 data class ContexteDessin(val z: Double, val vueL: Double, val vueH: Double, val surHaut: Double = 0.0, val surBas: Double = 0.0)
@@ -81,6 +81,8 @@ open class BoiteDuStyle(j: JSONObject) {
     val motsDOrnement = j.mot("ct")
     val visee = j.optJSONArray("oj")?.let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() }
     val tirets = j.mot("bt")
+    /** « display: table » : « border-spacing » (colonnes, rangées), « border-collapse: collapse », « table-layout: fixed » ; une cellule posée en bas. */
+    val espaces = j.optJSONArray("es")?.nombres(); val joints = j.vrai("cl"); val colonnesFixes = j.vrai("tf"); val enBas = j.vrai("cb")
     val curseur = j.mot("cu"); val copiable = j.vrai("se")
     /** « anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence. */
     val nomDAncre = j.mot("nx"); val ancre = j.mot("xa"); val partsDAncre: List<Double?>? = j.optJSONArray("xc")?.let { l -> List(4) { (l.opt(it) as? Number)?.toDouble() } }
@@ -141,6 +143,15 @@ interface ElementDessin {
     fun contenir(largeur: Double?)
     /** Une image : sans largeur choisie, elle garde la sienne au lieu de prendre toute la place. */
     val remplace: Boolean get() = false
+    /** Les cellules d'une rangée de tableau. */
+    fun cellules(): List<ElementDessin> = emptyList()
+    /** Le tableau donne à sa rangée la largeur de ses colonnes. */
+    fun poserColonnes(c: ColonnesDessin?) {}
+}
+
+/** Les colonnes d'un tableau, communes à toutes ses rangées ; « ecart » : la place entre deux colonnes, négative si leurs traits se joignent. */
+data class ColonnesDessin(val largeurs: List<Double>, val ecart: Double) {
+    val total get() = largeurs.sum() + max(0, largeurs.size - 1) * ecart
 }
 
 class PlaceDessin(val rang: Int, val cadre: CadreDessin)
@@ -150,7 +161,7 @@ class PlacesDessin(val taille: TailleDessin, val places: List<PlaceDessin>)
  * La place de chaque enfant d'une boîte, comme un navigateur la calcule. « naturelle » : la taille d'une image en pixels, zéro tant
  * qu'elle n'est pas arrivée ; rien pour une boîte ordinaire.
  */
-class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, private val sub: List<ElementDessin>, private val contenant: Double? = null, private val naturelle: TailleDessin? = null) {
+class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, private val sub: List<ElementDessin>, private val contenant: Double? = null, private val naturelle: TailleDessin? = null, private val colonnes: ColonnesDessin? = null) {
     /** La hauteur vient du contenu, ou de « min-height » : elle place les enfants, mais leurs pourcentages ne s'y mesurent pas. */
     private var hauteurMinimale = false
     private fun hauteurDe(t: BoiteDuStyle?, h: Double?): Double? = t?.ha?.en(if (hauteurMinimale) null else h, x)
@@ -240,10 +251,12 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val voulue = borner(dedans.l + horiz, s.lm, s.lM, null)
             if (voulue != dedans.l + horiz) { w = voulue; dedans = disposer(max(0.0, voulue - horiz), moins(h, vert)) }
         }
-        val tw = w ?: (dedans.l + horiz)
-        val th = h ?: (dedans.h + vert)
+        // Un tableau ne descend jamais sous ses colonnes ni sous ses rangées, même dans une place plus petite.
+        val tableau = s.d == "table"
+        val tw = max(w ?: (dedans.l + horiz), if (tableau) dedans.l + horiz else 0.0)
+        val th = max(h ?: (dedans.h + vert), if (tableau) dedans.h + vert else 0.0)
         // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans un navigateur.
-        val centre = if (s.cv) max(0.0, th - vert - dedans.h) / 2 else 0.0
+        val centre = if (s.cv) max(0.0, th - vert - dedans.h) / 2 else if (s.enBas) max(0.0, th - vert - dedans.h) else 0.0
         val ox = pa[3] + bd[3]
         val oy = pa[0] + bd[0]
         val places = dedans.places.mapTo(mutableListOf()) { PlaceDessin(it.rang, it.cadre.copy(x = it.cadre.x + ox, y = it.cadre.y + oy + centre)) }
@@ -267,6 +280,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         val horiz = pa[1] + pa[3] + (s.bords[1] + s.bords[3]) * x.z
         val vert = pa[0] + pa[2] + (s.bords[0] + s.bords[2]) * x.z
         if (hauteur) return disposer(moins(l, horiz), null).h + vert
+        if (s.d == "table") return horiz + tableau(null, null, flot(), true).l
         val lus = flot().map { i ->
             val t = sub[i].style
             val m = marges(t, null)
@@ -275,7 +289,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         }
         if (lus.isEmpty()) return horiz
         // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
-        return horiz + if (s.d == "flex" && !s.col && !s.wr) lus.sum() + (lus.size - 1) * s.ecart(false, null, x) else lus.max()
+        return horiz + if (s.d == "rangee") lus.sum() else if (s.d == "flex" && !s.col && !s.wr) lus.sum() + (lus.size - 1) * s.ecart(false, null, x) else lus.max()
     }
 
     private fun disposer(w: Double?, h: Double?): Disposition {
@@ -283,7 +297,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         var flot = flot()
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if ((s.d == "flex" || s.d == "grid") && flot.any { (sub[it].style?.ordre ?: 0) != 0 }) flot = flot.sortedBy { sub[it].style?.ordre ?: 0 }
-        return when (s.d) { "flex" -> flex(w, h, flot); "grid" -> grille(w, h, flot); else -> bloc(w, h, flot) }
+        return when (s.d) { "flex" -> flex(w, h, flot); "grid" -> grille(w, h, flot); "table" -> tableau(w, h, flot, false); "rangee" -> rangee(h, flot); else -> bloc(w, h, flot) }
     }
 
     private fun marges(t: BoiteDuStyle?, place: Double?): DoubleArray = t?.ma?.let { m -> DoubleArray(4) { m[it]?.en(place, x) ?: 0.0 } } ?: DoubleArray(4)
@@ -536,6 +550,122 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             if (abs(depasse) < 0.001) return
             libres = libres.filter { val (mini, maxi) = bornes.getValue(it); if (depasse > 0) it.taille > mini else it.taille < maxi }
         }
+    }
+
+    // ─── Tableau ───
+
+    /**
+     * La largeur des colonnes d'un tableau, comme un navigateur la calcule : une colonne ne descend pas sous son plus long mot, garde la
+     * largeur ou la part donnée à l'une de ses cellules, et la place en plus suit la largeur de son contenu. « place » absente : le contenu.
+     */
+    private fun largeursDesColonnes(rangees: List<List<ElementDessin>>, place: Double?): List<Double> {
+        val n = rangees.maxOfOrNull { it.size } ?: 0
+        val mini = DoubleArray(n)
+        val maxi = DoubleArray(n)
+        val fixe = BooleanArray(n)
+        val part = arrayOfNulls<Double>(n)
+        val figees = s.colonnesFixes && place != null
+        for (r in if (figees) rangees.take(1) else rangees) r.forEachIndexed { k, e ->
+            val t = e.style
+            val pc = t?.la?.c
+            val donnee = t?.la?.en(null, x)
+            if (pc != null) part[k] = max(part[k] ?: 0.0, pc)
+            if (figees) { if (donnee != null) { fixe[k] = true; maxi[k] = max(maxi[k], donnee) }; return@forEachIndexed }
+            val etroite = max(if (t?.retient == true) 0.0 else e.minimum(false, null), t?.lm?.en(null, x) ?: 0.0)
+            mini[k] = max(mini[k], etroite)
+            if (donnee != null) fixe[k] = true
+            maxi[k] = max(maxi[k], max(etroite, donnee ?: e.mesurer(null, null).l))
+        }
+        if (place == null) return maxi.toList()
+        val l = maxi.copyOf()
+        var reste = place
+        for (k in 0 until n) part[k]?.let { l[k] = max(mini[k], place * it / 100); reste -= l[k] }
+        val libres = (0 until n).filter { part[it] == null }
+        val (donnees, autos) = libres.partition { fixe[it] }
+        /** De leur contenu le plus étroit à leur contenu entier, au prorata de ce qui les sépare. */
+        fun entre(lesquelles: List<Int>, place: Double) {
+            val ecart = lesquelles.sumOf { maxi[it] - mini[it] }
+            val k0 = if (ecart > 0) ((place - lesquelles.sumOf { mini[it] }) / ecart).coerceIn(0.0, 1.0) else 0.0
+            for (k in lesquelles) l[k] = mini[k] + (maxi[k] - mini[k]) * k0
+        }
+        fun grandir(lesquelles: List<Int>, plus: Double) {
+            val somme = lesquelles.sumOf { l[it] }
+            for (k in lesquelles) l[k] += if (somme > 0) plus * l[k] / somme else plus / lesquelles.size
+        }
+        if (figees) {
+            val plus = max(0.0, reste - donnees.sumOf { maxi[it] })
+            if (autos.isNotEmpty()) for (k in autos) l[k] = plus / autos.size else if (libres.isNotEmpty()) grandir(donnees, plus) else if (n > 0) grandir((0 until n).toList(), reste)
+        } else {
+            val plus = reste - libres.sumOf { maxi[it] }
+            if (plus >= 0) { if (n > 0) grandir(autos.ifEmpty { donnees.ifEmpty { (0 until n).toList() } }, plus) }
+            else if (reste >= donnees.sumOf { maxi[it] } + autos.sumOf { mini[it] }) entre(autos, reste - donnees.sumOf { maxi[it] })
+            else { for (k in autos) l[k] = mini[k]; entre(donnees, reste - autos.sumOf { mini[it] }) }
+        }
+        return l.toList()
+    }
+
+    /** « etroit » : la plus petite largeur que le tableau accepte. */
+    private fun tableau(w: Double?, h: Double?, flot: List<Int>, etroit: Boolean): Disposition {
+        val rangs = flot.filter { sub[it].style?.d == "rangee" }
+        val rangees = rangs.associateWith { i -> sub[i].cellules().filter { it.style?.d != "none" && it.style?.ab != true } }
+        val listes = rangs.map { rangees.getValue(it) }
+        // « border-collapse: collapse » : deux traits voisins n'en font qu'un, et celui du bord se pose sur celui du tableau.
+        val une = listes.firstOrNull()?.firstOrNull()?.style
+        fun joint(a: Int, b: Int) = if (s.joints) min(une?.bords?.get(a) ?: 0.0, une?.bords?.get(b) ?: 0.0) * x.z else 0.0
+        fun rentre(cote: Int) = if (s.joints) min(une?.bords?.get(cote) ?: 0.0, s.bords[cote]) * x.z else 0.0
+        val ecartC = if (s.joints) -joint(1, 3) else (s.espaces?.get(0) ?: 0.0) * x.z
+        val ecartL = if (s.joints) -joint(0, 2) else (s.espaces?.get(1) ?: 0.0) * x.z
+        val bordC = if (s.joints) -rentre(3) else ecartC
+        val bordL = if (s.joints) -rentre(0) else ecartL
+        val autour = bordC + if (s.joints) -rentre(1) else ecartC
+        val n = listes.maxOfOrNull { it.size } ?: 0
+        val entreElles = max(0, n - 1) * ecartC
+        if (etroit) {
+            val seules = flot.filter { it !in rangees }.maxOfOrNull { sub[it].minimum(false, null) } ?: 0.0
+            val colonnes = largeursDesColonnes(listes, if (s.colonnesFixes) null else 0.0)
+            return Disposition(max(seules, colonnes.sum() + entreElles + if (n > 0) autour else 0.0), 0.0, emptyList())
+        }
+        val colonnes = ColonnesDessin(largeursDesColonnes(listes, w?.let { max(0.0, it - autour - entreElles) }), ecartC)
+        val large = max(w ?: 0.0, colonnes.total + if (n > 0) autour else 0.0)
+        val hautes = LinkedHashMap<Int, Double>()
+        for (i in flot) {
+            val t = sub[i].style
+            if (i in rangees) {
+                sub[i].poserColonnes(colonnes)
+                hautes[i] = max(sub[i].mesurer(colonnes.total, null).h, t?.ha?.en(null, x) ?: 0.0)
+            } else hautes[i] = sub[i].mesurer(large, t?.ha?.en(null, x)).h
+        }
+        // Une hauteur donnée au tableau : ses rangées la partagent au prorata de la leur.
+        val ecartsL = if (rangs.isEmpty()) 0.0 else bordL + (rangs.size - 1) * ecartL + if (s.joints) -rentre(2) else ecartL
+        val leurs = rangs.sumOf { hautes.getValue(it) }
+        val plus = if (h != null) h - hautes.values.sum() - ecartsL else 0.0
+        if (plus > 0 && leurs > 0) for (i in rangs) hautes[i] = hautes.getValue(i) * (1 + plus / leurs)
+        val places = mutableListOf<PlaceDessin>()
+        var y = 0.0
+        var commence = false
+        for (i in flot) {
+            val haute = hautes.getValue(i)
+            if (i in rangees) {
+                y += if (commence) ecartL else bordL
+                commence = true
+                places += PlaceDessin(i, CadreDessin(bordC, y, colonnes.total, haute, colonnes = colonnes))
+            } else places += PlaceDessin(i, CadreDessin(0.0, y, large, haute, true))
+            y += haute
+        }
+        if (commence) y += if (s.joints) -rentre(2) else ecartL
+        return Disposition(large, max(h ?: 0.0, y), places)
+    }
+
+    /** Une rangée de tableau : ses cellules ont la largeur de leur colonne, et toutes la même hauteur. */
+    private fun rangee(h: Double?, flot: List<Int>): Disposition {
+        val siennes = colonnes ?: ColonnesDessin(flot.map { sub[it].mesurer(null, null).l }, 0.0)
+        val haute = h ?: flot.mapIndexed { k, i -> max(sub[i].mesurer(siennes.largeurs.getOrElse(k) { 0.0 }, null).h, sub[i].style?.ha?.en(null, x) ?: 0.0) }.maxOrNull() ?: 0.0
+        var debut = 0.0
+        val places = flot.mapIndexed { k, i ->
+            val large = siennes.largeurs.getOrElse(k) { 0.0 }
+            PlaceDessin(i, CadreDessin(debut, 0.0, large, haute, sub[i].style?.ha == null)).also { debut += large + siennes.ecart }
+        }
+        return Disposition(siennes.total, haute, places)
     }
 
     // ─── Grille ───

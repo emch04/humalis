@@ -71,6 +71,11 @@ export interface StyleJ {
   cu?: string;
   /** « user-select: text » ou « all » : le texte se sélectionne et se copie. */
   se?: true;
+  /**
+   * « display: table » (d : « table ») et ses rangées (d : « rangee ») : es, « border-spacing » entre les colonnes et entre les rangées ;
+   * cl, « border-collapse: collapse » ; tf, « table-layout: fixed ». cb : une cellule « vertical-align: bottom ».
+   */
+  es?: [number, number]; cl?: true; tf?: true; cb?: true;
   /** « overflow-x: auto » : le contenu défile de gauche à droite. */
   sx?: boolean;
   /** Un bloc « fixed » sous un voisin dont le « z-index » est plus grand : il reste à sa place dans la page, au lieu d'être posé devant elle. */
@@ -1031,7 +1036,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|outline.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1057,7 +1062,7 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -3403,6 +3408,7 @@ export class CssExact {
     };
     const tourne = (v: string) => { const a = angleCss(v.trim()); if (a !== undefined) s.ro2 = arrondir(a); return a !== undefined; };
     let tailles: string[] | undefined, places: string[] | undefined;
+    let cellule = false, placeEnHauteur = '';
     let taillesMasque: string | undefined, placeMasque: string | undefined;
     // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
     let rangIcone: number | undefined;
@@ -3431,6 +3437,12 @@ export class CssExact {
           if (v === 'none') { s.d = 'none'; break; }
           // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
           if (v === 'contents') { s.d = 'contents'; delete s.ix; break; }
+          cellule = v === 'table-cell';
+          if (v === 'table' || v === 'inline-table') { s.d = 'table'; if (v === 'table') delete s.ix; else s.ix = true; break; }
+          if (v === 'table-row') { s.d = 'rangee'; delete s.ix; break; }
+          // Un groupe de rangées (« thead », « tbody ») n'a pas de boîte à lui : ses rangées sont celles du tableau.
+          if (/^table-(row|header|footer)-group$/.test(v)) { s.d = 'contents'; delete s.ix; break; }
+          if (v === 'table-column' || v === 'table-column-group') { s.d = 'none'; break; }
           if (v === 'inline-flex') { s.d = 'flex'; s.ix = true; }
           else if (v === 'inline-grid') { s.d = 'grid'; s.ix = true; }
           else if (v === 'inline' || v === 'inline-block') { s.d = 'block'; s.ix = true; }
@@ -3460,6 +3472,10 @@ export class CssExact {
           if (colonnes) s.co = lirePistes(colonnes, ctx); else delete s.co;
           break;
         }
+        case 'border-spacing': { const m = parEspaces(v).map((x) => mesure(x, ctx)?.p ?? 0); s.es = [m[0] ?? 0, m[1] ?? m[0] ?? 0]; break; }
+        case 'border-collapse': if (v === 'collapse') s.cl = true; else delete s.cl; break;
+        case 'table-layout': if (v === 'fixed') s.tf = true; else delete s.tf; break;
+        case 'vertical-align': placeEnHauteur = v; break;
         case 'scrollbar-width': if (v === 'none') s.sn = true; else delete s.sn; break;
         case 'grid-template-columns': s.co = lirePistes(v, ctx); break;
         case 'grid-template-rows': s.ro = lirePistes(v, ctx); break;
@@ -3717,6 +3733,12 @@ export class CssExact {
         s.fip = { n: '', ...(t.s || t.w || t.h ? t : { s: 'contain' as const }), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) };
       }
     }
+    // Une cellule : sa place dans la hauteur de sa rangée ; sa largeur vient de sa colonne, une limite ne la rétrécit pas.
+    if (cellule && s.d === 'block') {
+      if (placeEnHauteur === 'middle') s.cv = true; else if (placeEnHauteur === 'bottom') s.cb = true;
+      delete s.lM;
+    }
+    if (s.d === 'table') { if (!s.la && !s.lk) s.lk = 'f'; } else { delete s.es; delete s.cl; delete s.tf; }
     // « sticky » sans haut donné ne s'arrête nulle part : c'est un élément ordinaire.
     if (s.sk) { if (s.to) { s.sk = s.to; for (const k of ['to', 'ri', 'bo', 'le'] as const) delete s[k]; } else delete s.sk; }
     // En pixels quand la boîte a une taille connue ; une part de son plus petit côté, pour un coin rond.

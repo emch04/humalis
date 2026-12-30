@@ -1382,6 +1382,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
         public void Contenir(double? largeur) => (e as BoiteDessinee ?? (e as IPorteBoite)?.Boite)?.Contenir(largeur);
         public bool Remplace => e is BoiteDessinee { Photo: not null };
+        private BoiteDessinee? Rangee => e as BoiteDessinee ?? (e as IPorteBoite)?.Boite;
+        public IReadOnlyList<IElementDessin> Cellules => Rangee is { } b ? b.Children.Cast<UIElement>().Select(c => (IElementDessin)new Enfant(c)).ToList() : Array.Empty<IElementDessin>();
+        public void PoserColonnes(ColonnesDessin? colonnes) => Rangee?.PoserColonnes(colonnes);
     }
 
     /// <summary>« cursor » : le curseur de Windows qui lui correspond.</summary>
@@ -1612,7 +1615,16 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return minimums[(hauteur, l)] = lu;
     }
 
-    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant, Naturelle = Photo?.Naturelle };
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant, Naturelle = Photo?.Naturelle, Colonnes = colonnes };
+
+    private ColonnesDessin? colonnes;
+    /// <summary>Une rangée de tableau : ses colonnes viennent du tableau, ses mesures en dépendent.</summary>
+    private void PoserColonnes(ColonnesDessin? c)
+    {
+        if (Equals(colonnes, c)) return;
+        colonnes = c;
+        memoire.Clear();
+    }
 
     private double? contenant;
     /// <summary>La largeur de la boîte qui la contient : son espace intérieur en pourcentage en dépend, donc ses mesures aussi.</summary>
@@ -1660,7 +1672,8 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     /// <summary>La boîte parente donne la place avant de mesurer : elle vaut mieux que « la place disponible » de WPF.</summary>
     private void Imposer(CadreDessin c)
     {
-        if (impose is { } avant && avant.L == c.L && avant.H == c.H && avant.Libre == c.Libre) return;
+        if (c.Colonnes is not null) PoserColonnes(c.Colonnes);
+        if (impose is { } avant && avant.L == c.L && avant.H == c.H && avant.Libre == c.Libre && Equals(avant.Colonnes, c.Colonnes)) return;
         impose = c;
         InvalidateMeasure();
     }
