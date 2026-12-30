@@ -9,7 +9,7 @@ import { programme } from './analyse/aide.js';
  */
 const CSS = `
 .clair button{color:#112233}.sombre button{color:#445566}.carte{padding:10px;background:#ffffff}
-.carte:first-child{padding:20px}.clair>.carte{margin:3px}
+.carte:first-child{padding:20px}.clair>.carte{margin:3px}.clair{padding:1px}
 .compte{font-size:30px}label input{border:1px solid #00ff00}
 @media(max-width:700px){.compte{font-size:20px}}
 `;

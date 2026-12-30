@@ -1,4 +1,6 @@
+import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { octetsAEcrire } from '../src/cibles/binaire.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { compilerCompose, manqueCompose } from './aide-compose.js';
@@ -13,20 +15,33 @@ const produire = (n: number) => {
   return { fichiers, lire: (nom: string) => String([...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1]) };
 };
 
+/** Les styles puis les choix, tels que l'application les lira dans son fichier compressé. */
+const table = (fichiers: ReadonlyMap<string, unknown>) => {
+  const octets = Buffer.from(octetsAEcrire(fichiers.get('app/src/main/resources/humalis/styles-dessines.bin') as never) as Uint8Array);
+  const [styles, choix, , , blocs] = [0, 4, 8, 12, 16].map((n) => octets.readUInt32LE(n)) as [number, number, number, number, number];
+  const fin = (b: number) => 20 + blocs * 4 + (b < 0 ? 0 : octets.readUInt32LE(20 + b * 4));
+  const textes = Array.from({ length: blocs }, (_, b) => inflateRawSync(octets.subarray(fin(b - 1), fin(b))).toString().split('\n')).flat();
+  return { styles: textes.slice(0, styles).map((l) => JSON.parse(l) as unknown), choix: textes.slice(styles, styles + choix) };
+};
+
 /** Ce que déclare chaque objet du fichier : le compte de ses fonctions et de ses valeurs. */
 const declarations = (kt: string) => Math.max(...kt.split(/^(?:private )?object /m).slice(1).map((o) => o.match(/^ {4}(?:private |internal )?(?:const )?(?:val|var|fun) /gm)?.length ?? 0));
 
 describe('Android : autant de styles que l’application en veut', () => {
   it('aucune classe ne grandit avec le nombre de styles, même au-delà de la limite de Java', () => {
     const petit = produire(3).lire('StylesDessines.kt'), grand = produire(1500).lire('StylesDessines.kt');
-    expect(declarations(grand)).toBe(declarations(petit));
-    // Les textes vont par paquets : pas de liste sans fin non plus.
-    for (const paquet of grand.split(/^private object /m).slice(1)) expect(paquet.match(/^ +"/gm)?.length ?? 0).toBeLessThanOrEqual(400);
+    expect(declarations(grand)).toBeLessThan(40);
+    expect(declarations(petit)).toBeLessThan(40);
+    // Une grande application n'écrit plus aucun style dans son programme : le même code, quel que soit leur nombre.
+    expect(grand).not.toMatch(/^ +"\{/m);
+    expect(grand.length).toBe(produire(2500).lire('StylesDessines.kt').length);
+    expect(petit).toMatch(/^ +"\{/m);
+    expect([...produire(3).fichiers.keys()].some((c) => c.endsWith('.bin'))).toBe(false);
   });
 
   it('chaque élément garde son style, et ce style son écriture ; la largeur et le mode sombre choisissent encore', () => {
     const { fichiers, lire } = produire(900);
-    const textes = lire('StylesDessines.kt').split('\n').filter((l) => /^ +"\{/.test(l)).map((l) => JSON.parse(JSON.parse(l.trim().replace(/,$/, '').replaceAll('\\$', '$')) as string) as { pa?: unknown });
+    const { styles: textes, choix } = table(fichiers);
     const page = lire('PageAccueil.kt');
     for (const i of [3, 399, 400, 401, 899]) {
       const [, sorte, n] = new RegExp(`StylesDessines\\.([sv])\\((\\d+)\\)[^\\n]*"T${i}"`).exec(page)!;
@@ -36,13 +51,12 @@ describe('Android : autant de styles que l’application en veut', () => {
     // T0 change avec la largeur, T1 avec le mode sombre : un choix nommé, écrit en numéros de styles.
     expect(page).toMatch(/StylesDessines\.v\(\d+\)[^\n]*"T0"/);
     expect(page).toMatch(/StylesDessines\.v\(\d+\)[^\n]*"T1"/);
-    const choix = lire('StylesDessines.kt').split('\n').filter((l) => /^ +"\d[\d,]*:/.test(l)).map((l) => JSON.parse(l.trim().replace(/,$/, '')) as string);
     const lus = (t: string) => choix[Number(new RegExp(`StylesDessines\\.v\\((\\d+)\\)[^\\n]*"${t}"`).exec(page)![1])]!.split('|').map((x) => x.split(':').map((y) => y.split(',')));
     // De 0 à 700, de 700 à 1000, au-delà : T0 n'a que deux styles, les mêmes en clair et en sombre.
     const [clair, sombre] = lus('T0');
     expect(clair).toEqual(sombre);
     expect(clair![0]).toEqual(['0', '1']);
-    expect(clair![1]!.map((n) => JSON.stringify(textes[Number(n.slice(1))]).includes('99'))).toEqual([true, false]);
+    expect(clair![1]!.map((n) => JSON.stringify(textes[Number(n)]).includes('99'))).toEqual([true, false]);
     expect(lus('T1').map(([, styles]) => styles!.length)).toEqual([1, 1]);
     expect(lus('T1')[0]).not.toEqual(lus('T1')[1]);
     // Aucun ancien nom ne reste.

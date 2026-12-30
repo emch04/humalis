@@ -648,7 +648,7 @@ internal class ChoixDessin(val themes: Array<Theme>) {
     companion object {
         fun lire(texte: String) = ChoixDessin(Array(texte.count { it == '|' } + 1) { n ->
             val (debuts, styles) = texte.split('|')[n].split(':')
-            fun numero(nom: String) = nom.substring(1).toInt().let { if (nom[0] == 's') it else -it - 1 }
+            fun numero(nom: String) = when (nom[0]) { 's' -> nom.substring(1).toInt(); 'v' -> -nom.substring(1).toInt() - 1; else -> nom.toInt() }
             Theme(debuts.split(',').map { it.toInt() }.toIntArray(), styles.split(',').map(::numero).toIntArray())
         })
     }

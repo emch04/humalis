@@ -45,6 +45,10 @@ function deroulant(n: Bloc, clics: Gestionnaire[]): Bloc {
 
 /** Ce bloc, écrit avec les boîtes du site ; lui-même s'il garde l'élément du système. */
 function enBoites(n: Bloc, clics: Gestionnaire[], ou: Dessinateur): Bloc {
+  // « etat vide » et « barre d'outils » : sur le site, un bloc et une ligne comme les autres.
+  if (n.natif?.genre === 'vide' || n.natif?.genre === 'outils') { const { natif: _natif, ...reste } = n; return reste; }
+  // Un menu d'options, un groupe à glisser, une recherche… : chaque application a déjà le sien, quel que soit le bloc qui le porte.
+  if (n.natif) return n;
   switch (n.genre) {
     case 'liste': case 'listeNumerotee': return liste(n);
     case 'filAriane': return bloc('nav', ['humalis-fil', ...n.classes], [bloc('ol', [], n.corps.map((c) => bloc('li', [], [c], c.ligne)), n.ligne)], n.ligne);
@@ -57,8 +61,6 @@ function enBoites(n: Bloc, clics: Gestionnaire[], ou: Dessinateur): Bloc {
       : bloc('section', ['humalis-carrousel', ...(n.reglages?.visibles ? [`humalis-visibles-${n.reglages.visibles}`] : []), ...n.classes], [bloc('div', ['humalis-carrousel-piste'], n.corps, n.ligne)], n.ligne);
     default: break;
   }
-  // « etat vide » et « barre d'outils » : sur le site, un bloc et une ligne comme les autres.
-  if (n.natif?.genre === 'vide' || n.natif?.genre === 'outils') { const { natif: _natif, ...reste } = n; return reste; }
   return n;
 }
 

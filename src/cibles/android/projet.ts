@@ -1,7 +1,8 @@
 import { enBoitesDuSite } from '../commun/tableaux-dessines.js';
 import { IMPRESSION_KT, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_KT } from '../commun/tableau-de-donnees-dessine.js';
-import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
+import { fichierDesStyles, SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
+import { LECTURE_DES_STYLES_KT, RESSOURCE_DES_STYLES_KT, TABLE_DES_STYLES_KT } from './styles-par-numero.js';
 import { partagerLesVariantes, type EcritureDesVariantes } from '../commun/variantes-partagees.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
 import { couleursDesActions } from '../commun/actions-de-ligne.js';
@@ -256,26 +257,6 @@ export const VARIANTES_KOTLIN: EcritureDesVariantes = {
   selon: (variantes) => `intArrayOf(${variantes.join(', ')})[variante]`,
 };
 
-/** JeuxDeStyles.kt : le style de chaque variante d'un composant partagé ; un nombre négatif est un choix (-1 est le choix 0). */
-export function jeuxDeStylesKotlin(paquet: string, jeux: string[][]): string {
-  const parPaquet = 400;
-  const textes = jeux.map((refs) => refs.map((ref) => (ref.startsWith('v') ? -Number(ref.slice(1)) - 1 : Number(ref.slice(1)))).join(','));
-  const e = new EcrivainKotlin();
-  e.ligne('// Produit par Humalis : le style de chaque variante d\'un composant que plusieurs endroits partagent.');
-  e.ligne(`package ${paquet}`);
-  e.ligne();
-  const nombre = Math.ceil(textes.length / parPaquet);
-  for (let i = 0; i < nombre; i++) e.bloc(`private object TextesDesJeux${i} {`, () => { e.ligne(`val tous = arrayOf(${textes.slice(i * parPaquet, (i + 1) * parPaquet).map((t) => chaineKotlin(t)).join(', ')})`); });
-  e.bloc('private object JeuxLus {', () => {
-    e.ligne(`private val lus = arrayOfNulls<IntArray>(${textes.length})`);
-    e.ligne(`private fun texte(i: Int): String = when (i / ${parPaquet}) { ${Array.from({ length: nombre }, (_, i) => `${i} -> TextesDesJeux${i}.tous[i % ${parPaquet}]`).join('; ')}; else -> "" }`);
-    e.ligne("fun lire(i: Int): IntArray = lus[i] ?: texte(i).split(',').map { it.toInt() }.toIntArray().also { lus[i] = it }");
-  });
-  e.ligne();
-  e.bloc('fun StylesDessines.j(jeu: Int, variante: Int): StyleDessine {', () => { e.ligne('val n = JeuxLus.lire(jeu)[variante]'); e.ligne('return if (n < 0) v(-n - 1) else s(n)'); });
-  return e.texte();
-}
-
 /** StylesDessines.kt : les styles des pages dessinées, tels que leur CSS les donne. */
 function stylesDessinesKotlin(paquet: string, application: Application, css: CssExact, polices: Map<string, string>): string {
   const dessin = application.ecrans.find((e) => e.dessin)!.dessin!;
@@ -288,9 +269,10 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
   e.ligne();
   e.ligne('import androidx.compose.ui.text.font.FontFamily');
   e.ligne();
-  // Un style se lit la première fois qu'une page le montre, par son numéro dans des paquets de textes. Une fonction par style remplissait
-  // la classe : une application de dix-huit mille styles dépassait la limite de Java et ne se construisait plus.
-  const parPaquet = 400;
+  // Un style se lit la première fois qu'une page le montre, par son numéro. Une petite application garde ses textes ici, faciles à relire ;
+  // une grande les range dans un fichier compressé : écrits dans le programme, ils en faisaient quinze mégaoctets.
+  const parNumero = table.length > SEUIL_DES_STYLES;
+  const parPaquet = SEUIL_DES_STYLES;
   const paquets = (nom: string, textes: string[]) => {
     for (let i = 0; i * parPaquet < textes.length; i++) {
       e.bloc(`private object ${nom}${i} {`, () => {
@@ -304,17 +286,20 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
   const choix = css.choixNommes.map(({ themes }) => themes.map((t) => `${t.debuts.join(',')}:${t.styles.join(',')}`).join('|'));
   table.forEach(({ nom }, i) => { if (nom !== `s${i}`) throw new Error(`Le style ${nom} n'est pas à sa place.`); });
   css.choixNommes.forEach(({ nom }, i) => { if (nom !== `v${i}`) throw new Error(`Le choix ${nom} n'est pas à sa place.`); });
-  paquets('TextesDesStyles', textes);
-  paquets('TextesDesChoix', choix);
+  if (parNumero) e.ligne(TABLE_DES_STYLES_KT.trim());
+  else { paquets('TextesDesStyles', textes); paquets('TextesDesChoix', choix); }
   e.bloc('object StylesDessines {', () => {
-    e.ligne(`private val lus = arrayOfNulls<StyleDessine>(${table.length})`);
-    e.ligne(`private val choisis = arrayOfNulls<ChoixDessin>(${choix.length})`);
-    e.ligne(`private fun texteDuStyle(i: Int): String = ${texteDu('TextesDesStyles', textes)}`);
-    e.ligne(`private fun texteDuChoix(i: Int): String = ${texteDu('TextesDesChoix', choix)}`);
-    e.ligne('/** Un style, par son numéro. */');
-    e.ligne('fun s(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(texteDuStyle(i)).also { lus[i] = it }');
-    e.ligne('/** Un choix entre des styles, selon la largeur et le mode sombre, par son numéro. */');
-    e.ligne('fun v(i: Int): StyleDessine = Dessin.choixHumalis(choisis[i] ?: ChoixDessin.lire(texteDuChoix(i)).also { choisis[i] = it })');
+    if (parNumero) for (const l of LECTURE_DES_STYLES_KT) e.ligne(l);
+    else {
+      e.ligne(`private val lus = arrayOfNulls<StyleDessine>(${table.length})`);
+      e.ligne(`private val choisis = arrayOfNulls<ChoixDessin>(${choix.length})`);
+      e.ligne(`private fun texteDuStyle(i: Int): String = ${texteDu('TextesDesStyles', textes)}`);
+      e.ligne(`private fun texteDuChoix(i: Int): String = ${texteDu('TextesDesChoix', choix)}`);
+      e.ligne('/** Un style, par son numéro. */');
+      e.ligne('fun s(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(texteDuStyle(i)).also { lus[i] = it }');
+      e.ligne('/** Un choix entre des styles, selon la largeur et le mode sombre, par son numéro. */');
+      e.ligne('fun v(i: Int): StyleDessine = Dessin.choixHumalis(choisis[i] ?: ChoixDessin.lire(texteDuChoix(i)).also { choisis[i] = it })');
+    }
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
@@ -2156,7 +2141,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     const partage = partagerLesVariantes(new Map([...fichiers].filter(([c]) => c.startsWith(dossierCode) && c.endsWith('.kt'))), VARIANTES_KOTLIN);
     for (const [chemin, code] of partage.fichiers) fichiers.set(chemin, code);
     for (const chemin of partage.retires) fichiers.delete(chemin);
-    if (partage.jeux.length) fichiers.set(`${dossierCode}/JeuxDeStyles.kt`, jeuxDeStylesKotlin(paquet, partage.jeux));
+    fichiers.set(RESSOURCE_DES_STYLES_KT, contenuBinaire(fichierDesStyles(app.dessin.css, partage.jeux)));
   }
   if (app.dessin) for (const [chemin, code] of fichiers) if (chemin.endsWith('.kt') && code.includes('StylesDessines.')) fichiers.set(chemin, code.replace(/\bStylesDessines\.([sv])(\d+)\b/g, 'StylesDessines.$1($2)'));
   etatsPrets(fichiers, dossierCode, paquet);

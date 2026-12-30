@@ -58,6 +58,10 @@ describe('les boîtes, comme sur le site', () => {
     // Un clic par onglet et par titre de déroulant.
     expect(e.gestionnaires.map((g) => g.cibles[0])).toEqual(['onglet_15_1', 'onglet_15_2', 'accordeon_20_titre_1', 'accordeon_20_titre_2', 'ouvert_25_titre']);
   });
+  it('un menu d’options, un groupe à glisser et une recherche gardent ce que chaque application a déjà', () => {
+    const e = compiler('page "a" :\n    variable n = 1\n    bouton "Plus"\n    menu d\'options :\n        option "Un" :\n            changer n par 2\n').application!.ecrans[0]!;
+    for (const ou of ['apple', 'android', 'windows'] as const) expect(elementsDessines(e, ou)).toBe(e);
+  });
   it('rien ne change pour une page sans eux', () => { const e = compiler('page "a" :\n    titre "A"\n').application!.ecrans[0]!; expect(elementsDessines(e, 'apple')).toBe(e); });
   it('les puces et les numéros du CSS', () => {
     expect(['square inside', 'none', 'url(a.png) disc', 'inherit'].map(genreDePuce)).toEqual(['square', 'none', 'disc', undefined]);
