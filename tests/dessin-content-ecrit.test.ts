@@ -18,6 +18,11 @@ describe('le CSS', () => {
   it.each([['"€ "', '€ '], ["'Prix : '", 'Prix : '], ['"\\201C" "a"', '“a'], ['"\\203A  x"', '› x'], ['"dit \\"oui\\""', 'dit "oui"'], ['open-quote', '“'], ['var(--m)', 'km'], ['"›" / "suite"', '›']])('content: %s', (contenu, texte) => {
     for (const os of ['macos', 'android', 'windows'] as const) expect(ecrit(contenu, os).style.ct).toBe(texte);
   });
+  it('sans « display », il se lit dans la ligne de son mot : « 8 clés · 2 à revoir »', () => {
+    for (const os of ['macos', 'android', 'windows'] as const) expect(ecrit('"·";margin-right:6px', os).style).toMatchObject({ d: 'block', ix: true, ct: '·' });
+    expect(ecrit('"·";position:absolute').style).not.toHaveProperty('ix');
+    expect(ecrit('"·";display:flex').style).not.toHaveProperty('ix');
+  });
   it('un ornement vide reste une boîte ; une image ou un compteur est dit', () => {
     expect(ecrit('""').style).not.toHaveProperty('ct');
     expect(ecrit('none').style).toBeUndefined();

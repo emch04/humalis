@@ -3128,7 +3128,8 @@ export class CssExact {
     const r = this.appliquer(decl, h, dessin, 'inline');
     if (r.style.d === 'none') return undefined;
     const ct = this.texteDuContenu(contenu.replace(/var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g, (_, nom: string, repli?: string) => r.herite.vars.get(nom) ?? repli?.trim() ?? ''));
-    return ct ? { ...r.style, ct } : r.style;
+    // Écrit sans « display », il se lit dans la ligne du mot qu'il précède ou suit.
+    return ct ? { ...(r.style.d === undefined && !r.style.ab ? { d: 'block', ix: true as const } : {}), ...r.style, ct } : r.style;
   }
 
   /**
