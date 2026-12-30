@@ -184,6 +184,8 @@ export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string 
       }
       const route = serveur.routes.find((r) => r.donnee === o.donnee && r.actions?.some((a) => a.nom === o.action))!;
       const action = route.actions!.find((a) => a.nom === o.action)!;
+      const rangee = serveur.donnees.find((d) => d.nom === o.donnee)?.par;
+      const champGroupe = rangee && rangee !== 'compte' ? camel(rangee) : undefined;
       const routeVar = `route${pascal(route.adresse)}`;
       const fn = identAction(routeVar, action.nom);
       const paramsSchema = Object.fromEntries((action.parametres ?? []).map((p) => [camel(p.nom), schemaParametre(p.type)]));
@@ -195,6 +197,7 @@ export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string 
         qui: ${JSON.stringify(o.qui)},
         quiAction: ${JSON.stringify(action.qui)},
         ${o.accord !== undefined ? `accord: ${JSON.stringify(o.accord)},` : ''}
+        ${o.accord !== undefined && champGroupe ? `groupeCible: async (id: string) => { const f = await stockages.${camel(o.donnee)}.trouver(id); if (!f) return undefined; const g = f[${JSON.stringify(champGroupe)}]; return { ${JSON.stringify(champGroupe)}: typeof g === 'string' ? g : '' }; },` : ''}
         parametres: ${JSON.stringify(paramsSchema)},
         executer: async (id: string, parametres: Record<string, unknown>, moi: Moi, req?: unknown) => {
           const resultat = await ${fn}(id, parametres, moi, req);
@@ -921,6 +924,7 @@ export type OutilMcpServeurDef =
       accord?: 'personne' | string;
       parametres?: Record<string, Record<string, unknown>>;
       executer: (id: string, parametres: Record<string, unknown>, moi: MoiMcp, req?: unknown) => Promise<Record<string, unknown>>;
+      groupeCible?: (id: string) => Promise<Record<string, string> | undefined>;
     };
 
 export interface RouteMcpDef {
@@ -1159,19 +1163,22 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_MCP_MS;
   const champsGroupesMcp = options.champsDeGroupe ?? [];
 
-  const groupesDeMoiMcp = (moi: MoiMcp | undefined): Record<string, string> | undefined => {
-    if (!moi || champsGroupesMcp.length === 0) return undefined;
-    const out: Record<string, string> = {};
-    for (const c of champsGroupesMcp) out[c] = typeof moi[c] === 'string' ? String(moi[c]) : '';
-    return out;
+  /** L'organisation d'une demande : celle de la personne ; si elle n'en a pas, celle de la fiche visée ; {} : aucune. Même règle que les agents. */
+  const groupesDeLaDemandeMcp = async (moi: MoiMcp, cible?: () => Promise<Record<string, string> | undefined>): Promise<Record<string, string> | undefined> => {
+    if (champsGroupesMcp.length === 0) return undefined;
+    const siens = Object.fromEntries(champsGroupesMcp.filter((c) => typeof moi[c] === 'string' && moi[c] !== '').map((c) => [c, String(moi[c])]));
+    if (Object.keys(siens).length > 0 || !cible) return siens;
+    return (await cible()) ?? {};
   };
 
   const memeOrganisationMcp = (meta: { compteId?: string | null; groupes?: Record<string, string>; demandeur?: Record<string, unknown> }, moi: MoiMcp): boolean => {
     if (moi.role === 'admin') return true;
-    if (meta.groupes && Object.keys(meta.groupes).length > 0) {
+    // Sa propre demande lui appartient toujours, même sans organisation.
+    if (meta.compteId !== null && meta.compteId !== undefined && String(moi.id) === meta.compteId) return true;
+    if (meta.groupes) {
       return Object.entries(meta.groupes).every(([c, attendu]) => attendu !== '' && typeof moi[c] === 'string' && moi[c] === attendu);
     }
-    if (champsGroupesMcp.length > 0 && meta.compteId !== null && meta.compteId !== undefined && String(moi.id) !== meta.compteId) {
+    if (champsGroupesMcp.length > 0 && meta.compteId !== null && meta.compteId !== undefined) {
       if (!meta.demandeur) return false;
       return champsGroupesMcp.every((c) => typeof meta.demandeur![c] === 'string' && meta.demandeur![c] !== '' && moi[c] === meta.demandeur![c]);
     }
@@ -1479,9 +1486,9 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
             if (outil.accord !== undefined && proposerAccord) {
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
-              const groupesDemandeur = groupesDeMoiMcp(moi);
               let proposee: Awaited<ReturnType<NonNullable<typeof proposerAccord>>>;
               try {
+                const groupesDemandeur = await groupesDeLaDemandeMcp(moi, outil.groupeCible && (() => outil.groupeCible!(id)));
                 proposee = await proposerAccord({
                   id: idAccord,
                   type: 'mcp:' + route.adresse + ':' + outil.action + ':' + outil.donnee,

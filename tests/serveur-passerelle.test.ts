@@ -9,7 +9,7 @@ const source = readFileSync(new URL('./serveur-cache.humalis', import.meta.url),
 const application = compiler(source).application!;
 const serveur = genererProjetServeur(application.serveurs[0]!, { nom: 'librairie', source: 'serveur-cache.humalis' }).get('src/serveur.ts')!;
 // Exécute le gestionnaire effectivement produit, sans packs externes ni écoute réseau.
-const debut = serveur.indexOf('      function relayerVersSource(');
+const debut = serveur.indexOf('      const REPONSE_SOURCE_MAX');
 const fin = serveur.indexOf('      // La passerelle de la source', debut);
 const fabrique = stripTypeScriptTypes(serveur.slice(debut, fin));
 
@@ -26,7 +26,7 @@ function scenario({
     viderPartout: vi.fn(),
   };
   const relayer = runInNewContext(fabrique + '\nrelayerVersSource;', {
-    fetch, URL, Headers, AbortSignal, cacheHumalis,
+    fetch, Buffer, URL, Headers, AbortSignal, cacheHumalis,
     process: { env: { METEO_CLE: 'jeton-de-test' } },
   });
   const res = {

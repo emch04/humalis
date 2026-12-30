@@ -166,10 +166,10 @@ export const VERSIONS_SERVEUR = {
   flags: '1.1.0',
   express: '5.3.0',
   pg: '8.23.1',
-  mysql2: '3.24.6',
-  mongodb: '7.9.0',
+  mysql2: '3.27.0',
+  mongodb: '7.10.1',
   redis: '6.4.0',
-  typescript: '7.0.2',
+  typescript: '7.1.2',
   typesNode: '26.6.12',
   typesExpress: '5.0.6',
   typesPg: '8.23.1',
@@ -1020,7 +1020,7 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
     },
     async markConsumed(id, at) {
       await preparer();
-      await pool.query('UPDATE ' + tableSql + ' SET consomme_le = $2 WHERE id = $1', [id, versSql(at)]);
+      await pool.query('UPDATE ' + tableSql + ' SET consomme_le = $2 WHERE id = $1 AND consomme_le IS NULL', [id, versSql(at)]);
     },
     async revokeFamily(familyId, at) {
       await preparer();
@@ -1044,6 +1044,11 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
       const { rows } = await pool.query('SELECT MIN(' + col + ') AS debut FROM ' + tableSql + ' WHERE famille = $1', [familyId]);
       return versMs(rows[0]?.debut);
     },
+    async familleRevoquee(familyId) {
+      await preparer();
+      const { rows } = await pool.query('SELECT id FROM ' + tableSql + ' WHERE famille = $1 AND revoque_le IS NOT NULL LIMIT 1', [familyId]);
+      return rows.length > 0;
+    },
   };
 }
 `;
@@ -1066,6 +1071,8 @@ export type LigneRenouvellement = RefreshTokenRecord & { familyStartedAt?: numbe
 
 export interface MagasinRenouvellements extends RefreshTokenStore {
   debutDeFamille(familyId: string): Promise<number | null>;
+  /** Vrai dès qu'une seule ligne de la famille est révoquée : toute la session l'est. */
+  familleRevoquee(familyId: string): Promise<boolean>;
 }
 
 /** Perdu à l'arrêt du serveur : développement et tests seulement. */
@@ -1082,7 +1089,7 @@ export function creerMagasinMemoire(): MagasinRenouvellements {
     },
     async markConsumed(id, at) {
       const ligne = lignes.get(id);
-      if (ligne) ligne.consumedAt = at;
+      if (ligne) ligne.consumedAt ??= at;
     },
     async revokeFamily(familyId, at) {
       for (const ligne of deLaFamille(familyId)) ligne.revokedAt ??= at;
@@ -1100,6 +1107,9 @@ export function creerMagasinMemoire(): MagasinRenouvellements {
     async debutDeFamille(familyId) {
       const debuts = deLaFamille(familyId).map((l) => l.familyStartedAt ?? l.createdAt);
       return debuts.length > 0 ? Math.min(...debuts) : null;
+    },
+    async familleRevoquee(familyId) {
+      return deLaFamille(familyId).some((l) => l.revokedAt);
     },
   };
 }
@@ -1194,7 +1204,7 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
     },
     async markConsumed(id, at) {
       await preparer();
-      await pool.query('UPDATE sessions_renouvellement SET consomme_le = $2 WHERE id = $1', [id, at]);
+      await pool.query('UPDATE sessions_renouvellement SET consomme_le = $2 WHERE id = $1 AND consomme_le IS NULL', [id, at]);
     },
     async revokeFamily(familyId, at) {
       await preparer();
@@ -1214,6 +1224,11 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
       const { rows } = await pool.query('SELECT MIN(debut) AS debut FROM sessions_renouvellement WHERE famille = $1', [familyId]);
       return nombre(rows[0]?.debut);
     },
+    async familleRevoquee(familyId) {
+      await preparer();
+      const { rows } = await pool.query('SELECT id FROM sessions_renouvellement WHERE famille = $1 AND revoque_le IS NOT NULL LIMIT 1', [familyId]);
+      return rows.length > 0;
+    },
   };
 }
 
@@ -1224,12 +1239,15 @@ export function creerMagasinPostgres(pool: PoolPostgres): MagasinRenouvellements
  * Deux onglets qui renouvellent au même instant présentent le même jeton : le service y verrait
  * un vol et fermerait la session. Pendant \`graceMs\`, un jeton déjà utilisé reste donc accepté ;
  * passé ce délai, le rejeu révoque toute la famille.
+ *
+ * Un jeton enregistré pendant « tout révoquer » échappe à cette écriture : elle ne touche que les lignes vues à son
+ * départ. Un voleur qui renouvelle sans arrêt en a toujours un. Le reste de sa famille, lui, est révoqué : c'est la
+ * famille entière qui est contrôlée, pas seulement le jeton présenté.
  */
 export function plafonner(
   magasin: MagasinRenouvellements,
   { maximumMs, horloge = Date.now, graceMs = 10_000 }: { maximumMs: number; horloge?: () => number; graceMs?: number },
 ): RefreshTokenStore {
-  const dejaConsommes = new Set<string>();
   return {
     ...magasin,
     async save(ligne) {
@@ -1239,15 +1257,15 @@ export function plafonner(
     },
     async findByHash(hash) {
       const ligne = await magasin.findByHash(hash);
-      if (ligne?.consumedAt && !ligne.revokedAt && horloge() - ligne.consumedAt <= graceMs) {
-        dejaConsommes.add(ligne.id);
-        return { ...ligne, consumedAt: null };
-      }
+      if (!ligne || ligne.revokedAt) return ligne;
+      if (await magasin.familleRevoquee(ligne.familyId)) return { ...ligne, revokedAt: horloge() };
+      if (ligne.consumedAt && horloge() - ligne.consumedAt <= graceMs) return { ...ligne, consumedAt: null };
       return ligne;
     },
     async markConsumed(id, at) {
-      // Le délai de grâce compte depuis le premier usage : il ne s'allonge pas à chaque rejeu.
-      if (!dejaConsommes.delete(id)) await magasin.markConsumed(id, at);
+      // Le délai de grâce compte depuis le premier usage (le magasin n'écrit que sur un jeton neuf) : un rejeu ne l'allonge
+      // pas. Rien n'est rendu : pendant ce délai, un second onglet n'est pas un vol.
+      await magasin.markConsumed(id, at);
     },
   };
 }
@@ -3401,6 +3419,9 @@ poolLecture?.on('error', (erreur) => console.error('La copie en lecture a coupé
 // Quand la base redémarre, elle coupe les connexions au repos : sans cette écoute, l'erreur ferait tomber le serveur.
 // Le pool en rouvre une à la requête suivante ; pendant la coupure, /sante répond 503 et les requêtes, 500.
 pool?.on('error', (erreur) => console.error('La base a coupé une connexion au repos : le serveur continue.', erreur.message));
+// Une connexion prêtée (transaction, verrou d'un lot, tâche planifiée) n'est plus écoutée par le pool : une base qui
+// redémarre entre deux requêtes ferait tomber le serveur. La requête suivante échoue, et c'est elle qui le dit.
+for (const reservoir of [pool, poolLecture]) reservoir?.on('connect', (client) => client.on('error', () => undefined));
 // HUMALIS_BASE : un fichier SQLite, pour un serveur seul (un fichier ne se partage pas entre plusieurs exemplaires).
 const fichierSqlite = process.env.HUMALIS_BASE?.trim() || null;
 // Une adresse de base (postgres://, mysql://, mongodb://) dans HUMALIS_BASE serait prise pour un nom de fichier SQLite.
@@ -4128,8 +4149,11 @@ Ce dossier est réécrit à chaque compilation Humalis (fichier \`${MARQUE_SERVE
 /** « changer le mot de passe » : celui du compte connecté, après vérification de l'actuel. */
 const routeMotDePasse = (serveur: ServeurRI, hybride = false) => {
   const magasinRevocations = avecMcpServeur(serveur) ? 'revocationsDesSessions' : 'revocations';
-  const fermerSessions = `          const avant = Date.now();
+  const fermerSessions = `          // Dit avant ET après avoir coupé le renouvellement : avant, pour qu'une connexion en cours voie la marque ; après,
+          // pour qu'un jeton d'accès rendu entre-temps soit plus ancien qu'elle.
+          await ${magasinRevocations}.revokeAllForUser?.(String(compte.id), Date.now());
           await renouvellement.revokeAllForUser(String(compte.id));
+          const avant = Date.now();
           await ${magasinRevocations}.revokeAllForUser?.(String(compte.id), avant);
 ${hybride ? '          await sessionsDuServeur?.deleteForUser(String(compte.id));\n' : ''}          // Le champ iat d'un jeton est en secondes entières : la nouvelle session naît à la seconde suivante pour ne pas être fermée avec les anciennes.
           const attenteSeconde = 1000 - (avant % 1000) + 2;

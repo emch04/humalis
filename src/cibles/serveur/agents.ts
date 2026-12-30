@@ -147,7 +147,7 @@ export function codeAgents(serveur: ServeurRI): string {
           qui: ${JSON.stringify(action.qui)},
           ${o.accord !== undefined ? `accord: ${JSON.stringify(o.accord)},` : ''}
           ${o.accord !== undefined && libelle ? `libelle: ${libelle},` : ''}
-          ${o.accord !== undefined && champGroupe ? `groupeCible: async (id: string) => { const f = await stockages.${camel(o.donnee)}.trouver(id); const g = f?.[${JSON.stringify(champGroupe)}]; return typeof g === 'string' && g ? { ${JSON.stringify(champGroupe)}: g } : undefined; },` : ''}
+          ${o.accord !== undefined && champGroupe ? `groupeCible: async (id: string) => { const f = await stockages.${camel(o.donnee)}.trouver(id); if (!f) return undefined; const g = f[${JSON.stringify(champGroupe)}]; return { ${JSON.stringify(champGroupe)}: typeof g === 'string' ? g : '' }; },` : ''}
           parametres: ${JSON.stringify(paramsSchema)},
           executer: async (id: string, parametres: Record<string, unknown>, moi?: Moi, req?: unknown) => {
             const resultat = await ${fn}(id, parametres, moi, req);
@@ -784,19 +784,26 @@ export function creerAgents(options: OptionsAgents) {
   const reponseMax = options.reponseMax ?? REPONSE_MAX_DEFAUT;
   const empreintesMcp = new Map<string, string>();
 
-  const groupesDeMoi = (moi: MoiAgent | undefined): Record<string, string> | undefined => {
-    if (!moi || champsGroupes.length === 0) return undefined;
-    const out: Record<string, string> = {};
-    for (const c of champsGroupes) out[c] = typeof moi[c] === 'string' ? String(moi[c]) : '';
-    return out;
+  /**
+   * L'organisation d'une demande : celle de la personne ; si elle n'en a pas (un client, le siège), celle de la fiche visée. Aucune des
+   * deux : {}, la demande ne concerne aucune organisation. Une fiche rangée par organisation mais sans valeur : personne d'autre qu'un admin.
+   */
+  const groupesDeLaDemande = async (moi: MoiAgent | undefined, cible?: () => Promise<Record<string, string> | undefined>): Promise<Record<string, string> | undefined> => {
+    if (champsGroupes.length === 0) return undefined;
+    const siens = Object.fromEntries(champsGroupes.filter((c) => typeof moi?.[c] === 'string' && moi[c] !== '').map((c) => [c, String(moi![c])]));
+    if (Object.keys(siens).length > 0 || !cible) return siens;
+    return (await cible()) ?? {};
   };
 
   const memeOrganisation = (meta: MetaAccord, moi: MoiAgent): boolean => {
     if (moi.role === 'admin') return true;
-    if (meta.groupes && Object.keys(meta.groupes).length > 0) {
+    // Sa propre demande lui appartient toujours, même sans organisation.
+    if (meta.compteId !== null && String(moi.id) === meta.compteId) return true;
+    if (meta.groupes) {
       return Object.entries(meta.groupes).every(([c, attendu]) => attendu !== '' && typeof moi[c] === 'string' && moi[c] === attendu);
     }
-    if (champsGroupes.length > 0 && meta.compteId !== null && String(moi.id) !== meta.compteId) {
+    // Une demande enregistrée avant cette règle : l'organisation de la personne qui l'a faite.
+    if (champsGroupes.length > 0 && meta.compteId !== null) {
       if (!meta.demandeur) return false;
       return champsGroupes.every((c) => typeof meta.demandeur![c] === 'string' && meta.demandeur![c] !== '' && moi[c] === meta.demandeur![c]);
     }
@@ -1186,7 +1193,7 @@ export function creerAgents(options: OptionsAgents) {
               }
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
-              const groupesAccord = groupesDeMoi(entree.moi) ?? (!entree.moi && outil.groupeCible ? await outil.groupeCible(id).catch(() => undefined) : undefined);
+              const groupesAccord = await groupesDeLaDemande(entree.moi, outil.groupeCible && (() => outil.groupeCible!(id)));
               const proposee = await approbations.propose({
                 id: idAccord,
                 type: nomAgent + ':' + outil.action + ':' + outil.donnee,
@@ -1321,7 +1328,7 @@ export function creerAgents(options: OptionsAgents) {
           const roleRequis = d.accord === 'personne' ? null : d.accord;
           if (!entree.moi && !roleRequis) throw new Error("Sans personne derrière l'agent, l'accord doit venir d'un rôle.");
           if (await tropDAccordsEnAttente(entree.moi ? String(entree.moi.id) : 'agent:' + nomAgent)) throw new Error(TROP_D_ACCORDS);
-          const groupesMcp = groupesDeMoi(entree.moi);
+          const groupesMcp = await groupesDeLaDemande(entree.moi);
           const proposee = await approbations.propose({
             id: randomBytes(24).toString('base64url'),
             type: nomAgent + ':mcp:' + d.source,

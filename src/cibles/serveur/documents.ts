@@ -373,7 +373,7 @@ export function creerSessionsDocuments(base: BaseDocuments): MagasinRenouvelleme
     },
     async markConsumed(id, at) {
       await preparer();
-      await collection.updateOne({ _id: id }, { $set: { consomme_le: at } }, base.o());
+      await collection.updateOne({ _id: id, consomme_le: null }, { $set: { consomme_le: at } }, base.o());
     },
     async revokeFamily(familyId, at) {
       await preparer();
@@ -391,6 +391,10 @@ export function creerSessionsDocuments(base: BaseDocuments): MagasinRenouvelleme
       await preparer();
       const [l] = await collection.find({ famille: familyId }, base.o()).sort({ debut: 1 }).limit(1).toArray();
       return l ? l.debut : null;
+    },
+    async familleRevoquee(familyId) {
+      await preparer();
+      return (await collection.findOne({ famille: familyId, revoque_le: { $ne: null } }, base.o())) !== null;
     },
   };
 }

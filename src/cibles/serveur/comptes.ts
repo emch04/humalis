@@ -585,6 +585,8 @@ export function creerComptes({
     await usersStore.update(id, { ...vides, email: \`supprime-\${id}@supprime.invalid\`, role: ROLE_SUPPRIME, invitation: false, inscription: null, passwordHash: null, googleSubject: null, appleSubject: null } as unknown as Compte);
     await surRetrait?.(id);
     await jetons.deleteForUser(id);
+    // Avant et après : une connexion en cours voit la première marque, un jeton d'accès rendu entre-temps tombe sous la seconde.
+    await revocations.revokeAllForUser?.(id, Date.now());
     await renouvellement.revokeAllForUser(id);
     await revocations.revokeAllForUser?.(id, Date.now());
   };
@@ -1020,6 +1022,8 @@ export function creerComptes({
         await usersStore.update(id, { role: ROLE_RETIRE, invitation: false, passwordHash: null, googleSubject: null, appleSubject: null } as unknown as Compte);
         await surRetrait?.(id);
         await jetons.deleteForUser(id);
+        // Avant et après : une connexion en cours voit la première marque, un jeton d'accès rendu entre-temps tombe sous la seconde.
+        await revocations.revokeAllForUser?.(id, Date.now());
         await renouvellement.revokeAllForUser(id);
         await revocations.revokeAllForUser?.(id, Date.now());
         res.status(204).end();

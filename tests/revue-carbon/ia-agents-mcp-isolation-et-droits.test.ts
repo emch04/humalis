@@ -136,6 +136,8 @@ describe('C24 — Isolation inter-organisations des accords d’agents/MCP et re
     await usersStore.create({ email: 'gerant-a@exemple.test', role: 'gerant', boutique: 'boutique-a', passwordHash: hache });
     await usersStore.create({ email: 'gerant-b@exemple.test', role: 'gerant', boutique: 'boutique-b', passwordHash: hache });
 
+    await usersStore.create({ email: 'client@exemple.test', role: 'utilisateur', passwordHash: hache });
+
     const commandes = creerStockageMemoire();
     const bulletins = creerStockageMemoire();
     const cmdA = await commandes.creer({ clientNom: 'Alice Confidentiel A', montant: 950, statut: 'ouverte', boutique: 'boutique-a' });
@@ -210,6 +212,22 @@ describe('C24 — Isolation inter-organisations des accords d’agents/MCP et re
       });
       expect(approuverParA.status).toBe(200);
       expect((await commandes.trouver(cmdA.id))?.statut).toBe('remboursee');
+
+      // 3 bis) Une personne sans boutique (un client, le siège) : sa demande suit la boutique de la fiche visée. Le gérant de cette
+      // boutique la voit et la tranche, celui de l'autre non.
+      const sClient = await ouvrirSession(srv.url, 'client@exemple.test', mdp);
+      const cmdA2 = await commandes.creer({ clientNom: 'Client sans boutique', montant: 10, statut: 'ouverte', boutique: 'boutique-a' });
+      cibleId.commandeA = cmdA2.id;
+      const demandeClient = await fetch(`${srv.url}/api/aide`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: sClient.cookie, 'x-csrf-token': sClient.csrf },
+        body: JSON.stringify({ message: 'Rembourse-moi.' }),
+      });
+      await demandeClient.text();
+      const vus = async (s: { cookie: string }) => ((await (await fetch(`${srv.url}/auth/agents/accords`, { headers: { cookie: s.cookie } })).json()) as unknown[]).length;
+      expect(await vus(sGerantB)).toBe(0);
+      expect(await vus(sGerantA)).toBe(1);
+      cibleId.commandeA = cmdA.id;
 
       // 4) Outil lire_bulletin({ id: bul1.id }) : la route n'autorise que « seul admin peut lire bulletin par identifiant ».
       cibleId.mode = 'lire_bulletin_id';
@@ -438,6 +456,17 @@ describe('C24 — Isolation inter-organisations des accords d’agents/MCP et re
     // 2) Sur ?pour=moi, l'admin ne reçoit PAS acc-perso-a (qu'il ne peut pas décider car lié personnellement à vendeurA).
     const listeAdminPourMoi = await appelerListe({ id: admin.id, role: 'admin' }, true);
     expect(listeAdminPourMoi.map((a) => a.id)).toEqual(['acc-org-a']);
+
+    // 2 bis) Une personne sans boutique voit et tranche sa propre demande.
+    const client = await usersStore.create({ email: 'c@x.test', role: 'utilisateur', passwordHash: 'x' });
+    await magasinAccords.create({
+      id: 'acc-client', type: 'mcp:outils:rembourser:commande', status: 'pending', input: { id: 'cmd-3', parametres: {} },
+      requestedBy: client.id, createdAt: horloge, expiresAt: horloge + 60_000,
+      meta: { agent: 'mcp:outils', conversationId: '', compteId: client.id, roleRequis: null, donnee: 'commande', action: 'rembourser', cible: 'cmd-3', qui: 'connecte', groupes: { boutique: '' } },
+    });
+    expect((await appelerListe({ id: client.id, role: 'utilisateur' })).map((a) => a.id)).toEqual(['acc-client']);
+    expect((await appelerListe({ id: gerantB.id, role: 'gerant', boutique: 'boutique-b' }))).toEqual([]);
+    expect((await appelerDecision('acc-client', { id: client.id, role: 'utilisateur' })).code).toBe(200);
 
     // 3) Une fois expirés, les accords disparaissent de ?pour=moi.
     horloge += 120_000;

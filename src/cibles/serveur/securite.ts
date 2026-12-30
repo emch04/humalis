@@ -35,6 +35,7 @@ ${serveur.doubleAuthentification ? `    moyens: ${JSON.stringify(moyensDe(serveu
     joursConfiance: ${serveur.appareilsConfiance ?? 0},
 ` : ''}${serveur.emails ? '    emails,\n' : ''}    // Un appareil de confiance copié : tout le compte se ferme, partout.
     fermerLesSessions: async (id) => {
+      await ${serveur.routesMcp?.length ? 'revocationsDesSessions' : 'revocations'}.revokeAllForUser?.(id, Date.now());
       await renouvellement.revokeAllForUser(id);
       await ${serveur.routesMcp?.length ? 'revocationsDesSessions' : 'revocations'}.revokeAllForUser?.(id, Date.now());
     },

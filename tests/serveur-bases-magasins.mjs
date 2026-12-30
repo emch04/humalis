@@ -65,6 +65,7 @@ assert.deepEqual((await sessions.findByHash('h1')).consumedAt, null);
 await sessions.markConsumed('s1', 5); await sessions.revokeFamily('f1', 7); await sessions.revokeFamily('f1', 9);
 const s = await sessions.findByHash('h1');
 assert.equal(s.consumedAt, 5); assert.equal(s.revokedAt, 7); assert.equal(await sessions.debutDeFamille('f1'), 900);
+assert.equal(await sessions.familleRevoquee('f1'), true); assert.equal(await sessions.familleRevoquee('inconnue'), false);
 assert.equal(await sessions.findByHash('inconnu'), null);
 await sessions.save({ id: 's2', familyId: 'f2', userId: 'u1', hash: 'h2', createdAt: 1, expiresAt: 2, consumedAt: null, revokedAt: null });
 await sessions.revokeAllForUser?.('u9', 1);

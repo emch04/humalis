@@ -112,11 +112,12 @@ const CSP_DOCUMENTATION = ${JSON.stringify(CSP_DOCUMENTATION)};
 
 /**
  * Le chemin décodé, en minuscules et sans doubles barres, comme le lit le routeur Express des services ;
- * null si l'adresse contient un encodage illisible, une barre encodée, un caractère de contrôle ou « .. ».
+ * null si l'adresse contient un encodage illisible, un caractère de contrôle ou « .. », même derrière une barre
+ * encodée. Une barre encodée seule reste dans son morceau, encodée : c'est l'identifiant « a/b » d'une fiche.
  */
 const normaliserChemin = (urlBrute) => {
   const brut = String(urlBrute ?? '/').split('?')[0] || '/';
-  if (!brut.startsWith('/') || /(?:%2f|%5c|%00|%0d|%0a|\\|\0)/i.test(brut)) return null;
+  if (!brut.startsWith('/') || /(?:%00|%0d|%0a|\\|\0)/i.test(brut)) return null;
   const morceaux = [];
   for (const partie of brut.split('/')) {
     if (partie === '') continue;
@@ -126,8 +127,8 @@ const normaliserChemin = (urlBrute) => {
     } catch {
       return null;
     }
-    if (lue === '.' || lue === '..' || /[/\\\x00-\x1f\x7f]/.test(lue)) return null;
-    morceaux.push(lue.toLowerCase());
+    if (/(?:^|[/\\])\.\.?(?:[/\\]|$)/.test(lue) || /[\x00-\x1f\x7f]/.test(lue)) return null;
+    morceaux.push(lue.toLowerCase().replaceAll('/', '%2f').replaceAll('\\', '%5c'));
   }
   return '/' + morceaux.join('/');
 };
@@ -190,7 +191,8 @@ let sante = null;
 const serveur = createServer((req, res) => {
   const chemin = normaliserChemin(req.url ?? '/');
   if (!chemin) {
-    res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ erreur: "l'adresse de la requête contient un morceau invalide" }));
+    // Une adresse refusée répond comme une adresse qui n'existe pas : rien ne dit à un curieux qu'elle a été reconnue.
+    res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ erreur: 'aucun service ne sert cette adresse' }));
     return;
   }
   // GET /sante : prêt quand chaque service répond prêt.
@@ -265,7 +267,7 @@ const SANS_SUITE = new Set(['connection', 'keep-alive', 'proxy-connection', 'tra
 serveur.on('upgrade', (req, socket, tete) => {
   const chemin = normaliserChemin(req.url ?? '/');
   if (!chemin) {
-    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     socket.destroy();
     return;
   }

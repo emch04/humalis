@@ -217,9 +217,17 @@ describe('Relais « entree » et routes /auth/agents/accords d’un service seco
     expect(rDoc.statut).toBe(404);
   });
 
-  it('refuse (400) les traversées .. dans le relais et retire les en-têtes nommés dans Connection', async () => {
+  it('refuse (404) les traversées .. dans le relais, laisse passer une barre encodée dans un identifiant et retire les en-têtes nommés dans Connection', async () => {
     const trav = await requeteBrute(portEntree, 'GET /api/dossiers/../../interne HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
-    expect(trav.statut).toBe(400);
+    expect(trav.statut).toBe(404);
+    dernierRecuPar = undefined;
+    for (const chemin of ['/api/dossiers/..%2f..%2finterne', '/api/dossiers/a%2f..%2finterne', '/api/dossiers/%2e%2e/interne', '/api/dossiers/..%5cinterne', '/api/dossiers/%00', '/api/dossiers/%E0%A4%A']) {
+      expect((await requeteBrute(portEntree, `GET ${chemin} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`)).statut, chemin).toBe(404);
+    }
+    expect(dernierRecuPar).toBeUndefined();
+    const barre = await requeteBrute(portEntree, 'GET /api/dossiers/a%2Fb HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+    expect(barre.statut).toBe(200);
+    expect(dernierRecuPar).toBeDefined();
 
     const hop = await requeteBrute(
       portEntree,

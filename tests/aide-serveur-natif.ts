@@ -51,7 +51,14 @@ extension EnvoisDesSources {
 /** `programme` : la suite de main.swift, après « import Foundation ». Il reçoit le chemin d'un fichier « a.png ». */
 export async function jouerSwift(application: Application, programme: string, commandes: Commandes = {}, retoucher: (code: string) => string = (c) => c, serveur?: string): Promise<string[]> {
   const { fichiers } = genererProjetApple(application, { nom: 'Essai', source: 'a.humalis', ...(serveur ? { serveur } : {}) });
-  const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
+  const fichier = (nom: string) => {
+    const code = [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
+    if (nom !== 'LecturesGardees.swift') return code;
+    // Un Mac en partage de connexion ou en énergie réduite ne prépare aucune page : l'essai ne dépend pas de ce réglage.
+    const reseau = 'guard chemin?.status == .satisfied, chemin?.isConstrained != true, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }';
+    if (!code.includes(reseau)) throw new Error('la condition de réseau des pages préparées a changé : mettre cette aide à jour');
+    return code.replace(reseau, '');
+  };
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-serveur-swift-'));
   try {
     const noms = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Sources.swift'];
