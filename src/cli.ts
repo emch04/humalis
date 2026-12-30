@@ -37,7 +37,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { appendFileSync, chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { humalisAuDessus } from './fichier-au-dessus.js';
+import { creerLecteurProjet } from './fichier-au-dessus.js';
 import { peserCommande } from './outils/poids/commande.js';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -353,53 +353,13 @@ function resoudreFichierProjet(dossierProjet: string, cheminRelatif: string): { 
 function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false) {
   cheminPrincipal = chemin;
   const dossierProjet = dirname(resolve(chemin));
-  let racineReelleProjet: string | undefined;
-  try { racineReelleProjet = realpathSync(dossierProjet); } catch { racineReelleProjet = undefined; }
-  const resultat = compilerProjet(chemin, (autre) => {
-    try {
-      const cible = resolve(autre);
-      const rel = relative(dossierProjet, cible);
-      const dansProjet = rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
-      const estPaquet = /[\\/](paquets|node_modules)[\\/]/.test(cible);
-      if (dansProjet && !estPaquet && racineReelleProjet) {
-        const cibleReelle = realpathSync(cible);
-        const relReel = relative(racineReelleProjet, cibleReelle);
-        if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
-      } else if (!dansProjet && !estPaquet) {
-        if (!humalisAuDessus(dossierProjet, cible)) return undefined;
-      }
-      return statSync(autre).isFile() ? readFileSync(autre, 'utf8') : undefined;
-    } catch {
-      return undefined;
-    }
-  }, source, {
+  const lecteur = creerLecteurProjet(dossierProjet);
+  const resultat = compilerProjet(chemin, lecteur.lire, source, {
     // « lire tableau "ventes.parquet" » : un morceau du fichier (le début d'un CSV, la fin d'un Parquet), dans le projet.
-    lireMorceau: (autre, ou, taille) => {
-      try {
-        if (!Number.isFinite(taille) || taille <= 0) return undefined;
-        const cible = resolve(autre);
-        const rel = relative(dossierProjet, cible);
-        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || !statSync(cible).isFile()) return undefined;
-        if (racineReelleProjet) {
-          const relReel = relative(racineReelleProjet, realpathSync(cible));
-          if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
-        }
-        const descripteur = openSync(cible, 'r');
-        try {
-          const total = fstatSync(descripteur).size;
-          const n = Math.min(Math.floor(taille), total, 16 * 1024 * 1024);
-          const octets = new Uint8Array(n);
-          readSync(descripteur, octets, 0, n, ou === 'debut' ? 0 : total - n);
-          return { octets, complet: n === total };
-        } finally {
-          closeSync(descripteur);
-        }
-      } catch {
-        return undefined;
-      }
-    },
+    lireMorceau: lecteur.lireMorceau,
     lireNatif: (autre, ici) => {
       try {
+        if (!lecteur.resoudreAutorise(autre, false)) return undefined;
         const fichier = realpathSync(autre);
         const relatif = relative(realpathSync(ici || '.'), fichier);
         if (!relatif || isAbsolute(relatif) || relatif === '..' || relatif.startsWith('..' + sep)) return undefined;
@@ -423,10 +383,24 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
 function verifierVerrou(chemin: string, resultat: ReturnType<typeof compilerProjet>, ecrire: boolean): void {
   if (!resultat.paquets?.length) return;
   const fichier = join(dirname(resolve(chemin)), 'humalis.verrou.json');
-  let verrou: Record<string, { version: string; empreinte?: string }> = {};
-  if (existsSync(fichier)) {
+  let verrou: Record<string, { version: string; empreinte?: string }> = Object.create(null);
+  let etatVerrou: ReturnType<typeof lstatSync> | undefined;
+  try { etatVerrou = lstatSync(fichier); } catch { etatVerrou = undefined; }
+  if (etatVerrou) {
+    if (etatVerrou.isSymbolicLink() || !etatVerrou.isFile()) {
+      resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'humalis.verrou.json est un lien symbolique ou n\'est pas un fichier ordinaire : il est refusé.' });
+      return;
+    }
     try {
-      verrou = JSON.parse(readFileSync(fichier, 'utf8')) as typeof verrou;
+      const lu = JSON.parse(readFileSync(fichier, 'utf8')) as unknown;
+      if (!lu || typeof lu !== 'object' || Array.isArray(lu)) throw new Error('format');
+      for (const [nom, entree] of Object.entries(lu as Record<string, unknown>)) {
+        if (nom === '__proto__') continue;
+        if (entree && typeof entree === 'object' && !Array.isArray(entree) && typeof (entree as { version?: unknown }).version === 'string') {
+          const v = entree as { version: string; empreinte?: unknown };
+          verrou[nom] = { version: v.version, ...(typeof v.empreinte === 'string' ? { empreinte: v.empreinte } : {}) };
+        }
+      }
     } catch {
       resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'humalis.verrou.json n\'est pas du JSON lisible : il est ignoré. Supprimez-le pour qu\'il soit réécrit.' });
       return;
@@ -434,7 +408,7 @@ function verifierVerrou(chemin: string, resultat: ReturnType<typeof compilerProj
   }
   let change = false;
   for (const paquet of resultat.paquets) {
-    const garde = verrou[paquet.nom];
+    const garde = Object.hasOwn(verrou, paquet.nom) ? verrou[paquet.nom] : undefined;
     if (!garde) {
       verrou[paquet.nom] = { version: paquet.version, ...(paquet.empreinte ? { empreinte: paquet.empreinte } : {}) };
       change = true;
@@ -445,7 +419,16 @@ function verifierVerrou(chemin: string, resultat: ReturnType<typeof compilerProj
       resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `le paquet « ${paquet.nom} » a changé depuis humalis.verrou.json, ${quoi}. Vérifiez ce changement, puis retirez sa ligne du verrou pour l'accepter.` });
     }
   }
-  if (ecrire && change) writeFileSync(fichier, JSON.stringify(verrou, null, 2) + '\n');
+  if (ecrire && change) {
+    try {
+      if (lstatSync(fichier).isSymbolicLink()) return;
+    } catch {
+      // Le fichier n'existe pas encore : écriture atomique ci-dessous.
+    }
+    const provisoire = `${fichier}.humalis-temp-${process.pid}`;
+    writeFileSync(provisoire, JSON.stringify(verrou, null, 2) + '\n', { flag: 'wx' });
+    renameSync(provisoire, fichier);
+  }
 }
 
 function lire(chemin: string): string | undefined {
@@ -573,7 +556,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   compresserTexturesCommande = arguments_.includes('--compresser-textures');
   mesurerCommande = arguments_.includes('--mesurer');
 
-  const resultat = compilerLeFichier(chemin, source, !controleMagasin);
+  const resultat = compilerLeFichier(chemin, source, !controleMagasin && !aBlanc);
   const application = resultat.application ? pourLaCible(resultat.application, cible) : undefined;
   if (controleMagasin) controleMagasin.application = application;
   const diagnostics = appliquerExigence(resultat.diagnostics, arguments_.includes('--exigeant'));
@@ -1113,17 +1096,33 @@ function lirePolices(application: Application, chemin: string): Map<string, stri
  */
 function lireModules(application: Application, chemin: string): Map<string, ModuleLu> | undefined {
   const modules = new Map<string, ModuleLu>();
+  const dossierProjet = dirname(chemin);
   for (const module of application.composantsExternes) {
     if (module.chemin === undefined) continue; // une vue native seulement : refusée avant pour le web
-    const base = join(dirname(chemin), module.chemin);
-    const trouve = ['', '.js', '.ts'].map((ext) => base + ext).find((c) => existsSync(c) && !statSync(c).isDirectory());
+    let trouve: string | undefined;
+    let erreurChemin: string | undefined;
+    for (const ext of ['', '.js', '.ts']) {
+      const res = resoudreFichierProjet(dossierProjet, module.chemin + ext);
+      if (res.ok) {
+        trouve = res.chemin;
+        break;
+      }
+      if (res.motif !== 'absent') {
+        erreurChemin = res.erreur;
+        break;
+      }
+    }
+    if (erreurChemin) {
+      direCommande(`Erreur, ${position(module.ligne)} : ${erreurChemin}`, 'erreur', erreurChemin, module.ligne);
+      return undefined;
+    }
     if (!trouve) {
       console.error(
         `Erreur, ${position(module.ligne)} : le fichier du module « ${module.nom} » est introuvable (${module.chemin}, cherché à côté de ${basename(chemin)}, avec ou sans .js, .ts).`,
       );
       return undefined;
     }
-    const versions = versionsPresDuModule(trouve, dirname(chemin));
+    const versions = versionsPresDuModule(trouve, dossierProjet);
     const contenu = readFileSync(trouve, 'utf8');
     const voisins = lireVoisins(trouve, contenu);
     if (typeof voisins === 'string') {
@@ -1138,23 +1137,27 @@ function lireModules(application: Application, chemin: string): Map<string, Modu
     const adresse = f.externe?.web;
     if (adresse === undefined || modules.has(adresse)) continue;
     if (genreAdresse(adresse) === 'paquet') {
-      const versions = versionsPresDuModule(chemin, dirname(chemin));
+      const versions = versionsPresDuModule(chemin, dossierProjet);
       modules.set(adresse, { nom: `paquet-${adresse.replace(/[^A-Za-z0-9.-]+/g, '-')}.js`, contenu: `import '${adresse}';`, ...(versions ? { versions } : {}) });
       continue;
     }
     if (genreAdresse(adresse) !== 'voisin') continue;
-    const trouve = join(dirname(chemin), adresse);
-    if (!existsSync(trouve) || statSync(trouve).isDirectory()) {
-      console.error(`Erreur, ${position(f.ligne)} : le fichier de la bibliothèque « ${f.externe!.bibliotheque} » est introuvable (${adresse}, cherché à côté de ${basename(chemin)}).`);
+    const res = resoudreFichierProjet(dossierProjet, adresse);
+    if (!res.ok) {
+      const message = res.motif === 'absent'
+        ? `le fichier de la bibliothèque « ${f.externe!.bibliotheque} » est introuvable (${adresse}, cherché à côté de ${basename(chemin)}).`
+        : res.erreur;
+      direCommande(`Erreur, ${position(f.ligne)} : ${message}`, 'erreur', message, f.ligne);
       return undefined;
     }
+    const trouve = res.chemin;
     const contenu = readFileSync(trouve, 'utf8');
     const voisins = lireVoisins(trouve, contenu);
     if (typeof voisins === 'string') {
       console.error(`Erreur, ${position(f.ligne)} : la bibliothèque « ${f.externe!.bibliotheque} » ${voisins}`);
       return undefined;
     }
-    const versions = versionsPresDuModule(trouve, dirname(chemin));
+    const versions = versionsPresDuModule(trouve, dossierProjet);
     modules.set(adresse, { nom: basename(trouve), contenu, ...(versions ? { versions } : {}), ...(voisins.size ? { voisins } : {}) });
   }
   // Un paquet importé sans version fixée partirait en « latest » : une version majeure suivante peut tout changer.
@@ -1219,12 +1222,16 @@ function lireVoisins(module: string, code: string): Map<string, string> | string
  * devDependencies), en remontant de son dossier jusqu'à celui du fichier Humalis. Undefined s'il n'y en a pas.
  */
 function versionsPresDuModule(fichier: string, racine: string): Record<string, string> | undefined {
-  const limite = resolve(racine);
+  let limite: string;
+  try { limite = realpathSync(resolve(racine)); } catch { limite = resolve(racine); }
   for (let dossier = resolve(dirname(fichier)); ; dossier = dirname(dossier)) {
     const paquet = join(dossier, 'package.json');
     if (existsSync(paquet)) {
       try {
-        const lu = JSON.parse(readFileSync(paquet, 'utf8')) as Record<string, unknown>;
+        const paquetReel = realpathSync(paquet);
+        const rel = relative(limite, paquetReel);
+        if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) return undefined;
+        const lu = JSON.parse(readFileSync(paquetReel, 'utf8')) as Record<string, unknown>;
         const versions: Record<string, string> = {};
         for (const cle of ['devDependencies', 'peerDependencies', 'dependencies']) {
           const liste = lu[cle];
@@ -1235,7 +1242,7 @@ function versionsPresDuModule(fichier: string, racine: string): Record<string, s
         return undefined;
       }
     }
-    if (dossier === limite || dirname(dossier) === dossier || !dossier.startsWith(limite)) return undefined;
+    if (dossier === limite || dirname(dossier) === dossier || (!dossier.startsWith(limite + sep) && dossier !== resolve(racine) && !dossier.startsWith(resolve(racine) + sep))) return undefined;
   }
 }
 
@@ -1658,12 +1665,15 @@ function optimPourLesPages(
     const dossier = dirname(cheminFichier);
     const map = new Map<string, Buffer>();
     for (const rel of modeles) {
-      const complet = resolve(dossier, rel);
-      if (!existsSync(complet)) {
-        console.error(`Erreur : le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`);
+      const res = resoudreFichierProjet(dossier, rel);
+      if (!res.ok) {
+        const message = res.motif === 'absent'
+          ? `le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`
+          : res.erreur;
+        direCommande(`Erreur : ${message}`, 'erreur', message);
         return null;
       }
-      map.set(rel, readFileSync(complet));
+      map.set(rel, readFileSync(res.chemin));
     }
     resultat.fichiersModelesOptim = map;
   }
@@ -1729,12 +1739,15 @@ function optimPourLeServeur(
     const dossier = dirname(cheminFichier);
     const map = new Map<string, Buffer>();
     for (const rel of modeles) {
-      const complet = resolve(dossier, rel);
-      if (!existsSync(complet)) {
-        console.error(`Erreur : le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`);
+      const res = resoudreFichierProjet(dossier, rel);
+      if (!res.ok) {
+        const message = res.motif === 'absent'
+          ? `le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`
+          : res.erreur;
+        direCommande(`Erreur : ${message}`, 'erreur', message);
         return null;
       }
-      map.set(rel, readFileSync(complet));
+      map.set(rel, readFileSync(res.chemin));
     }
     resultat.fichiersModelesOptim = map;
   }
@@ -3481,12 +3494,16 @@ function principal(tous: string[]): number | Promise<number> {
   }
   if (commande === 'formater') {
     if (!chemin || !chemin.endsWith('.humalis') || arguments_.length > 3 || (arguments_.length === 3 && arguments_[2] !== '--verifier')) { console.error(AIDE); return 2; }
+    try {
+      if (lstatSync(chemin).isSymbolicLink()) { console.error(`Erreur : « ${chemin} » est un lien symbolique.`); return 1; }
+    } catch { /* la lecture ci-dessous dira si le fichier manque */ }
     const source = lire(chemin);
     if (source === undefined) return 1;
     try {
       const resultat = formaterSource(source);
       if (resultat === source) { console.log('Déjà bien formaté.'); return 0; }
       if (arguments_[2] === '--verifier') { console.error('Formatage nécessaire.'); return 1; }
+      if (lstatSync(chemin).isSymbolicLink()) { console.error(`Erreur : « ${chemin} » est un lien symbolique.`); return 1; }
       const temporaire = `${chemin}.humalis-temp-${process.pid}`;
       writeFileSync(temporaire, resultat, { flag: 'wx' });
       renameSync(temporaire, chemin);

@@ -1,4 +1,4 @@
-import { humalisAuDessus } from '../fichier-au-dessus.js';
+import { creerLecteurProjet } from '../fichier-au-dessus.js';
 import { lireArchiveNode } from '../cibles/commun/archives-node.js';
 /**
  * `humalis lancer fichier.humalis` : fait tourner un programme directement, sans projet produit, sans
@@ -234,13 +234,14 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     return undefined;
   }
   let adresse = `http://localhost:${options.port}`;
+  const lecteurProjet = creerLecteurProjet(dossier);
   const machine = new Machine({
     adresse: () => adresse,
     lireApiExterne,
     lireArchive: lireArchiveNode,
     ...(options.mesurer ? { mesurer: true } : {}),
     principal: chemin,
-    lire: (autre) => (/[\\/](paquets|node_modules)[\\/]/.test(resolve(autre)) || humalisAuDessus(dossier, resolve(autre)) ? lireFichier(autre) : lireFichierDansDossier(dossier, relative(dossier, resolve(autre))))?.toString('utf8'),
+    lire: lecteurProjet.lire,
     ressources: ressourcesDuProjet(dossier, dire),
     sourceDe: (relatif) => lireFichierDansDossier(dossier, relatif)?.toString('utf8'),
     journal: (m) => dire(`  ${m}`),

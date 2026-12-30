@@ -32,6 +32,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { executerEssaisDuMonde } from '../robotique/essais.js';
 import { compilerProjet, DECALAGE, ligneLocale } from '../fichiers.js';
+import { creerLecteurProjet } from '../fichier-au-dessus.js';
 import { genererEssais } from '../cibles/programme/projet.js';
 import { fileURLToPath } from 'node:url';
 import { trouverPrincipal } from './developpement.js';
@@ -59,10 +60,8 @@ function principalDe(projet: string): string {
 function executerEssaisDeFonctions(projet: string, principal: string, fichiersEssais: string[]): ResultatVerification[] | string {
   const virtuel = join(projet, '.humalis-essais.humalis');
   const source = [principal, ...fichiersEssais.filter((f) => f !== principal)].map((f) => `utiliser fichier "./${relative(projet, f).split(sep).join('/')}"`).join('\n') + '\n';
-  const lireFichier = (chemin: string) => {
-    try { return readFileSync(chemin, 'utf8'); } catch { return undefined; }
-  };
-  const resultat = compilerProjet(virtuel, (chemin) => (resolve(chemin) === virtuel ? source : lireFichier(chemin)), source);
+  const lecteur = creerLecteurProjet(projet);
+  const resultat = compilerProjet(virtuel, (chemin) => (resolve(chemin) === virtuel ? source : lecteur.lire(chemin)), source, { lireMorceau: lecteur.lireMorceau });
   const erreurs = resultat.diagnostics.filter((d) => d.gravite === 'erreur');
   if (erreurs.length > 0 || !resultat.application) return erreurs.map((d) => `${d.fichier ?? relative(projet, principal)}, ligne ${d.ligne} : ${d.message}`).join('\n');
   const dossier = join(projet, '.humalis', 'tests', 'fonctions');
@@ -102,7 +101,8 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
   if (casMonde.length > 0) {
     const racine = estUnProjet(projet) ? projet : basename(dirname(resolve(cible))) === 'tests' ? dirname(dirname(resolve(cible))) : dirname(resolve(cible));
     const lus = await executerEssaisDuMonde(racine, casMonde, (chemin) => {
-      const r = compilerProjet(chemin, (c) => { try { return readFileSync(c, 'utf8'); } catch { return undefined; } });
+      const lecteur = creerLecteurProjet(dirname(resolve(chemin)));
+      const r = compilerProjet(chemin, lecteur.lire, undefined, { lireMorceau: lecteur.lireMorceau });
       const erreurs = r.diagnostics.filter((d) => d.gravite === 'erreur');
       if (erreurs.length || !r.application) return erreurs.map((d) => `${relative(racine, d.fichier ? join(dirname(chemin), d.fichier) : chemin)}, ligne ${d.ligne} : ${d.message}`).join('\n');
       return { chemin, application: r.application };
@@ -152,7 +152,8 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
       serveur.once('exit', () => { clearTimeout(minuteur); echec(new Error('Vite s’est arrêté avant les tests.')); });
     });
     // « parler a agent » : l'IA simulée répond aussi sur les routes des agents du serveur.
-    const lu = compilerProjet(principal, (c) => { try { return readFileSync(c, 'utf8'); } catch { return undefined; } });
+    const lecteurPrincipal = creerLecteurProjet(dirname(resolve(principal)));
+    const lu = compilerProjet(principal, lecteurPrincipal.lire, undefined, { lireMorceau: lecteurPrincipal.lireMorceau });
     const routesAgents = lu.application ? routesDesAgents(lu.application) : [];
     const resultats = [...resultatsFonctions, ...(await executerDansChromium(sortie, adresse, cas, detail, routesAgents))];
     for (const resultat of resultats) console.log(ligneVerification(projet, resultat));

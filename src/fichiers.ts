@@ -143,10 +143,21 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const dossiersC = new Map<string, number>();
   let typesRos: Record<string, MessageRos> | undefined;
 
-  /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et le texte des fichiers de chaque paquet. */
+  /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et les morceaux hachés de chaque paquet. */
   const paquetDuFichier: string[] = [];
   const dossiersDesPaquets = new Map<string, string>();
   const textesDesPaquets = new Map<string, { version: string; textes: string[] }>();
+  const paquetDeLObjet = new WeakMap<object, string>();
+  const ajouterMorceauPaquet = (paquet: string, etiquette: string, contenu: string): void => {
+    if (!paquet) return;
+    textesDesPaquets.get(paquet)?.textes.push(`${etiquette.length}:${etiquette}\0${contenu.length}:${contenu}`);
+  };
+  const dansDossierDuPaquet = (paquet: string, cible: string): boolean => {
+    const racinePaquet = dossiersDesPaquets.get(paquet);
+    if (!racinePaquet) return false;
+    const rel = relatif(racinePaquet, cible);
+    return Boolean(rel) && rel !== '..' && !rel.startsWith('../') && !rel.startsWith('/') && !rel.split('/').some((p) => p.startsWith('.'));
+  };
   const charger = (chemin: string, source: string, paquet = ''): void => {
     const k = fichiers.length;
     const decalage = k * DECALAGE;
@@ -154,7 +165,10 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     fichiers.push(nomDe(chemin));
     textesSources.push(source);
     paquetDuFichier.push(paquet);
-    if (paquet) textesDesPaquets.get(paquet)?.textes.push(source);
+    if (paquet) {
+      const racinePaquet = dossiersDesPaquets.get(paquet) ?? dossier(chemin);
+      ajouterMorceauPaquet(paquet, relatif(racinePaquet, chemin) || nomFichier(chemin), source);
+    }
     let programme: Programme;
     try {
       programme = analyserSyntaxe(analyser(source), { typesRos, dansUnProjet: true });
@@ -184,8 +198,14 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         return relatif(base, resolu);
       };
       // Les chemins CSS, JavaScript et médias d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
-      for (const f of programme.fichiersStyle) f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
-      for (const f of programme.fichiersIcones ?? []) f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
+      for (const f of programme.fichiersStyle) {
+        if (paquet) paquetDeLObjet.set(f, paquet);
+        f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
+      }
+      for (const f of programme.fichiersIcones ?? []) {
+        if (paquet) paquetDeLObjet.set(f, paquet);
+        f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
+      }
       for (const d of programme.dossiersMedias ?? []) d.chemin = verifierCheminPaquet(d.chemin, d.ligne);
       for (const c of programme.composantsExternes) {
         if (c.chemin !== undefined) c.chemin = verifierCheminPaquet(c.chemin, c.ligne);
@@ -193,7 +213,10 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         if (c.android !== undefined) c.android = verifierCheminPaquet(c.android, c.ligne);
         if (c.windows !== undefined) c.windows = verifierCheminPaquet(c.windows, c.ligne);
       }
-      for (const d of programme.donneesFichiers) d.chemin = './' + verifierCheminPaquet(d.chemin, d.ligne);
+      for (const d of programme.donneesFichiers) {
+        if (paquet) paquetDeLObjet.set(d, paquet);
+        d.chemin = './' + verifierCheminPaquet(d.chemin, d.ligne);
+      }
       for (const police of programme.theme?.polices ?? []) if (police.fichier) police.fichier = verifierCheminPaquet(police.fichier, 1);
       for (const cle of ['image', 'logo'] as const) {
         const c = programme.site?.[cle];
@@ -208,18 +231,28 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     for (const fonction of programme.fonctions) {
       for (const [plateforme, source] of Object.entries(fonction.calculNatif ?? {})) {
         const cible = plateforme as PlateformeCalcul;
-        const contenu = lireNatif(joindre(ici, source.chemin), ici);
+        const cibleNuanceur = joindre(ici, source.chemin);
+        if (paquet && !dansDossierDuPaquet(paquet, cibleNuanceur)) {
+          diagnostics.push({ gravite: 'erreur', ligne: fonction.ligne, message: `dans le paquet « ${paquet} », « ${source.chemin} » sort du dossier du paquet : un paquet ne lit que ses propres fichiers.` });
+          continue;
+        }
+        const contenu = lireNatif(cibleNuanceur, ici);
         if (contenu === undefined) {
           diagnostics.push({ gravite: 'erreur', ligne: fonction.ligne, message: `le nuanceur « ${source.chemin} » est introuvable : vérifiez son chemin à côté du fichier Humalis.` });
         } else if (!pointEntreeCalculValide(contenu, cible)) {
           diagnostics.push({ gravite: 'erreur', ligne: fonction.ligne, message: `le nuanceur « ${source.chemin} » doit définir le point d'entrée de calcul ${signatureNuanceur[cible]}.` });
         } else {
           source.contenu = contenu;
+          if (paquet) ajouterMorceauPaquet(paquet, relatif(dossiersDesPaquets.get(paquet)!, cibleNuanceur), contenu);
         }
       }
       const fichier = fonction.externe?.fichier;
       if (!fichier) continue;
       const cible = joindre(ici, fichier.chemin);
+      if (paquet && !dansDossierDuPaquet(paquet, cible)) {
+        diagnostics.push({ gravite: 'erreur', ligne: fichier.ligne, message: `dans le paquet « ${paquet} », « ${fichier.chemin} » sort du dossier du paquet : un paquet ne lit que ses propres fichiers.` });
+        continue;
+      }
       const precedent = sourcesC.get(cible);
       if (precedent) {
         Object.assign(fichier, precedent, { ligne: fichier.ligne, chemin: fichier.chemin });
@@ -234,7 +267,13 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
       if (!dossiersC.has(ici)) dossiersC.set(ici, dossiersC.size + 1);
       fichier.sortie = `natif/${dossiersC.get(ici)}/${fichier.chemin.replace(/^\.\//, '')}`;
       fichier.contenu = contenu;
-      fichier.entete = lireNatif(cible.replace(/\.c$/, '.h'), ici);
+      const cibleEntete = cible.replace(/\.c$/, '.h');
+      fichier.entete = lireNatif(cibleEntete, ici);
+      if (paquet) {
+        const racinePaquet = dossiersDesPaquets.get(paquet)!;
+        ajouterMorceauPaquet(paquet, relatif(racinePaquet, cible), contenu);
+        if (fichier.entete !== undefined) ajouterMorceauPaquet(paquet, relatif(racinePaquet, cibleEntete), fichier.entete);
+      }
     }
     programmes.push(programme);
 
@@ -329,16 +368,18 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   avecTypesDuProjet(types, () => charger(complet, source));
 
   verifierInternes(programmes, paquetDuFichier, diagnostics);
-  const paquets = [...textesDesPaquets].map(([nom, { version, textes }]) => {
-    const empreinte = empreinteDe(textes.join('\n'));
-    return { nom, version, ...(empreinte ? { empreinte } : {}) };
-  });
-  const fin = (): ResultatCompilation => ({
-    diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
-    fichiers,
-    textesSources,
-    ...(paquets.length ? { paquets } : {}),
-  });
+  const fin = (): ResultatCompilation => {
+    const paquets = [...textesDesPaquets].map(([nom, { version, textes }]) => {
+      const empreinte = empreinteDe(textes.join('\n'));
+      return { nom, version, ...(empreinte ? { empreinte } : {}) };
+    });
+    return {
+      diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
+      fichiers,
+      textesSources,
+      ...(paquets.length ? { paquets } : {}),
+    };
+  };
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
 
   const programme = reunir(programmes, fichiers, diagnostics, paquetDuFichier);
@@ -353,11 +394,14 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   for (const donnees of programme.donneesFichiers) {
     const cible = joindre(base, donnees.chemin);
     const genre = donnees.texte ? 'le fichier texte' : 'le fichier de données';
+    const paquetOrigine = paquetDeLObjet.get(donnees);
     if (!donnees.chemin.startsWith('./') && !donnees.chemin.startsWith('../')) {
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » doit avoir un chemin relatif (./…).` });
       continue;
     }
-    if (relatif(base, cible).startsWith('..')) {
+    if (paquetOrigine) {
+      if (!dansDossierDuPaquet(paquetOrigine, cible)) continue; // l'erreur « sort du dossier du paquet » a déjà été posée
+    } else if (relatif(base, cible).startsWith('..')) {
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » sort du projet.` });
       continue;
     }
@@ -365,6 +409,9 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     if (contenu === undefined) {
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » est introuvable (cherché à côté du fichier Humalis).` });
       continue;
+    }
+    if (paquetOrigine) {
+      ajouterMorceauPaquet(paquetOrigine, relatif(dossiersDesPaquets.get(paquetOrigine)!, cible), contenu);
     }
     if (new TextEncoder().encode(contenu).length > 1_048_576) {
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » dépasse 1 Mo : ${donnees.texte ? 'découpez-le en plusieurs fichiers' : 'utilisez une source pour des données plus grandes'}.` });
@@ -413,8 +460,13 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     diagnostics.push(...resultat.diagnostics);
   }
   for (const fichier of programme.fichiersStyle) {
-    const contenu = lire(joindre(base, fichier.chemin));
+    const cibleStyle = joindre(base, fichier.chemin);
+    const contenu = lire(cibleStyle);
     if (contenu === undefined) { cssIllisible = true; continue; }
+    const paquetStyle = paquetDeLObjet.get(fichier);
+    if (paquetStyle && dansDossierDuPaquet(paquetStyle, cibleStyle)) {
+      ajouterMorceauPaquet(paquetStyle, relatif(dossiersDesPaquets.get(paquetStyle)!, cibleStyle), contenu);
+    }
     // Un style écrit en Swift, Kotlin ou XAML : ses noms, sans le lire comme du CSS.
     const langue = langueDuStyle(fichier.chemin);
     if (langue !== 'css') {
@@ -426,8 +478,13 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     diagnostics.push(...resultat.diagnostics);
   }
   for (const fichier of programme.fichiersIcones ?? []) {
-    const contenu = lire(joindre(base, fichier.chemin));
+    const cibleIcones = joindre(base, fichier.chemin);
+    const contenu = lire(cibleIcones);
     if (contenu === undefined) continue;
+    const paquetIcones = paquetDeLObjet.get(fichier);
+    if (paquetIcones && dansDossierDuPaquet(paquetIcones, cibleIcones)) {
+      ajouterMorceauPaquet(paquetIcones, relatif(dossiersDesPaquets.get(paquetIcones)!, cibleIcones), contenu);
+    }
     let icones: ReturnType<typeof lireIconesSvg>;
     try { icones = lireIconesSvg(contenu); } catch (e) {
       if (!(e instanceof SvgIllisible)) throw e;
@@ -832,7 +889,9 @@ function lireUnSchema(phrase: OperationTableau, base: string, lire: Lecteur, lir
     phrase.lu = { illisible: `« ${chemin} » est une adresse : un tableau se lit dans un fichier (envoyer requete … puis ecrire … dans le fichier, d'abord).` };
     return;
   }
-  const cible = chemin.startsWith('/') ? chemin : joindre(base, chemin.startsWith('./') || chemin.startsWith('../') ? chemin : './' + chemin);
+  if (chemin.startsWith('/') || chemin.includes('\\')) return;
+  const cible = joindre(base, chemin.startsWith('./') || chemin.startsWith('../') ? chemin : './' + chemin);
+  if (base !== '' && (relatif(base, cible) === '..' || relatif(base, cible).startsWith('../'))) return;
   try {
     if (format === 'parquet') {
       if (!lireMorceau) return;
@@ -850,11 +909,14 @@ function lireUnSchema(phrase: OperationTableau, base: string, lire: Lecteur, lir
     }
     let texte: string | undefined;
     let complet = true;
-    const morceau = lireMorceau?.(cible, 'debut', OCTETS_ECHANTILLON);
-    if (morceau) {
+    if (lireMorceau) {
+      const morceau = lireMorceau(cible, 'debut', OCTETS_ECHANTILLON);
+      if (!morceau) return;
       texte = new TextDecoder().decode(morceau.octets);
       complet = morceau.complet;
-    } else texte = lire(cible);
+    } else {
+      texte = lire(cible);
+    }
     if (texte === undefined) return;
     phrase.lu = format === 'csv'
       ? schemaCsv(texte, phrase.options ?? {}, complet)

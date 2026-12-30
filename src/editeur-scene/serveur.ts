@@ -16,6 +16,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, statSync
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { demarrer, hoteLocal, listerFichiers, ouvrirLeNavigateur, type MachineLancee } from '../machine/lancer.js';
 import { compilerProjet } from '../fichiers.js';
+import { creerLecteurProjet } from '../fichier-au-dessus.js';
 import type { Application, Valeur } from '../ri/types.js';
 import type { FormeRI, SceneRI } from '../ri/jeux.js';
 import { convertirModele } from '../ri/modeles.js';
@@ -421,7 +422,8 @@ export class ServeurEditeur {
 function creerDecorsManquants(fichier: string, dire: (m: string) => void): void {
   const principal = resolve(fichier);
   const dossier = dirname(principal);
-  const resultat = compilerProjet(principal, (c) => lireTexte(c));
+  const lecteur = creerLecteurProjet(dossier);
+  const resultat = compilerProjet(principal, lecteur.lire, undefined, { lireMorceau: lecteur.lireMorceau });
   if (!resultat.application) return;
   for (const pose of fichiersPoses(resultat.application)) {
     if (pose.genre !== 'decor') continue;
