@@ -471,7 +471,13 @@ public sealed class TexteDessine : FrameworkElement
     internal void Relire() { coupes.Clear(); largeurs.Clear(); InvalidateMeasure(); InvalidateVisual(); }
 
     private double Z => Dessin.Contexte.Z;
-    private string Lu => allure.Casse switch { "u" => texte.ToUpper(CultureInfo.CurrentCulture), "l" => texte.ToLower(CultureInfo.CurrentCulture), _ => texte };
+    /// <summary>« capitalize » : la première lettre de chaque mot, sans toucher aux autres.</summary>
+    private static string EnCapitale(string texte)
+    {
+        var debut = true;
+        return string.Concat(texte.Select(c => { var lu = debut && char.IsLetter(c) ? char.ToUpper(c, CultureInfo.CurrentCulture) : c; debut = char.IsWhiteSpace(c) || (debut && !char.IsLetterOrDigit(c)); return lu; }));
+    }
+    private string Lu => allure.Casse switch { "u" => texte.ToUpper(CultureInfo.CurrentCulture), "l" => texte.ToLower(CultureInfo.CurrentCulture), "m" => EnCapitale(texte), _ => texte };
 
     private static double Naturelle(StyleDessine s) => s.Police.FontFamily.LineSpacing;
     /// <summary>La hauteur d'une ligne (« line-height »), ou celle de la police.</summary>

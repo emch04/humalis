@@ -81,6 +81,8 @@ public sealed partial class StyleDessine
     public string? AccrochePar;
     /// <summary>« anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence.</summary>
     public string? NomDAncre, Ancre;
+    /// <summary>Le texte d'un ornement (« content: "€ " »).</summary>
+    public string? Mots;
     public double?[]? PartsDAncre;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
@@ -133,7 +135,7 @@ public sealed partial class StyleDessine
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
-        NomDAncre = T("nx"); Ancre = T("xa");
+        Mots = T("ct"); NomDAncre = T("nx"); Ancre = T("xa");
         if (j.TryGetProperty("xc", out var parts)) PartsDAncre = parts.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null).ToArray();
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Gardes = B("eg"); Coupure = T("cm");
     }
@@ -393,7 +395,7 @@ public static class Dessin
     /// <summary>« ::before », « ::after » : une boîte vide, que le Narrateur ne lit pas.</summary>
     public static BoiteDessinee Ornement(Func<StyleDessine> style)
     {
-        var o = Boite(style);
+        var o = Effet.SansSuivre(() => style().Mots) is null ? Boite(style) : Boite(style, Texte(style, () => style().Mots ?? ""));
         o.Loaded += (_, _) => EtendreLeClic(o);
         return o;
     }
@@ -865,11 +867,14 @@ public static class Dessin
             var nomme = Effet.SansSuivre(() => boite().Ancre);
             var contre = new Signal(nomme is null ? null : AncresDuCss.Cadre(nomme, FenetrePrincipale.Courante?.Couche));
             Rect? Contre() => contre.Lire() as Rect?;
+            // La taille du menu une fois posé : elle dit s'il tient de ce côté du bouton.
+            var pose = new Signal(null);
+            if (nomme is not null) carte.SizeChanged += (_, e) => pose.Ecrire(e.NewSize);
             var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
             var pile = new Grid();
             pile.Children.Add(fond);
             // Plus haute que l'écran (un petit portable, un grand texte), elle défile, comme sur le site.
-            pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite(), Contre()), new object?[] { carte }), Focusable = false });
+            pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite(), Contre(), pose.Lire() as Size?), new object?[] { carte }), Focusable = false });
             var voile = new Border { Background = Brushes.Transparent, Child = pile };
             // « position-anchor » : la fenêtre suit l'élément nommé, qui bouge avec la page ou la taille de la fenêtre.
             if (nomme is not null)
@@ -894,8 +899,16 @@ public static class Dessin
             if (t.Fonds.Length == 0) t.Fonds = new[] { new FondDessin(Color.FromArgb(0x73, 0, 0, 0), 0, null, null, null, null) };
             return t;
         }
+        // Le début d'un menu long de « taille » dans une place de « toute » points ; sans place de ce côté-ci du bouton, il passe de l'autre, avec le même écart.
+        static double DansLEcran(double debut, double taille, double toute, double marge, (double Haut, double Bas)? contre)
+        {
+            bool Tient(double d) => d >= marge && d + taille <= toute - marge;
+            if (Tient(debut)) return debut;
+            if (contre is { } b && Tient(b.Haut + b.Bas - debut - taille)) return b.Haut + b.Bas - debut - taille;
+            return Math.Max(marge, Math.Min(debut, toute - marge - taille));
+        }
         // Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui.
-        static StyleDessine Coin(StyleDessine s, Rect? contre)
+        static StyleDessine Coin(StyleDessine s, Rect? contre, Size? pose)
         {
             var x = ContexteSuivi;
             // Où commence un bord mesuré sur l'élément nommé ; rien : il n'est pas à l'écran.
@@ -905,6 +918,13 @@ public static class Dessin
             };
             double? Au(MesureDessin? bord, int i, double taille) => s.Ma is { } m && m[i] is null ? null : Depart(i) is { } d && bord?.En(taille, x) is { } v ? d + v + (s.Ma?[i]?.En(x.VueL, x) ?? 0) : null;
             double? gauche = Au(s.Le, 3, x.VueL), droite = Au(s.Ri, 1, x.VueL), haut = Au(s.To, 0, x.VueH), bas = Au(s.Bo, 2, x.VueH);
+            // Contre un bouton, le menu reste dans l'écran : de l'autre côté du bouton s'il n'y tient pas, sinon contre le bord.
+            if (s.PartsDAncre is not null && contre is { } bouton && pose is { } p0 && (gauche ?? droite) is not null && (haut ?? bas) is not null)
+            {
+                var y = DansLEcran(haut ?? x.VueH - bas!.Value - p0.Height, p0.Height, x.VueH, 8 * x.Z, (bouton.Top, bouton.Bottom));
+                var c0 = DansLEcran(gauche ?? x.VueL - droite!.Value - p0.Width, p0.Width, x.VueL, 8 * x.Z, null);
+                return new StyleDessine { D = "flex", Jc = "s", Ai = "s", La = new MesureDessin { C = 100 }, Hm = new MesureDessin { V = 100 }, Pa = new[] { y / x.Z, 0, 0, c0 / x.Z } };
+            }
             string Ou(double? debut, double? fin) => debut is not null && fin is null ? "s" : fin is not null && debut is null ? "e" : "c";
             var (h, v) = (Ou(gauche, droite), Ou(haut, bas));
             return new StyleDessine

@@ -218,7 +218,9 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
         ecrite = e to style
         return style
     }
-    fun selonLaCasse(texte: String): String = when (casse) { "u" -> texte.uppercase(); "l" -> texte.lowercase(); else -> texte }
+    fun selonLaCasse(texte: String): String = when (casse) { "u" -> texte.uppercase(); "l" -> texte.lowercase(); "m" -> motsEnCapitale(texte); else -> texte }
+    /** « capitalize » : la première lettre de chaque mot, sans toucher aux autres. */
+    private fun motsEnCapitale(texte: String): String { var debut = true; return buildString { for (c in texte) { append(if (debut && c.isLetter()) c.uppercase() else c.toString()); debut = c.isWhitespace() || (debut && !c.isLetterOrDigit()) } } }
 
     companion object {
         fun lire(json: String) = StyleDessine(JSONObject(json))

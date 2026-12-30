@@ -8,6 +8,7 @@ import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js
 import { estLaBranche, seCompletent, seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
+import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, depuisOklch, enLineaire, enSrgb, hslDepuis, oklabDepuis, oklchDepuis } from './couleurs-css.js';
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
 import { defilementDe } from './fil.js';
 import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
@@ -32,7 +33,9 @@ interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
 /** Ce qui part vers Swift : seules les valeurs utiles y sont. */
 export interface StyleJ {
   d?: string; ix?: boolean; col?: boolean; wr?: boolean; jc?: string; ai?: string; ji?: string; ac?: string; as?: string; js?: string;
-  gl?: number; gc?: number; co?: Piste[]; ro?: Piste[]; gcs?: number; gce?: number; grs?: number; gre?: number;
+  gl?: number; gc?: number; /** Les écarts entre rangées et entre colonnes qui suivent l'écran ou le bloc ; ils remplacent gl et gc. */ gm?: (Mesure | null)[];
+  /** « row-reverse », « column-reverse » ; « wrap-reverse ». */ rv?: true; wv?: true;
+  co?: Piste[]; ro?: Piste[]; gcs?: number; gce?: number; grs?: number; gre?: number;
   pa?: [number, number, number, number]; /** Les côtés de `pa` qui suivent l'écran (« clamp(16px, 2vw, 28px) ») : leur mesure ; `pa` garde une valeur proche. */ pm?: (Mesure | null)[]; ma?: [Marge, Marge, Marge, Marge];
   /** Apple : elle coupe, ou porte un verre, dans une partie des cas seulement (memeForme). */ cs?: true; vs?: true;
   /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */ lk?: 'm' | 'f';
@@ -93,6 +96,8 @@ export interface StyleJ {
   fx?: boolean;
   /** « position: sticky » : le haut où il s'arrête. */
   sk?: Mesure;
+  /** Le texte qu'un « ::before » ou un « ::after » écrit (« content: "€ " »). */
+  ct?: string;
   /** « anchor-name » : le nom sous lequel une fenêtre le trouve. */
   nx?: string;
   /**
@@ -376,7 +381,7 @@ svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-
 .humalis-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
 `;
 
-const NOMMEES: Record<string, string> = { white: '#ffffff', black: '#000000', red: '#ff0000', green: '#008000', blue: '#0000ff', gray: '#808080', grey: '#808080', orange: '#ffa500', yellow: '#ffff00', purple: '#800080', pink: '#ffc0cb' };
+const NOMMEES = COULEURS_NOMMEES;
 const ETATS = new Set(['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'visited', 'checked', 'disabled', 'selection', 'target', 'open', 'empty', 'invalid', 'valid', 'required', 'marker', '-webkit-scrollbar', '-webkit-search-cancel-button', 'backdrop', 'modal']);
 
 function separer(texte: string, separateur: (c: string) => boolean): string[] {
@@ -613,33 +618,31 @@ function couleur(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
     const p = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex;
     return [parseInt(p.slice(0, 2), 16) / 255, parseInt(p.slice(2, 4), 16) / 255, parseInt(p.slice(4, 6), 16) / 255, p.length === 8 ? parseInt(p.slice(6, 8), 16) / 255 : 1].map(arrondir) as CouleurJ;
   }
-  const rgb = /^rgba?\(([^)]+)\)$/i.exec(v)?.[1];
-  if (rgb) {
-    const l = rgb.split(/[\s,/]+/).filter(Boolean).map((p) => (p.endsWith('%') ? parseFloat(p) / 100 : parseFloat(p)));
-    if (l.length >= 3 && l.every((n) => !Number.isNaN(n))) return [l[0] / 255, l[1] / 255, l[2] / 255, l[3] ?? 1].map(arrondir) as CouleurJ;
-  }
+  const fonction = couleurEnFonction(v);
+  if (fonction) return fonction.map(arrondir) as CouleurJ;
   return couleurMelangee(v, courante);
 }
 
-/** Les espaces où « color-mix() » se calcule ici ; un autre est dit dans le rapport. */
-const ESPACES: Record<string, { vers: (c: number[]) => number[]; depuis: (c: number[]) => number[] }> = {
+/** Les espaces où « color-mix() » se calcule ici ; un autre est dit dans le rapport. `teinte` : le rang de l'angle, mélangé par le plus court chemin. */
+const ESPACES: Record<string, { vers: (c: number[]) => number[]; depuis: (c: number[]) => number[]; teinte?: number }> = {
   srgb: { vers: (c) => c, depuis: (c) => c },
   'srgb-linear': { vers: (c) => c.map(enLineaire), depuis: (c) => c.map(enSrgb) },
-  oklab: {
-    vers: (c) => {
-      const [r, v, b] = c.map(enLineaire) as [number, number, number];
-      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * v + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * v + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * v + 0.6299787005 * b);
-      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
-    },
-    depuis: (c) => {
-      const [k, a, b] = c as [number, number, number];
-      const l = (k + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (k - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (k - 0.0894841775 * a - 1.291485548 * b) ** 3;
-      return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map(enSrgb);
-    }
-  }
+  oklab: { vers: oklabDepuis, depuis: depuisOklab },
+  oklch: { vers: oklchDepuis, depuis: depuisOklch, teinte: 2 },
+  hsl: { vers: hslDepuis, depuis: depuisHsl, teinte: 0 }
 };
-function enLineaire(x: number): number { return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
-function enSrgb(x: number): number { return x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055; }
+
+/** « light-dark(#fff, #111) » : la première couleur en clair, la seconde en sombre. */
+function selonLeTheme(valeur: string, sombre: boolean): string {
+  for (let i = valeur.toLowerCase().indexOf('light-dark('); i >= 0; i = valeur.toLowerCase().indexOf('light-dark(', i)) {
+    let profondeur = 1, j = i + 11;
+    for (; j < valeur.length && profondeur > 0; j++) profondeur += valeur[j] === '(' ? 1 : valeur[j] === ')' ? -1 : 0;
+    const choix = parVirgules(valeur.slice(i + 11, j - 1));
+    if (choix.length !== 2) return valeur;
+    valeur = valeur.slice(0, i) + choix[sombre ? 1 : 0]!.trim() + valeur.slice(j);
+  }
+  return valeur;
+}
 
 /** « color-mix(in srgb, var(--encre) 26%, white) » : les parts ramenées à cent, chaque couleur comptée selon son opacité. */
 function couleurMelangee(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
@@ -657,11 +660,20 @@ function couleurMelangee(valeur: string, courante?: CouleurJ): CouleurJ | undefi
   const a = un.c[3] * (p / somme), b = deux.c[3] * (q / somme), force = a + b;
   if (force === 0) return [0, 0, 0, 0];
   const x = espace.vers(un.c.slice(0, 3)), y = espace.vers(deux.c.slice(0, 3));
+  // Un gris n'a pas de teinte : il prend celle de l'autre couleur.
+  if (espace.teinte !== undefined) {
+    const t = espace.teinte, gris = (c: number[]) => Math.abs(c[1]!) < 1e-4;
+    if (gris(x)) x[t] = y[t]!; else if (gris(y)) y[t] = x[t]!;
+    if (y[t]! - x[t]! > 180) x[t]! += 360; else if (x[t]! - y[t]! > 180) y[t]! += 360;
+    // Seules les parts comptent pour l'angle, pas l'opacité.
+    const angle = (x[t]! * p + y[t]! * q) / somme;
+    x[t] = y[t] = angle;
+  }
   const melange = espace.depuis(x.map((n, i) => (n * a + y[i]! * b) / force)).map((n) => Math.min(1, Math.max(0, n)));
   return [...melange, force * Math.min(1, somme)].map(arrondir) as CouleurJ;
 }
 /** Un « color-mix() » écrit dans un espace que le dessin ne calcule pas. */
-const MELANGE_INCONNU = /color-mix\(\s*in\s+(?!(?:srgb|srgb-linear|oklab)\s*,)[^,]*,/i;
+const MELANGE_INCONNU = /color-mix\(\s*in\s+(?!(?:srgb|srgb-linear|oklab|oklch|hsl)\s*,)[^,]*,/i;
 
 interface Contexte { taille: number; dessin: { largeur: number; hauteur: number }; courante: CouleurJ }
 
@@ -987,8 +999,18 @@ function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v
   else { if (debut && !Number.isNaN(debut)) s.grs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gre = fin; }
 }
 
+/** Les côtés logiques (« padding-inline-start ») : de gauche à droite et de haut en bas, comme les langues des applications. */
+const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
+  ...([['inline-start', 'left'], ['inline-end', 'right'], ['block-start', 'top'], ['block-end', 'bottom']] as const).flatMap(([logique, cote]) => [
+    [`padding-${logique}`, `padding-${cote}`], [`margin-${logique}`, `margin-${cote}`], [`inset-${logique}`, cote], [`border-${logique}`, `border-${cote}`],
+    ...['color', 'width', 'style'].map((x) => [`border-${logique}-${x}`, `border-${cote}-${x}`]),
+  ]),
+  ...['', 'min-', 'max-'].flatMap((x) => [[`${x}inline-size`, `${x}width`], [`${x}block-size`, `${x}height`]]),
+  ['border-start-start-radius', 'border-top-left-radius'], ['border-start-end-radius', 'border-top-right-radius'], ['border-end-end-radius', 'border-bottom-right-radius'], ['border-end-start-radius', 'border-bottom-left-radius'],
+]);
+
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1044,6 +1066,7 @@ export class CssExact {
   /** Les styles, et les choix, qui suivent l'écran ou le défilement (« fixed », « sticky »). */
   private readonly colles = new Set<string>();
   private readonly accroches = new Set<string>();
+  private readonly textes = new Set<string>();
   private readonly ancres = new Set<string>();
   /** Ceux dont la boîte s'efface (« display: contents »), dans une variante au moins. */
   private readonly effaces = new Set<string>();
@@ -1198,6 +1221,10 @@ export class CssExact {
   /** Vrai si l'un de ces styles accroche l'élément à sa rangée (« scroll-snap-align »). */
   estAccroche(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.accroches.has(nom));
+  }
+  /** Vrai si l'un de ces ornements écrit un texte (« content: "€" »). */
+  aUnTexte(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.textes.has(nom));
   }
   /** Vrai si l'un de ces styles donne un nom à l'élément pour qu'une fenêtre se pose contre lui (« anchor-name »). */
   estAncre(code: string): boolean {
@@ -1757,6 +1784,7 @@ export class CssExact {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
       if (codes.some((c) => this.accroches.has(c))) this.accroches.add(nom);
+      if (codes.some((c) => this.textes.has(c))) this.textes.add(nom);
       if (codes.some((c) => this.ancres.has(c))) this.ancres.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
@@ -1777,6 +1805,7 @@ export class CssExact {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
       if (cle.includes('"sa":')) this.accroches.add(nom);
+      if (style.ct !== undefined) this.textes.add(nom);
       if (cle.includes('"nx":')) this.ancres.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"dz":')) this.auDoigt.add(nom);
@@ -3021,12 +3050,27 @@ export class CssExact {
   }
   private readonly declarationsPar = new Map<string, [string, string][]>();
 
+  /** « content: "Prix : " "x" » : ses morceaux bout à bout, avec les caractères écrits par leur numéro (« \\201C »). */
+  private texteDuContenu(valeur: string): string {
+    let texte = '';
+    // « content: "›" / "" » : après la barre, ce que dit le lecteur d'écran ; un ornement ne se lit pas.
+    for (const m of valeur.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\/.*$/s, '$1').matchAll(/"((?:[^"\\]|\\[\s\S])*)"|'((?:[^'\\]|\\[\s\S])*)'|([^\s"']+(?:\([^)]*\))?)/g)) {
+      const mots = m[1] ?? m[2];
+      if (mots !== undefined) texte += mots.replace(/\\([0-9a-f]{1,6})\s?|\\([\s\S])/gi, (_, n?: string, c?: string) => (n ? String.fromCodePoint(Math.min(parseInt(n, 16) || 0xfffd, 0x10ffff)) : c === '\n' ? '' : c!));
+      else if (/^(open|close)-quote$/.test(m[3]!)) texte += m[3] === 'open-quote' ? '“' : '”';
+      else if (!/^no-/.test(m[3]!)) this.noter(`content: ${valeur}`, 'le dessin écrit les textes entre guillemets ; une image, un compteur ou un attribut ne s\'écrivent pas ici');
+    }
+    return texte;
+  }
+
   private pseudo(b: Boite, quoi: 'before' | 'after', h: Herite, dessin: { largeur: number; hauteur: number }, rang: Rang): StyleJ | undefined {
     const decl = this.declarationsDe(b, rang, quoi);
     const contenu = decl.filter(([p]) => p === 'content').at(-1)?.[1];
     if (contenu === undefined || contenu === 'none' || contenu === 'normal') return undefined;
     const r = this.appliquer(decl, h, dessin, 'inline');
-    return r.style.d === 'none' ? undefined : r.style;
+    if (r.style.d === 'none') return undefined;
+    const ct = this.texteDuContenu(contenu.replace(/var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)/g, (_, nom: string, repli?: string) => r.herite.vars.get(nom) ?? repli?.trim() ?? ''));
+    return ct ? { ...r.style, ct } : r.style;
   }
 
   /**
@@ -3141,10 +3185,11 @@ export class CssExact {
       x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { if (p !== 'top' && p !== 'inset') this.zoneHautLue = true; return '1szt'; });
       // Sur un téléphone ou une tablette, la page descend jusqu'au bord dès que le CSS lit cette marge : elle vaut partout.
       if (p === 'bottom' || p === 'inset' || auDoigt(this.courant.os)) x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
+      if (/light-dark\(/i.test(x)) x = selonLeTheme(x, this.courant.sombre);
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
-    const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v, p)] as [string, string]);
-    for (const [p, v] of decl) if (MELANGE_INCONNU.test(v)) this.noter(`${p}: ${v}`, 'le dessin mélange les couleurs « in srgb », « in srgb-linear » et « in oklab » : ce mélange-là n\'est pas repris');
+    const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [COTES_LOGIQUES[p] ?? p, resoudre(v, p)] as [string, string]);
+    for (const [p, v] of decl) if (MELANGE_INCONNU.test(v)) this.noter(`${p}: ${v}`, 'le dessin mélange les couleurs « in srgb », « in srgb-linear », « in oklab », « in oklch » et « in hsl » : ce mélange-là n\'est pas repris');
     const h: Herite = { ...parent, vars };
     const contexte0: Contexte = { taille: parent.t, dessin, courante: parent.c };
 
@@ -3219,7 +3264,7 @@ export class CssExact {
     for (const [p, v] of decl) {
       if (v === 'inherit') { heriter(p); continue; }
       switch (p) {
-        case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; break; }
+        case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; else if (!/^(initial|unset|revert)$/.test(v) && this.declareesParLeProjet.has(`color: ${v}`)) this.noter(`color: ${v}`, 'cette couleur n\'est pas lue'); break; }
         case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
         case 'font-weight': graisse(v); break;
         case 'font-family': famille(v); break;
@@ -3228,7 +3273,7 @@ export class CssExact {
         case 'line-height': lireLigne(v, h.t); break;
         case 'letter-spacing': { if (v === 'normal') delete h.tr; else { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) h.tr = m.p; } break; }
         case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
-        case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : undefined; break;
+        case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : v === 'capitalize' ? 'm' : undefined; break;
         case 'overflow-wrap': case 'word-wrap': case 'word-break':
           if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
           break;
@@ -3239,12 +3284,15 @@ export class CssExact {
     const ctx: Contexte = { taille: h.t, dessin, courante: h.c };
     const s: StyleJ = {};
     let propriete = '';
+    /** Ce que le projet écrit et que le dessin ne reprend pas ; les règles de base de Humalis ne se disent pas. */
+    const dire = (quoi: string, raison: string, ecrit = `${propriete}: ${valeur}`) => { if (this.declareesParLeProjet.has(ecrit)) this.noter(quoi, raison); };
+    let valeur = '';
     const MOTS = /^(auto|none|normal|initial|unset|revert|inherit|fit-content|max-content|min-content)$/;
     const lg = (v: string) => {
       const m = mesure(v, ctx);
       if (!m && !MOTS.test(v) && this.declareesParLeProjet.has(`${propriete}: ${v}`)) this.noter(`${propriete}: ${v}`, 'cette valeur n\'est pas lue');
       // Une espace, une marge, un rayon : une seule mesure ; une taille ou une place garde le plus grand ou le plus petit.
-      return m && !/^((min-|max-)?(width|height)|top|right|bottom|left|inset|flex-basis|(margin|padding)(-.*)?)$/.test(propriete) ? uneSeule(m) : m;
+      return m && !/^((min-|max-)?(width|height)|top|right|bottom|left|inset|flex-basis|(row-|column-|grid-)?gap|(margin|padding)(-.*)?)$/.test(propriete) ? uneSeule(m) : m;
     };
     // Un bord, mesuré sur l'écran ou sur l'élément nommé (« anchor(top) »).
     const cote = (k: 'to' | 'ri' | 'bo' | 'le', v: string) => {
@@ -3259,17 +3307,41 @@ export class CssExact {
       if (ancre[1]) nomDirect = ancre[1];
     };
     let nomDirect: string | undefined;
-    const mg = (v: string): Marge | undefined => (v === 'auto' ? 'auto' : lg(v));
-    const bords: ([number, CouleurJ] | null)[] = [null, null, null, null];
-    let boiteAuBord = false;
-    const lireBord = (v: string): [number, CouleurJ] | null => {
-      if (v === 'none' || v === '0') return null;
-      const mots = parEspaces(v);
-      if (mots.includes('none')) return null;
-      const e = mots.map((m) => (m === 'thin' ? { p: 1 } : m === 'medium' ? { p: 3 } : m === 'thick' ? { p: 5 } : lg(m))).find((m) => m?.p !== undefined);
-      const c = mots.map((m) => couleur(m, h.c)).find(Boolean);
-      return [e?.p ?? 3, c ?? h.c];
+    // Un écart (0 : entre les rangées, 1 : entre les colonnes) ; ce qui suit l'écran ou le bloc garde sa mesure, calculée à l'affichage.
+    const ecart = (i: 0 | 1, v: string) => {
+      const m = v === 'normal' ? { p: 0 } : lg(v);
+      if (!m) return;
+      const fixe = Object.keys(m).every((k) => k === 'p');
+      if (s.gm) s.gm[i] = null;
+      if (fixe) { s[i === 0 ? 'gl' : 'gc'] = m.p ?? 0; return; }
+      delete s[i === 0 ? 'gl' : 'gc'];
+      (s.gm ??= [null, null])[i] = m;
     };
+    // Un arrondi en part de la boîte se calcule une fois ses tailles connues.
+    const rayonsEnPart: (number | undefined)[] = [];
+    const rayon = (i: number, m: Mesure | undefined) => { rayonsEnPart[i] = m?.c !== undefined && m.c < 50 ? m.c : undefined; s.ar![i] = m?.c === undefined ? (m?.p ?? 0) : m.c >= 50 ? 99999 : 0; };
+    let pointFixe: Mesure[] | undefined;
+    const illisible = (v: string) => { if (!MOTS.test(v) && this.declareesParLeProjet.has(`${propriete}: ${v}`)) this.noter(`${propriete}: ${v}`, 'cette couleur n\'est pas lue'); };
+    const mg = (v: string): Marge | undefined => (v === 'auto' ? 'auto' : lg(v));
+    // Chaque bord : son trait, son épaisseur et sa couleur, écrits ensemble ou séparément ; sans trait, il ne se voit pas.
+    const bords: { e: number; c?: CouleurJ; trait: boolean }[] = Array.from({ length: 4 }, () => ({ e: 3, trait: false }));
+    let boiteAuBord = false;
+    const epaisseur = (m: string) => (m === 'thin' ? 1 : m === 'medium' ? 3 : m === 'thick' ? 5 : lg(m)?.p);
+    const unTrait = (m: string, ecrit: string) => {
+      if (/^(dashed|dotted|double|groove|ridge|inset|outset)$/.test(m)) dire(ecrit, 'le bord est dessiné d\'un trait plein');
+      return !/^(none|hidden|initial|unset)$/.test(m);
+    };
+    const TRAIT = /^(none|hidden|solid|dashed|dotted|double|groove|ridge|inset|outset)$/;
+    const lireBord = (v: string): (typeof bords)[0] => {
+      const mots = parEspaces(v), trait = mots.find((m) => TRAIT.test(m)), e = mots.map(epaisseur).find((x) => x !== undefined), c = mots.map((m) => couleur(m, h.c)).find(Boolean);
+      return { e: e ?? 3, ...(c ? { c } : {}), trait: v !== '0' && (trait === undefined || unTrait(trait, `border: ${v}`)) };
+    };
+    /** « border-width: 1px 2px », « border-left-width: 1px » : les bords visés, et leur valeur. */
+    const lesBords = (v: string, faire: (b: (typeof bords)[0], mot: string) => void) => {
+      const cote = /^border-(top|right|bottom|left)-/.exec(propriete)?.[1], mots = parEspaces(v);
+      if (cote) faire(bords[COTES.indexOf(cote as 'top')]!, v); else quatre(mots)?.forEach((m, i) => faire(bords[i]!, m));
+    };
+    const tourne = (v: string) => { const a = angleCss(v.trim()); if (a !== undefined) s.ro2 = arrondir(a); return a !== undefined; };
     let tailles: string[] | undefined, places: string[] | undefined;
     // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
     let rangIcone: number | undefined;
@@ -3279,7 +3351,7 @@ export class CssExact {
     let trait: CouleurJ | undefined, opaciteDuTrait = 1;
     const teinterLeTrait = () => { if (trait) s.st = [trait[0], trait[1], trait[2], arrondir(trait[3] * opaciteDuTrait)]; };
     for (const [p, v] of decl) {
-      propriete = p;
+      propriete = p; valeur = v;
       switch (p) {
         case 'background-size': tailles = parVirgules(v); break;
         case 'background-position': places = parVirgules(v); break;
@@ -3305,9 +3377,9 @@ export class CssExact {
           else { s.d = 'block'; delete s.ix; }
           break;
         }
-        case 'flex-direction': s.col = v.startsWith('column'); break;
-        case 'flex-wrap': s.wr = v === 'wrap'; break;
-        case 'flex-flow': { const m = parEspaces(v); s.col = m.some((x) => x.startsWith('column')); s.wr = m.includes('wrap'); break; }
+        case 'flex-direction': s.col = v.startsWith('column'); if (v.endsWith('-reverse')) s.rv = true; else delete s.rv; break;
+        case 'flex-wrap': s.wr = v.startsWith('wrap'); if (v === 'wrap-reverse') s.wv = true; else delete s.wv; break;
+        case 'flex-flow': { const m = parEspaces(v); s.col = m.some((x) => x.startsWith('column')); s.wr = m.some((x) => x.startsWith('wrap')); if (m.some((x) => /^(row|column)-reverse$/.test(x))) s.rv = true; else delete s.rv; if (m.includes('wrap-reverse')) s.wv = true; else delete s.wv; break; }
         case 'justify-content': s.jc = FLEX[v] ?? 's'; break;
         case 'align-items': s.ai = FLEX[v] ?? 'x'; break;
         case 'justify-items': s.ji = FLEX[v] ?? 'x'; break;
@@ -3316,9 +3388,9 @@ export class CssExact {
         case 'place-content': { const m = parEspaces(v); s.ac = FLEX[m[0]] ?? 'x'; s.jc = FLEX[m[1] ?? m[0]] ?? 's'; break; }
         case 'align-self': s.as = FLEX[v] ?? 'x'; break;
         case 'justify-self': s.js = FLEX[v] ?? 'x'; break;
-        case 'gap': case 'grid-gap': { const m = parEspaces(v).map(lg); if (m[0]?.p !== undefined) { s.gl = m[0].p; s.gc = m[1]?.p ?? m[0].p; } break; }
-        case 'row-gap': { const m = lg(v); if (m?.p !== undefined) s.gl = m.p; break; }
-        case 'column-gap': { const m = lg(v); if (m?.p !== undefined) s.gc = m.p; break; }
+        case 'gap': case 'grid-gap': { const m = parEspaces(v); ecart(0, m[0]!); ecart(1, m[1] ?? m[0]!); break; }
+        case 'row-gap': ecart(0, v); break;
+        case 'column-gap': ecart(1, v); break;
         // « grid-template: 60px auto minmax(0, 1fr) / 1fr 2fr » : les rangées, puis les colonnes (sans noms de zones).
         case 'grid-template': {
           const [rangees, colonnes] = v.split('/').map((x) => x.trim());
@@ -3403,6 +3475,7 @@ export class CssExact {
         case 'bottom': cote('bo', v); break;
         case 'left': cote('le', v); break;
         case 'inset': { const q = quatre(parEspaces(v)); if (q) (['to', 'ri', 'bo', 'le'] as const).forEach((k, i) => { delete s[k]; cote(k, q[i]!); }); break; }
+        case 'inset-inline': case 'inset-block': { const [d, f = d] = parEspaces(v); const [un, deux] = p.endsWith('inline') ? (['le', 'ri'] as const) : (['to', 'bo'] as const); cote(un, d!); cote(deux, f!); break; }
         case 'anchor-name': { const n = parVirgules(v)[0]!.trim(); if (n.startsWith('--')) s.nx = n; else delete s.nx; break; }
         case 'position-anchor': if (v.startsWith('--')) s.xa = v; else delete s.xa; break;
         case 'z-index': if (v === 'auto') delete s.z; else s.z = Number(v); break;
@@ -3431,32 +3504,28 @@ export class CssExact {
           const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; }
           break;
         }
-        case 'background-color': { const c = couleur(v, h.c); if (c) s.fo = c[3] === 0 ? [] : [...(s.fo ?? []).filter((x) => !x.c), { c }].sort((a, b) => (a.c ? 0 : 1) - (b.c ? 0 : 1)); break; }
+        case 'background-color': { const c = couleur(v, h.c); if (!c) illisible(v); if (c) s.fo = c[3] === 0 ? [] : [...(s.fo ?? []).filter((x) => !x.c), { c }].sort((a, b) => (a.c ? 0 : 1) - (b.c ? 0 : 1)); break; }
         case 'background-image': { const f = lireFond(v, ctx, photo); if (f) s.fo = [...(s.fo ?? []).filter((x) => x.c), ...f]; const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; } break; }
         case 'border-radius': {
-          const q = quatre(parEspaces(v.split('/')[0]).map(lg));
-          if (q) s.ar = q.map((m) => (m?.c !== undefined ? (m.c >= 50 ? 99999 : m.c) : (m?.p ?? 0))) as [number, number, number, number];
+          const q = quatre(parEspaces(v.split('/')[0]!).map(lg));
+          if (v.includes('/')) dire(`border-radius: ${v}`, 'un coin est rond, jamais ovale : le premier rayon seul sert');
+          if (q) { s.ar = [0, 0, 0, 0]; q.forEach((m, i) => rayon(i, m)); }
           break;
         }
         case 'border-top-left-radius': case 'border-top-right-radius': case 'border-bottom-right-radius': case 'border-bottom-left-radius': {
-          const i = { 'border-top-left-radius': 0, 'border-top-right-radius': 1, 'border-bottom-right-radius': 2, 'border-bottom-left-radius': 3 }[p]!;
-          const m = lg(v);
           s.ar ??= [0, 0, 0, 0];
-          s.ar[i] = m?.c !== undefined ? 99999 : (m?.p ?? 0);
+          rayon({ 'border-top-left-radius': 0, 'border-top-right-radius': 1, 'border-bottom-right-radius': 2, 'border-bottom-left-radius': 3 }[p]!, lg(parEspaces(v)[0]!));
           break;
         }
-        case 'border': { const b = lireBord(v); bords[0] = bords[1] = bords[2] = bords[3] = b; break; }
+        case 'border': { const b = lireBord(v); bords.forEach((_, i) => { bords[i] = { ...b }; }); break; }
         case 'border-top': case 'border-right': case 'border-bottom': case 'border-left': bords[COTES.indexOf(p.slice(7) as 'top')] = lireBord(v); break;
-        case 'border-color': { const q = quatre(parEspaces(v).map((m) => couleur(m, h.c))); if (q) bords.forEach((b, i) => { if (b && q[i]) b[1] = q[i]!; }); break; }
-        case 'border-top-color': case 'border-right-color': case 'border-bottom-color': case 'border-left-color': {
-          // « border: » donne le même bord aux quatre côtés : on en change une copie.
-          const i = COTES.indexOf(p.slice(7, -6) as 'top');
-          const b = bords[i];
-          const c = couleur(v, h.c);
-          if (b && c) bords[i] = [b[0], c];
-          break;
-        }
-        case 'border-width': { const q = quatre(parEspaces(v).map(lg)); if (q) bords.forEach((b, i) => { if (b && q[i]?.p !== undefined) b[0] = q[i]!.p!; }); break; }
+        case 'border-inline': case 'border-block': for (const i of p.endsWith('block') ? [0, 2] : [1, 3]) bords[i] = lireBord(v); break;
+        case 'border-color': case 'border-top-color': case 'border-right-color': case 'border-bottom-color': case 'border-left-color':
+          lesBords(v, (b, m) => { const c = couleur(m, h.c); if (c) b.c = c; else illisible(m); }); break;
+        case 'border-width': case 'border-top-width': case 'border-right-width': case 'border-bottom-width': case 'border-left-width':
+          lesBords(v, (b, m) => { const e = epaisseur(m); if (e !== undefined) b.e = e; }); break;
+        case 'border-style': case 'border-top-style': case 'border-right-style': case 'border-bottom-style': case 'border-left-style':
+          lesBords(v, (b, m) => { b.trait = unTrait(m, `${p}: ${v}`); }); break;
         case 'box-shadow': {
           if (v === 'none') { delete s.om; break; }
           s.om = parVirgules(v).flatMap((couche): Ombre[] => {
@@ -3515,8 +3584,9 @@ export class CssExact {
             if (nom === 'translate') { const x = lg(a[0]); const y = a[1] ? lg(a[1]) : undefined; if (x) s.tx = x; if (y) s.ty = y; }
             else if (nom === 'translatex') { const x = lg(a[0]); if (x) s.tx = x; }
             else if (nom === 'translatey') { const y = lg(a[0]); if (y) s.ty = y; }
-            else if (nom === 'rotate') s.ro2 = parseFloat(a[0]);
+            else if (/^rotatez?$/.test(nom)) tourne(a[0]!);
             else if (/^scale[xy]?$/.test(nom)) { const [x, y = x] = a.map(facteur); if (x !== undefined && y !== undefined) s.ec = nom === 'scalex' ? [x, 1] : nom === 'scaley' ? [1, x] : [x, y]; }
+            else if (!/^-?0[a-z]*$/.test(a.at(-1)!.trim())) dire(`transform: ${v}`, `le dessin déplace, tourne dans le plan et change la taille : « ${f[1]}() » n'est pas repris`);
           }
           break;
         }
@@ -3537,7 +3607,8 @@ export class CssExact {
         }
         case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); if (x === undefined || y === undefined) delete s.ec; else s.ec = [x, y]; break; }
         case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
-        case 'transform-origin': { const o = placeFond(v, ctx); if (o.x.p || o.y.p) this.noter('transform-origin', 'le point fixe se donne en part de l’élément (« 50% 100% », « bottom ») : des pixels sont laissés de côté'); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; break; }
+        case 'transform-origin': { const o = placeFond(v, ctx); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; pointFixe = [o.x, o.y]; break; }
+        case 'rotate': if (!tourne(v)) delete s.ro2; break;
         case 'transition': case 'transition-duration': case 'transition-timing-function': if (this.suitLeDefilement) { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
         case 'mask': case '-webkit-mask': case 'mask-image': case '-webkit-mask-image': {
           const ic = this.imageDeFond(v, true);
@@ -3569,17 +3640,29 @@ export class CssExact {
     }
     // « sticky » sans haut donné ne s'arrête nulle part : c'est un élément ordinaire.
     if (s.sk) { if (s.to) { s.sk = s.to; for (const k of ['to', 'ri', 'bo', 'le'] as const) delete s[k]; } else delete s.sk; }
-    if (bords.some((b) => b && b[0] > 0)) s.bd = bords.map((b) => (b && b[0] > 0 ? [b[0], b[1]] : null));
+    // En pixels quand la boîte a une taille connue ; une part de son plus petit côté, pour un coin rond.
+    const [large, haute] = [s.la, s.ha].map((m) => (m && Object.keys(m).every((k) => k === 'p') ? m.p : undefined));
+    rayonsEnPart.forEach((part, i) => {
+      if (part === undefined || !s.ar) return;
+      if (large !== undefined && haute !== undefined) s.ar[i] = arrondir((Math.min(large, haute) * part) / 100);
+      else if ([...this.declareesParLeProjet].some((d) => d.includes('radius') && d.includes(`${part}%`))) this.noter(`border-radius: ${part}%`, 'un arrondi en pour cent se calcule sur une boîte dont la largeur et la hauteur sont données en pixels ; « 50% » marche toujours');
+    });
+    if (pointFixe?.some((m) => m.p)) {
+      if (large && haute) s.oo = pointFixe.map((m, i) => arrondir((m.c ?? 0) + ((m.p ?? 0) * 100) / [large, haute][i]!)) as [number, number];
+      else this.noter('transform-origin', 'un point fixe en pixels demande une largeur et une hauteur en pixels ; sinon, donne-le en part de l’élément (« 50% 100% », « bottom »)');
+    }
+    if (bords.some((b) => b.trait && b.e > 0)) s.bd = bords.map((b) => (b.trait && b.e > 0 ? [b.e, b.c ?? h.c] : null));
     // « box-sizing: content-box », la valeur par défaut : width et height ne comptent ni l'espace intérieur ni le bord.
     // Le moteur mesure au bord : on les ajoute, comme le navigateur.
     if (!boiteAuBord) {
       const pa = s.pa ?? [0, 0, 0, 0];
-      const ep = (i: number) => (bords[i] && bords[i]![0] > 0 ? bords[i]![0] : 0);
+      const ep = (i: number) => (bords[i]!.trait && bords[i]!.e > 0 ? bords[i]!.e : 0);
       const enLargeur = pa[1] + pa[3] + ep(1) + ep(3), enHauteur = pa[0] + pa[2] + ep(0) + ep(2);
       const ajouter = (m: Mesure | undefined, n: number): Mesure | undefined => (m && n ? { ...m, p: arrondir((m.p ?? 0) + n) } : m);
       for (const k of ['la', 'lm', 'lM'] as const) if (s[k]) s[k] = ajouter(s[k], enLargeur);
       for (const k of ['ha', 'hm', 'hM'] as const) if (s[k]) s[k] = ajouter(s[k], enHauteur);
     }
+    if (s.gm?.every((m) => m === null)) delete s.gm;
     if (nomDirect) s.xa = nomDirect;
     if (s.xc?.every((x) => x === null)) delete s.xc;
     if (s.xc) {

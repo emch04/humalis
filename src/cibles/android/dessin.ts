@@ -995,7 +995,7 @@ fun OrnementDessine(style: StyleDessine) {
         DisposableEffect(carte) { carte.zones.add(zone); onDispose { carte.zones.remove(zone) } }
         return
     }
-    BoiteDessinee(style, if (toucher?.faire == null) m else m.combinedClickable(toucher.source, null, enabled = toucher.actif, onLongClick = toucher.long) { toucher.faire.invoke() })
+    BoiteDessinee(style, if (toucher?.faire == null) m else m.combinedClickable(toucher.source, null, enabled = toucher.actif, onLongClick = toucher.long) { toucher.faire.invoke() }) { style.motsDOrnement?.let { TexteDessine(style, it) } }
 }
 
 // ─── Les éléments ───
@@ -1507,13 +1507,15 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
     // « position-anchor » : l'élément nommé, que la fenêtre suit.
     val contre = boite.ancre?.let { AncresDuCss.places[it]?.second }
     val cotes = cotesDeLEcran(true)
+    // La taille du menu une fois posé : elle dit s'il tient de ce côté du bouton.
+    var pose by remember { mutableStateOf(IntSize.Zero) }
     val voile = partie("voile")
     RacineDessinee(remember(voile) { voile.avec("d" to "block", "ma" to null, "pa" to null, "fo" to (voile.j.opt("fo") ?: org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]"))) }, Modifier.jusquAuxCotes().fillMaxSize().clickable(dehors, null) { if (!obligatoire) fermer() }.clearAndSetSemantics { }) {}
     // Plus haute que l'écran (une tablette couchée, un grand texte, le clavier ouvert), elle défile, comme sur le site.
     val defilement = rememberScrollState()
     val partir by rememberUpdatedState(fermer)
-    RacineDessinee(remember(boite, x, contre, cotes.first) { coinDeFenetre(boite, x, contre?.translate(-cotes.first.toFloat(), 0f)) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
-        BoiteDessinee(remember(boite) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null) }, modifier.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
+    RacineDessinee(remember(boite, x, contre, cotes.first, pose) { coinDeFenetre(boite, x, contre?.translate(-cotes.first.toFloat(), 0f), pose) }, Modifier.fillMaxSize().verticalScroll(defilement).pointerInput(obligatoire) { detectTapGestures { if (!obligatoire) partir() } }, defilement, x.vueH) {
+        BoiteDessinee(remember(boite) { boite.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "ma" to null) }, modifier.onSizeChanged { pose = it }.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = titre }) {
             BoiteDessinee(partie("contenu")) {
                 BoiteDessinee(remember(partie("titre")) { partie("titre") }, Modifier.titreDessin()) { TexteDessine(partie("titre"), titre) }
                 if (description != null) BoiteDessinee(partie("description")) { TexteDessine(partie("description"), description) }
@@ -1524,8 +1526,22 @@ fun FenetreDessinee(fermer: () -> Unit, titre: String, description: String?, obl
     }
 }
 
+/**
+ * Le début d'un menu long de « taille » dans une place de « toute » points, à « marge » des bords au moins. « contre » : le bouton ; s'il n'y a
+ * pas la place de ce côté-ci, le menu passe de l'autre, avec le même écart.
+ */
+internal fun placeDansLEcran(debut: Double, taille: Double, toute: Double, marge: Double, contre: Pair<Double, Double>?): Double {
+    fun tient(d: Double) = d >= marge && d + taille <= toute - marge
+    if (tient(debut)) return debut
+    if (contre != null) {
+        val autre = contre.first + contre.second - debut - taille
+        if (tient(autre)) return autre
+    }
+    return max(marge, min(debut, toute - marge - taille))
+}
+
 /** Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui. */
-private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin, contre: Rect?): StyleDessine {
+private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin, contre: Rect?, pose: IntSize): StyleDessine {
     /** Où commence un bord mesuré sur l'élément nommé ; rien : il n'est pas à l'écran. */
     fun depart(i: Int): Double? {
         val part = s.partsDAncre?.get(i) ?: return 0.0
@@ -1541,6 +1557,12 @@ private fun coinDeFenetre(s: StyleDessine, x: ContexteDessin, contre: Rect?): St
     val droite = au(s.ri, 1, x.vueL)
     val haut = au(s.to, 0, x.vueH)
     val bas = au(s.bo, 2, x.vueH)
+    // Contre un bouton, le menu reste dans l'écran : de l'autre côté du bouton s'il n'y tient pas, sinon contre le bord.
+    if (s.partsDAncre != null && contre != null && pose != IntSize.Zero && (gauche != null || droite != null) && (haut != null || bas != null)) {
+        val y = placeDansLEcran(haut ?: (x.vueH - bas!! - pose.height), pose.height.toDouble(), x.vueH, 8 * x.z, contre.top.toDouble() to contre.bottom.toDouble())
+        val c = placeDansLEcran(gauche ?: (x.vueL - droite!! - pose.width), pose.width.toDouble(), x.vueL, 8 * x.z, null)
+        return StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"s\",\"ai\":\"s\",\"pa\":[" + (y / x.z) + ",0,0," + (c / x.z) + "]}")
+    }
     fun ou(debut: Double?, fin: Double?) = if (debut != null && fin == null) "s" else if (fin != null && debut == null) "e" else "c"
     val h = ou(gauche, droite)
     val v = ou(haut, bas)

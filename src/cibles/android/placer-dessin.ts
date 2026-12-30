@@ -77,12 +77,20 @@ open class BoiteDuStyle(j: JSONObject) {
     /** « overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite. */
     val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx")
     /** « scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin. */
+    /** Le texte d'un ornement (« content: "€ " »). */
+    val motsDOrnement = j.mot("ct")
     /** « anchor-name » ; « position-anchor » d'une fenêtre, et pour chaque bord mesuré sur l'élément nommé, la part de cet élément où il commence. */
     val nomDAncre = j.mot("nx"); val ancre = j.mot("xa"); val partsDAncre: List<Double?>? = j.optJSONArray("xc")?.let { l -> List(4) { (l.opt(it) as? Number)?.toDouble() } }
     val accroche = j.vrai("sp"); val accrochePar = j.mot("sa")
     /** « overscroll-behavior: contain » : au bout du défilement, la page derrière ne bouge pas. */
     val retientLeGeste = j.vrai("rd")
-    val gl = j.nombre("gl") ?: 0.0; val gc = j.nombre("gc") ?: 0.0
+    private val gl = j.nombre("gl") ?: 0.0
+    private val gc = j.nombre("gc") ?: 0.0
+    private val gm = j.optJSONArray("gm")?.let { l -> List(2) { MesureDessin.lire(l.opt(it)) } }
+    /** L'écart entre les rangées, ou entre les colonnes ; « base » : la taille du contenu, pour un écart en pour cent. */
+    fun ecart(rangees: Boolean, base: Double?, x: ContexteDessin): Double = gm?.get(if (rangees) 0 else 1)?.let { max(0.0, it.en(base, x) ?: 0.0) } ?: ((if (rangees) gl else gc) * x.z)
+    /** « row-reverse », « column-reverse » ; « wrap-reverse ». */
+    val inverse = j.vrai("rv"); val lignesInverses = j.vrai("wv")
     val co = pistes(j, "co"); val ro = pistes(j, "ro"); val ra = pistes(j, "ra")
     val gcs = j.nombre("gcs")?.toInt(); val gce = j.nombre("gce")?.toInt(); val grs = j.nombre("grs")?.toInt(); val gre = j.nombre("gre")?.toInt()
     val ordre = j.nombre("or")?.toInt() ?: 0
@@ -264,7 +272,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         }
         if (lus.isEmpty()) return horiz
         // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
-        return horiz + if (s.d == "flex" && !s.col && !s.wr) lus.sum() + (lus.size - 1) * s.gc * x.z else lus.max()
+        return horiz + if (s.d == "flex" && !s.col && !s.wr) lus.sum() + (lus.size - 1) * s.ecart(false, null, x) else lus.max()
     }
 
     private fun disposer(w: Double?, h: Double?): Disposition {
@@ -357,8 +365,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         val colonne = s.col
         val principal = if (colonne) h else w
         val croise = if (colonne) w else h
-        val ecartP = (if (colonne) s.gl else s.gc) * x.z
-        val ecartC = (if (colonne) s.gc else s.gl) * x.z
+        val ecartP = s.ecart(colonne, principal, x)
+        val ecartC = s.ecart(!colonne, croise, x)
         fun mesurer(i: Int, p: Double?, c: Double?) = if (colonne) sub[i].mesurer(c, p) else sub[i].mesurer(p, c)
         fun axeP(t: TailleDessin) = if (colonne) t.h else t.l
         fun axeC(t: TailleDessin) = if (colonne) t.l else t.h
@@ -439,7 +447,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val baseMax = bases.maxOfOrNull { it.value + it.key.m[0] } ?: 0.0
             var pos = debut
             for (k in l) {
-                if (auto(k.t, avantAuto)) pos += parAuto
+                if (auto(k.t, if (s.inverse) apresAuto else avantAuto)) pos += parAuto
                 pos += k.m[avantAuto]
                 val debutC = if (colonne) k.m[3] else k.m[0]
                 val autoAvant = auto(k.t, if (colonne) 3 else 0)
@@ -453,14 +461,26 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
                 }
                 places += PlaceDessin(k.rang, if (colonne) CadreDessin(cy + cpos, pos, k.ct, k.taille, principal == null && hauteurDe(k.t, h) == null) else CadreDessin(pos, cy + cpos, k.taille, k.ct, !k.etire && k.fixeC == null))
                 pos += k.taille + k.m[apresAuto] + entre
-                if (auto(k.t, apresAuto)) pos += parAuto
+                if (auto(k.t, if (s.inverse) avantAuto else apresAuto)) pos += parAuto
             }
             largeurP = max(largeurP, utilise)
             hauteurs += hl
             cy += hl + (if (nl < lignes.size - 1) ecartC else 0.0)
         }
         val croiseTotal = hauteurs.sum() + max(0, hauteurs.size - 1) * ecartC
-        return if (colonne) Disposition(croise ?: croiseTotal, principal ?: largeurP, places) else Disposition(principal ?: largeurP, croise ?: croiseTotal, places)
+        val large = if (colonne) croise ?: croiseTotal else principal ?: largeurP
+        val haute = if (colonne) principal ?: largeurP else croise ?: croiseTotal
+        // « row-reverse », « wrap-reverse » : la même rangée, vue dans un miroir ; chaque marge reste de son côté.
+        if (s.inverse || s.lignesInverses) {
+            val deCote = if (colonne) s.lignesInverses else s.inverse
+            val deHaut = if (colonne) s.inverse else s.lignesInverses
+            for (n in places.indices) {
+                val (rang, c) = places[n].let { it.rang to it.cadre }
+                val m = marges(sub[rang].style, w)
+                places[n] = PlaceDessin(rang, c.copy(x = if (deCote) large - c.x - c.l + m[3] - m[1] else c.x, y = if (deHaut) haute - c.y - c.h + m[0] - m[2] else c.y))
+            }
+        }
+        return Disposition(large, haute, places)
     }
 
     /** L'espace intérieur et les bords d'un élément, en hauteur ou en largeur : sa taille ne descend jamais dessous. */
@@ -555,8 +575,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
     }
 
     private fun grille(w: Double?, h: Double?, flot: List<Int>): Disposition {
-        val ecartC = s.gc * x.z
-        val ecartL = s.gl * x.z
+        val ecartC = s.ecart(false, w, x)
+        val ecartL = s.ecart(true, h, x)
         val rien = PisteDessin()
         var pistes = s.co?.takeIf { it.isNotEmpty() } ?: listOf(rien)
         pistes[0].af?.let { af ->

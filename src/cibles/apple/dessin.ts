@@ -115,7 +115,7 @@ extension Array where Element == Double {
 /** Les valeurs d'un style, telles que le JSON les écrit. */
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
-    var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
+    var gl: CGFloat?, gc: CGFloat?, gm: [MesureHumalis?]?, rv: Bool?, wv: Bool?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
     var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
@@ -128,12 +128,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var nx: String?, xa: String?, xc: [CGFloat?]?
+    var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -171,6 +171,13 @@ struct StyleHumalis: Codable, Hashable {
     var js: String? { get { stockage.v.js } set { ecrire { $0.js = newValue } } }
     var gl: CGFloat? { get { stockage.v.gl } set { ecrire { $0.gl = newValue } } }
     var gc: CGFloat? { get { stockage.v.gc } set { ecrire { $0.gc = newValue } } }
+    var rv: Bool { stockage.v.rv == true }
+    var wv: Bool { stockage.v.wv == true }
+    /** L'écart entre les rangées, ou entre les colonnes ; « base » : la taille du contenu, pour un écart en pour cent. */
+    func ecart(rangees: Bool, _ base: CGFloat?, _ x: ContexteDessin) -> CGFloat {
+        if let m = stockage.v.gm?[rangees ? 0 : 1] { return max(0, m.en(base, x) ?? 0) }
+        return ((rangees ? gl : gc) ?? 0) * x.z
+    }
     var co: [PisteHumalis]? { get { stockage.v.co } set { ecrire { $0.co = newValue } } }
     var ro: [PisteHumalis]? { get { stockage.v.ro } set { ecrire { $0.ro = newValue } } }
     var gcs: Int? { get { stockage.v.gcs } set { ecrire { $0.gcs = newValue } } }
@@ -233,6 +240,7 @@ struct StyleHumalis: Codable, Hashable {
     var sx: Bool? { get { stockage.v.sx } set { ecrire { $0.sx = newValue } } }
     var sp: Bool? { stockage.v.sp }
     var sa: String? { stockage.v.sa }
+    var ct: String? { stockage.v.ct }
     var nx: String? { stockage.v.nx }
     var xa: String? { stockage.v.xa }
     var xc: [CGFloat?]? { stockage.v.xc }
@@ -766,7 +774,7 @@ struct LayoutBoiteHumalis: Layout {
         }
         // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
         let cote = s.d == "flex" && s.col != true && s.wr != true
-        return horiz + (cote ? lus.reduce(0, +) + CGFloat(max(0, lus.count - 1)) * (s.gc ?? 0) * x.z : lus.max() ?? 0)
+        return horiz + (cote ? lus.reduce(0, +) + CGFloat(max(0, lus.count - 1)) * s.ecart(rangees: false, nil, x) : lus.max() ?? 0)
     }
     /** L'espace intérieur et les bords d'un élément, en hauteur ou en largeur : sa taille ne descend jamais dessous. */
     private func autour(_ t: StyleHumalis?, _ vertical: Bool, _ largeur: CGFloat?) -> CGFloat {
@@ -782,12 +790,28 @@ struct LayoutBoiteHumalis: Layout {
         return v.sizeThatFits(t == nil && s.nw == true ? .unspecified : ProposedViewSize(width: auPlusEtroitHumalis, height: nil)).width
     }
 
+    /** « min-width: auto », « min-height: auto » : un élément flexible ne rétrécit pas sous son contenu, sauf s'il défile ou se coupe. */
+    private func plancher(_ v: LayoutSubview, _ t: StyleHumalis?, _ colonne: Bool, _ fixe: CGFloat?, _ travers: CGFloat?) -> CGFloat {
+        if t?.oh == true || t?.sc == true || t?.sx == true || (colonne ? t?.hm : t?.lm) != nil { return 0 }
+        let contenu = colonne ? v.sizeThatFits(ProposedViewSize(width: travers, height: t?.ha == nil ? nil : auPlusEtroitHumalis)).height
+            : t?.la == nil ? auMoins(v, t) : v.sizeThatFits(ProposedViewSize(width: auPlusEtroitHumalis, height: auPlusEtroitHumalis)).width
+        return fixe.map { min($0, contenu) } ?? contenu
+    }
+
     private func resultat(_ p: ProposedViewSize, _ sub: Subviews, _ cache: Memoire) -> Resultat {
+        // Son contenu le plus étroit, sans la largeur que son style lui donne.
+        if p.width == auPlusEtroitHumalis, p.height == auPlusEtroitHumalis { return Resultat(taille: CGSize(width: minimum(sub), height: 0), places: []) }
         if p.width == auPlusEtroitHumalis {
             if let r = cache.r["mot"] { return r }
             let r = Resultat(taille: CGSize(width: borne(s.la?.en(nil, x) ?? minimum(sub), s.lm, s.lM, nil), height: 0), places: [])
             cache.r["mot"] = r
             return r
+        }
+        // La hauteur que son contenu demande dans cette largeur, sans celle que son style lui donne (« min-height: auto »).
+        if p.height == auPlusEtroitHumalis {
+            var nue = s
+            nue.ha = nil; nue.hm = nil; nue.rt = nil
+            return LayoutBoiteHumalis(s: nue, x: x).resultat(ProposedViewSize(width: p.width, height: nil), sub, Memoire())
         }
         let cle = "\(p.width ?? -1)x\(p.height ?? -1)"
         if let r = cache.r[cle] { return r }
@@ -817,23 +841,26 @@ struct LayoutBoiteHumalis: Layout {
         // « aspect-ratio » : sans hauteur donnée, elle suit la largeur.
         if h == nil, let r = s.rt, r > 0, let lw = w { h = lw / r }
         if let v = h { h = borne(v, s.hm, s.hM, nil) }
-        var interieur = disposer(w.map { max(0, $0 - horiz) }, h.map { max(0, $0 - vert) }, sub)
+        // Une boîte posée à sa hauteur minimale : cette hauteur ne vient pas de son style (« height »), un pour cent n'y a pas de base.
+        let sure = s.ha != nil || s.hm?.en(nil, x) != h
+        var interieur = disposer(w.map { max(0, $0 - horiz) }, h.map { max(0, $0 - vert) }, sub, sure: sure)
         // Une hauteur minimale compte comme une hauteur : on dispose à nouveau, ses enfants s'en servent.
         if h == nil {
             let voulue = borne(interieur.contenu.height + vert, s.hm, s.hM, nil)
             if voulue != interieur.contenu.height + vert {
                 h = voulue
-                interieur = disposer(w.map { max(0, $0 - horiz) }, max(0, voulue - vert), sub)
+                interieur = disposer(w.map { max(0, $0 - horiz) }, max(0, voulue - vert), sub, sure: false)
             }
         }
         if w == nil {
             let voulue = borne(interieur.contenu.width + horiz, s.lm, s.lM, nil)
             if voulue != interieur.contenu.width + horiz {
                 w = voulue
-                interieur = disposer(max(0, voulue - horiz), h.map { max(0, $0 - vert) }, sub)
+                interieur = disposer(max(0, voulue - horiz), h.map { max(0, $0 - vert) }, sub, sure: sure)
             }
         }
-        let tw = w ?? (interieur.contenu.width + horiz), th = h ?? (interieur.contenu.height + vert)
+        // Jamais sous son espace intérieur et ses bords, même « width: 0 ».
+        let tw = max(horiz, w ?? (interieur.contenu.width + horiz)), th = max(vert, h ?? (interieur.contenu.height + vert))
         // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans Chrome et Safari.
         let libre = s.cv == true ? max(0, th - vert - interieur.contenu.height) / 2 : 0
         let ox = pa[3] + bd[3], oy = pa[0] + bd[0] + libre
@@ -849,16 +876,17 @@ struct LayoutBoiteHumalis: Layout {
 
     private struct Disposition { var contenu: CGSize; var places: [(Int, CGRect)] }
 
-    private func disposer(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews) -> Disposition {
+    /** « sure » : la hauteur est donnée ; faux, elle vient de « min-height », et une hauteur en pour cent n'y a pas de base, comme en CSS. */
+    private func disposer(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, sure: Bool = true) -> Disposition {
         var flot = sub.indices.filter { sub[$0][CleItemHumalis.self]?.estAbsolu != true && sub[$0][CleItemHumalis.self]?.d != "none" }
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if s.d == "flex" || s.d == "grid", flot.contains(where: { (sub[$0][CleItemHumalis.self]?.or ?? 0) != 0 }) {
             flot.sort { (sub[$0][CleItemHumalis.self]?.or ?? 0, $0) < (sub[$1][CleItemHumalis.self]?.or ?? 0, $1) }
         }
         switch s.d {
-        case "flex": return flex(w, h, sub, flot)
+        case "flex": return flex(w, h, sub, flot, sure ? h : nil)
         case "grid": return grille(w, h, sub, flot)
-        default: return bloc(w, h, sub, flot)
+        default: return bloc(w, sure ? h : nil, sub, flot)
         }
     }
 
@@ -936,11 +964,11 @@ struct LayoutBoiteHumalis: Layout {
     }
 
     // ─── Flex ───
-    private func flex(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int]) -> Disposition {
+    private func flex(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int], _ hSure: CGFloat?) -> Disposition {
         let colonne = s.col == true
         let principal = colonne ? h : w, croise = colonne ? w : h
-        let ecartP = ((colonne ? s.gl : s.gc) ?? 0) * x.z, ecartC = ((colonne ? s.gc : s.gl) ?? 0) * x.z
-        struct It { var i: Int; var t: StyleHumalis?; var m: [CGFloat]; var mp: CGFloat; var mc: CGFloat; var base: CGFloat; var taille: CGFloat; var ct: CGFloat = 0; var fixeC: CGFloat?; var etire: Bool }
+        let ecartP = s.ecart(rangees: colonne, principal, x), ecartC = s.ecart(rangees: !colonne, croise, x)
+        struct It { var i: Int; var t: StyleHumalis?; var m: [CGFloat]; var mp: CGFloat; var mc: CGFloat; var depart: CGFloat; var base: CGFloat; var taille: CGFloat; var plancher: CGFloat?; var ct: CGFloat = 0; var fixeP: CGFloat?; var fixeC: CGFloat?; var etire: Bool }
         func prop(_ p: CGFloat?, _ c: CGFloat?) -> ProposedViewSize { colonne ? ProposedViewSize(width: c, height: p) : ProposedViewSize(width: p, height: c) }
         func axeP(_ t: CGSize) -> CGFloat { colonne ? t.height : t.width }
         func axeC(_ t: CGSize) -> CGFloat { colonne ? t.width : t.height }
@@ -952,22 +980,26 @@ struct LayoutBoiteHumalis: Layout {
             let t = sub[i][CleItemHumalis.self]
             let m = marges(t, w)
             let mp = colonne ? m[0] + m[2] : m[1] + m[3], mc = colonne ? m[1] + m[3] : m[0] + m[2]
-            let fixeP = colonne ? t?.ha?.en(h, x) : t?.la?.en(w, x)
+            let fixeP = colonne ? t?.ha?.en(hSure, x) : t?.la?.en(w, x)
             // « width: 100%; max-width: 646px » : la taille en travers reste dans ses bornes, l'alignement la place ensuite.
-            let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(h, x)).map { borneC($0, t) }
-            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && !(colonne && t?.lk != nil) && !autoC(t).0 && !autoC(t).1
+            let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(hSure, x)).map { borneC($0, t) }
+            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && (colonne || t?.ha == nil) && !(colonne && t?.lk != nil) && !autoC(t).0 && !autoC(t).1
             var base: CGFloat
             if let b = t?.fb?.en(principal, x), !(t?.fb?.c == 0 && principal == nil) { base = b }
             else if let fixeP { base = fixeP }
             else {
                 let cx: CGFloat? = fixeC ?? (colonne && etire ? croise.map { max(0, $0 - mc) } : nil)
                 var mesure = sub[i].sizeThatFits(prop(nil, cx))
-                if colonne, cx == nil, let croise, axeC(mesure) > croise - mc { mesure = sub[i].sizeThatFits(prop(nil, croise - mc)) }
+                if colonne, cx == nil, let croise, axeC(mesure) > croise - mc { mesure = sub[i].sizeThatFits(prop(nil, max(0, croise - mc, auMoins(sub[i], t)))) }
                 // Un cheveu de plus que la largeur mesurée : proposée au centième près, iOS passe parfois le dernier mot à la ligne.
                 base = axeP(mesure) + (colonne ? 0 : 0.05)
             }
             // Partie de zéro ou d'une taille trop petite, une boîte a toujours son espace intérieur et ses bords.
             base = max(base, autour(t, colonne, colonne ? croise : principal))
+            let depart = base
+            // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
+            let bas = t?.fb != nil && principal != nil && t?.lr != true ? plancher(sub[i], t, colonne, fixeP, fixeC ?? croise.map { max(0, $0 - mc) }) : nil
+            if let bas { base = max(base, bas) }
             let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
             var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
             // « largeur reglable » : elle laisse aux voisins leur largeur minimale.
@@ -980,7 +1012,7 @@ struct LayoutBoiteHumalis: Layout {
             }
             if let maxi { base = min(base, maxi) }
             if let mini { base = max(base, mini) }
-            return It(i: i, t: t, m: m, mp: mp, mc: mc, base: base, taille: base, fixeC: fixeC, etire: etire)
+            return It(i: i, t: t, m: m, mp: mp, mc: mc, depart: min(depart, maxi ?? .infinity), base: base, taille: base, plancher: bas, fixeP: fixeP, fixeC: fixeC, etire: etire)
         }
         // Les lignes : une seule, sauf « flex-wrap: wrap ».
         var lignes: [[Int]] = [[]]
@@ -1001,50 +1033,53 @@ struct LayoutBoiteHumalis: Layout {
             if l.isEmpty { continue }
             let ecarts = CGFloat(l.count - 1) * ecartP
             if let principal {
-                let libre = principal - ecarts - l.reduce(0) { $0 + items[$1].base + items[$1].mp }
-                if libre > 0 {
-                    let g = l.reduce(0) { $0 + (items[$1].t?.fg ?? 0) }
-                    if g > 0 { for k in l { items[k].taille += libre * (items[k].t?.fg ?? 0) / max(g, 1) } }
-                    // « largeur reglable » : sans élément qui s'étire, le voisin prend la place qui reste.
-                    else if !colonne, let reglee = l.firstIndex(where: { items[$0].t?.lr == true }), l.count > 1 { items[l[reglee + 1 < l.count ? reglee + 1 : reglee - 1]].taille += libre }
+                let place = principal - ecarts
+                let libre = place - l.reduce(0) { $0 + items[$1].base + items[$1].mp }
+                // « largeur reglable » : sans élément qui s'étire, le voisin prend la place qui reste.
+                if libre > 0, !colonne, l.count > 1, !l.contains(where: { (items[$0].t?.fg ?? 0) > 0 }), let reglee = l.firstIndex(where: { items[$0].t?.lr == true }) {
+                    items[l[reglee + 1 < l.count ? reglee + 1 : reglee - 1]].taille += libre
                 // Un manque d'un point au plus vient de l'arrondi au pixel (et du cheveu ajouté à chacun) : personne ne rétrécit, un texte passerait à la ligne.
-                } else if libre < -1.1 {
-                    // Comme en CSS : chacun rétrécit selon flex-shrink et sa base ; un élément qui atteint son plancher
-                    // (un bouton : sa largeur naturelle, « min-width: auto ») est figé, et le reste du manque va aux autres.
-                    let plancher: (Int) -> CGFloat = { k in
+                } else if libre > 0 || libre < -1.1 {
+                    // Comme en CSS : la place qui reste (ou qui manque) se partage selon flex-grow (ou flex-shrink et la base) ; un élément qui atteint
+                    // sa taille la plus grande ou la plus petite s'y arrête, et le reste va aux autres.
+                    let grandit = libre > 0
+                    func autourDe(_ k: Int) -> CGFloat { autour(items[k].t, colonne, colonne ? croise : principal) }
+                    // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
+                    func part(_ k: Int) -> CGFloat { grandit ? items[k].t?.fg ?? 0 : (items[k].t?.fs ?? 1) * max(0, items[k].depart - autourDe(k)) }
+                    func bas(_ k: Int) -> CGFloat {
                         let t = items[k].t
-                        // Dans une colonne, un élément garde la hauteur de son contenu (« min-height: auto »), sauf s'il défile, se coupe ou en déclare une.
-                        if colonne { return t?.hm == nil && t?.oh != true && t?.sc != true && t?.fb == nil ? items[k].base : 0 }
-                        if t?.ins == true { return items[k].base }
-                        // Dans une rangée, il garde son plus long mot (« min-width: auto »), sauf si son style donne un minimum.
-                        if t?.lm != nil { return 0 }
-                        return min(t?.la?.en(principal, x) ?? .infinity, auMoins(sub[items[k].i], t))
+                        if let v = (colonne ? t?.hm : t?.lm)?.en(principal, x) { return max(autourDe(k), v) }
+                        // Un bouton garde sa largeur naturelle : son mot reste entier.
+                        if !colonne, t?.ins == true { return max(autourDe(k), items[k].base) }
+                        let v = items[k].plancher ?? plancher(sub[items[k].i], t, colonne, items[k].fixeP, items[k].fixeC ?? croise.map { max(0, $0 - items[k].mc) })
+                        items[k].plancher = v
+                        return max(autourDe(k), v)
                     }
-                    var figes = Set<Int>()
-                    for _ in 0...l.count {
-                        let libres = l.filter { !figes.contains($0) }
-                        let pris = l.reduce(0) { $0 + items[$1].mp } + figes.reduce(0) { $0 + items[$1].taille } + libres.reduce(0) { $0 + items[$1].base }
-                        let manque = principal - ecarts - pris
-                        let g = libres.reduce(0) { $0 + (items[$1].t?.fs ?? 1) * items[$1].base }
-                        guard manque < 0, g > 0 else { for k in libres { items[k].taille = items[k].base }; break }
-                        var depasse = false
+                    func haut(_ k: Int) -> CGFloat { (colonne ? items[k].t?.hM : items[k].t?.lM)?.en(principal, x) ?? .infinity }
+                    var libres = l.filter { part($0) > 0 }
+                    while !libres.isEmpty {
+                        var reste = place - l.reduce(0) { $0 + items[$1].mp + (libres.contains($1) ? items[$1].depart : items[$1].taille) }
+                        let parts = libres.reduce(0) { $0 + part($1) }
+                        // Des parts dont la somme est sous 1 (« flex-grow: .5 ») ne prennent que cette fraction de la place.
+                        if grandit, parts < 1 { reste *= parts }
+                        if grandit ? reste <= 0 : reste >= 0 { reste = 0 }
+                        var depasse: CGFloat = 0
+                        let bornes = Dictionary(uniqueKeysWithValues: libres.map { ($0, (bas($0), haut($0))) })
                         for k in libres {
-                            let voulue = max(0, items[k].base + manque * (items[k].t?.fs ?? 1) * items[k].base / g)
-                            if voulue < plancher(k) { items[k].taille = plancher(k); figes.insert(k); depasse = true } else { items[k].taille = voulue }
+                            let voulue = items[k].depart + reste * part(k) / parts
+                            items[k].taille = max(bornes[k]!.0, min(bornes[k]!.1, max(0, voulue)))
+                            depasse += items[k].taille - voulue
                         }
-                        if !depasse { break }
+                        // Trop donné : ceux qui sont à leur minimum s'arrêtent là ; trop peu : ceux qui sont à leur maximum.
+                        if abs(depasse) < 0.001 { break }
+                        libres = libres.filter { depasse > 0 ? items[$0].taille > bornes[$0]!.0 : items[$0].taille < bornes[$0]!.1 }
                     }
-                }
-                for k in l {
-                    let t = items[k].t
-                    if let v = (colonne ? t?.hM : t?.lM)?.en(principal, x) { items[k].taille = min(items[k].taille, v) }
-                    if let v = (colonne ? t?.hm : t?.lm)?.en(principal, x) { items[k].taille = max(items[k].taille, v) }
                 }
             }
             for k in l {
                 let cx: CGFloat? = items[k].fixeC ?? (colonne && items[k].etire ? croise.map { max(0, $0 - items[k].mc) } : nil)
                 var mesure = sub[items[k].i].sizeThatFits(prop(items[k].taille, cx))
-                if colonne, cx == nil, let croise, axeC(mesure) > croise - items[k].mc { mesure = sub[items[k].i].sizeThatFits(prop(items[k].taille, croise - items[k].mc)) }
+                if colonne, cx == nil, let croise, axeC(mesure) > croise - items[k].mc { mesure = sub[items[k].i].sizeThatFits(prop(items[k].taille, max(0, croise - items[k].mc, auMoins(sub[items[k].i], items[k].t)))) }
                 items[k].ct = items[k].fixeC ?? axeC(mesure)
             }
             var hl = l.map { items[$0].ct + items[$0].mc }.max() ?? 0
@@ -1083,7 +1118,7 @@ struct LayoutBoiteHumalis: Layout {
             for k in l {
                 let it = items[k], ma = it.t?.ma
                 let av = colonne ? it.m[0] : it.m[3], ap = colonne ? it.m[2] : it.m[1]
-                if let ma, ma[colonne ? 0 : 3].auto { pos += parAuto }
+                if let ma, ma[(colonne ? 0 : 3) ^ (s.rv ? 2 : 0)].auto { pos += parAuto }
                 pos += av
                 let debutC = colonne ? it.m[3] : it.m[0]
                 var cpos = debutC
@@ -1102,7 +1137,7 @@ struct LayoutBoiteHumalis: Layout {
                 let rect = colonne ? CGRect(x: cpos, y: pos, width: it.ct, height: it.taille) : CGRect(x: pos, y: cy + cpos, width: it.taille, height: it.ct)
                 places.append((it.i, rect))
                 pos += it.taille + ap + (k == l.last ? 0 : entre)
-                if let ma, ma[colonne ? 2 : 1].auto { pos += parAuto }
+                if let ma, ma[(colonne ? 2 : 1) ^ (s.rv ? 2 : 0)].auto { pos += parAuto }
             }
             largeurP = max(largeurP, utilise)
             hauteursLignes.append(hl)
@@ -1110,12 +1145,21 @@ struct LayoutBoiteHumalis: Layout {
         }
         let croiseTotal = hauteursLignes.reduce(0, +) + CGFloat(max(0, hauteursLignes.count - 1)) * ecartC
         let contenu = colonne ? CGSize(width: croise ?? croiseTotal, height: principal ?? largeurP) : CGSize(width: principal ?? largeurP, height: croise ?? croiseTotal)
+        // « row-reverse », « wrap-reverse » : la même rangée, vue dans un miroir ; chaque marge reste de son côté.
+        if s.rv || s.wv {
+            let deCote = colonne ? s.wv : s.rv, deHaut = colonne ? s.rv : s.wv
+            for n in places.indices {
+                let m = marges(sub[places[n].0][CleItemHumalis.self], w)
+                if deCote { places[n].1.origin.x = contenu.width - places[n].1.maxX + m[3] - m[1] }
+                if deHaut { places[n].1.origin.y = contenu.height - places[n].1.maxY + m[0] - m[2] }
+            }
+        }
         return Disposition(contenu: contenu, places: places)
     }
 
     // ─── Grille ───
     private func grille(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int]) -> Disposition {
-        let ecartC = (s.gc ?? 0) * x.z, ecartL = (s.gl ?? 0) * x.z
+        let ecartC = s.ecart(rangees: false, w, x), ecartL = s.ecart(rangees: true, h, x)
         var pistes = s.co ?? [PisteHumalis()]
         if let premiere = pistes.first, let af = premiere.af {
             let mini = af * x.z
@@ -1242,11 +1286,14 @@ struct LayoutBoiteHumalis: Layout {
         for k in hauteurs.indices {
             let p = piste(k) ?? PisteHumalis()
             if let m = p.m?.en(h, x) { hauteurs[k] = m; continue }
-            if p.fr != nil && h != nil { continue }
-            hauteurs[k] = cases.filter { $0.l == k && $0.nl == 1 }.map { c in
+            // Une part ne descend pas sous son contenu, sauf « minmax(0, 1fr) » ou un contenu qui défile ou se coupe.
+            let part = p.fr != nil && h != nil
+            if part, let mi = p.mi { hauteurs[k] = max(0, mi.en(h, x) ?? 0); continue }
+            hauteurs[k] = max(p.mi?.en(h, x) ?? 0, cases.filter { $0.l == k && $0.nl == 1 }.map { c in
                 let m = marges(c.t, w)
+                if part, c.t?.oh == true || c.t?.sc == true || c.t?.sx == true || c.t?.hm != nil { return max(0, c.t?.hm?.en(h, x) ?? 0) + m[0] + m[2] }
                 return tailleItem(c, max(0, largeurCase(c) - m[1] - m[3]), largeurCase(c)).height + m[0] + m[2]
-            }.max() ?? 0
+            }.max() ?? 0)
         }
         let ecartsL = CGFloat(max(0, hauteurs.count - 1)) * ecartL
         if let h {
@@ -1254,7 +1301,8 @@ struct LayoutBoiteHumalis: Layout {
             let totalFrL = frs.reduce(0) { $0 + (definies[$1].fr ?? 0) }
             let libre = h - ecartsL - hauteurs.reduce(0, +)
             if totalFrL > 0 {
-                for k in frs { hauteurs[k] = max(0, libre) * (definies[k].fr ?? 0) / totalFrL }
+                let parts = hauteurs.indices.map { frs.contains($0) ? definies[$0].fr ?? 0 : 0 }
+                hauteurs = pistesBorneesHumalis(bases: hauteurs.indices.map { parts[$0] == 0 ? hauteurs[$0] : 0 }, maxis: hauteurs.map { _ in nil }, parts: parts, planchers: hauteurs.indices.map { parts[$0] == 0 ? 0 : hauteurs[$0] }, place: h - ecartsL)
             } else if libre > 0, (s.ac ?? "x") == "x" {
                 let autos = hauteurs.indices.filter { piste($0)?.m == nil }
                 if !autos.isEmpty { for k in autos { hauteurs[k] += libre / CGFloat(autos.count) } }
@@ -1290,6 +1338,11 @@ struct LayoutBoiteHumalis: Layout {
             let jx = sansStyle && jS == "x" ? (s.ta ?? "s") : jS
             switch jx { case "c": ox += (dispoL - tw) / 2; case "e": ox += dispoL - tw; default: break }
             switch aS { case "c": oy += (dispoH - th) / 2; case "e": oy += dispoH - th; default: break }
+            // Des marges « auto » prennent la place libre de la case, avant l'alignement.
+            if let ma = c.t?.ma {
+                if ma[3].auto || ma[1].auto { ox = px + m[3] + (ma[3].auto ? max(0, dispoL - tw) / (ma[1].auto ? 2 : 1) : 0) }
+                if ma[0].auto || ma[2].auto { oy = py + m[0] + (ma[0].auto ? max(0, dispoH - th) / (ma[2].auto ? 2 : 1) : 0) }
+            }
             places.append((c.i, CGRect(x: ox, y: oy, width: tw, height: th)))
         }
         let contenu = CGSize(width: w ?? (largeurs.reduce(0, +) + ecartsC), height: h ?? (hauteurs.reduce(0, +) + ecartsL))
@@ -2703,6 +2756,19 @@ struct TexteCalculeHumalis: View {
     init(_ texte: String, _ s: StyleHumalis) { self.texte = texte; self.s = s }
     var body: some View { Text(verbatim: texte).modifier(StyleTexteHumalis(s, mots: texte)) }
 }
+/** « text-transform: capitalize » : la première lettre de chaque mot, sans toucher aux autres. */
+func motsEnCapitaleHumalis(_ texte: String) -> String {
+    var debut = true
+    return String(texte.flatMap { c -> [Character] in
+        defer { debut = c.isWhitespace || (debut && !c.isLetter && !c.isNumber) }
+        return debut && c.isLetter ? Array(String(c).uppercased()) : [c]
+    })
+}
+/** Le texte d'un ornement (« content: "€ " ») : il se voit, VoiceOver ne le lit pas. */
+struct OrnementEcritHumalis: View {
+    let s: StyleHumalis
+    var body: some View { if let mots = s.ct { TexteCalculeHumalis(mots, s).accessibilityHidden(true) } }
+}
 /** La police d'un style, à cette taille. */
 func policeHumalis(_ s: StyleHumalis, _ t: CGFloat) -> Font {
     s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
@@ -2757,11 +2823,15 @@ struct StyleTexteHumalis: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         // « font-size: 0 » : le texte reste pour le lecteur d'écran, mais ne prend aucune place.
         if (s.t ?? 16) <= 0 { content.frame(width: 0, height: 0).opacity(0) }
-        else if let mots, s.cm != "a", s.nw != true, s.el != true, s.lc == nil, mots.contains(where: { !$0.isWhitespace }) { MotsEntiersHumalis(texte: s.cas == "u" ? mots.uppercased() : mots, s: s, z: z) { texte(content) } }
-        else { texte(content) }
+        else if let mots, s.cm != "a", s.nw != true, s.el != true, s.lc == nil, mots.contains(where: { !$0.isWhitespace }) { MotsEntiersHumalis(texte: s.cas == "u" ? mots.uppercased() : s.cas == "m" ? motsEnCapitaleHumalis(mots) : mots, s: s, z: z) { ecrit(content) } }
+        else { ecrit(content) }
+    }
+    /** « capitalize » : SwiftUI ne sait pas le faire, le texte est réécrit. */
+    @ViewBuilder private func ecrit(_ content: Content) -> some View {
+        if s.cas == "m", let mots { texte(Text(verbatim: motsEnCapitaleHumalis(mots))) } else { texte(content) }
     }
 
-    private func texte(_ content: Content) -> some View {
+    private func texte<V: View>(_ content: V) -> some View {
         let t = (s.t ?? 16) * z
         var police = policeHumalis(s, t)
         if s.it == true { police = police.italic() }
@@ -2987,12 +3057,20 @@ struct PageDessineeHumalis<Contenu: View>: View {
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark) : ()
-            BoiteHumalis(StyleHumalis.racine) { contenu() }
-                .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
-                .environment(\.vueHumalis, g.size)
-                .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi))
-                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-                .coordinateSpace(.named("vueHumalis"))
+            // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
+            ScrollView(.vertical) {
+                BoiteHumalis(StyleHumalis.racine) { contenu() }
+                    .environment(\.echelleHumalis, fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
+                    .environment(\.vueHumalis, g.size)
+                    .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi))
+                    .frame(width: g.size.width, alignment: .topLeading)
+                    .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .modifier(SuiviDuDefilementHumalis())
+                    .coordinateSpace(.named("contenuHumalis"))
+            }
+            .coordinateSpace(.named("vueHumalis"))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: g.size.width, height: g.size.height)
         }
         .ignoresSafeArea()
         .background(FenetreMacDessineeHumalis())
@@ -3242,6 +3320,20 @@ private struct HoteDesFenetresHumalis: ViewModifier {
 #endif
 
 /** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
+/**
+ * Le début d'un menu long de « taille » dans une place de « toute » points, à huit points des bords au moins. « contre » : le bouton ; s'il n'y a
+ * pas la place de ce côté-ci, le menu passe de l'autre, avec le même écart.
+ */
+func placeDansLEcranHumalis(_ debut: CGFloat, _ taille: CGFloat, _ toute: CGFloat, contre: (CGFloat, CGFloat)?) -> CGFloat {
+    let marge: CGFloat = 8, tient = { (d: CGFloat) in d >= marge && d + taille <= toute - marge }
+    if tient(debut) { return debut }
+    if let (haut, bas) = contre {
+        let autre = haut + bas - debut - taille
+        if tient(autre) { return autre }
+    }
+    return max(marge, min(debut, toute - marge - taille))
+}
+
 struct FenetreDessineeHumalis<Contenu: View>: View {
     @Binding var ouverte: Bool
     let titre: String
@@ -3263,6 +3355,9 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     @State private var id = UUID()
     #endif
 
+    /** La taille du menu une fois posé : elle dit s'il tient de ce côté du bouton. */
+    @State private var pose = CGSize.zero
+
     /** Où commence un bord mesuré sur un élément nommé (« bottom: anchor(top) ») ; rien : il n'est pas à l'écran. 0 pour un bord de l'écran. */
     private func depart(_ i: Int, _ t: CGSize, _ origine: CGPoint) -> CGFloat? {
         guard let part = boite.xc?[i] else { return 0 }
@@ -3283,6 +3378,12 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             return d + m + (boite.ma?[i].m?.en(t.width, x) ?? 0)
         }
         let gauche = au(boite.le, 3, t.width), droite = au(boite.ri, 1, t.width), haut = au(boite.to, 0, t.height), bas = au(boite.bo, 2, t.height)
+        // Contre un bouton, le menu reste dans l'écran : de l'autre côté du bouton s'il n'y tient pas, sinon contre le bord.
+        if boite.xc != nil, let cadre = boite.xa.flatMap({ AncresDuCssHumalis.commun.cadre($0) }), pose != .zero, gauche != nil || droite != nil, haut != nil || bas != nil {
+            let c = cadre.offsetBy(dx: -origine.x, dy: -origine.y), voulue = CGPoint(x: gauche ?? t.width - droite! - pose.width, y: haut ?? t.height - bas! - pose.height)
+            let y = placeDansLEcranHumalis(voulue.y, pose.height, t.height, contre: (c.minY, c.maxY)), px = placeDansLEcranHumalis(voulue.x, pose.width, t.width, contre: nil)
+            return (.topLeading, EdgeInsets(top: y, leading: px, bottom: 0, trailing: 0))
+        }
         let h: HorizontalAlignment = gauche != nil && droite == nil ? .leading : droite != nil && gauche == nil ? .trailing : .center
         let v: VerticalAlignment = haut != nil && bas == nil ? .top : bas != nil && haut == nil ? .bottom : .center
         return (Alignment(horizontal: h, vertical: v), EdgeInsets(top: v == .top ? haut! : 0, leading: h == .leading ? gauche! : 0, bottom: v == .bottom ? bas! : 0, trailing: h == .trailing ? droite! : 0))
@@ -3326,6 +3427,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                         .itemHumalis(styles["contenu"] ?? .racine)
                     }
                     .fixedSize(horizontal: true, vertical: true)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { pose = $0 }
                     #if os(iOS)
                     .modifier(QuitterLaSaisieHumalis())
                     #endif

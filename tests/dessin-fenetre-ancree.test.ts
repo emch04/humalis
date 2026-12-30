@@ -51,7 +51,7 @@ describe.each([['Apple', genererProjetApple], ['Android', genererProjetAndroid],
 });
 
 describe.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('dans une vraie fenêtre Mac', () => {
-  it('le menu est posé 10 points au-dessus du bouton, aligné à sa gauche, le suit, et revient au milieu s’il s’en va', () => {
+  it('le menu est posé 10 points au-dessus du bouton, aligné à sa gauche, le suit, passe dessous et reste dans l’écran au coin, et revient au milieu s’il s’en va', () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-ancre-'));
     try {
       const produits = [...produire(genererProjetApple)];
@@ -72,7 +72,7 @@ struct Vue: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.white
-            if etat.la { BoiteHumalis(bouton) { EmptyView() }.itemHumalis(bouton).modifier(AncreDuCssHumalis(bouton)).offset(x: etat.x, y: etat.y) }
+            if etat.la { BoiteHumalis(bouton) { EmptyView() }.itemHumalis(bouton).frame(width: 40, height: 30).modifier(AncreDuCssHumalis(bouton)).offset(x: etat.x, y: etat.y) }
             FenetreDessineeHumalis(ouverte: .constant(true), titre: "Joindre", obligatoire: true, boite: boite, styles: ["contenu": contenu, "titre": cache]) {
                 Color.clear.frame(width: 200, height: 100).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menu = $0 }
             }
@@ -96,12 +96,12 @@ MainActor.assumeIsolated {
     var rouges = 0
     for y in 0..<r.pixelsHigh { for x in 0..<r.pixelsWide { if let c = r.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.2, c.redComponent > c.greenComponent + 0.15 { rouges += 1 } } }
     print("titre", rouges)
-    etat.x = 210; etat.y = 300; dire("déplacé"); etat.la = false; dire("parti")
+    etat.x = 210; etat.y = 300; dire("déplacé"); etat.x = 640; etat.y = 40; dire("au coin"); etat.la = false; dire("parti")
 }
 `);
       const r = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
-      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouvert 60 390', 'titre 0', 'déplacé 210 290', 'parti 250 300']);
+      expect(spawnSync(join(d, 'p'), { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split('\n')).toEqual(['ouvert 60 390', 'titre 0', 'déplacé 210 290', 'au coin 492 180', 'parti 250 300']);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
 });

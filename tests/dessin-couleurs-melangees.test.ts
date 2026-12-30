@@ -39,8 +39,8 @@ describe('color-mix', () => {
     expect(fond('color-mix(in oklab, #000, #fff)')!.map((n: number) => Math.round(n * 255) / (n === 1 ? 255 : 1))).toEqual([99, 99, 99, 1]);
   });
   it('un espace que le dessin ne calcule pas est dit, jamais perdu en silence', () => {
-    const lu = lire('.x{background:color-mix(in oklch, red, blue)}');
+    const lu = lire('.x{background:color-mix(in lch, red, blue)}');
     expect(lu.style.fo ?? []).toEqual([]);
-    expect(lu.notes.join()).toContain('color-mix(in oklch');
+    expect(lu.notes.join()).toContain('color-mix(in lch');
   });
 });

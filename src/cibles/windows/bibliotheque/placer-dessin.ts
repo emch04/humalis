@@ -145,6 +145,12 @@ public sealed partial class StyleDessine
     /// <summary>« overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite.</summary>
     public bool Coupe, Defile, DefileCote;
     public double Gl, Gc;
+    /// <summary>Les écarts qui suivent l'écran ou le bloc : entre les rangées, entre les colonnes.</summary>
+    public MesureDessin?[]? Gm;
+    /// <summary>« row-reverse », « column-reverse » ; « wrap-reverse ».</summary>
+    public bool Inverse, LignesInverses;
+    /// <summary>L'écart entre les rangées, ou entre les colonnes ; « place » : la taille du contenu, pour un écart en pour cent.</summary>
+    public double Ecart(bool rangees, double? place, ContexteDessin x) => Gm?[rangees ? 0 : 1] is { } m ? Math.Max(0, m.En(place, x) ?? 0) : (rangees ? Gl : Gc) * x.Z;
     public PisteDessin[]? Co, Ro, Ra;
     public int? Gcs, Gce, Grs, Gre;
     public int Or;
@@ -192,7 +198,8 @@ public sealed partial class StyleDessine
         {
             D = T("d"), Jc = T("jc"), Ai = T("ai"), Ji = T("ji"), Ac = T("ac"), As = T("as"), Js = T("js"), Ta = T("ta"),
             Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Re = B("re"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"), Coupe = B("oh"), Defile = B("sc"), DefileCote = B("sx"),
-            Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
+            Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Inverse = B("rv"), LignesInverses = B("wv"),
+            Gm = j.TryGetProperty("gm", out var gm) ? gm.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
             Gcs = E("gcs"), Gce = E("gce"), Grs = E("grs"), Gre = E("gre"), Or = E("or") ?? 0,
             Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
             Pm = j.TryGetProperty("pm", out var pm) ? pm.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
@@ -365,7 +372,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var min = Mini(t, Colonne(rang));
         double marges = Marges(t, place) is var mt ? mt[1] + mt[3] : 0;
         var autres = flot.Where(i => i != rang).Sum(i => { var m = Marges(sub[i].Style, place); return Mini(sub[i].Style, Colonne(i)) + m[1] + m[3]; });
-        var libre = place - marges - autres - (flot.Count - 1) * s.Gc * x.Z;
+        var libre = place - marges - autres - (flot.Count - 1) * s.Ecart(false, place, x);
         return (min, Math.Max(min, Math.Min(t.LM?.En(place, x) ?? double.PositiveInfinity, libre)));
     }
 
@@ -403,7 +410,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var lus = Flot().Select(Chacun).ToList();
         if (lus.Count == 0) return horiz;
         // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
-        return horiz + (s.D == "flex" && !s.Col && !s.Wr ? lus.Sum() + (lus.Count - 1) * s.Gc * x.Z : lus.Max());
+        return horiz + (s.D == "flex" && !s.Col && !s.Wr ? lus.Sum() + (lus.Count - 1) * s.Ecart(false, null, x) : lus.Max());
     }
 
     private Disposition Disposer(double? w, double? h)
@@ -510,7 +517,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     {
         var colonne = s.Col;
         double? principal = colonne ? h : w, croise = colonne ? w : h;
-        double ecartP = (colonne ? s.Gl : s.Gc) * x.Z, ecartC = (colonne ? s.Gc : s.Gl) * x.Z;
+        double ecartP = s.Ecart(colonne, principal, x), ecartC = s.Ecart(!colonne, croise, x);
         TailleDessin Mesurer(int i, double? p, double? c) => colonne ? sub[i].Mesurer(c, p) : sub[i].Mesurer(p, c);
         double AxeP(TailleDessin t) => colonne ? t.H : t.L;
         double AxeC(TailleDessin t) => colonne ? t.L : t.H;
@@ -612,7 +619,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var pos = debut;
             foreach (var k in l)
             {
-                if (Auto(k.T, avantAuto)) pos += parAuto;
+                if (Auto(k.T, s.Inverse ? apresAuto : avantAuto)) pos += parAuto;
                 pos += k.M[avantAuto];
                 var debutC = colonne ? k.M[3] : k.M[0];
                 bool autoAvant = Auto(k.T, colonne ? 3 : 0), autoApres = Auto(k.T, colonne ? 1 : 2);
@@ -625,14 +632,26 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 };
                 places.Add((k.Rang, colonne ? new CadreDessin(cy + cpos, pos, k.Ct, k.Taille, principal is null && HauteurDe(k.T, h) is null) : new CadreDessin(pos, cy + cpos, k.Taille, k.Ct, !k.Etire && k.FixeC is null)));
                 pos += k.Taille + k.M[apresAuto] + entre;
-                if (Auto(k.T, apresAuto)) pos += parAuto;
+                if (Auto(k.T, s.Inverse ? avantAuto : apresAuto)) pos += parAuto;
             }
             largeurP = Math.Max(largeurP, utilise);
             hauteurs.Add(hl);
             cy += hl + (nl < lignes.Count - 1 ? ecartC : 0);
         }
         var croiseTotal = hauteurs.Sum() + Math.Max(0, hauteurs.Count - 1) * ecartC;
-        return colonne ? new Disposition(croise ?? croiseTotal, principal ?? largeurP, places) : new Disposition(principal ?? largeurP, croise ?? croiseTotal, places);
+        double toute = colonne ? croise ?? croiseTotal : principal ?? largeurP, haute = colonne ? principal ?? largeurP : croise ?? croiseTotal;
+        // « row-reverse », « wrap-reverse » : la même rangée, vue dans un miroir ; chaque marge reste de son côté.
+        if (s.Inverse || s.LignesInverses)
+        {
+            bool deCote = colonne ? s.LignesInverses : s.Inverse, deHaut = colonne ? s.Inverse : s.LignesInverses;
+            for (var n = 0; n < places.Count; n++)
+            {
+                var (rang, c) = places[n];
+                var m = Marges(sub[rang].Style, w);
+                places[n] = (rang, c with { X = deCote ? toute - c.X - c.L + m[3] - m[1] : c.X, Y = deHaut ? haute - c.Y - c.H + m[0] - m[2] : c.Y });
+            }
+        }
+        return new Disposition(toute, haute, places);
     }
 
     /// <summary>L'espace intérieur et les bords d'un élément, en hauteur ou en largeur : sa taille ne descend jamais dessous.</summary>
@@ -726,7 +745,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
 
     private Disposition Grille(double? w, double? h, List<int> flot)
     {
-        double ecartC = s.Gc * x.Z, ecartL = s.Gl * x.Z;
+        double ecartC = s.Ecart(false, w, x), ecartL = s.Ecart(true, h, x);
         var rien = new PisteDessin(null, null, null);
         var pistes = s.Co is { Length: > 0 } co ? co : new[] { rien };
         if (pistes[0].Af is { } af)

@@ -1533,7 +1533,7 @@ export class GenerateurPage implements HotePage {
 
   private pseudoExact(code: string, bouton = false): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
-    const boite = (s: string) => `BoiteHumalis(${s}) { EmptyView() }${bouton ? `.modifier(OrnementToucheHumalis(s: ${s}))` : ''}.itemHumalis(${s})${this.colle(s, lu).join('')}`;
+    const boite = (s: string) => `BoiteHumalis(${s}) { ${this.app.cssExact!.aUnTexte(lu) ? `OrnementEcritHumalis(s: ${s})` : 'EmptyView()'} }${bouton ? `.modifier(OrnementToucheHumalis(s: ${s}))` : ''}.itemHumalis(${s})${this.colle(s, lu).join('')}`;
     return this.app.cssExact!.estAnime(lu) ? `EtapesHumalis(${lu}) { s in ${boite('s')} }` : boite(lu);
   }
 
