@@ -8,6 +8,8 @@ export interface DemandeDeVerification {
   chemin?: string;
   /** Les documents ouverts dans l'éditeur, même pas enregistrés, par chemin. */
   ouverts: Map<string, string>;
+  /** Dossiers racines de l'espace de travail ouvert, s'il y en a. */
+  racinesEspace?: readonly string[];
 }
 export interface ReponseDeVerification { numero: number; diagnostics: DiagnosticHumalis[] }
 

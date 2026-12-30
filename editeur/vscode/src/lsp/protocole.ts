@@ -6,6 +6,8 @@
  */
 
 const SEPARATEUR = Buffer.from('\r\n\r\n');
+export const ENTETE_LSP_MAX = 8 * 1024;
+export const MESSAGE_LSP_MAX = 32 * 1024 * 1024;
 
 /** Écrit un message, avec son en-tête. */
 export function ecrireMessage(message: unknown): Buffer {
@@ -23,13 +25,28 @@ export class LecteurMessages {
     const messages: unknown[] = [];
     for (;;) {
       const finEntete = this.tampon.indexOf(SEPARATEUR);
-      if (finEntete === -1) break;
+      if (finEntete === -1) {
+        if (this.tampon.length > ENTETE_LSP_MAX) {
+          this.tampon = Buffer.alloc(0);
+          throw new RangeError(`en-tête LSP trop volumineux (> ${ENTETE_LSP_MAX} octets)`);
+        }
+        break;
+      }
+      if (finEntete > ENTETE_LSP_MAX) {
+        this.tampon = Buffer.alloc(0);
+        throw new RangeError(`en-tête LSP trop volumineux (${finEntete} octets)`);
+      }
       const entete = this.tampon.subarray(0, finEntete).toString('ascii');
-      const longueur = Number(/Content-Length:\s*(\d+)/i.exec(entete)?.[1]);
+      const correspondance = /Content-Length:\s*(-?\d+)/i.exec(entete);
+      const longueur = Number(correspondance?.[1]);
       if (!Number.isFinite(longueur)) {
         // En-tête illisible : on le saute, pour ne pas bloquer la suite.
         this.tampon = this.tampon.subarray(finEntete + SEPARATEUR.length);
         continue;
+      }
+      if (longueur < 0 || longueur > MESSAGE_LSP_MAX) {
+        this.tampon = Buffer.alloc(0);
+        throw new RangeError(`message LSP hors limites (${longueur} octets)`);
       }
       const debut = finEntete + SEPARATEUR.length;
       if (this.tampon.length < debut + longueur) break;

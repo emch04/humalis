@@ -48,12 +48,15 @@ impl zed::Extension for Humalis {
             let args = reglage.and_then(|b| b.arguments).unwrap_or_else(|| vec!["editeur".into(), "--stdio".into()]);
             return Ok(zed::Command { command: binaire, args, env: Default::default() });
         }
+        let racine = worktree.root_path();
         if let Some(humalis) = worktree.which("humalis") {
-            return Ok(zed::Command {
-                command: humalis,
-                args: vec!["editeur".into(), "--stdio".into()],
-                env: worktree.shell_env(),
-            });
+            if !std::path::Path::new(&humalis).starts_with(&racine) {
+                return Ok(zed::Command {
+                    command: humalis,
+                    args: vec!["editeur".into(), "--stdio".into()],
+                    env: worktree.shell_env(),
+                });
+            }
         }
         self.installer(id)?;
         let cli = std::env::current_dir()

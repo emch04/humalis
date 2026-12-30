@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import paquet from '../../package.json';
 import { formaterSource } from '../../../../src/outils/formatage.js';
 import { codeDuMessage } from '../../../../src/analyse/codes.js';
-import { lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics } from '../diagnostics.js';
+import { creerLecteurEditeur, lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics } from '../diagnostics.js';
 import { lireProjet, type Lecteur } from '../langage/projet.js';
 import { indexer, type Index } from '../langage/portees.js';
 import { survoler } from '../langage/survol.js';
@@ -122,6 +122,7 @@ export class ServeurLangage {
    */
   private survolEnTexte = false;
   private symbolesAPlat = false;
+  private racinesEspace: string[] = [];
 
   private garder(uri: string, texte: string): void {
     if (texte.includes('\r\n')) this.finsWindows.add(uri);
@@ -140,11 +141,20 @@ export class ServeurLangage {
     private readonly quitter: (code: number) => void = (code) => process.exit(code),
   ) {}
 
-  /** Un fichier du projet : celui de l'éditeur s'il est ouvert, sinon celui du disque. */
-  private readonly lire: Lecteur = (chemin) => {
+  /** Un fichier ouvert dans l'éditeur, par son chemin disque. */
+  private readonly lireOuvert: Lecteur = (chemin) => {
     for (const [uri, texte] of this.documents) if (cheminDe(uri) === chemin) return texte;
-    return this.lireDisque(chemin);
+    return undefined;
   };
+
+  private lecteurPour(uri: string) {
+    return creerLecteurEditeur(cheminDe(uri), {
+      lireDisque: this.lireDisque,
+      lister: listerSurLeDisque,
+      lireOuvert: this.lireOuvert,
+      racinesEspace: this.racinesEspace,
+    });
+  }
 
   recevoir(message: Message): void {
     const { id, method, params } = message;
@@ -194,6 +204,21 @@ export class ServeurLangage {
   private traiter(method: string, params: any): unknown {
     switch (method) {
       case 'initialize': {
+        const racines = new Set<string>();
+        if (typeof params?.rootUri === 'string') {
+          const r = cheminDe(params.rootUri);
+          if (r) racines.add(r);
+        }
+        if (typeof params?.rootPath === 'string' && params.rootPath) racines.add(params.rootPath);
+        if (Array.isArray(params?.workspaceFolders)) {
+          for (const dossier of params.workspaceFolders) {
+            if (typeof dossier?.uri === 'string') {
+              const r = cheminDe(dossier.uri);
+              if (r) racines.add(r);
+            }
+          }
+        }
+        this.racinesEspace = [...racines];
         const capacites = params?.capabilities?.textDocument;
         const formats: unknown = capacites?.hover?.contentFormat;
         this.survolEnTexte = Array.isArray(formats) && formats.length > 0 && !formats.includes('markdown');
@@ -301,13 +326,19 @@ export class ServeurLangage {
 
   private index(uri: string): Index | undefined {
     const texte = this.documents.get(uri);
-    return texte === undefined ? undefined : indexer(lireProjet(texte, cheminDe(uri), this.lire, [], listerSurLeDisque));
+    if (texte === undefined) return undefined;
+    const ctx = this.lecteurPour(uri);
+    return indexer(lireProjet(texte, cheminDe(uri), ctx.lire, [], ctx.lister));
   }
 
   private publier(uri: string): void {
     const texte = this.documents.get(uri) ?? '';
     const lignes = texte.split('\n');
-    const diagnostics = versDiagnostics(texte, verifierAvec(this.lire), cheminDe(uri)).map((d) => {
+    const verifier = verifierAvec(this.lireDisque, listerSurLeDisque, {
+      lireOuvert: this.lireOuvert,
+      racinesEspace: () => this.racinesEspace,
+    });
+    const diagnostics = versDiagnostics(texte, verifier, cheminDe(uri)).map((d) => {
       const index = Math.max(0, Math.min(d.ligne - 1, lignes.length - 1));
       const ligne = lignes[index] ?? '';
       const debut = d.colonne !== undefined ? Math.min(d.colonne - 1, ligne.length) : ligne.length - ligne.trimStart().length;
@@ -335,7 +366,8 @@ export class ServeurLangage {
   private completion(uri: string, position: PositionLsp) {
     const texte = this.documents.get(uri);
     if (texte === undefined) return null;
-    const { debut, propositions } = completerSource(texte, position.line + 1, position.character + 1, cheminDe(uri), this.lire, listerSurLeDisque);
+    const ctx = this.lecteurPour(uri);
+    const { debut, propositions } = completerSource(texte, position.line + 1, position.character + 1, cheminDe(uri), ctx.lire, ctx.lister);
     const range = plage(position.line + 1, debut, position.character + 1);
     return {
       isIncomplete: false,

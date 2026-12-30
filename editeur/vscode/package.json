@@ -25,6 +25,12 @@
   ],
   "icon": "images/icon.png",
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "La vérification, la complétion et la navigation fonctionnent ; le débogueur demande d'approuver l'espace de travail."
+    }
+  },
   "activationEvents": [],
   "contributes": {
     "languages": [

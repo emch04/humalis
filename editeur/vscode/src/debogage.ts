@@ -217,6 +217,14 @@ async function attendreAdresse(adresse: string, ms: number, jeton?: vscode.Cance
 
 // ─── Le fournisseur des configurations ────────────────────────────────────
 
+function espaceApprouve(): boolean {
+  if ((vscode.workspace as { isTrusted?: boolean }).isTrusted === false) {
+    void vscode.window.showErrorMessage("Humalis : cet espace de travail n'est pas approuvé. Approuvez-le avant de lancer le débogueur.");
+    return false;
+  }
+  return true;
+}
+
 export class FournisseurHumalis implements vscode.DebugConfigurationProvider {
   /** Les serveurs de développement lancés pour une séance, arrêtés avec elle. */
   private readonly processus = new Map<string, ChildProcess>();
@@ -232,6 +240,7 @@ export class FournisseurHumalis implements vscode.DebugConfigurationProvider {
 
   /** F5 sans launch.json, sur un fichier .humalis : le site. */
   resolveDebugConfiguration(_dossier: vscode.WorkspaceFolder | undefined, config: vscode.DebugConfiguration): vscode.DebugConfiguration | undefined {
+    if (!espaceApprouve()) return undefined;
     if (!config.type && !config.request && !config.name) {
       const editeur = vscode.window.activeTextEditor;
       if (editeur?.document.languageId !== 'humalis') {
@@ -244,6 +253,7 @@ export class FournisseurHumalis implements vscode.DebugConfigurationProvider {
   }
 
   async resolveDebugConfigurationWithSubstitutedVariables(dossier: vscode.WorkspaceFolder | undefined, brute: vscode.DebugConfiguration, jeton?: vscode.CancellationToken): Promise<vscode.DebugConfiguration | undefined> {
+    if (!espaceApprouve()) return undefined;
     const config = brute as ConfigurationHumalis;
     const programme = config.programme ? (isAbsolute(config.programme) ? config.programme : resolve(dossier?.uri.fsPath ?? process.cwd(), config.programme)) : vscode.window.activeTextEditor?.document.uri.fsPath;
     if (!programme || !programme.endsWith('.humalis') || !existsSync(programme)) {
@@ -360,6 +370,7 @@ export function activerDebogage(contexte: vscode.ExtensionContext): FournisseurH
     vscode.debug.onDidTerminateDebugSession((session) => fournisseur.terminer(session)),
     { dispose: () => fournisseur.arreterTout() },
     vscode.commands.registerCommand('humalis.deboguer', async () => {
+      if (!espaceApprouve()) return;
       const document = vscode.window.activeTextEditor?.document;
       if (document?.languageId !== 'humalis') {
         void vscode.window.showInformationMessage('Ouvrez un fichier .humalis pour le déboguer.');

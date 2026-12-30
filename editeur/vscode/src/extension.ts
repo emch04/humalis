@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { formaterSource } from '../../../src/outils/formatage.js';
-import { lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics, type DiagnosticHumalis } from './diagnostics.js';
-import { lireProjet, type Lecteur } from './langage/projet.js';
+import { creerLecteurEditeur, lireSurLeDisque, listerSurLeDisque, verifierAvec, versDiagnostics, type DiagnosticHumalis } from './diagnostics.js';
+import { lireProjet } from './langage/projet.js';
 import { indexer } from './langage/portees.js';
 import { survoler } from './langage/survol.js';
 import { completerSource, type GenreProposition } from './langage/completion.js';
@@ -16,13 +16,21 @@ const LANGAGE = 'humalis';
 /** Court délai après la frappe : assez bref pour sembler instantané (< 0,5 s). */
 const DELAI_MS = 250;
 
-/** Un fichier du projet : le document ouvert dans l'éditeur s'il l'est (même pas enregistré), sinon le disque. */
-const lire: Lecteur = (chemin) =>
-  vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && d.uri.fsPath === chemin)?.getText() ??
-  lireSurLeDisque(chemin);
+const lireOuvert = (chemin: string) =>
+  vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && d.uri.fsPath === chemin)?.getText();
+
+const racinesEspace = (): string[] =>
+  ((vscode.workspace as { workspaceFolders?: readonly { uri: { scheme: string; fsPath: string } }[] }).workspaceFolders ?? [])
+    .filter((f) => f.uri.scheme === 'file')
+    .map((f) => f.uri.fsPath);
 
 const cheminDe = (document: vscode.TextDocument) => (document.uri.scheme === 'file' ? document.uri.fsPath : undefined);
-const indexDe = (document: vscode.TextDocument) => indexer(lireProjet(document.getText(), cheminDe(document), lire, [], listerSurLeDisque));
+const lecteurPour = (chemin?: string) => creerLecteurEditeur(chemin, { lireDisque: lireSurLeDisque, lister: listerSurLeDisque, lireOuvert, racinesEspace: racinesEspace() });
+const indexDe = (document: vscode.TextDocument) => {
+  const chemin = cheminDe(document);
+  const ctx = lecteurPour(chemin);
+  return indexer(lireProjet(document.getText(), chemin, ctx.lire, [], ctx.lister));
+};
 
 /** Lignes et colonnes de `langage/` (à partir de 1) → VS Code (à partir de 0). */
 const plage = (ligne: number, debut: number, fin: number) => new vscode.Range(ligne - 1, debut - 1, ligne - 1, fin - 1);
@@ -76,7 +84,7 @@ export function activate(contexte: vscode.ExtensionContext): void {
   activerDebogage(contexte);
   const collection = vscode.languages.createDiagnosticCollection(LANGAGE);
   const minuteries = new Map<string, ReturnType<typeof setTimeout>>();
-  const verification = verifierAvec(lire);
+  const verification = verifierAvec(lireSurLeDisque, listerSurLeDisque, { lireOuvert, racinesEspace });
   const aPart = new VerificationAPart(join(__dirname, 'fil-de-verification.js'), ({ source, chemin }) => versDiagnostics(source, verification, chemin));
   contexte.subscriptions.push({ dispose: () => aPart.fermer() });
 
@@ -84,7 +92,7 @@ export function activate(contexte: vscode.ExtensionContext): void {
     if (document.languageId !== LANGAGE) return;
     const { version } = document;
     const ouverts = new Map(vscode.workspace.textDocuments.filter((d) => d.languageId === LANGAGE && d.uri.scheme === 'file').map((d) => [d.uri.fsPath, d.getText()]));
-    aPart.demander(document.uri.toString(), { source: document.getText(), chemin: cheminDe(document), ouverts }, (trouves) => {
+    aPart.demander(document.uri.toString(), { source: document.getText(), chemin: cheminDe(document), ouverts, racinesEspace: racinesEspace() }, (trouves) => {
       // Fermé, ou changé depuis : une autre vérification suit.
       if (!document.isClosed && document.version === version) montrer(document, trouves);
     });
@@ -162,13 +170,15 @@ export function activate(contexte: vscode.ExtensionContext): void {
       {
         provideCompletionItems: (document, position) =>
           sansPlanter('complétion', () => {
+            const chemin = cheminDe(document);
+            const ctx = lecteurPour(chemin);
             const { debut, propositions } = completerSource(
               document.getText(),
               position.line + 1,
               position.character + 1,
-              cheminDe(document),
-              lire,
-              listerSurLeDisque,
+              chemin,
+              ctx.lire,
+              ctx.lister,
             );
             const remplace = new vscode.Range(position.line, debut - 1, position.line, position.character);
             return propositions.map((p) => {
