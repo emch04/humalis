@@ -27,6 +27,8 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         soustitre "Corrections" en anglais "Fixes"
                         liste :
                             texte "Une application Mac distribuée hors de l’App Store se signe sans le droit « Se connecter avec Apple », qu’Apple y refuse." en anglais "A Mac app distributed outside the App Store is signed without the “Sign in with Apple” right, which Apple refuses there."
+                            texte "Une application Mac garde la connexion sans redemander le mot de passe du trousseau, même quand tu passes d’une version d’essai à la version publiée." en anglais "A Mac app stays signed in without asking for the keychain password again, even when you go from a test version to the published one."
+                            texte "Un menu se colle au bouton qui l’ouvre dans les applications, comme sur le web, et le bouton d’un choix de fichier garde son icône." en anglais "In apps, a menu sits against the button that opens it, as on the web, and the button of a file picker keeps its icon."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
                         texte "4.2.0" sans traduction avec style "version-numero"
