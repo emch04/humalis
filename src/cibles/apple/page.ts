@@ -1531,7 +1531,21 @@ export class GenerateurPage implements HotePage {
       if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
       return alors === sinon ? sinon : `(${etat ?? this.conditionDeStyle(si[i]!)} ? ${alors} : ${sinon})`;
     };
-    return choix(0, 0);
+    const ecrit = choix(0, 0);
+    // Un long choix en une seule expression dépasse ce que Swift accepte d'analyser : ses conditions se calculent d'abord, puis chaque cas se lit seul.
+    if (ecrit.length < 900 || (ecrit.match(/ \? /g)?.length ?? 0) < 5) return ecrit;
+    const employees = new Set<number>();
+    const parCas = (i: number, k: number): string => {
+      if (i === si.length) return `return ${rang(cas[k]!)}`;
+      if (si.some((s, j) => (k >> j) & 1 && seExcluent(s, si[i]!))) return parCas(i + 1, k);
+      const alors = parCas(i + 1, k | (1 << i)), sinon = parCas(i + 1, k), etat = conditionDEtat(si[i]!);
+      if (etat === TOUJOURS) return alors;
+      if ((horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) || alors === sinon) return sinon;
+      employees.add(i);
+      return `if c${i} { ${alors} }; ${sinon}`;
+    };
+    const corps = parCas(0, 0);
+    return `{ () -> StyleHumalis in ${[...employees].sort((x, y) => x - y).map((i) => `let c${i}: Bool = ${conditionDEtat(si[i]!) ?? this.conditionDeStyle(si[i]!)}; `).join('')}${corps} }()`;
   }
 
   /** Une condition de style : reçue de l'appel (« duParent1 »), ou calculée ici. */
@@ -2025,6 +2039,8 @@ export class GenerateurPage implements HotePage {
    * choisit selon la condition (siHumalis). Un cas qui ne change rien sur Apple ne produit pas de choix.
    */
   private stylesSelon(classes: string[], sorte: Parameters<typeof modificateurs>[1], si: ClassesSi[]): string[] {
+    // Une page dessinée choisit ses styles dans son CSS : ce passage-ci n'y sert qu'à une fenêtre du système, avec les premières conditions.
+    if ((this.ecran.dessin && this.app.cssExact) || this.dessinAppel) while (tropDeStyles(si.map((c) => c.si))) si = si.slice(0, -1);
     if (tropDeStyles(si.map((c) => c.si))) {
       this.refuser(this.ligne, refusStyleConditionnel(si.flatMap((c) => c.classes)));
       return this.stylesDe(classes, sorte);
