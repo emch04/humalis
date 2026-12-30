@@ -104,6 +104,7 @@ commun/ia-appareil.ts | èle n'en lirait que le début. Retirez ce caractère av
 commun/ia-natif.ts | : vérifiez la connexion, puis recompilez.`);
 commun/ia-natif.ts | par exemple « en_US.UTF-8 ». Convertissez de nouveau le modèl
 commun/ia-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+commun/impression-native.ts | page dessinée par son style : écrivez « page "${e.nom}" d
 commun/jeux-web.ts | + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34
 commun/jeux3d-web.ts | + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34
 commun/jeux3d-web.ts | pas de fichier pour le web : ajoutez « sur web "./natif/

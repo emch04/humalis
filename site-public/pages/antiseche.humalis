@@ -933,6 +933,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         copier nom avec message "Copié"
                         partager "Viens voir la boutique" avec titre "La boutique" avec lien vers "contact"
+                bloc avec style "aide-entree" :
+                    texte "Imprimer la page" en anglais "Print the page" avec style "aide-besoin"
+                    code humalis :
+                        imprimer la page
         bloc avec ancre "serveur" et style "aide-section" :
             soustitre "Le serveur" en anglais "The server"
             bloc avec style "aide-entrees" :

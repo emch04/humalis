@@ -1140,6 +1140,8 @@ const CACHE: StyleJ = { d: 'none' };
 const PREFIXE_VALEUR = '§valeur:';
 function valeurDeBarre(v: number | string): string { return PREFIXE_VALEUR + Number(v); }
 const BALISES_COMPLETEES = new Set(['input', 'textarea', 'select', 'progress', 'button']);
+/** Le site écrit « display: table » pour qu'un lien aille à la ligne à sa largeur ; ici, un bloc fait de même, et ce lien n'est pas un tableau. */
+const LIEN_DU_SITE = /(a:where\(\[data-humalis\]\)\s*\{\s*display:\s*)table/g;
 const DU_MOUVEMENT = /^(-webkit-)?(animation|transition)(-.*)?$|^scroll-behavior$/;
 /**
  * « @media (prefers-reduced-motion: reduce) { … animation: none } » : l'application coupe déjà ses animations quand la personne le demande.
@@ -1153,7 +1155,7 @@ function sansMouvementSeul(c: Condition, declarations: readonly (readonly [strin
 /** Une condition que la largeur ou le sens de la fenêtre, ou celle d'un conteneur, peut changer. */
 const regardeLaTaille = (c: Condition): boolean => c.min !== undefined || c.max !== undefined || c.hauteurMin !== undefined || c.hauteurMax !== undefined || c.portrait !== undefined || c.conteneurMax !== undefined || c.contraste !== undefined || c.couleursForcees !== undefined || c.mouvementReduit !== undefined || c.impression !== undefined;
 /** Les règles qui peuvent viser un élément : toujours, ou selon le cas et la place. `fixesLues` : leurs déclarations, s'il n'y a que des premières. */
-interface Tri { /** Parmi elles, celles qui dépendent de l'écran, du thème ou de l'appareil. */ conditionnees?: Regle[]; fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
+interface Tri { /** Parmi elles, celles qui dépendent de l'écran, du thème ou de l'appareil. */ conditionnees?: Regle[]; conditions?: Condition[]; fixes: Regle[]; mouvantes: Regle[]; fixesLues?: [string, string][] }
 /** Les tris communs à tous les éléments d'un même chemin : par règles, par taille d'écran, et ceux qui valent pour toutes les tailles. */
 interface Lot { par: Map<string, Tri>; parTaille: Map<number, Tri>; partout: Tri[] }
 interface TrisDUneBoite { changeantes: ReadonlySet<string>; lot: Lot; visees: Map<Regle, Map<number, boolean>>; declarations: Map<Tri, Map<number, [string, string][]>> }
@@ -1224,7 +1226,7 @@ export class CssExact {
    */
   constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet, navigateur } of [{ css: BASE_DU_NAVIGATEUR, navigateur: true }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean; navigateur?: boolean }[]) {
+    for (const { css, os, projet, navigateur } of [{ css: BASE_DU_NAVIGATEUR, navigateur: true }, { css: base.replace(LIEN_DU_SITE, '$1block') }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean; navigateur?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
         const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os !== undefined && media.os !== os ? { jamais: true } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
@@ -1740,7 +1742,7 @@ export class CssExact {
     const calcul = this.dejaCalcule(b, cle, dessin) ?? this.calculerLesCas(b, cle, h, duParent, conds, dessin);
     // Aucune règle de cet élément ne regarde la largeur : la taille suivante le reprendra sans rien relire.
     const sombre = this.courant.sombre ? 1 : 0, tri = this.tris.get(b);
-    if (!calcul.taille && !calcul.ailleurs && b.tag !== 'progress' && !(b.noeud?.type === 'element' && b.noeud.genre === 'lien') && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
+    if (!calcul.taille && !calcul.ailleurs && b.tag !== 'progress' && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
       const inchanges = this.inchanges.get(b) ?? [];
       inchanges[sombre] = { h, duParent, changeantes: this.changeantes, calcul };
       this.inchanges.set(b, inchanges);
@@ -1773,10 +1775,8 @@ export class CssExact {
     return calcul;
   }
   private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
-    // Un lien a aussi son style de page ouverte (« .humalis-actif »), que ses propres règles ne disent pas : relu à chaque taille.
-    const lien = b.noeud?.type === 'element' && b.noeud.genre === 'lien' ? `${this.courant.largeur} ${this.courant.portrait} ${this.courant.sombre} ${this.courant.hauteur} ${this.courant.contraste ?? false} ${this.courant.couleursForcees ?? false} ${this.courant.mouvementReduit ?? false} ${this.courant.impression ?? false}` : '';
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
-    return [lien, this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
+    return [this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
   }
   private readonly calculs = new WeakMap<Boite, Map<string, CalculDUneBoite>>();
   /** Un style calculé depuis la dernière remise à zéro a lu la taille de l'écran. */
@@ -1980,16 +1980,25 @@ export class CssExact {
    * la même forme, et son contenu son état : sans cela, tourner le téléphone effaçait le texte en cours.
    */
   private memeForme(codes: string[]): string[] {
-    if (this.courant.os === 'android' || this.courant.os === 'windows' || !codes.every((c) => /^StylesDessines\.s\d+$/.test(c))) return codes;
-    const lus = new Map([...new Set(codes)].map((c) => { const json = this.jsonDuStyle(c); return [c, { json, coupe: /"(oh|sc|sx)":true/.test(json), verre: /"lg":/.test(json) }]; }));
+    if (this.courant.os === 'android' || this.courant.os === 'windows') return codes;
+    // Une page a des centaines de façons de la voir pour quelques styles : chacun se lit une fois.
+    const seuls = [...new Set(codes)];
+    if (!seuls.every((c) => /^StylesDessines\.s\d+$/.test(c))) return codes;
+    const lus = new Map(seuls.map((c) => [c, this.formeDuStyle(c)]));
     const change = (quoi: 'coupe' | 'verre'): boolean => new Set([...lus.values()].map((l) => l[quoi])).size > 1;
     const [cs, vs] = [change('coupe'), change('verre')];
     if (!cs && !vs) return codes;
-    return codes.map((c) => this.ref({ ...(JSON.parse(lus.get(c)!.json) as StyleJ), ...(cs ? { cs: true } : {}), ...(vs ? { vs: true } : {}) }));
+    const ecrits = new Map(seuls.map((c) => [c, this.ref({ ...(JSON.parse(this.jsonDuStyle(c)) as StyleJ), ...(cs ? { cs: true } : {}), ...(vs ? { vs: true } : {}) })]));
+    return codes.map((c) => ecrits.get(c)!);
+  }
+  private readonly formes = new Map<string, { coupe: boolean; verre: boolean }>();
+  private formeDuStyle(code: string): { coupe: boolean; verre: boolean } {
+    let lu = this.formes.get(code);
+    if (!lu) { const json = this.jsonDuStyle(code); this.formes.set(code, (lu = { coupe: /"(oh|sc|sx)":true/.test(json), verre: /"lg":/.test(json) })); }
+    return lu;
   }
   private readonly jsons = new Map<string, string>();
   private jsonDuStyle(code: string): string {
-    if (this.jsons.size < this.styles.size) for (const [json, nom] of this.styles) this.jsons.set(nom, json);
     return this.jsons.get(code) ?? '{}';
   }
 
@@ -2035,6 +2044,7 @@ export class CssExact {
     let nom = this.styles.get(cle);
     if (!nom) {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
+      this.jsons.set(nom, cle);
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
       if (cle.includes('"sa":')) this.accroches.add(nom);
       if (style.ct !== undefined) this.textes.add(nom);
@@ -2076,6 +2086,17 @@ export class CssExact {
     return freres.slice(i + 1).some(voisin) ? 'droite' : freres.slice(0, i).some(voisin) ? 'gauche' : undefined;
   }
 
+  /** Un lien quand sa page est ouverte (« .humalis-actif ») : gardé, il ne relit pas toutes les règles à chaque taille d'écran. */
+  private versLaPageOuverte(b: Boite): Boite {
+    let ouvert = this.liensOuverts.get(b);
+    if (!ouvert) {
+      this.liensOuverts.set(b, (ouvert = { ...b, classes: new Set([...b.classes, 'humalis-actif']) }));
+      const chemin = b.parent && this.chemins.get(b.parent);
+      if (chemin !== undefined) this.noterLeChemin(ouvert, chemin);
+    }
+    return ouvert;
+  }
+  private readonly liensOuverts = new WeakMap<Boite, Boite>();
   private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite, cas?: CasDeClasses): EntreeStyle {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
@@ -2116,7 +2137,7 @@ export class CssExact {
       entree.masque = cas!.milieux.every((m) => m.style.d === 'none');
     }
     if (n.type === 'element' && n.genre === 'lien') {
-      const actif = this.calculer({ ...b, classes: new Set([...b.classes, 'humalis-actif']) }, DEDANS, h, dessin).style;
+      const actif = this.calculer(this.versLaPageOuverte(b), DEDANS, h, dessin).style;
       const code = this.ref(actif);
       if (code !== entree.code) entree.actif = code;
     }
@@ -3255,10 +3276,14 @@ export class CssExact {
       }
       // Seules les règles qui ont une condition changent d'une taille à l'autre : elles seules disent si ce tri est déjà fait.
       const conditionnees = (tous.conditionnees ??= [...tous.fixes, ...tous.mouvantes].filter((r) => Object.values(r.condition).some((v) => v !== undefined)));
-      const refusees = new Set(conditionnees.filter((r) => !this.vaut(r.condition)));
-      const cleDesRegles = `= ${[...refusees].map((r) => this.numeroDe(r)).join(' ')} ${pseudo ?? ''} ${sombre}`;
+      // Les règles d'un même « @media » partagent leur condition : elle se juge une fois pour toutes.
+      const conditions = (tous.conditions ??= [...new Set(conditionnees.map((r) => r.condition))]), valent = conditions.map((c) => this.vaut(c));
+      const cleDesRegles = `= ${valent.map((v) => (v ? 1 : 0)).join('')} ${pseudo ?? ''} ${sombre}`;
       tri = lot.par.get(cleDesRegles);
-      if (!tri) lot.par.set(cleDesRegles, (tri = { fixes: tous.fixes.filter((r) => !refusees.has(r)), mouvantes: tous.mouvantes.filter((r) => !refusees.has(r)) }));
+      if (!tri) {
+        const refusees = new Set(conditions.filter((_, i) => !valent[i])), garde = (r: Regle): boolean => !refusees.has(r.condition);
+        lot.par.set(cleDesRegles, (tri = { fixes: tous.fixes.filter(garde), mouvantes: tous.mouvantes.filter(garde) }));
+      }
       lot.parTaille.set(cle, tri);
       // Aucune de ces règles ne regarde la largeur : la réponse vaut pour toutes les tailles d'écran.
       if (!conditionnees.some((r) => regardeLaTaille(r.condition))) lot.partout[quoi * 2 + (sombre ? 1 : 0)] = tri;
@@ -3288,13 +3313,17 @@ export class CssExact {
   private readonly chemins = new WeakMap<Boite, number>();
   private readonly numerosDeChemin = new Map<string, number>();
   private noterLesChemins(b: Boite, parent: number): void {
+    const numero = this.noterLeChemin(b, parent);
+    for (const e of b.enfants) this.noterLesChemins(e, numero);
+  }
+  private noterLeChemin(b: Boite, parent: number): number {
     this.idsNommes ??= new Set(this.regles.flatMap((r) => r.selecteur.parties.flatMap(idsDuCompose)));
     const id = b.partieDe ? undefined : (b.noeud as { id?: string } | undefined)?.id;
     const cle = `${parent} ${b.tag} ${[...b.classes].sort().join('.')} ${id !== undefined && this.idsNommes.has(id) ? id : ''}`;
     let numero = this.numerosDeChemin.get(cle);
     if (numero === undefined) this.numerosDeChemin.set(cle, (numero = this.numerosDeChemin.size + 1));
     this.chemins.set(b, numero);
-    for (const e of b.enfants) this.noterLesChemins(e, numero);
+    return numero;
   }
   private idsNommes?: Set<string>;
   private readonly numerosDeClasses = new WeakMap<ReadonlySet<string>, string>();

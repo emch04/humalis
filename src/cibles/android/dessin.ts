@@ -707,8 +707,7 @@ private fun photosDe(s: StyleDessine): Map<String, Bitmap?> {
 }
 
 @Composable
-private fun decor(ecrit: StyleDessine): Modifier {
-    val derriere = LocalDerriere.current
+private fun decor(ecrit: StyleDessine, derriere: DerriereDessin?): Modifier {
     val aArriere = ecrit.flou != null || !ecrit.filtresArriere.isNullOrEmpty()
     if (aArriere && derriere != null && (ecrit.flou == null || Build.VERSION.SDK_INT >= 31)) {
         return flouDerriere(ecrit, ecrit.flou ?: 0.0, derriere).then(peinture(ecrit))
@@ -721,6 +720,8 @@ private class DerriereDessin(val image: androidx.compose.ui.graphics.layer.Graph
     var place by mutableStateOf(Offset.Zero)
     /** Les verres écrits dans la page : elle se peint sans eux, puis chacun est posé dessus, à sa place. */
     val verres = mutableStateListOf<VerreDessin>()
+    /** Les « z-index » de ce que la page montre : un verre ne se pose au-dessus d'elle que si rien ne doit passer devant lui. */
+    val plans = mutableStateListOf<Double>()
 }
 private class VerreDessin(val calque: androidx.compose.ui.graphics.layer.GraphicsLayer) {
     var place by mutableStateOf(Offset.Zero)
@@ -816,7 +817,12 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     val x = LocalContexteDessin.current
     val visible = (if (s.cache) 0f else (s.opacite ?: 1.0).toFloat()) * opacite
     val derriere = LocalDerriere.current
-    var m: Modifier = if (derriere != null && !LocalAuDessusDeLaPage.current && !s.fx && (s.flou != null || !s.filtresArriere.isNullOrEmpty())) Modifier.verreDeLaPage(derriere) else Modifier
+    val dansLaPage = derriere != null && !LocalAuDessusDeLaPage.current && !s.fx
+    val plan = s.plan ?: 0.0
+    if (dansLaPage && plan > 0) DisposableEffect(derriere, plan) { derriere!!.plans += plan; onDispose { derriere.plans -= plan } }
+    // Un ornement en « z-index: -1 » est derrière le texte de sa boîte ; un verre sous un voisin l'est aussi. Ils gardent leur place, sans le flou.
+    val leve = dansLaPage && (s.flou != null || !s.filtresArriere.isNullOrEmpty()) && plan >= 0 && derriere!!.plans.none { it > plan }
+    var m: Modifier = if (leve) Modifier.verreDeLaPage(derriere!!) else Modifier
     m = m.then(filtresEtFusion(s, x.z))
     if (visible < 1f || s.rotation != 0.0 || s.echelle != null) m = m.graphicsLayer {
         alpha = visible
@@ -845,7 +851,7 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     if (s.cache) m = m.semantics { hideFromAccessibility() }${css?.contours ? ANNEAU_KT : ''}
     val forme = if (s.contour != null || s.retient || coupeAussi && s.coins.any { it > 0 }) FormeDessin(s, x) else null
     if (forme != null && s.contour != null) m = m.graphicsLayer { shape = forme; clip = true }
-    m = m.then(decor(s))
+    m = m.then(decor(s, if (dansLaPage && !leve) null else derriere))
     if (forme != null && s.contour == null) m = m.graphicsLayer { shape = forme; clip = true }
     return m
 }
@@ -1921,7 +1927,7 @@ private fun RacineDessinee(style: StyleDessine, modifier: Modifier, defilement: 
     noeud.contexte = x
     noeud.defilement = defilement
     suivre(noeud, noeud.allure, x)
-    CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides defilement) { Layout(contenu, modifier.then(decor(style)), noeud) }
+    CompositionLocalProvider(LocalNoeudDessin provides noeud, LocalDefilementDessin provides defilement) { Layout(contenu, modifier.then(decor(style, LocalDerriere.current)), noeud) }
 }
 
 private fun Modifier.placeDessin(x: Int, y: Int, l: Int, h: Int): Modifier = then(object : androidx.compose.ui.layout.LayoutModifier {

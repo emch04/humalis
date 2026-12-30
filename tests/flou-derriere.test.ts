@@ -30,7 +30,11 @@ describe('« backdrop-filter »', () => {
   });
   it('Android : un verre écrit dans la page est posé dessus, jamais perdu dans l’image qu’il floute', () => {
     const k = tout(genererProjetAndroid, BARRE);
-    expect(k).toMatch(/!LocalAuDessusDeLaPage\.current && !s\.fx && .*Modifier\.verreDeLaPage\(derriere\)/);
+    expect(k).toMatch(/val dansLaPage = derriere != null && !LocalAuDessusDeLaPage\.current && !s\.fx/);
+    // Derrière un voisin (« z-index » plus grand) ou derrière le texte de sa propre boîte (« z-index: -1 »), il garde sa place, sans flou.
+    expect(k).toMatch(/val leve = dansLaPage && .*plan >= 0 && derriere!!\.plans\.none \{ it > plan \}/);
+    expect(k).toContain('if (leve) Modifier.verreDeLaPage(derriere!!) else Modifier');
+    expect(k).toContain('decor(s, if (dansLaPage && !leve) null else derriere)');
     expect(k).toMatch(/drawLayer\(derriere\.image\)\s*for \(v in derriere\.verres\)/);
     expect(k).not.toContain('enCapture');
   });

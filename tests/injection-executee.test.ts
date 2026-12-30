@@ -44,6 +44,9 @@ const verifier = (r: { status: number | null; stdout: string; stderr: string }, 
   expect(r.status, r.stderr.slice(0, 800)).toBe(0);
   const lignes = r.stdout.trimEnd().split('\n').map((l) => l.trimEnd());
   expect(lignes).toHaveLength(chaines.length);
+  // Dans une page dessinée, un code garde sa phrase, entre deux signes que le moteur retire en l'affichant.
+  const marquee = `\uE011${CODE}\uE012 et \uE011${CODE_SWIFT}\uE012`;
+  if (lignes.includes(codes(marquee))) lignes.push(codes(`\`${CODE}\` et \`${CODE_SWIFT}\``));
   for (const p of [...PIEGES, ...(lignes.some((l) => l === codes(CODE)) ? [CODE, CODE_SWIFT] : lignes.some((l) => l === codes(`${CODE} et ${CODE_SWIFT}`)) ? [] : [`\`${CODE}\` et \`${CODE_SWIFT}\``])]) expect(lignes, JSON.stringify(p)).toContain(codes(p));
 };
 const dans = <T>(faire: (d: string) => T): T => { const d = mkdtempSync(join(tmpdir(), 'humalis-injection-')); try { return faire(d); } finally { rmSync(d, { recursive: true, force: true }); } };
