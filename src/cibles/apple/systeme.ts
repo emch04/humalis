@@ -1165,6 +1165,43 @@ private class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unche
 }
 
 /**
+ * Les lignes d'un flux SSE permanent (« en direct »), plafonnées ligne par ligne (64 Kio par ligne) : un flux sain
+ * peut durer indéfiniment, mais une ligne sans « \n » est coupée aussitôt sans remplir la mémoire.
+ */
+struct LignesDirectBorneesHumalis: AsyncSequence, Sendable {
+    typealias Element = String
+    let flux: URLSession.AsyncBytes
+    var octetsMaxParLigne = 65_536
+
+    struct AsyncIterator: AsyncIteratorProtocol {
+        var octets: URLSession.AsyncBytes.AsyncIterator
+        let octetsMaxParLigne: Int
+
+        mutating func next() async throws -> String? {
+            var ligne = Data()
+            while let octet = try await octets.next() {
+                if octet == 10 {
+                    if ligne.last == 13 { ligne.removeLast() }
+                    return String(decoding: ligne, as: UTF8.self)
+                }
+                if ligne.count >= octetsMaxParLigne {
+                    throw ErreurHumalis.refus("Ligne SSE trop longue.")
+                }
+                ligne.append(octet)
+            }
+            if ligne.isEmpty { return nil }
+            if ligne.last == 13 { ligne.removeLast() }
+            return String(decoding: ligne, as: UTF8.self)
+        }
+    }
+
+    func makeAsyncIterator() -> AsyncIterator {
+        AsyncIterator(octets: flux.makeAsyncIterator(), octetsMaxParLigne: octetsMaxParLigne)
+    }
+}
+// FIN_LIGNES_DIRECT_BORNEES
+
+/**
  * Les lignes d'un flux d'événements, sans jamais garder plus que ce plafond en mémoire : « lines » attendrait la fin d'une
  * ligne qui ne finit pas. La lecture des octets se fait hors du fil de l'écran : seule chaque ligne y revient.
  */
@@ -1721,7 +1758,7 @@ ${ADRESSES_SWIFT.trim()}
         }
         guard let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refus(pasDeReponse) }
         await ouvert()
-        for try await ligne in flux.lines where ligne == "data: change" { await changement() }
+        for try await ligne in LignesDirectBorneesHumalis(flux: flux) where ligne == "data: change" { await changement() }
     }
 
     /** Le compte pour qui cet appareil a activé les notifications. */

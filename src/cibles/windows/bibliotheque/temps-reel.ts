@@ -63,12 +63,12 @@ public sealed class Direct : IDisposable, ISuspendre
                     if (dejaOuvert) Demander();
                     dejaOuvert = true;
                     await using var flux = await reponse.Content.ReadAsStreamAsync(fin.Token);
-                    using var lecteur = new StreamReader(flux, Encoding.UTF8);
+                    var lecteur = new LecteurLigneDirectBornee(flux);
                     while (true)
                     {
                         using var veille = CancellationTokenSource.CreateLinkedTokenSource(fin.Token);
                         veille.CancelAfter(Silence);
-                        var ligne = await lecteur.ReadLineAsync(veille.Token);
+                        var ligne = await lecteur.Suivante(veille.Token);
                         if (ligne is null) break;
                         if (ligne == "data: change") Demander();
                     }
@@ -118,5 +118,54 @@ public sealed class Direct : IDisposable, ISuspendre
     }
 
     public void Dispose() => fin.Cancel();
+
+    private sealed class LecteurLigneDirectBornee(Stream flux, int maxOctets = 65_536)
+    {
+        private readonly byte[] tampon = new byte[4096];
+        private readonly MemoryStream ligne = new(128);
+        private int debut;
+        private int finTampon;
+        private bool premiere = true;
+
+        public async Task<string?> Suivante(CancellationToken annulation)
+        {
+            ligne.SetLength(0);
+            while (true)
+            {
+                if (debut == finTampon)
+                {
+                    var lu = await flux.ReadAsync(tampon.AsMemory(0, tampon.Length), annulation);
+                    if (lu == 0) return ligne.Length == 0 ? null : Extraire();
+                    debut = 0;
+                    finTampon = lu;
+                }
+                var saut = Array.IndexOf(tampon, (byte)10, debut, finTampon - debut);
+                if (saut < 0)
+                {
+                    var ajout = finTampon - debut;
+                    if (ligne.Length + ajout > maxOctets) throw new IOException("Ligne SSE trop longue.");
+                    ligne.Write(tampon, debut, ajout);
+                    debut = finTampon;
+                    continue;
+                }
+                var avantSaut = saut - debut;
+                if (ligne.Length + avantSaut > maxOctets) throw new IOException("Ligne SSE trop longue.");
+                ligne.Write(tampon, debut, avantSaut);
+                debut = saut + 1;
+                return Extraire();
+            }
+        }
+
+        private string Extraire()
+        {
+            var octets = ligne.GetBuffer();
+            var n = (int)ligne.Length;
+            if (n > 0 && octets[n - 1] == 13) n--;
+            var d = 0;
+            if (premiere && n >= 3 && octets[0] == 0xEF && octets[1] == 0xBB && octets[2] == 0xBF) d = 3;
+            premiere = false;
+            return Encoding.UTF8.GetString(octets, d, n - d);
+        }
+    }
 }
 `;

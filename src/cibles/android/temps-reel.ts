@@ -26,6 +26,24 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Lit une ligne SSE UTF-8 sans jamais tamponner plus de 64 Ko pour une seule ligne dépourvue de fin de ligne. */
+internal fun lireLigneDirectBornee(entree: java.io.BufferedInputStream, maxOctets: Int = 65_536): String? {
+    val tampon = java.io.ByteArrayOutputStream(128)
+    while (true) {
+        val lu = entree.read()
+        if (lu < 0) {
+            if (tampon.size() == 0) return null
+            break
+        }
+        if (lu == 10) break
+        if (tampon.size() >= maxOctets) throw IOException("Ligne SSE trop longue.")
+        tampon.write(lu)
+    }
+    val octets = tampon.toByteArray()
+    val fin = if (octets.isNotEmpty() && octets[octets.size - 1] == 13.toByte()) octets.size - 1 else octets.size
+    return String(octets, 0, fin, Charsets.UTF_8)
+}
+
 /**
  * Écoute « adresse/direct » tant que la page est ouverte. La connexion reste ouverte : une annonce
  * arrivée pendant une relecture n'est pas perdue. Une coupure attend puis reprend, et la page relit ce qu'elle a pu manquer.
@@ -66,9 +84,9 @@ suspend fun ecouterDirect(adresse: String, relire: suspend (annoncee: Long) -> U
                     attente = 1000L
                     if (dejaOuvert) annoncer()
                     dejaOuvert = true
-                    connexion.inputStream.bufferedReader().use { lecteur ->
+                    connexion.inputStream.buffered().use { entree ->
                         while (isActive) {
-                            val ligne = lecteur.readLine() ?: break
+                            val ligne = lireLigneDirectBornee(entree) ?: break
                             if (ligne == "data: change") annoncer()
                         }
                     }
