@@ -3623,6 +3623,9 @@ struct QuestionDessineeHumalis: View {
         GeometryReader { g in
             if let d = c.demande, let boite = st["question"] {
                 ZStack {
+                    #if os(macOS)
+                    GardeDuClavierHumalis().accessibilityHidden(true)
+                    #endif
                     VoileHumalis${css?.voiles ? '(style: st["question-voile"])' : ''} { c.repondre(false) }
                     // Échap refuse, comme sur le site.
                     Button("") { c.repondre(false) }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
@@ -3716,11 +3719,69 @@ struct CleFenetresHumalis: PreferenceKey {
     nonisolated(unsafe) static let defaultValue: [FenetrePoseeHumalis] = []
     static func reduce(value: inout [FenetrePoseeHumalis], nextValue: () -> [FenetrePoseeHumalis]) { value += nextValue() }
 }
-/** La première saisie d'une fenêtre reçoit le curseur à l'ouverture. */
-final class PremierChampHumalis { var pris = false }
-private struct ClePremierChamp: EnvironmentKey { nonisolated(unsafe) static let defaultValue: PremierChampHumalis? = nil }
-extension EnvironmentValues {
-    var premierChampHumalis: PremierChampHumalis? { get { self[ClePremierChamp.self] } set { self[ClePremierChamp.self] = newValue } }
+/**
+ * Tab reste dans la fenêtre ouverte, comme dans un <dialog> : il va d'une de ses saisies à l'autre, jamais à celles de la page derrière.
+ * À l'ouverture, la première prend le curseur ; à la fermeture, il revient où il était. Avec l'accès complet au clavier, macOS parcourt aussi les boutons.
+ */
+private struct GardeDuClavierHumalis: NSViewRepresentable {
+    final class Repere: NSView {
+        private var moniteur: Any?
+        private weak var avant: NSView?
+        private weak var fenetre: NSWindow?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewWillMove(toWindow nouvelle: NSWindow?) {
+            super.viewWillMove(toWindow: nouvelle)
+            if let nouvelle, moniteur == nil {
+                (fenetre, avant) = (nouvelle, Self.saisie(nouvelle))
+                DispatchQueue.main.async { [weak self] in if let self, let window, let premiere = self.saisies(window)?.first { window.makeFirstResponder(premiere) } }
+                moniteur = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self.map { $0.passer(e) ? nil : e } ?? e }
+            } else if nouvelle == nil, let moniteur {
+                NSEvent.removeMonitor(moniteur)
+                self.moniteur = nil
+                DispatchQueue.main.async { [weak fenetre, weak avant] in if let fenetre, let avant, avant.window === fenetre, Self.saisie(fenetre) == nil { fenetre.makeFirstResponder(avant) } }
+            }
+        }
+        private static func saisie(_ f: NSWindow) -> NSView? { (f.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : $0 } }
+        /** Celles de la fenêtre, dans l'ordre ; rien si une autre est ouverte par-dessus. */
+        private func saisies(_ f: NSWindow) -> [NSView]? {
+            guard let racine = f.contentView else { return nil }
+            var lues: [NSView] = [], derniere: Repere?
+            // Les vues se suivent dans l'ordre où elles sont peintes : celles d'après ce repère sont dans la fenêtre.
+            func parcourir(_ v: NSView) {
+                if v.isHidden { return }
+                if let r = v as? Repere { derniere = r; lues = [] } else if let t = v as? NSTextField, t.isEditable, t.isEnabled { lues.append(t) } else if let t = v as? NSTextView, t.isEditable, !t.isFieldEditor { lues.append(t) }
+                v.subviews.forEach(parcourir)
+            }
+            parcourir(racine)
+            guard derniere === self else { return nil }
+            // De haut en bas, puis dans le sens de la lecture.
+            func avant(_ a: NSView, _ b: NSView) -> Bool {
+                let ici = a.convert(a.bounds, to: nil), la = b.convert(b.bounds, to: nil)
+                return abs(ici.midY - la.midY) > 4 ? ici.midY > la.midY : ici.minX < la.minX
+            }
+            return lues.sorted(by: avant)
+        }
+        /** Vrai : la touche est prise. */
+        private func passer(_ e: NSEvent) -> Bool {
+            guard let window, e.window === window, e.keyCode == 48, e.modifierFlags.isDisjoint(with: [.command, .control, .option]), let saisies = saisies(window) else { return false }
+            let ici = Self.saisie(window)
+            // Dans une zone de texte, Tab s'écrit ou garde le sens que la page lui donne.
+            if ici is NSTextView, saisies.contains(where: { $0 === ici }) { return false }
+            guard !saisies.isEmpty else { return true }
+            let pas = e.modifierFlags.contains(.shift) ? -1 : 1, rang = saisies.firstIndex { $0 === ici }
+            // Accès complet au clavier : macOS passe aussi par les boutons. S'il arrive à une saisie de la page, le tour de la fenêtre recommence.
+            if NSApplication.shared.isFullKeyboardAccessEnabled {
+                DispatchQueue.main.async { [weak window] in
+                    if let window, let la = Self.saisie(window), !saisies.contains(where: { $0 === la }) { window.makeFirstResponder(pas > 0 ? saisies.first : saisies.last) }
+                }
+                return false
+            }
+            window.makeFirstResponder(saisies[((rang ?? (pas > 0 ? -1 : 0)) + pas + saisies.count) % saisies.count])
+            return true
+        }
+    }
+    func makeNSView(context: Context) -> Repere { Repere() }
+    func updateNSView(_ v: Repere, context: Context) {}
 }
 /** La page, et les fenêtres qu'elle a ouvertes par-dessus. */
 private struct HoteDesFenetresHumalis: ViewModifier {
@@ -3793,7 +3854,6 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     #if os(macOS)
     @Environment(\.self) private var environnement
     @State private var id = UUID()
-    @State private var premier = PremierChampHumalis()
     #else
     @Environment(\.zoneHautHumalis) private var zoneHaut
     @Environment(\.jusquEnBasHumalis) private var jusquEnBas
@@ -3853,6 +3913,9 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             let (coin, marges) = place(x, vue, ici)
             #endif
             ZStack {
+                #if os(macOS)
+                GardeDuClavierHumalis().accessibilityHidden(true)
+                #endif
                 VoileHumalis(style: styles["voile"], fermer: obligatoire ? nil : { ouverte = false })
                 #if os(macOS)
                 if !obligatoire { Button("") { ouverte = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
@@ -3893,10 +3956,6 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             #if os(iOS)
             .environment(\.zoneHautHumalis, bords.haut)
             .environment(\.zoneBasHumalis, bords.bas)
-            #endif
-            #if os(macOS)
-            .environment(\.premierChampHumalis, premier)
-            .onDisappear { premier.pris = false }
             #endif
             .accessibilityAddTraits(.isModal)
             .onExitCommandHumalis { if !obligatoire { ouverte = false } }
@@ -4008,9 +4067,6 @@ ${css?.selection ? SELECTION_SWIFT : ''}struct SaisieDessineeHumalis: View {${cs
     /** L'échelle des lettres : celle de la page, et la taille du texte choisie par la personne. */
     private var lettres: CGFloat { z * reglage.lettresHumalis }
     @FocusState private var actif: Bool
-    #if os(macOS)
-    @Environment(\.premierChampHumalis) private var premier
-    #endif
     private var auContenu: Bool { lignes > 1 && s.au == true }
     private var lignesAuPlus: Int { s.hM?.p.map { Swift.max(1, Int($0 * z / hauteurLigneHumalis(s, lettres))) } ?? 200 }
 
@@ -4033,9 +4089,6 @@ ${css?.selection ? SELECTION_SWIFT : ''}struct SaisieDessineeHumalis: View {${cs
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { actif = true })${css?.redimensionnable ? '\n        .overlay(alignment: .bottomTrailing) { poignee }' : ''}
-        #if os(macOS)
-        .onAppear { if let premier, !premier.pris { premier.pris = true; DispatchQueue.main.async { actif = true } } }
-        #endif
         .overlay(alignment: .trailing) {
             if secret {
                 OeilHumalis(visible: $visible)
