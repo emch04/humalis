@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { aDesMarques, avecMarques } from '../commun/textes-marques.js';
 import { actionsDeLaLigne, appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { sousLaMemeCible } from './sous-la-cible.js';
@@ -1634,6 +1635,12 @@ export class GenerateurPage implements HotePage {
       const parties = this.exact!.partiesDe(noeud);
       const styles = parties && PARTIES_DU_CODE.map((cle) => `, ${cle}: ${parties.get(`mef-${cle}`)!.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join('');
       e.ligne(`${styles ? 'TexteMisEnFormeDessineHumalis' : 'TexteMisEnFormeHumalis'}(texte: ${this.texteMisEnForme(noeud)}${styles ?? ''}).foregroundStyle(couleurHumalis(${code}))`);
+      return;
+    }
+    const marques = !this.textesChanges.has(noeud.id) && aDesMarques(noeud) ? this.exact!.partiesDe(noeud) : undefined;
+    if (marques) {
+      const style = (cle: string) => (marques.has(cle) ? marques.get(cle)!.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1') : 'nil');
+      e.ligne(`TexteMarqueHumalis(${this.valeurs.enTexte(avecMarques(noeud).contenu)}, ${code}, accent: ${style('accent')}, code: ${style('code')})`);
       return;
     }
     const texte = this.contenuTexte(noeud.contenu, noeud.id), mots = /^Text\(verbatim: ([\s\S]*)\)$/.exec(texte)?.[1];

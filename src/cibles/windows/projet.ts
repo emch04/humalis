@@ -1,4 +1,4 @@
-import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { enBoitesDuSite } from '../commun/tableaux-dessines.js';
 import { IMPRESSION_CS, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_CS } from '../commun/tableau-de-donnees-dessine.js';
 import { partagerLesDessins } from '../commun/dessins-partages.js';
@@ -783,7 +783,7 @@ export function genererProjetWindows(complete: Application, options: OptionsWind
 }
 
 function produireProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
-  const application = avecRefusDits(tableauxDessines(sansCalculsFragiles(separerOngletsLus(complete).application)));
+  const application = avecRefusDits(enBoitesDuSite(sansCalculsFragiles(separerOngletsLus(complete).application), 'windows'));
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);

@@ -1182,13 +1182,25 @@ fun OrnementDessine(style: StyleDessine) {
 
 // ─── Les éléments ───
 
+/** « accent » et « code » : les mots entourés de leurs signes (U+E010, U+E011, U+E012) prennent le style de leur <span> ou de leur <code>. */
+private fun motsMarques(texte: String, accent: StyleDessine?, code: StyleDessine?, lettres: Double): AnnotatedString {
+    val sortie = AnnotatedString.Builder()
+    var ouvert = false
+    fun fermer() { if (ouvert) sortie.pop(); ouvert = false }
+    fun ouvrir(s: StyleDessine?) { fermer(); if (s != null) { sortie.pushStyle(s.ecriture(lettres).toSpanStyle().copy(background = s.fonds.firstNotNullOfOrNull { it.c } ?: Color.Unspecified)); ouvert = true } }
+    for (c in texte) when (c) { '\uE010' -> ouvrir(accent); '\uE011' -> ouvrir(code); '\uE012' -> fermer(); else -> sortie.append(c) }
+    fermer()
+    return sortie.toAnnotatedString()
+}
+
 /** Un texte, dans la police, la couleur et la hauteur de ligne du CSS. */
 @Composable
-fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifier) {
+fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifier, accent: StyleDessine? = null, code: StyleDessine? = null) {
     val s = if (style.animation != null) enAnimation(style) else style
     val noeud = remember { NoeudTexte() }
-    val ecrit = remember(texte, s.casse) { AnnotatedString(s.selonLaCasse(texte)) }
     val x = LocalContexteDessin.current
+    val lettres = x.z * LocalDensity.current.fontScale
+    val ecrit = remember(texte, s.casse, accent, code, lettres) { if (accent == null && code == null) AnnotatedString(s.selonLaCasse(texte)) else motsMarques(s.selonLaCasse(texte), accent, code, lettres) }
     val photos = if (s.decoupeTexte) photosDe(s) else emptyMap()
     noeud.allure = s
     noeud.texte = ecrit
@@ -1198,7 +1210,7 @@ fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifi
     // Le dégradé d'un texte découpé couvre toute sa boîte, pas ses lettres seules.
     var boite by remember { mutableStateOf<Rect?>(null) }
     val suiviDeLaBoite = if (s.decoupeTexte) Modifier.onGloballyPositioned { val p = it.positionInParent(); boite = it.parentLayoutCoordinates?.size?.let { t -> Rect(-p.x, -p.y, t.width - p.x, t.height - p.y) } } else Modifier
-    Layout({}, Modifier.then(LienDessin(noeud)).then(suiviDeLaBoite).then(modifier).then(if (s.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind {
+    Layout({}, Modifier.then(LienDessin(noeud)).then(suiviDeLaBoite).then(modifier).then(if (s.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = if (accent == null && code == null) AnnotatedString(texte) else AnnotatedString(ecrit.text) }.drawBehind {
         val pose = noeud.pose ?: return@drawBehind
         if (s.decoupeTexte) with(DegradesEtendusDessin) { peindreTexteDecoupe(s, pose, x, photos, boite ?: Rect(Offset.Zero, size)) }
         else if (s.debout) withTransform({ translate(size.width, 0f); rotate(90f, Offset.Zero) }) { drawText(pose) }

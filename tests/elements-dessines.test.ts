@@ -1,0 +1,76 @@
+/** Pages dessinées : listes, fil d'Ariane, onglets, déroulants, accordéon et carrousel s'écrivent avec les boîtes du site, habillées par son CSS. */
+import { describe, expect, it } from 'vitest';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { contenuDePuce, elementsDessines, genreDePuce } from '../src/cibles/commun/elements-dessines.js';
+import { compiler } from '../src/compilateur.js';
+import type { NoeudVue } from '../src/ri/types.js';
+import { compilerCompose, manqueCompose } from './aide-compose.js';
+
+const SOURCE = `utiliser style "./e.css"
+
+page "accueil" dessinee pour 900 par 700 :
+    titre "École"
+    liste :
+        texte "Un"
+        pour chaque n dans ["A", "B"] :
+            texte "{n}"
+    liste numerotee :
+        texte "Premier"
+        texte "Second"
+    fil d'ariane :
+        lien "Accueil" vers "accueil"
+        texte "Classe"
+    onglets :
+        onglet "Notes" :
+            texte "17"
+        onglet "Absences" :
+            texte "2"
+    accordeon :
+        deroulant "Trimestre 1" avec ouvert :
+            texte "Bien"
+        deroulant "Trimestre 2" :
+            texte "Mieux"
+    deroulant "Détails" :
+        texte "Caché"
+    carrousel avec visibles 2 :
+        texte "Photo 1"
+        texte "Photo 2"
+    etat vide "Rien ici"
+`;
+const CSS = 'ol.humalis-liste{list-style-type:upper-roman}.humalis-onglet[aria-selected="true"]{color:#b00020}.humalis-deroulant-titre[aria-expanded="true"]{background:#dde}';
+const ecran = () => { const { application, diagnostics } = compiler(SOURCE); expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]); return application!; };
+const produire = (generer: unknown, source = SOURCE) => {
+  const { application } = compiler(source);
+  return new Map([...(generer as (a: unknown, o: unknown) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', CSS]]) }).fichiers].map(([c, t]) => [c, String(t)]));
+};
+const tout = (f: Map<string, string>) => [...f].filter(([c]) => /Dessin\.swift|Styles|Pages|\/Page/.test(c)).map(([, t]) => t.replaceAll('\\"', '"').replaceAll('""', '"')).join('\n');
+const balises = (n: NoeudVue[]): string => n.map((x) => (x.type === 'bloc' ? `${x.balise ?? x.genre}(${balises(x.corps)})` : x.type === 'repetition' ? `*${balises(x.corps)}` : x.type === 'condition' ? `?${balises(x.alors)}` : x.type === 'element' ? x.genre : x.type)).join(' ');
+
+describe('les boîtes, comme sur le site', () => {
+  it('chaque élément a ses balises', () => {
+    const e = elementsDessines(ecran().ecrans[0]!, 'android');
+    expect(e.vue.map((n) => balises([n]))).toEqual([
+      'titre', 'ul(li(marqueur() texte) *li(marqueur() texte))', 'ol(li(marqueur() texte) li(marqueur() texte))', 'nav(ol(li(lien) li(texte)))',
+      'div(div(bouton bouton) ?div(texte) ?div(texte))', 'div(div(bouton ?div(texte)) div(bouton ?div(texte)))', 'div(bouton ?div(texte))', 'section(div(texte texte))', 'bloc(soustitre)',
+    ]);
+    // Un clic par onglet et par titre de déroulant.
+    expect(e.gestionnaires.map((g) => g.cibles[0])).toEqual(['onglet_15_1', 'onglet_15_2', 'accordeon_20_titre_1', 'accordeon_20_titre_2', 'ouvert_25_titre']);
+  });
+  it('rien ne change pour une page sans eux', () => { const e = compiler('page "a" :\n    titre "A"\n').application!.ecrans[0]!; expect(elementsDessines(e, 'apple')).toBe(e); });
+  it('les puces et les numéros du CSS', () => {
+    expect(['square inside', 'none', 'url(a.png) disc', 'inherit'].map(genreDePuce)).toEqual(['square', 'none', 'disc', undefined]);
+    expect([contenuDePuce('disc', 1), contenuDePuce('none', 1), contenuDePuce('lower-alpha', 28), contenuDePuce('upper-roman', 14), contenuDePuce('decimal-leading-zero', 3), contenuDePuce('lower-roman', undefined)]).toEqual(['"•"', 'none', '"ab."', '"XIV."', '"03."', 'counter(humalis-li) "."']);
+  });
+});
+
+describe.each([['Apple', genererProjetApple], ['Android', genererProjetAndroid], ['Windows', genererProjetWindows]] as const)('%s', (_nom, generer) => {
+  const t = tout(produire(generer));
+  it('les puces, les numéros et la barre du fil sont écrits', () => { for (const mot of ['"ct":"•"', '"ct":"I."', '"ct":"II."', '"ct":"/"']) expect(t).toContain(mot); });
+  it('l’onglet ouvert et le déroulant ouvert suivent « aria-selected » et « aria-expanded », sans l’allure d’un bouton enfoncé', () => {
+    expect(t).toMatch(/"c":\[0\.69,0,0\.125,1\]/);
+    expect(t).toMatch(/"c":\[0\.867,0\.867,0\.933,1\]/);
+  });
+});
+it.skipIf(manqueCompose())('Android : le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid))).toEqual([]); }, 300_000);

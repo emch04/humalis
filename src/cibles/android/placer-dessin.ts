@@ -75,7 +75,7 @@ open class BoiteDuStyle(j: JSONObject) {
     val enPlace = j.vrai("ep")
     val cv = j.vrai("cv"); val ins = j.vrai("ins"); val dn = j.vrai("dn")
     /** « overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite. */
-    val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx"); /** « scrollbar-width: none ». */ val sansBarre = j.vrai("sn")
+    val coupe = j.vrai("oh"); val defile = j.vrai("sc"); val defileCote = j.vrai("sx"); val sansRetour = j.vrai("nw"); /** « scrollbar-width: none ». */ val sansBarre = j.vrai("sn")
     /** « scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin. */
     /** Le texte d'un ornement (« content: "€ " »). */
     val motsDOrnement = j.mot("ct")
@@ -991,7 +991,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             // Rétrécie à son contenu, comme un navigateur, dans la place qui reste ; arrondie au point supérieur, le texte ne se coupe pas.
             if (tw == null) {
                 val reste = max(0.0, bw - (g ?: 0.0) - (d ?: 0.0) - m[1] - m[3])
-                if (mesure.l > reste) mesure = sub[i].mesurer(reste, th)
+                // Un texte qui ne va pas à la ligne ne descend pas sous sa largeur : il dépasse, il ne se coupe pas.
+                if (mesure.l > reste && !t.sansRetour) mesure = sub[i].mesurer(reste, th)
                 val bornee = max(borner(mesure.l, null, t.lM, bw), miniL)
                 if (bornee != mesure.l) mesure = sub[i].mesurer(bornee, th)
             }

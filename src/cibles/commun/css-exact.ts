@@ -12,6 +12,8 @@ import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, 
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
 import { defilementDe } from './fil.js';
 import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
+import { aDesMarques } from './textes-marques.js';
+import { contenuDePuce, CSS_DES_LISTES, genreDePuce } from './elements-dessines.js';
 import { effacerDegradesCss, lireDegradeCss } from './degrades-css.js';
 import { lireFiltresCss, lireModeFusionCss, type FiltreJ } from './filtres-css.js';
 
@@ -345,7 +347,7 @@ function marquesDeConteneur(selecteur: string): string[] | undefined {
 const VISIBLE = '§visible', DEDANS_FOCUS = '§dedansFocus';
 const INVALIDE = '§invalide', OBLIGATOIRE = '§obligatoire', CHAMP = '§champ';
 const APPUI = '§appui';
-const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
+const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche', /** « [aria-selected="true"] » d'un onglet, « [aria-expanded="true"] » d'un déroulant ; puis l'attribut, quelle que soit sa valeur. */ OUVERT = '§ouvert', OUVRANT = '§ouvrant';
 /** « input[type="checkbox"] » : la sorte de saisie, comme sur le web. Une case n'a pas le fond ni la hauteur des autres champs. */
 const TYPES_DE_SAISIE: Record<string, string> = { choix: 'radio', case: 'checkbox', motDePasse: 'password', email: 'email' };
 const typeDeSaisie = (type: string): string => `§type-${type}`;
@@ -390,7 +392,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; /** « list-style-type ». */ pu?: string; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -438,8 +440,8 @@ legend{padding:0 2px}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;inset:0;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
 @media (prefers-color-scheme:dark){input,textarea,select{border-color:#858585;background:#3b3b3b;color:#ffffff} dialog{border-color:#ffffff;background:#121212;color:#ffffff}}
-table{display:table;box-sizing:border-box;border-spacing:2px} caption{display:block;text-align:center} thead,tbody{display:table-row-group} tr{display:table-row} th,td{display:table-cell;padding:1px;vertical-align:middle} th{font-weight:700;text-align:center} .humalis-legende-de-tableau{display:contents}
-svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
+table{display:table;box-sizing:border-box;border-spacing:2px} caption{display:block;text-align:center} thead,tbody{display:table-row-group} tr{display:table-row} th,td{display:table-cell;padding:1px;vertical-align:middle} th{font-weight:700;text-align:center} .humalis-legende-de-tableau{display:contents} ${CSS_DES_LISTES}
+svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label,code{display:inline} code{font-family:monospace} a{text-decoration:underline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .humalis-colonne{display:flex;flex-direction:column;gap:.75rem}
 .humalis-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
@@ -604,6 +606,8 @@ function lireCompose(m: string): Compose | undefined {
       else if (identifiant !== undefined) c.dataHumalis = identifiant;
       else if (attribut === 'disabled') c.classes.push(BLOQUE);
       else if (type !== undefined && Object.values(TYPES_DE_SAISIE).includes(type)) c.classes.push(typeDeSaisie(type));
+      else if (/^aria-(selected|expanded)(\s*=\s*["']?true["']?)?$/.test(attribut)) c.classes.push(attribut.includes('=') ? OUVERT : OUVRANT);
+      else if (/^aria-(selected|expanded)\s*=\s*["']?false["']?$/.test(attribut)) { c.classes.push(OUVRANT); c.non.push({ classes: [OUVERT], non: [], a: [] }); }
       else if (/^aria-pressed(\s*=\s*["']?true["']?)?$/.test(attribut)) c.classes.push(attribut === 'aria-pressed' ? BASCULE : ENFONCE);
       else if (/^aria-pressed\s*=\s*["']?false["']?$/.test(attribut)) { c.classes.push(BASCULE); c.non.push({ classes: [ENFONCE], non: [], a: [] }); }
       // « progress[value="3"] » : la hauteur ou la couleur d'une barre selon sa valeur.
@@ -799,6 +803,18 @@ const LARGEUR_ECRITE = /\d(?:vw|dvw)\b/i;
 /** « max(10px, 2%) » là où une seule mesure se range : la première ; pour « clamp », celle du milieu. */
 const uneSeule = (m: Mesure): Mesure => (m.mx ? uneSeule(m.mx[1]?.mn ? m.mx[1] : m.mx[0]!) : m.mn ? uneSeule(m.mn[0]!) : m);
 
+/** « (3 - 1) » : un nombre sans unité, pour multiplier ou diviser une mesure. */
+function nombrePur(texte: string): number | undefined {
+  const mots = texte.match(/\d*\.?\d+|[-+*/()]/g) ?? [];
+  if (!/^[\d\s.+\-*/()]+$/.test(texte) || !mots.length) return undefined;
+  let i = 0;
+  const facteur = (): number => { const m = mots[i++]; if (m === '-') return -facteur(); if (m === '(') { const n = somme(); i++; return n; } return Number(m); };
+  const produit = (): number => { let n = facteur(); while (mots[i] === '*' || mots[i] === '/') n = mots[i++] === '*' ? n * facteur() : n / facteur(); return n; };
+  const somme = (): number => { let n = produit(); while (mots[i] === '+' || mots[i] === '-') n = mots[i++] === '+' ? n + produit() : n - produit(); return n; };
+  const n = somme();
+  return i === mots.length && Number.isFinite(n) ? n : undefined;
+}
+
 function calcul(texte: string, ctx: Contexte): Mesure | undefined {
   const termes = separer(texte, (c) => /\s/.test(c));
   const somme: Mesure = {};
@@ -808,11 +824,12 @@ function calcul(texte: string, ctx: Contexte): Mesure | undefined {
     const t = termes[i];
     if (t === '+') { signe = 1; continue; }
     if (t === '-') { signe = -1; continue; }
-    let m = t.startsWith('(') ? calcul(t.slice(1, -1), ctx) : mesure(t, ctx);
+    const pur = nombrePur(t);
+    let m = pur !== undefined && termes[i + 1] === '*' ? undefined : t.startsWith('(') ? calcul(t.slice(1, -1), ctx) : mesure(t, ctx);
     let facteur = 1;
-    if (!m && /^-?\d*\.?\d+$/.test(t) && termes[i + 1] === '*') { facteur = parseFloat(t); i += 2; m = mesure(termes[i], ctx); }
+    if (!m && pur !== undefined && termes[i + 1] === '*') { facteur = pur; i += 2; m = termes[i]!.startsWith('(') ? calcul(termes[i]!.slice(1, -1), ctx) : mesure(termes[i]!, ctx); }
     while (termes[i + 1] === '*' || termes[i + 1] === '/') {
-      const n = parseFloat(termes[i + 2]);
+      const n = nombrePur(termes[i + 2] ?? '') ?? NaN;
       facteur = termes[i + 1] === '*' ? facteur * n : facteur / n;
       i += 2;
     }
@@ -1068,7 +1085,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-origin|-webkit-overflow-scrolling|list-style.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-origin|-webkit-overflow-scrolling|list-style-(position|image)|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1096,7 +1113,7 @@ const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', '
 /** Une propriété où « Menu » ou « Canvas » nomme une couleur du système, et non une place de grille, une police ou un texte. */
 const PORTE_UNE_COULEUR = /color|^background|^border|^outline|shadow|^fill$|^stroke$|^text-decoration$|^column-rule/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
+const LUES = /^(list-style(-type)?|counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -2180,7 +2197,7 @@ export class CssExact {
     }
     if (n.type === 'element') {
       if (n.desactive && n.desactive !== true && toutes.has(BLOQUE)) etats.push({ boite: b, classes: [BLOQUE], si: n.desactive });
-      if (n.enfonce && n.enfonce !== true && toutes.has(ENFONCE)) etats.push({ boite: b, classes: [ENFONCE], si: n.enfonce });
+      if (n.enfonce && n.enfonce !== true && toutes.has(n.ouvrant ? OUVERT : ENFONCE)) etats.push({ boite: b, classes: [n.ouvrant ? OUVERT : ENFONCE], si: n.enfonce });
       // « textarea:placeholder-shown » : la saisie est vide ; « input:checked » : la case est cochée.
       if (n.genre === 'champ') {
         if (toutes.has(INVALIDE) && (n.saisie?.obligatoire || ['email', 'adresseWeb', 'date', 'heure', 'nombre'].includes(n.saisie?.sorte ?? ''))) {
@@ -2215,7 +2232,7 @@ export class CssExact {
     return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
       if (this.convient(p, b, DEDANS)) return true;
-      const ajoutees = [APPUI, VISIBLE, DEDANS_FOCUS, SURVOL, FOCUS, BLOQUE, ENFONCE, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
+      const ajoutees = [APPUI, VISIBLE, DEDANS_FOCUS, SURVOL, FOCUS, BLOQUE, ENFONCE, OUVERT, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
       ajoutees.forEach((c) => b.classes.add(c));
       try { return this.convient(p, b, DEDANS); } finally { ajoutees.forEach((c) => b.classes.delete(c)); }
     });
@@ -2760,6 +2777,8 @@ export class CssExact {
             partie('span', ['humalis-mef-retire'], code, 'mef-retire');
             partie('code', ['humalis-code-ligne'], partie('p', [], corps, 'mef-p'), 'mef-mot');
           }
+          // « {accent "…"} » et « `code` » : le <span> et le <code> du site, dans la phrase.
+          if (n.type === 'element' && aDesMarques(n)) for (const [cle, tag, classe] of [['accent', 'span', 'humalis-accent'], ['code', 'code', 'humalis-code-ligne']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set([classe]), parent: w, enfants: [], branches: [] });
           // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
           if (n.type === 'widget' && n.genre === 'compteur') {
             for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
@@ -2836,7 +2855,7 @@ export class CssExact {
     }));
     if (n.type === 'element') {
       if (n.desactive === true) classes.add(BLOQUE);
-      if (n.enfonce) classes.add(BASCULE);
+      if (n.enfonce) classes.add(n.ouvrant ? OUVRANT : BASCULE);
       if (n.enfonce === true) classes.add(ENFONCE);
     }
     let tag = 'div';
@@ -3324,7 +3343,9 @@ export class CssExact {
   }
 
   private pseudo(b: Boite, quoi: 'before' | 'after', h: Herite, dessin: { largeur: number; hauteur: number }, rang: Rang): StyleJ | undefined {
-    const decl = this.declarationsDe(b, rang, quoi);
+    let decl = this.declarationsDe(b, rang, quoi);
+    // La puce ou le numéro d'une entrée de liste, comme si le CSS l'écrivait.
+    if (b.tag === 'marqueur' && quoi === 'before') { const n = this.compter(b, 'humalis-li', decl); decl = [...decl, ['content', contenuDePuce(h.pu ?? 'disc', n && !n.liste ? n.nombre : undefined)]]; }
     const contenu = decl.filter(([p]) => p === 'content').at(-1)?.[1];
     if (contenu === undefined || contenu === 'none' || contenu === 'normal') return undefined;
     const r = this.appliquer(decl, h, dessin, 'inline');
@@ -3370,8 +3391,87 @@ export class CssExact {
     delete style.xc; delete style.xa; delete style.xs;
     return { style, herite: lu.herite };
   }
+  /**
+   * Dans une liste, les marges de <ul>, de ses <li> et de leur premier paragraphe n'en font qu'une, comme dans un navigateur : l'écart
+   * entre deux entrées est posé par la liste, et ses entrées n'ont plus de marge à elles. Rien pour une liste que le CSS range autrement.
+   */
+  private margesDeListe(b: Boite, lu: { style: StyleJ; herite: Herite }, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
+    const li = b.tag === 'li' ? b : b.tag === 'ul' || b.tag === 'ol' ? b.enfants[0] : b.parent?.tag === 'li' ? b.parent : undefined, liste = li?.parent;
+    if (li?.tag !== 'li' || !liste || !liste.enfants.every((x) => x.tag === 'li')) return lu;
+    const de = (x: Boite, herite: Herite) => this.appliquer(this.declarationsDe(x, DEDANS), herite, dessin, 'block');
+    const pixels = (m: Marge | undefined): number | undefined => (m === undefined ? 0 : m === 'auto' || Object.keys(m).some((k) => k !== 'p') ? undefined : m.p ?? 0);
+    const nu = (s: StyleJ, cote: 0 | 2) => !s.pa?.[cote] && !s.bd?.[cote] && !s.oh && !s.sc;
+    const styleListe = b === liste ? lu : b === li ? de(liste, h) : undefined;
+    // Sous une entrée, seul compte ce que l'entrée fait de la marge de son premier et de son dernier paragraphe.
+    const contenu = li.enfants.filter((x) => x.tag !== 'marqueur'), entree = b === li ? lu : de(li, b === liste ? lu.herite : h);
+    if ((entree.style.d ?? 'block') !== 'block' || styleListe && (styleListe.style.d ?? 'block') !== 'block') return lu;
+    if (b !== liste && b !== li) {
+      if (b.tag === 'marqueur' || !lu.style.ma || (de(liste, h).style.d ?? 'block') !== 'block') return lu;
+      const ma = [...lu.style.ma] as NonNullable<StyleJ['ma']>;
+      if (b === contenu[0] && nu(entree.style, 0)) ma[0] = { p: 0 };
+      if (b === contenu.at(-1) && nu(entree.style, 2)) ma[2] = { p: 0 };
+      return { ...lu, style: { ...lu.style, ma } };
+    }
+    if (b === li) return lu.style.ma ? { ...lu, style: { ...lu.style, ma: [{ p: 0 }, lu.style.ma[1], { p: 0 }, lu.style.ma[3]] } } : lu;
+    const cote = (c: 0 | 2, x: Boite | undefined): number | undefined => {
+      const sienne = pixels(entree.style.ma?.[c]), s = x && nu(entree.style, c) ? de(x, entree.herite).style : undefined;
+      const dedans = s && !s.ab && ['block', 'flex', 'grid', undefined].includes(s.d) ? pixels(s.ma?.[c]) : 0;
+      return sienne === undefined || dedans === undefined ? undefined : Math.max(sienne, dedans);
+    };
+    const haut = cote(0, contenu[0]), bas = cote(2, contenu.at(-1));
+    if (haut === undefined || bas === undefined) return lu;
+    const s: StyleJ = { ...lu.style, d: 'flex', col: true, gl: Math.max(haut, bas), ma: [...(lu.style.ma ?? [{ p: 0 }, { p: 0 }, { p: 0 }, { p: 0 }])] as NonNullable<StyleJ['ma']>, pa: [...(lu.style.pa ?? [0, 0, 0, 0])] as NonNullable<StyleJ['pa']> };
+    for (const [c, m] of [[0, haut], [2, bas]] as const) {
+      const la = pixels(s.ma![c]);
+      if (nu(lu.style, c) && la !== undefined) s.ma![c] = { p: Math.max(la, m) }; else s.pa![c] += m;
+    }
+    return { ...lu, style: s };
+  }
+  /**
+   * La marge du haut d'un bloc et celle de son premier enfant n'en font qu'une, et de même en bas, quand rien ne les sépare (espace
+   * intérieur, bord, zone qui défile, hauteur donnée) : comme dans un navigateur, c'est le bloc qui la porte. Un enfant sous condition ou
+   * dans une boucle garde la sienne : on ne sait pas ici s'il est là.
+   */
+  private margesFondues(b: Boite, lu: { style: StyleJ; herite: Herite }, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
+    if (!b.noeud || b.tag === 'li' || b.tag === 'marqueur') return lu;
+    const de = (x: Boite, herite: Herite) => this.appliquer(this.declarationsDe(x, DEDANS), herite, dessin, 'block');
+    const pixels = (m: Marge | undefined): number | undefined => (m === undefined ? 0 : m === 'auto' || Object.keys(m).some((k) => k !== 'p') ? undefined : m.p ?? 0);
+    const flexible = (x: Boite | undefined): boolean => x !== undefined && ['flex', 'grid', 'table', 'table-row'].includes(de(x, h).style.d ?? 'block');
+    const horsFlot = (s: StyleJ) => s.ab || s.fx || s.d === 'none' || s.d === 'contents';
+    const ouvre = (x: Boite, s: StyleJ, c: 0 | 2): boolean => {
+      const n = x.noeud;
+      if (!n || !(n.type === 'bloc' && n.largeurReglable === undefined || n.type === 'formulaire') || ['li', 'ul', 'ol', 'marqueur', 'td', 'th', 'caption', 'input'].includes(x.tag)) return false;
+      if ((s.d ?? 'block') !== 'block' || s.ix || horsFlot(s) || s.oh || s.sc || s.sx || s.cn || s.cw || s.pa?.[c] || s.pm?.[c] || s.bd?.[c] || c === 2 && (s.ha || s.hm)) return false;
+      const ornement = this.declarationsDe(x, DEDANS, c === 0 ? 'before' : 'after').filter(([p]) => p === 'content').at(-1)?.[1];
+      return (ornement === undefined || ornement === 'none') && !flexible(x.parent);
+    };
+    const bout = (x: Boite, herite: Herite, c: 0 | 2): Boite | undefined => {
+      const la = x.enfants.filter((e) => e.branches.length !== x.branches.length || e.boucle !== x.boucle || !horsFlot(de(e, herite).style)), e = c === 0 ? la[0] : la.at(-1);
+      if (!e || e.branches.length !== x.branches.length || e.boucle !== x.boucle || !e.noeud) return undefined;
+      const s = de(e, herite).style, n = e.noeud;
+      return !s.ix && ['block', 'flex', 'grid', undefined].includes(s.d) && (n.type === 'bloc' || n.type === 'formulaire' || n.type === 'element' && ['texte', 'titre', 'soustitre'].includes(n.genre)) ? e : undefined;
+    };
+    const fondre = (a: number, c: number): number => (a >= 0 && c >= 0 ? Math.max(a, c) : a < 0 && c < 0 ? Math.min(a, c) : a + c);
+    /** La marge de ce côté, celle de ses enfants comprise ; rien si elle ne se lit pas en pixels. */
+    const portee = (x: Boite, s: { style: StyleJ; herite: Herite }, c: 0 | 2): number | undefined => {
+      const sienne = pixels(s.style.ma?.[c]), e = ouvre(x, s.style, c) ? bout(x, s.herite, c) : undefined;
+      if (!e || sienne === undefined) return sienne;
+      const dedans = portee(e, de(e, s.herite), c);
+      return dedans === undefined ? undefined : fondre(sienne, dedans);
+    };
+    let ma: StyleJ['ma'];
+    for (const c of [0, 2] as const) {
+      const p = b.parent, avant = pixels(lu.style.ma?.[c]);
+      if (avant === undefined || lu.style.ix || horsFlot(lu.style)) continue;
+      const totale = portee(b, lu, c), duParent = p?.noeud ? de(p, h) : undefined;
+      const donnee = totale !== undefined && duParent !== undefined && ouvre(p!, duParent.style, c) && bout(p!, h, c) === b && portee(p!, duParent, c) !== undefined;
+      const voulue = donnee ? 0 : totale ?? avant;
+      if (voulue !== avant) (ma ??= [...(lu.style.ma ?? [{ p: 0 }, { p: 0 }, { p: 0 }, { p: 0 }])] as NonNullable<StyleJ['ma']>)[c] = { p: arrondir(voulue) };
+    }
+    return ma ? { ...lu, style: { ...lu.style, ma } } : lu;
+  }
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
-    const ecrit = this.sansAncre(b, this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block'));
+    const ecrit = this.margesFondues(b, this.margesDeListe(b, this.sansAncre(b, this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block')), h, dessin), h, dessin);
     let lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
     const n = b.noeud, apple = this.courant.os === 'macos' || this.courant.os === 'ios';
     // Les contrôles construisent leur boîte eux-mêmes, y compris les saisies à l'intérieur du libellé.
@@ -3538,7 +3638,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], '-webkit-text-fill-color': ['tfc'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'forced-color-adjust': ['fca'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], '-webkit-text-fill-color': ['tfc'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'list-style-type': ['pu'], 'list-style': ['pu'], 'forced-color-adjust': ['fca'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -3576,6 +3676,7 @@ export class CssExact {
       switch (p) {
         case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; else if (!/^(initial|unset|revert)$/.test(v) && this.declareesParLeProjet.has(`color: ${v}`)) this.noter(`color: ${v}`, 'cette couleur n\'est pas lue'); break; }
         case '-webkit-text-fill-color': { if (/^(currentcolor|initial|unset|revert)$/i.test(v)) delete h.tfc; else { const c = couleur(v, h.c); if (c) h.tfc = c; } break; }
+        case 'list-style': case 'list-style-type': { const g = genreDePuce(v); if (g) h.pu = g; break; }
         case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
         case 'forced-color-adjust': if (v === 'none') h.fca = true; else delete h.fca; break;
         case 'font-weight': graisse(v); break;

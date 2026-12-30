@@ -1,4 +1,5 @@
 import type { Application, NoeudVue } from '../../ri/types.js';
+import { elementsDessines, type Dessinateur } from './elements-dessines.js';
 
 type Bloc = Extract<NoeudVue, { type: 'bloc' }>;
 
@@ -35,13 +36,14 @@ function remplacer<T>(v: T): T {
 }
 
 /**
- * Une page dessinée montre ses tableaux avec le CSS du projet. Un composant les dessine aussi quand toutes les pages sont dessinées ;
- * posé dans une page ordinaire, il garde le tableau du système. Rien ne change pour une application sans tableau.
+ * Une page dessinée montre ses tableaux, ses listes, ses onglets et ses déroulants avec le CSS du projet. Un composant les dessine aussi quand toutes les pages sont dessinées ;
+ * posé dans une page ordinaire, il garde ceux du système. Rien ne change pour une application qui n'en a pas.
  */
-export function tableauxDessines(application: Application): Application {
+export function enBoitesDuSite(application: Application, ou: Dessinateur): Application {
   if (!application.ecrans.some((e) => e.dessin)) return application;
-  const ecrans = application.ecrans.map((e) => { const vue = e.dessin ? remplacer(e.vue) : e.vue; return vue === e.vue ? e : { ...e, vue }; });
-  const composants = application.ecrans.every((e) => e.dessin) ? application.composants.map((c) => { const vue = remplacer(c.vue); return vue === c.vue ? c : { ...c, vue }; }) : application.composants;
+  const dessiner = <E extends Application['ecrans'][number]>(e: E): E => { const vue = remplacer(e.vue); return elementsDessines(vue === e.vue ? e : { ...e, vue }, ou); };
+  const ecrans = application.ecrans.map((e) => (e.dessin ? dessiner(e) : e));
+  const composants = application.ecrans.every((e) => e.dessin) ? application.composants.map(dessiner) : application.composants;
   if (ecrans.every((e, i) => e === application.ecrans[i]) && composants.every((c, i) => c === application.composants[i])) return application;
   return { ...application, ecrans, composants };
 }

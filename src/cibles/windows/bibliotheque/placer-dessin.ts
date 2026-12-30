@@ -191,6 +191,8 @@ public sealed partial class StyleDessine
     public bool Joints, ColonnesFixes, EnBas;
     /// <summary>« anchor-name », puis « position-anchor » : l'élément nommé contre lequel se poser.</summary>
     public string? NomDAncre, Ancre;
+    /// <summary>« white-space: nowrap » : la ligne ne se coupe pas.</summary>
+    public bool SansRetour;
     /// <summary>« top: anchor(bottom) » : pour chaque bord (haut, droite, bas, gauche), la part de l'élément nommé d'où il se mesure.</summary>
     public double?[]? PartsDAncre;
     /// <summary>« anchor-size(width) » : la mesure (« la », « lm »…) s'ajoute à la largeur « l » ou à la hauteur « h » de l'élément nommé.</summary>
@@ -246,7 +248,7 @@ public sealed partial class StyleDessine
             Lk = T("lk"), La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
             Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
-            NomDAncre = T("nx"), Ancre = T("xa"),
+            SansRetour = j.TryGetProperty("nw", out var nw) && nw.ValueKind == JsonValueKind.True, NomDAncre = T("nx"), Ancre = T("xa"),
             PartsDAncre = j.TryGetProperty("xc", out var xc) ? xc.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null).ToArray() : null,
             TaillesDAncre = j.TryGetProperty("xs", out var xs) ? xs.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!) : null,
             Ecrit = T("ct") is not null, Compte = E("nu") ?? 0, DeDroite = B("dr"), Debout = E("ev") is not null, NombreDeColonnes = E("cn"), LargeurDeColonne = N("cw"),
@@ -1422,7 +1424,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             if (tw is null)
             {
                 var reste = Math.Max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3]);
-                if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
+                // Un texte qui ne va pas à la ligne ne descend pas sous sa largeur : il dépasse, il ne se coupe pas.
+                if (mesure.L > reste && !t.SansRetour) mesure = sub[i].Mesurer(reste, th);
                 var bornee = Math.Max(Borner(mesure.L, null, t.LM, bw), miniL);
                 if (bornee != mesure.L) mesure = sub[i].Mesurer(bornee, th);
             }

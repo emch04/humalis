@@ -857,6 +857,44 @@ public static class Dessin
         return Poser(element, () => StyleDessine.Ligne);
     }
 
+    /// <summary>« accent » et « code » : les mots entourés de leurs signes (U+E010, U+E011, U+E012) prennent le style de leur span ou de leur code.</summary>
+    public static FrameworkElement Marque(Func<StyleDessine> style, Func<string> texte, Func<StyleDessine> accent, Func<StyleDessine> code, int titre = 0)
+    {
+        var vue = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        if (titre > 0) AutomationProperties.SetHeadingLevel(vue, (AutomationHeadingLevel)Math.Clamp(titre, 1, 9));
+        new Effet(() =>
+        {
+            var (s, echelle) = (style(), ContexteSuivi.Z * EchelleTexteSuivie);
+            vue.TextAlignment = s.Ta switch { "c" => TextAlignment.Center, "e" => TextAlignment.Right, _ => TextAlignment.Left };
+            (vue.FontWeight, vue.FontStyle, vue.LineStackingStrategy, vue.LineHeight) = (s.Police.Weight, s.Police.Style, LineStackingStrategy.BlockLineHeight, Math.Max(1, TexteDessine.HauteurDeLigne(s, echelle)));
+            vue.Inlines.Clear();
+            StyleDessine? sien = null;
+            var mot = new System.Text.StringBuilder();
+            void Ecrire()
+            {
+                if (mot.Length == 0) return;
+                var morceau = new System.Windows.Documents.Run(mot.ToString());
+                if (sien is { } m)
+                {
+                    (morceau.Foreground, morceau.FontFamily, morceau.FontWeight, morceau.FontStyle, morceau.FontSize) = (m.Pinceau, m.Police.FontFamily, m.Police.Weight, m.Police.Style, Math.Max(1, m.Taille * echelle));
+                    if (FondUni(m) is { A: > 0 } fond) morceau.Background = StyleDessine.Geler(new SolidColorBrush(fond));
+                }
+                vue.Inlines.Add(morceau);
+                mot.Clear();
+            }
+            foreach (var c in texte())
+                switch (c)
+                {
+                    case '\uE010': Ecrire(); sien = accent(); break;
+                    case '\uE011': Ecrire(); sien = code(); break;
+                    case '\uE012': Ecrire(); sien = null; break;
+                    default: mot.Append(c); break;
+                }
+            Ecrire();
+        });
+        return Riche(style, vue);
+    }
+
     /// <summary>« quand l'utilisateur clique sur » un texte ou une image : il répond aussi au clavier.</summary>
     public static T AuClic<T>(T element, Func<Task>? action) where T : FrameworkElement
     {

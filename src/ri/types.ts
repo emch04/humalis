@@ -1107,6 +1107,8 @@ export type NoeudVue =
       desactive?: Test | true;
       /** « avec enfonce [si …] » : un bouton à deux états (aria-pressed, trait « sélectionné ») ; `true` : toujours. */
       enfonce?: Test | true;
+      /** Un onglet ou le titre d'un déroulant (cibles/commun/elements-dessines.ts) : l'état est « aria-selected » ou « aria-expanded ». */
+      ouvrant?: true;
       /** « avec style "allume" si nuit » : des classes de plus, seulement quand la condition est vraie. */
       classesSi?: { classes: string[]; si: Test }[];
       ligne: number;

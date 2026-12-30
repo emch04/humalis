@@ -2,6 +2,7 @@
  * Une page « dessinee pour » en C# : chaque élément dans la boîte que son CSS décrit (Humalis/Dessin.cs), au lieu des éléments
  * ordinaires de Windows. Comme sur Apple (src/cibles/apple/page.ts), le style de chaque élément vient de commun/css-exact.ts.
  */
+import { aDesMarques, avecMarques } from '../commun/textes-marques.js';
 import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
@@ -372,7 +373,8 @@ export class EcrivainDessin {
     if (entree.masque) return undefined;
     const niveauTitre = this.titre(n);
     const style = this.style(entree, n.id), id = chaineCs(n.id), clics = this.h.clics(n.id), survols = this.h.survols(n.id);
-    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, ${this.miseEnForme(n, id)})` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${niveauTitre ? `, titre: ${niveauTitre}` : ''})`])];
+    const marques = aDesMarques(n) ? this.h.exact.partiesDe(n) : undefined;
+    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, ${this.miseEnForme(n, id)})` : marques ? `Dessin.Marque(${nu}, ${this.h.texteDe(avecMarques(n))}, () => ${this.code(marques.get('accent')!)}, () => ${this.code(marques.get('code')!)}, ${niveauTitre})` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${niveauTitre ? `, titre: ${niveauTitre}` : ''})`])];
     const nu = this.style(entree);
     let code: string;
     switch (n.genre) {

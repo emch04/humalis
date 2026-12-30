@@ -28,8 +28,10 @@ export function baseDuSite(application: Application): string {
   const fenetres = cssInteractions(['humalis-fenetre confirmer(']);
   const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
   // « avec desactive », « avec enfonce » : l'allure que le site leur donne.
-  const defilement = cssEcran([vues.includes('humalis-tableau-conteneur') ? 'humalis-tableau-conteneur' : '', vues.includes('"nom":"defilement"') ? 'humalis-defilement-interne' : '', vues.includes('"desactive":') ? "'disabled'" : '']) + cssElements([vues.includes('"enfonce":') ? 'aria-pressed="' : '']);
-  return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
+  const defilement = cssEcran([vues.includes('"accent":true') ? 'humalis-accent' : '', vues.includes('"code":true') ? 'humalis-code-ligne' : '', vues.includes('"humalis-liste"') ? 'humalis-liste' : '', vues.includes('humalis-sous-menu') ? 'humalis-sous-menu' : '', vues.includes('humalis-tableau-conteneur') ? 'humalis-tableau-conteneur' : '', vues.includes('"nom":"defilement"') ? 'humalis-defilement-interne' : '', vues.includes('"desactive":') ? "'disabled'" : '']) + cssElements([vues.includes('"enfonce":') ? 'aria-pressed="' : '']);
+  // « carrousel avec visibles 3 » : le site pose ce nombre sur l'élément lui-même.
+  const visibles = [...new Set([...vues.matchAll(/humalis-visibles-(\d+)/g)].map((m) => m[1]!))].map((n) => `.humalis-visibles-${n}{--humalis-visibles:${n}}`).join('\n');
+  return stylesDuSite(formulaires, blocs) + defilement + visibles + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
 /** Les images que le CSS nomme, prises dans les fichiers du projet (« utiliser dossier "./images" »). */

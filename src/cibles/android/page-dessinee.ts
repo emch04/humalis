@@ -3,6 +3,7 @@
  * Material. Comme sur Apple et Windows, le style de chaque élément vient de commun/css-exact.ts. Les conditions, les boucles et les
  * calculs s'écrivent comme dans une page ordinaire (page.ts).
  */
+import { aDesMarques, avecMarques } from '../commun/textes-marques.js';
 import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
@@ -338,7 +339,10 @@ export class EcrivainDessin {
     }
     const parties = n.miseEnForme ? this.h.exact.partiesDe(n) : undefined;
     if (n.miseEnForme) e.ligne(`RicheDessine(${style}) { ${parties ? 'TexteMisEnFormeDessine' : 'TexteMisEnFormeHumalis'}(${[this.h.texteDe(n), ...(parties ? PARTIES_DU_CODE.map((cle) => this.code(parties.get(`mef-${cle}`)!)) : [])].join(', ')}) }`);
-    else e.ligne(`TexteDessine(${style}, ${this.h.texteDe(n)})`);
+    else {
+      const marques = aDesMarques(n) ? this.h.exact.partiesDe(n) : undefined;
+      e.ligne(marques ? `TexteDessine(${style}, ${this.h.texteDe(avecMarques(n))}, accent = ${this.code(marques.get('accent')!)}, code = ${this.code(marques.get('code')!)})` : `TexteDessine(${style}, ${this.h.texteDe(n)})`);
+    }
   }
 
   private element(e: EcrivainKotlin, n: Element): void {

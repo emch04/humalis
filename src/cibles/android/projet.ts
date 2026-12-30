@@ -1,4 +1,4 @@
-import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { enBoitesDuSite } from '../commun/tableaux-dessines.js';
 import { IMPRESSION_KT, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_KT } from '../commun/tableau-de-donnees-dessine.js';
 import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
@@ -1244,7 +1244,7 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
 
 function produireProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const { application: sansOnglets, onglets: textesDesOnglets } = separerOngletsLus(recue);
-  const complete = tableauxDessines(sansCalculsFragiles(sansOnglets));
+  const complete = enBoitesDuSite(sansCalculsFragiles(sansOnglets), 'android');
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);

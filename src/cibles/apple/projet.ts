@@ -9,7 +9,7 @@ import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
-import { tableauxDessines } from '../commun/tableaux-dessines.js';
+import { enBoitesDuSite } from '../commun/tableaux-dessines.js';
 import { IMPRESSION_SWIFT, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_SWIFT } from '../commun/tableau-de-donnees-dessine.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
@@ -1527,7 +1527,7 @@ export function genererProjetApple(complete: Application, options: OptionsApple)
 
 function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   // L'espace fine disparaît presque dans les polices d'Apple (moins d'un point en gras) : « Quel projet? ».
-  const application = avecRefusDits(tableauxDessines(sansCalculsFragiles(sansEspaceFine(complete))));
+  const application = avecRefusDits(enBoitesDuSite(sansCalculsFragiles(sansEspaceFine(complete)), 'apple'));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;

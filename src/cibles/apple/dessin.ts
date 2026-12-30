@@ -1742,7 +1742,8 @@ struct LayoutBoiteHumalis: Layout {
             // Rétrécie à son contenu, comme un navigateur, dans la place qui reste : arrondie au point supérieur, le texte ne se coupe pas.
             if tw == nil {
                 let reste = max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3])
-                if mesure.width > reste { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
+                // Un texte qui ne va pas à la ligne ne descend pas sous sa largeur : il dépasse, il ne disparaît pas.
+                if mesure.width > reste, t.nw != true { mesure = sub[i].sizeThatFits(ProposedViewSize(width: reste, height: th)) }
                 let bornee = max(borne(mesure.width, nil, t.lM, bw), miniL ?? 0)
                 if bornee != mesure.width { mesure = sub[i].sizeThatFits(ProposedViewSize(width: bornee, height: th)) }
             }
@@ -3201,6 +3202,43 @@ struct TexteCalculeHumalis: View {
     let s: StyleHumalis
     init(_ texte: String, _ s: StyleHumalis) { self.texte = texte; self.s = s }
     var body: some View { Text(verbatim: texte).modifier(StyleTexteHumalis(s, mots: texte)) }
+}
+/** « accent » et « code » : les mots entourés de leurs signes (U+E010, U+E011, U+E012) prennent le style de leur <span> ou de leur <code>. */
+struct TexteMarqueHumalis: View {
+    let texte: String
+    let s: StyleHumalis
+    let accent: StyleHumalis?
+    let code: StyleHumalis?
+    @Environment(\.echelleHumalis) private var echelle
+    @Environment(\.dynamicTypeSize) private var reglage
+    init(_ texte: String, _ s: StyleHumalis, accent: StyleHumalis?, code: StyleHumalis?) { self.texte = texte; self.s = s; self.accent = accent; self.code = code }
+    var body: some View {
+        let z = echelle * reglage.lettresHumalis
+        var ecrit = AttributedString(), nu = "", mot = "", sien: StyleHumalis?
+        func poser() {
+            guard !mot.isEmpty else { return }
+            nu += mot
+            var a = AttributedString(mot)
+            if let sien {
+                let police = policeHumalis(sien, (sien.t ?? 16) * z)
+                a.font = sien.it == true ? police.italic() : police
+                a.foregroundColor = (sien.c ?? [0, 0, 0, 1]).couleurHumalis
+                if let fond = sien.fo?.first?.c, fond[3] > 0 { a.backgroundColor = fond.couleurHumalis }
+                if sien.td == "u" { a.underlineStyle = .single }
+            }
+            ecrit += a; mot = ""
+        }
+        for c in texte {
+            switch c {
+            case "\u{E010}": poser(); sien = accent
+            case "\u{E011}": poser(); sien = code
+            case "\u{E012}": poser(); sien = nil
+            default: mot.append(c)
+            }
+        }
+        poser()
+        return Text(ecrit).modifier(StyleTexteHumalis(s, mots: nu)).accessibilityLabel(Text(verbatim: nu))
+    }
 }
 /** « text-transform: capitalize » : la première lettre de chaque mot, sans toucher aux autres. */
 func motsEnCapitaleHumalis(_ texte: String) -> String {
