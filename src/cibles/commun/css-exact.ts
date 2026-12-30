@@ -139,6 +139,7 @@ export interface StyleJ {
   uo?: number;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
+  /** Android, Windows : le style d'un <option> de la liste ouverte, et celui du choix coché (« option:checked »). */ choixListe?: StyleJ; choixCoche?: StyleJ;
   /** « accent-color » : la couleur d'une case cochée, ou de l'action vers la droite d'une ligne qui glisse. */
   aa?: CouleurJ;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
@@ -3381,6 +3382,14 @@ export class CssExact {
       // « background: transparent » sur la valeur : la barre n'est que sa piste, sa couleur ne vient pas du texte.
       else if (this.declarationsDe(b, rang, 'valeur').some(([p, v]) => /^background(-color)?$/.test(p) && /^(transparent|none)$/.test(v))) r.style.pv = [0, 0, 0, 0];
     }
+    // La liste ouverte : ses <option>. Sur Mac et iPhone, le navigateur garde le menu du système, et l'application aussi.
+    if (b.tag === 'select' && !apple) {
+      let options = this.optionsDe.get(b);
+      if (!options) this.optionsDe.set(b, (options = [[], [COCHE]].map((c): Boite => ({ champDe: b.champDe ?? n, tag: 'option', classes: new Set(c), parent: b, enfants: [], branches: [] }))));
+      const lus = options.map((o) => { const d = this.declarationsDe(o, DEDANS); return d.length ? this.appliquer(d, r.herite, dessin, 'block').style : undefined; });
+      if (lus[0]) r.style.choixListe = lus[0];
+      if (lus[1] && this.declarationsDe(options[1]!, DEDANS) !== this.declarationsDe(options[0]!, DEDANS)) r.style.choixCoche = lus[1];
+    }
     // Une liste sans son allure du système (« appearance: none ») : le site dessine sa flèche lui-même.
     if (b.tag === 'select' && this.declarationsDe(b, rang).some(([p, v]) => /appearance$/.test(p) && v === 'none')) r.style.an = true;
     if (b.tag === 'textarea' && this.declarationsDe(b, rang).filter(([p]) => p === 'field-sizing').at(-1)?.[1] === 'content') r.style.au = true;
@@ -3394,6 +3403,8 @@ export class CssExact {
     if (b.tag === 'button' && r.style.d !== 'none') r.style.ins = true;
     return r;
   }
+
+  private readonly optionsDe = new WeakMap<Boite, Boite[]>();
 
   /** Le style que donnent ces déclarations sous ce parent : gardé et partagé. Personne ne change ce style : « calculer » en fait une copie quand la balise y ajoute quelque chose. */
   private appliquer(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, defaut: string): { style: StyleJ; herite: Herite } {

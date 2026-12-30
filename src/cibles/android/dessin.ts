@@ -1428,6 +1428,12 @@ fun InterrupteurBoutonDessine(style: StyleDessine, mis: Boolean, nom: String, ac
 fun EtiquetteDessinee(style: StyleDessine, cochee: Boolean, changer: (Boolean) -> Unit, interrupteur: Boolean, actif: Boolean, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
     BoiteDessinee(style, modifier.toggleable(cochee, remember { MutableInteractionSource() }, null, enabled = actif, role = if (interrupteur) Role.Switch else Role.Checkbox, onValueChange = changer), contenu = contenu)
 
+/** Le style de « option », puis de « option:checked », que le CSS donne à cette liste. */
+private fun StyleDessine.choixDeListe(): Pair<StyleDessine?, StyleDessine?> {
+    fun lu(cle: String): StyleDessine? = j.optJSONObject(cle)?.let { StyleDessine.lire(it.toString()) }
+    return Pair(lu("choixListe"), lu("choixCoche"))
+}
+
 /** Une liste déroulante, nue dans la boîte que le CSS lui donne : la valeur choisie (ou l'indice), puis la flèche. */
 @Composable
 fun ListeDessinee(style: StyleDessine, valeur: String, choix: List<Pair<String, String>>, changer: (String) -> Unit, nom: String, indice: String, actif: Boolean = true, modifier: Modifier = Modifier) {
@@ -1443,7 +1449,16 @@ fun ListeDessinee(style: StyleDessine, valeur: String, choix: List<Pair<String, 
             drawLine(style.encre, Offset(0f, m - l / 4), Offset(l / 2, m + l / 4), (1.5 * x.z).toFloat(), StrokeCap.Round)
             drawLine(style.encre, Offset(l / 2, m + l / 4), Offset(l, m - l / 4), (1.5 * x.z).toFloat(), StrokeCap.Round)
         })
-        MenuDessine(ouverte, { ouverte = false }, ici) { ecrire -> for ((v, t) in choix) DropdownMenuItem({ ecrire(style, t) }, { ouverte = false; changer(v) }, if (v == valeur) Modifier.background(style.fonds.firstNotNullOfOrNull { it.c } ?: Color.Transparent) else Modifier) }
+        // Le CSS de « option » et de « option:checked » ; sans lui, l'écriture de la liste sur le fond des questions.
+        val (sien, coche) = remember(style) { style.choixDeListe() }
+        fun fondDe(s: StyleDessine?) = s?.fonds?.firstNotNullOfOrNull { it.c }
+        MenuDessine(ouverte, { ouverte = false }, ici, sien?.let { fondDe(it) ?: fondDe(style)?.takeIf { c -> c.alpha == 1f } }) { ecrire ->
+            for ((v, t) in choix) {
+                val choisi = v == valeur
+                val s = (if (choisi) coche else null) ?: sien ?: style
+                DropdownMenuItem({ ecrire(s, t) }, { ouverte = false; changer(v) }, Modifier.background((if (choisi || sien != null) fondDe(s) else null) ?: Color.Transparent).semantics { selected = choisi })
+            }
+        }
     }
 }
 
@@ -1456,10 +1471,10 @@ fun OptionsDessinees(ouvert: Boolean, fermer: () -> Unit, options: List<ActionHu
  * questions du projet, au moins la largeur de son élément (« ici »), et ne dépasse jamais l'écran : une longue liste défile dedans.
  */
 @Composable
-private fun MenuDessine(ouvert: Boolean, fermer: () -> Unit, ici: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero, choix: @Composable (ecrire: @Composable (StyleDessine?, String) -> Unit) -> Unit) = NatifDessine(NoeudNatif.Nature.LARGE, 0.0, 0.0, sousElement) {
+private fun MenuDessine(ouvert: Boolean, fermer: () -> Unit, ici: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero, fondDuCss: Color? = null, choix: @Composable (ecrire: @Composable (StyleDessine?, String) -> Unit) -> Unit) = NatifDessine(NoeudNatif.Nature.LARGE, 0.0, 0.0, sousElement) {
     val x = LocalContexteDessin.current
     val boite = StylesDessines.systeme("question")
-    val fond = boite.fonds.firstNotNullOfOrNull { it.c } ?: MaterialTheme.colorScheme.surface
+    val fond = fondDuCss ?: boite.fonds.firstNotNullOfOrNull { it.c } ?: MaterialTheme.colorScheme.surface
     val trait = boite.bordsC.firstOrNull { it.alpha > 0f }
     val d = LocalDensity.current
     // La plus grande des deux places, sous l'élément ou au-dessus, sans les barres du système ni la marge que garde Android.

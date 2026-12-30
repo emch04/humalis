@@ -96,6 +96,8 @@ public sealed partial class StyleDessine
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
     public string? Famille, Casse;
+    /// <summary>Les lignes de la liste ouverte : « option » et « option:checked ».</summary>
+    public StyleDessine? ChoixListe, ChoixCoche;
     public Color Encre = Colors.Black;
     public bool UneLigne, Points, Italique, Tabulaire, Gardes;
     /// <summary>Un mot trop long se coupe : « a », n'importe où ; « m », sans changer la plus petite largeur.</summary>
@@ -146,6 +148,8 @@ public sealed partial class StyleDessine
         Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));
         Curseur = T("cu"); Copiable = B("se");
         if (j.TryGetProperty("oj", out var oj)) Visee = (oj[0].GetDouble(), oj[1].GetDouble());
+        if (j.TryGetProperty("choixListe", out var option)) ChoixListe = Lire(option.GetRawText());
+        if (j.TryGetProperty("choixCoche", out var coche)) ChoixCoche = Lire(coche.GetRawText());
         Mots = T("ct");
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Gardes = B("eg"); Coupure = T("cm");
     }
@@ -1036,8 +1040,15 @@ public static class Dessin
             if (champ.Template.FindName("PART_Popup", champ) is not Popup menu) return;
             menu.PlacementTarget = boite;
             menu.VerticalOffset = 4;
-            if (menu.Child is FrameworkElement dedans) dedans.MinWidth = boite.ActualWidth;
+            if (menu.Child is not Border dedans) return;
+            dedans.MinWidth = boite.ActualWidth;
+            // Le fond de « option », sinon celui de la liste ; sans ce CSS, celui des questions, sur lequel son texte se lit.
+            var s = Effet.SansSuivre(style);
+            var question = Effet.SansSuivre(() => Systeme?.Invoke("question"));
+            var fond = s.ChoixListe is { } option ? FondUni(option) ?? (FondUni(s) is { A: 255 } sien ? sien : null) : null;
+            if ((fond ?? (question is null ? null : FondUni(question))) is { } c) dedans.Background = StyleDessine.Geler(new SolidColorBrush(c));
         };
+        new Effet(() => champ.ItemContainerStyle = style() is { } s && (s.ChoixListe ?? s.ChoixCoche) is not null ? StyleDesChoix(s, ContexteSuivi.Z * EchelleTexteSuivie) : null);
         boite.SizeChanged += (_, _) =>
         {
             if (!champ.IsDescendantOf(boite)) return;
@@ -1045,6 +1056,41 @@ public static class Dessin
             champ.FocusVisualStyle = CadreDuClavier(new Thickness(-p.X, -p.Y, p.X + champ.ActualWidth - boite.ActualWidth, p.Y + champ.ActualHeight - boite.ActualHeight), (style().Coins is { Length: > 0 } coins ? coins[0] : 0) * ContexteSuivi.Z, champ.Foreground);
         };
         return boite;
+    }
+
+    private static Color? FondUni(StyleDessine s) { foreach (var f in s.Fonds) if (f.C is { } c) return c; return null; }
+
+    /// <summary>Les lignes d'une liste ouverte : « option », sous la souris la couleur du système, et « option:checked » pour le choix en cours.</summary>
+    private static Style StyleDesChoix(StyleDessine liste, double echelle)
+    {
+        var ligne = new FrameworkElementFactory(typeof(Border));
+        ligne.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        ligne.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        ligne.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        var modele = new Style(typeof(ComboBoxItem));
+        IEnumerable<Setter> Ecriture(StyleDessine s)
+        {
+            if (FondUni(s) is { } fond) yield return new Setter(Control.BackgroundProperty, StyleDessine.Geler(new SolidColorBrush(fond)));
+            yield return new Setter(Control.ForegroundProperty, s.Pinceau);
+            yield return new Setter(Control.FontFamilyProperty, s.Police.FontFamily);
+            yield return new Setter(Control.FontWeightProperty, s.Police.Weight);
+            yield return new Setter(Control.FontStyleProperty, s.Police.Style);
+            yield return new Setter(Control.FontSizeProperty, Math.Max(1, s.Taille * echelle));
+        }
+        modele.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ComboBoxItem)) { VisualTree = ligne }));
+        modele.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 6, 8, 6)));
+        foreach (var r in Ecriture(liste.ChoixListe ?? liste)) if (liste.ChoixListe is not null || r.Property != Control.BackgroundProperty) modele.Setters.Add(r);
+        var survol = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
+        survol.Setters.Add(new Setter(Control.BackgroundProperty, SystemColors.HighlightBrush));
+        survol.Setters.Add(new Setter(Control.ForegroundProperty, SystemColors.HighlightTextBrush));
+        modele.Triggers.Add(survol);
+        if (liste.ChoixCoche is { } coche)
+        {
+            var choisi = new Trigger { Property = Selector.IsSelectedProperty, Value = true };
+            foreach (var r in Ecriture(coche)) choisi.Setters.Add(r);
+            modele.Triggers.Add(choisi);
+        }
+        return modele;
     }
 
     private static Style CadreDuClavier(Thickness autour, double rayon, Brush trait)
