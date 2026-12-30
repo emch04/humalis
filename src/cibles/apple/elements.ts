@@ -851,14 +851,8 @@ struct ImageHumalis: View {
                 let corps = String(adresse[adresse.index(after: virgule)...])
                 lues = adresse[..<virgule].lowercased().hasSuffix(";base64") ? Data(base64Encoded: corps.removingPercentEncoding ?? corps, options: .ignoreUnknownCharacters) : (corps.removingPercentEncoding ?? corps).data(using: .utf8)
             }
-            else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) {
-                // Une image du serveur du projet part avec la session : une photo réservée à son compte s'affiche.
-                var demande = URLRequest(url: url)
-                if adresse.hasPrefix("/"), let jeton = Coffre.lire("humalis.jeton").flatMap({ String(data: $0, encoding: .utf8) }) {
-                    demande.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
-                    demande.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
-                }
-                lues = try? await ReponseBorneeHumalis.lire(demande).0
+            else {
+                lues = await chargerImageDistanteHumalis(adresse)
             }
             if let lues, let image = await DessinSvgHumalis.lire(lues) { chargee = image } else { echec = true }
         }
@@ -897,6 +891,73 @@ struct ImageHumalis: View {
         }
     }
 }
+
+/** Vrai uniquement pour l'origine exacte du serveur du projet (schéma https ou local, hôte, port normalisé et chemin de base, sans identifiants). */
+func memeServeurPourJetonHumalis(_ cible: URL, _ serveur: String) -> Bool {
+    guard let s = URL(string: serveur.trimmingCharacters(in: .whitespacesAndNewlines)),
+          cible.user == nil, cible.password == nil, s.user == nil, s.password == nil,
+          let schema = cible.scheme?.lowercased(), let schemaServeur = s.scheme?.lowercased(), schema == schemaServeur,
+          let hote = cible.host?.lowercased(), let hoteServeur = s.host?.lowercased(), hote == hoteServeur else { return false }
+    let local = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(hote)
+    guard schema == "https" || (schema == "http" && local) else { return false }
+    func portDe(_ u: URL, _ sch: String) -> Int { u.port ?? (sch == "https" ? 443 : sch == "http" ? 80 : -1) }
+    let port = portDe(cible, schema)
+    guard port > 0, port == portDe(s, schemaServeur) else { return false }
+    var base = s.path
+    while base.count > 1 && base.hasSuffix("/") { base.removeLast() }
+    if base.isEmpty || base == "/" { return true }
+    let chemin = cible.path
+    return chemin == base || chemin.hasPrefix(base + "/")
+}
+
+private final class SansRedirectionImageHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let session = URLSession(configuration: .ephemeral, delegate: SansRedirectionImageHumalis(), delegateQueue: nil)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/** Charge une image HTTP(S) en revérifiant l'origine du jeton Bearer à chaque redirection (5 sauts au plus). */
+func chargerImageDistanteHumalis(_ adresse: String) async -> Data? {
+    let propre = adresse.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !propre.isEmpty else { return nil }
+    let jeton = Coffre.lire("humalis.jeton").flatMap({ String(data: $0, encoding: .utf8) })
+    func lireDepuis(_ depart: String) async -> Data? {
+        guard var courante = URL(string: depart) else { return nil }
+        for _ in 0...5 {
+            guard let schema = courante.scheme?.lowercased(), schema == "https" || schema == "http" else { return nil }
+            var demande = URLRequest(url: courante)
+            demande.httpShouldHandleCookies = false
+            if let jeton, !jeton.isEmpty, memeServeurPourJetonHumalis(courante, Configuration.serveur) {
+                demande.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+                demande.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
+            }
+            guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(demande, SansRedirectionImageHumalis.session, octetsMax: 16_777_216),
+                  let http = reponse as? HTTPURLResponse else { return nil }
+            if [301, 302, 303, 307, 308].contains(http.statusCode) {
+                guard let lieu = http.value(forHTTPHeaderField: "Location")?.trimmingCharacters(in: .whitespacesAndNewlines), !lieu.isEmpty,
+                      let suivante = URL(string: lieu, relativeTo: courante)?.absoluteURL,
+                      let schSuivant = suivante.scheme?.lowercased(),
+                      schSuivant == "https" || (schSuivant == "http" && schema == "http") else { return nil }
+                courante = suivante
+                continue
+            }
+            guard (200..<300).contains(http.statusCode) else { return nil }
+            return donnees
+        }
+        return nil
+    }
+    if propre.hasPrefix("//") { return await lireDepuis("https:" + propre) }
+    if propre.hasPrefix("/") {
+        let baseServeur = String(Configuration.serveur.reversed().drop(while: { $0 == "/" }).reversed())
+        let baseSite = String(Configuration.adresseDuSite.reversed().drop(while: { $0 == "/" }).reversed())
+        if !baseServeur.isEmpty, let lues = await lireDepuis(baseServeur + propre) { return lues }
+        if !baseSite.isEmpty, baseSite != baseServeur { return await lireDepuis(baseSite + propre) }
+        return nil
+    }
+    return await lireDepuis(propre)
+}
+// FIN_CHARGEMENT_IMAGE_HUMALIS
 `;
 
 const FICHIERS = String.raw`// Produit par Humalis : le choix d'un fichier.

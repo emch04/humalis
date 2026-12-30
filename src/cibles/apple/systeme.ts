@@ -1091,15 +1091,23 @@ ${REPONSES_SWIFT}
  */
 private class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private static let anodins: Set<String> = ["accept", "accept-language", "accept-encoding", "content-type", "user-agent"]
+    private static func portEffectif(_ url: URL) -> Int {
+        if let p = url.port { return p }
+        switch url.scheme?.lowercased() {
+        case "https": return 443
+        case "http": return 80
+        default: return -1
+        }
+    }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         guard let depart = task.originalRequest, (depart.httpMethod ?? "GET") == "GET", let de = depart.url, let vers = request.url,
               let hote = vers.host?.lowercased(), vers.user == nil, vers.password == nil else { return completionHandler(nil) }
         let memeHote = hote == de.host?.lowercased()
-        let memeOrigine = memeHote && vers.scheme == de.scheme && vers.port == de.port
+        let memeOrigine = memeHote && vers.scheme?.lowercased() == de.scheme?.lowercased() && Self.portEffectif(vers) == Self.portEffectif(de)
         let https = vers.scheme?.lowercased() == "https"
         let secret = (depart.allHTTPHeaderFields ?? [:]).keys.contains { !Self.anodins.contains($0.lowercased()) }
-        completionHandler(memeOrigine || (https && (memeHote || !secret)) ? request : nil)
+        completionHandler(memeOrigine || (https && !secret) ? request : nil)
     }
 }
 
