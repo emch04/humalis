@@ -969,10 +969,12 @@ private fun declsCssSvgDyn(texte: String): List<Pair<String, String>> =
         }
     }
 
-/** Un dessin venu de l'extérieur : au-delà, ce n'est plus une image, et le lire remplirait la mémoire ou la pile de l'application. */
+/** Un dessin venu de l'extérieur : au-delà, ce n'est plus une image, et le lire remplirait la mémoire, le temps ou la pile de l'application. */
 private const val SVG_LETTRES = 2_000_000
 private const val SVG_ELEMENTS = 20_000
 private const val SVG_PROFONDEUR = 200
+private const val SVG_SELECTEURS = 2_000
+private const val SVG_VERIFICATIONS_CSS = 4_000_000L
 
 internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
     if (texteSvg.length > SVG_LETTRES) return null
@@ -985,26 +987,65 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
     val corps = propre.substring(entete.range.last + 1).replace(Regex("</svg>\\s*$", RegexOption.IGNORE_CASE), "")
     val racine = NoeudSvgDyn("svg", attrsRacine)
     var courant = racine
-    val motifBalise = Regex("<style\\b([^>]*)>([\\s\\S]*?)</style>|<(/?)([\\w:-]+)((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>", RegexOption.IGNORE_CASE)
+    fun estNomBalise(c: Char): Boolean = c.isLetterOrDigit() || c == '_' || c == ':' || c == '-'
+    var pos = 0
     var elements = 0
     var profondeur = 0
-    for (m in motifBalise.findAll(corps)) {
+    while (pos < corps.length) {
+        val d = corps.indexOf('<', pos)
+        if (d < 0 || d + 1 >= corps.length) break
+        var p = d + 1
+        val fermante = corps[p] == '/'
+        if (fermante) p++
+        val debutNom = p
+        while (p < corps.length && estNomBalise(corps[p])) p++
+        if (p == debutNom) { pos = d + 1; continue }
+        val nomBrut = corps.substring(debutNom, p)
+        var q = p
+        var quote = '\u0000'
+        var finBalise = -1
+        while (q < corps.length) {
+            val ch = corps[q]
+            if (quote != '\u0000') {
+                if (ch == quote) quote = '\u0000'
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch
+            } else if (ch == '>') {
+                finBalise = q; break
+            } else if (ch == '<') {
+                break
+            }
+            q++
+        }
+        if (finBalise < 0) { pos = q.coerceAtLeast(d + 1); continue }
         if (++elements > SVG_ELEMENTS || profondeur > SVG_PROFONDEUR) return null
-        if (m.groups[2] != null) {
-            courant.enfants.add(NoeudSvgDyn("style", lireAttributsSvgDyn(m.groupValues[1]), courant, m.groupValues[2].replace("<!\\[CDATA\\[|\\]\\]>".toRegex(), "")))
+        val trancheAttrs = corps.substring(p, finBalise)
+        val autoFermante = !fermante && trancheAttrs.trimEnd().endsWith("/")
+        val texteAttrs = if (autoFermante) trancheAttrs.trimEnd().dropLast(1) else trancheAttrs
+        if (!fermante && nomBrut.equals("style", ignoreCase = true)) {
+            if (autoFermante) {
+                courant.enfants.add(NoeudSvgDyn("style", lireAttributsSvgDyn(texteAttrs), courant, ""))
+                pos = finBalise + 1
+                continue
+            }
+            val finStyle = corps.indexOf("</style>", finBalise + 1, ignoreCase = true)
+            if (finStyle < 0) { pos = finBalise + 1; continue }
+            courant.enfants.add(NoeudSvgDyn("style", lireAttributsSvgDyn(texteAttrs), courant, corps.substring(finBalise + 1, finStyle).replace(Regex("<!\\[CDATA\\[|\\]\\]>"), "")))
+            pos = finStyle + 8
             continue
         }
-        val brut = m.groupValues[4].lowercase(java.util.Locale.ROOT).removePrefix("svg:")
+        val brut = nomBrut.lowercase(java.util.Locale.ROOT).removePrefix("svg:")
         val tag = when (brut) { "lineargradient" -> "linearGradient"; "radialgradient" -> "radialGradient"; else -> brut }
-        if (m.groupValues[3] == "/") {
+        pos = finBalise + 1
+        if (fermante) {
             var n: NoeudSvgDyn? = courant
             while (n != null && n !== racine) { if (n.tag.equals(tag, ignoreCase = true)) { courant = n.parent ?: racine; break }; n = n.parent }
-            profondeur = generateSequence(courant) { it.parent }.count()
+            profondeur = generateSequence(courant) { it.parent }.count() - 1
             continue
         }
-        val noeud = NoeudSvgDyn(tag, lireAttributsSvgDyn(m.groupValues[5]), courant)
+        val noeud = NoeudSvgDyn(tag, lireAttributsSvgDyn(texteAttrs), courant)
         courant.enfants.add(noeud)
-        if (m.groupValues[6] != "/") { courant = noeud; profondeur++ }
+        if (!autoFermante) { courant = noeud; profondeur++ }
     }
 
     fun dim(cle: String): Double? {
@@ -1017,10 +1058,31 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
     if (vb != null && vb.size == 4 && vb[2] > 0.0 && vb[3] > 0.0) { bx = vb[0]; by = vb[1]; bw = vb[2]; bh = vb[3] }
     else { val l = dim("width"); val h = dim("height"); bx = 0.0; by = 0.0; bw = l ?: h ?: 24.0; bh = h ?: l ?: 24.0 }
 
-    // Règles CSS simples des <style> du SVG (balise, .classe, #id).
-    class RegleCss(val sel: String, val poids: Int, val decls: List<Pair<String, String>>)
+    // Règles CSS simples des <style> du SVG (balise, .classe, #id), lues une seule fois.
+    val motifSimpleCss = Regex("^([a-zA-Z][\\w-]*|\\*)?((?:[.#][\\w-]+)*)$")
+    val motifModCss = Regex("[.#][\\w-]+")
+    val motifBlancsCss = Regex("\\s+")
+    class PartieSelSvg(val tag: String, val id: String?, val classes: List<String>)
+    fun lirePartieSel(sel: String): PartieSelSvg? {
+        val m = motifSimpleCss.matchEntire(sel) ?: return null
+        val t = m.groupValues[1].let { if (it == "*") "" else it.lowercase(java.util.Locale.ROOT) }
+        var id: String? = null
+        val classes = ArrayList<String>()
+        for (mod in motifModCss.findAll(m.groupValues[2])) {
+            val v = mod.value
+            if (v[0] == '#') {
+                if (id != null && id != v.substring(1)) return null
+                id = v.substring(1)
+            } else classes.add(v.substring(1))
+        }
+        return PartieSelSvg(t, id, classes)
+    }
+    class RegleCss(val parties: List<PartieSelSvg>, val poids: Int, val decls: List<Pair<String, String>>)
     val regles = ArrayList<RegleCss>()
+    var totalSelecteurs = 0
+    var tropDeStyles = false
     fun lireStyles(n: NoeudSvgDyn) {
+        if (tropDeStyles) return
         if (n.tag == "style" && n.texte != null) {
             val css = n.texte.replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
             var idx = 0
@@ -1032,28 +1094,39 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
                 val dedans = css.substring(o + 1, (f - 1).coerceAtLeast(o + 1))
                 idx = f
                 if (!tete.startsWith("@")) {
+                    val morc = tete.split(',')
+                    totalSelecteurs += morc.size
+                    if (totalSelecteurs > SVG_SELECTEURS) { tropDeStyles = true; return }
                     val ds = declsCssSvgDyn(dedans)
-                    for (s in tete.split(',')) {
+                    for (s in morc) {
                         val st = s.trim()
-                        val poids = st.count { it == '#' } * 10000 + st.count { it == '.' } * 100 + (if (st.isNotEmpty() && st[0].isLetter()) 1 else 0)
-                        if (st.isNotEmpty()) regles.add(RegleCss(st, poids, ds))
+                        if (st.isEmpty()) continue
+                        val brutes = st.split(motifBlancsCss).filter { it.isNotEmpty() }
+                        val lues = brutes.map(::lirePartieSel)
+                        if (lues.isNotEmpty() && lues.all { it != null }) {
+                            val poids = st.count { it == '#' } * 10000 + st.count { it == '.' } * 100 + (if (st[0].isLetter()) 1 else 0)
+                            regles.add(RegleCss(lues.filterNotNull(), poids, ds))
+                        }
                     }
                 }
             }
         }
-        n.enfants.forEach(::lireStyles)
+        for (e in n.enfants) { lireStyles(e); if (tropDeStyles) return }
     }
     lireStyles(racine)
+    if (tropDeStyles || (elements + 1).toLong() * regles.size > SVG_VERIFICATIONS_CSS) return null
 
-    fun correspondSimple(sel: String, n: NoeudSvgDyn): Boolean {
-        val m = Regex("^([a-zA-Z][\\w-]*|\\*)?((?:[.#][\\w-]+)*)$").matchEntire(sel) ?: return false
-        val t = m.groupValues[1]
-        if (t.isNotEmpty() && t != "*" && !t.equals(n.tag, ignoreCase = true)) return false
-        val classes = (n.attrs["class"] ?: "").split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
-        for (mod in Regex("[.#][\\w-]+").findAll(m.groupValues[2])) {
-            val v = mod.value
-            if (v[0] == '#' && n.attrs["id"] != v.substring(1)) return false
-            if (v[0] == '.' && v.substring(1) !in classes) return false
+    val classesParNoeud = HashMap<NoeudSvgDyn, Set<String>>()
+    fun classesDe(n: NoeudSvgDyn): Set<String> = classesParNoeud.getOrPut(n) {
+        val brut = n.attrs["class"] ?: return@getOrPut emptySet()
+        brut.split(motifBlancsCss).filter { it.isNotEmpty() }.toSet()
+    }
+    fun correspondSimple(p: PartieSelSvg, n: NoeudSvgDyn): Boolean {
+        if (p.tag.isNotEmpty() && !p.tag.equals(n.tag, ignoreCase = true)) return false
+        if (p.id != null && n.attrs["id"] != p.id) return false
+        if (p.classes.isNotEmpty()) {
+            val cs = classesDe(n)
+            for (c in p.classes) if (c !in cs) return false
         }
         return true
     }
@@ -1067,8 +1140,8 @@ internal fun jsonDepuisSvgHumalis(texteSvg: String): String? {
         fun poser(k: String, v: String) { if (v == "inherit") { val h = parent?.get(k); if (h != null) s[k] = h else s.remove(k) } else s[k] = v }
         for ((k, v) in n.attrs) if (k.lowercase(java.util.Locale.ROOT) in presentation) poser(k.lowercase(java.util.Locale.ROOT), v)
         val applicables = regles.filter { r ->
-            val parts = r.sel.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            if (parts.isEmpty() || !correspondSimple(parts.last(), n)) false
+            val parts = r.parties
+            if (!correspondSimple(parts.last(), n)) false
             else if (parts.size == 1) true
             else {
                 var cur = n.parent

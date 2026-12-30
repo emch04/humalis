@@ -21,15 +21,16 @@ export function lireAttributs(source: string): Map<string, string> {
   return attrs;
 }
 
-/** Au-delà, un SVG n'est plus une image : le lire épuiserait la pile ou la mémoire. */
-const ELEMENTS_AU_PLUS = 50_000, PROFONDEUR_AU_PLUS = 200;
+/** Au-delà, un SVG n'est plus une image : le lire épuiserait la pile, le temps ou la mémoire. */
+const LETTRES_AU_PLUS = 5_000_000, ELEMENTS_AU_PLUS = 50_000, PROFONDEUR_AU_PLUS = 200, SELECTEURS_AU_PLUS = 2_000, VERIFICATIONS_CSS_AU_PLUS = 4_000_000;
 export class SvgIllisible extends Error {}
 
 /** Les éléments d'un morceau de SVG, en arbre, sous une racine donnée. */
 export function arbreSvg(contenu: string, racine: NoeudSvg): NoeudSvg {
+  if (contenu.length > LETTRES_AU_PLUS) throw new SvgIllisible('ce SVG dépasse 5 Mo');
   const propre = contenu.replace(/<!--[\s\S]*?-->/g, '').replace(/<\?[\s\S]*?\?>/g, '').replace(/<!DOCTYPE[^>]*>/gi, '');
   let courant = racine;
-  const balise = /<style\b([^>]*)>([\s\S]*?)<\/style>|<(\/?)([\w:-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
+  const balise = /<style\b([^>]*)>([\s\S]*?)<\/style>|<(\/?)([\w:-]+)((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/gi;
   let elements = 0, profondeur = 0;
   for (const m of propre.matchAll(balise)) {
     if (++elements > ELEMENTS_AU_PLUS) throw new SvgIllisible(`ce SVG a plus de ${ELEMENTS_AU_PLUS} éléments`);
@@ -114,7 +115,7 @@ function finDeBloc(texte: string, debut: number): number {
 /** Lit le CSS des <style> d'un SVG : règles, @keyframes, et les règles « prefers-reduced-motion: reduce » à part. */
 export function lireFeuilleSvg(textes: string[]): FeuilleSvg {
   const feuille: FeuilleSvg = { regles: [], images: new Map(), nonLus: new Set() };
-  let ordre = 0;
+  let ordre = 0, totalSelecteurs = 0;
   const lire = (css: string, reduit: boolean) => {
     let i = 0;
     while (i < css.length) {
@@ -149,7 +150,10 @@ export function lireFeuilleSvg(textes: string[]): FeuilleSvg {
       } else if (tete.startsWith('@')) {
         feuille.nonLus.add(tete.split(/\s/)[0]!);
       } else {
-        const selecteurs = tete.split(',').map(lireSelecteur);
+        const bruts = tete.split(',');
+        totalSelecteurs += bruts.length;
+        if (totalSelecteurs > SELECTEURS_AU_PLUS) throw new SvgIllisible(`ce SVG a plus de ${SELECTEURS_AU_PLUS} sélecteurs CSS`);
+        const selecteurs = bruts.map(lireSelecteur);
         for (const s of selecteurs) if (!s.lisible) feuille.nonLus.add(`sélecteur « ${tete.trim()} »`);
         feuille.regles.push({ selecteurs: selecteurs.filter((s) => s.lisible), decls: declarations(corps), ordre: ordre++, reduit });
       }
@@ -196,7 +200,11 @@ export type StyleSvg = Map<string, string>;
 export function stylesCalcules(racine: NoeudSvg, feuille: FeuilleSvg, reduit: boolean): Map<NoeudSvg, StyleSvg> {
   const sortie = new Map<NoeudSvg, StyleSvg>();
   const regles = feuille.regles.filter((r) => reduit || !r.reduit);
+  const parNoeud = regles.reduce((acc, r) => acc + r.selecteurs.length, 0);
+  let verifications = 0;
   const visiter = (n: NoeudSvg, parent: StyleSvg | undefined) => {
+    verifications += parNoeud;
+    if (verifications > VERIFICATIONS_CSS_AU_PLUS) throw new SvgIllisible('les règles CSS de ce SVG sont trop lourdes');
     const s: StyleSvg = new Map();
     if (parent) for (const [k, v] of parent) if (HERITEES.has(k)) s.set(k, v);
     const poser = (k: string, v: string) => { if (v === 'inherit') { const h = parent?.get(k); if (h !== undefined) s.set(k, h); else s.delete(k); } else s.set(k, v); };
