@@ -6,7 +6,11 @@ import type { IconeDessinee } from '../../icones-svg.js';
 import { BORDS_DE_PAGE_SWIFT } from '../commun/bords-de-page.js';
 import { SENS_DU_DEFILEMENT_SWIFT } from '../commun/sens-du-defilement.js';
 
-export const DESSIN_SWIFT = String.raw`// Produit par Humalis : le rendu au point près des pages « dessinee pour ».
+import { ANNEAU_SWIFT, FOCUS_SWIFT, ETAT_FOCUS, SUIVI_FOCUS } from './focus.js';
+import { HAUTEUR_SWIFT, SELECTION_SWIFT } from './saisie-css.js';
+import { RADIOS_SWIFT } from './radios.js';
+import { PASSAGE_SWIFT } from './transitions.js';
+export const dessinSwift = (css?: import('../commun/css-exact.js').CssExact) => String.raw`// Produit par Humalis : le rendu au point près des pages « dessinee pour ».
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -131,11 +135,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
+    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case pj, es, cl, tf, cb, oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -278,7 +282,7 @@ struct StyleHumalis: Codable, Hashable {
     var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
-    var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
+    ${css?.passages.size ? 'var pas: [String: [Double]]? { stockage.v.pas }\n    ' : ''}${css?.contours ? 'var anneau: [Double]? { stockage.v.anneau }\n    ' : ''}${css?.ornementsControles ? 'var ornementsDuControle: [StyleHumalis]? { stockage.v.ornementsDuControle }\n    ' : ''}${css?.selection ? 'var choisiFond: [Double]? { stockage.v.choisiFond }\n    var choisiTexte: [Double]? { stockage.v.choisiTexte }\n    ' : ''}${css?.redimensionnable ? 'var vertical: Bool? { stockage.v.vertical }\n    ' : ''}var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
     var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
     var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
@@ -739,7 +743,7 @@ extension View {
     /** Ce que la boîte parente doit savoir de cet élément. */
     func itemHumalis(_ s: StyleHumalis) -> some View {
         // « display: none » : l'élément ne reçoit ni le toucher ni VoiceOver (sa zone tactile de 44 points resterait sinon).
-        layoutValue(key: CleItemHumalis.self, value: s).zIndex(s.z ?? (s.fx == true || s.sk != nil ? 0.5 : 0))
+        ${css?.focusDistinct ? 'modifier(SuiviDuFocus()).' : ''}layoutValue(key: CleItemHumalis.self, value: s).zIndex(s.z ?? (s.fx == true || s.sk != nil ? 0.5 : 0))
             .allowsHitTesting(s.d != "none").accessibilityHidden(s.d == "none")
     }
 }
@@ -2474,9 +2478,19 @@ struct BoiteHumalis<Contenu: View>: View {
     @State private var visible: CGSize?
 
     /** Le contenu d'une zone qui défile : toute sa hauteur. */
-    private var deroule: some View {
+    ${css?.ornementsControles ? `@ViewBuilder private var orne: some View {
+        if let o = s.ornementsDuControle {
+            ornement(o[0])
+            contenu()
+            ornement(o[1])
+        } else { contenu() }
+    }
+    private func ornement(_ p: StyleHumalis) -> AnyView {
+        AnyView(BoiteHumalis<OrnementEcritHumalis?>(p) { if p.ct != nil { OrnementEcritHumalis(s: p) } }.itemHumalis(p))
+    }
+    ` : ''}private var deroule: some View {
         LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) {
-            contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
+            ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
         }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .coordinateSpace(.named("contenuHumalis"))
@@ -2503,14 +2517,14 @@ struct BoiteHumalis<Contenu: View>: View {
         } else if s.d == "rangee" {
             RangeeDessineeHumalis(s: s, x: x) { contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, nil) }
         } else {
-            LayoutBoiteHumalis(s: mesure, x: x) { contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, nil) }
+            LayoutBoiteHumalis(s: mesure, x: x) { ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, nil) }
         }
     }
 
     /** Le contenu d'une rangée qui défile : toute sa largeur. */
     private var rangee: some View {
         AuMoinsLaVueHumalis(largeur: visible?.width) {
-            LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+            LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false) }
         }
     }
 
@@ -2537,7 +2551,7 @@ struct BoiteHumalis<Contenu: View>: View {
             .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, stable: s.cs, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
             .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
             .background { if PlagesDessinees.imprimable { RepereDuPapierHumalis(s: s) } }
-            .modifier(VerreHumalis(sorte: s.lg, stable: s.vs, forme: forme))
+            .modifier(VerreHumalis(sorte: s.lg, stable: s.vs, forme: forme))${css?.contours ? ANNEAU_SWIFT : ''}
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
@@ -2768,7 +2782,7 @@ struct TailleAuDefilementHumalis<Contenu: View>: View {
  * « animation: arriver .4s » : l'élément passe d'une étape à la suivante, et SwiftUI anime tout ce qui change entre leurs styles, sa
  * largeur comprise. Jouée une fois : revenir sur la page ne la rejoue pas. « Réduire les animations » montre l'élément arrivé.
  */
-struct EtapesHumalis<Contenu: View>: View {
+${css?.passages.size ? PASSAGE_SWIFT : ''}struct EtapesHumalis<Contenu: View>: View {
     let s: StyleHumalis
     let contenu: (StyleHumalis) -> Contenu
     @State private var etape: Int?
@@ -3492,7 +3506,10 @@ private struct VoileHumalis: View {
     let fermer: (() -> Void)?
     var body: some View {
         // « ::backdrop » du site : rgb(0 0 0 / 0.45).
-        (style.map { $0.fo?.first?.c?.couleurHumalis ?? .clear } ?? Color.black.opacity(0.45)).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { fermer?() }.accessibilityHidden(true)
+        ${css?.voiles ? `GeometryReader { g in
+            if let style { DecorHumalis(s: style, x: ContexteDessin(z: 1, vue: g.size)) }
+            else { Color.black.opacity(0.45) }
+        }` : '(style.map { $0.fo?.first?.c?.couleurHumalis ?? .clear } ?? Color.black.opacity(0.45))'}.ignoresSafeArea().contentShape(Rectangle()).onTapGesture { fermer?() }.accessibilityHidden(true)
     }
 }
 
@@ -3506,7 +3523,7 @@ struct QuestionDessineeHumalis: View {
         GeometryReader { g in
             if let d = c.demande, let boite = st["question"] {
                 ZStack {
-                    VoileHumalis { c.repondre(false) }
+                    VoileHumalis${css?.voiles ? '(style: st["question-voile"])' : ''} { c.repondre(false) }
                     // Échap refuse, comme sur le site.
                     Button("") { c.repondre(false) }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
                     BoiteHumalis(boiteSeuleHumalis(boite)) {
@@ -3554,7 +3571,10 @@ struct PileMessagesDessineeHumalis: View {
                             if let avant = st["\(cle)-avant"] { BoiteHumalis(avant) { EmptyView() }.itemHumalis(avant) }
                             Text(verbatim: m.texte).modifier(StyleTexteHumalis(st["\(cle)-texte"] ?? .racine)).itemHumalis(st["\(cle)-texte"] ?? .racine)
                             if let action = m.action {
-                                Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(BoutonDessineHumalis()).modifier(StyleTexteHumalis(boite))
+                                ${css?.actionMessage ? String.raw`let styleAction = st["\(cle)-action"] ?? boite
+                                Button { Messages.commun.fermer(m.id); Task { await action.faire() } } label: {
+                                    BoiteHumalis(styleAction) { Text(verbatim: action.libelle).modifier(StyleTexteHumalis(styleAction)) }.modifier(CibleTactileHumalis())
+                                }.buttonStyle(BoutonDessineHumalis()).itemHumalis(styleAction)` : 'Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(BoutonDessineHumalis()).modifier(StyleTexteHumalis(boite))'}
                             }
                             Button { Messages.commun.fermer(m.id) } label: { BoiteHumalis(st["\(cle)-fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(st["\(cle)-fermer"] ?? .racine)) } }
                                 .buttonStyle(BoutonDessineHumalis()).modifier(CibleTactileHumalis()).itemHumalis(st["\(cle)-fermer"] ?? .racine)
@@ -3842,7 +3862,7 @@ private struct RepereEssaiHumalis: ViewModifier {
  * Une saisie d'une page dessinée : sans le cadre du système, dans la boîte que son CSS décrit.
  * « lignes » au-delà de 1 : une zone de texte qui garde la place de ses lignes, comme <textarea rows>.
  */
-struct SaisieDessineeHumalis: View {
+${css?.selection ? SELECTION_SWIFT : ''}struct SaisieDessineeHumalis: View {${css?.redimensionnable ? HAUTEUR_SWIFT : ''}
     let s: StyleHumalis
     @Binding var texte: String
     var indice: String? = nil
@@ -3876,7 +3896,7 @@ struct SaisieDessineeHumalis: View {
             // « field-sizing: content » : la zone a la hauteur de son texte, et défile au-delà de sa hauteur la plus grande.
             TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(1...lignesAuPlus)
         } else if lignes > 1 {
-            TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(lignes, reservesSpace: true)
+            TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(${css?.redimensionnable ? 's.vertical == true ? max(1, Int(hauteur / hauteurLigneHumalis(s, lettres))) : ' : ''}lignes, reservesSpace: true)
                 .modifier(ZoneDeCodeHumalis(actif: code, texte: $texte))
         } else {
             TextField("", text: $texte, prompt: invite).clavierHumalis(clavier)
@@ -3898,11 +3918,11 @@ struct SaisieDessineeHumalis: View {
         BoiteHumalis(s) {
             // Comme une saisie du navigateur : exactement ses lignes de « line-height », pas la hauteur du système.
             saisie
-                .modifier(NomDeSaisieHumalis(nom: nom))
+                .modifier(NomDeSaisieHumalis(nom: nom))${css?.selection ? '\n                .modifier(SelectionDuChamp(s: s, actif: actif))' : ''}
                 .textFieldStyle(.plain)
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
-                .frame(minHeight: hauteurLigneHumalis(s, lettres) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, lettres) * CGFloat(lignes))
+                ${css?.redimensionnable ? '.frame(minHeight: auContenu ? hauteurLigneHumalis(s, lettres) : hauteur, maxHeight: auContenu ? nil : hauteur)' : '.frame(minHeight: hauteurLigneHumalis(s, lettres) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, lettres) * CGFloat(lignes))'}
                 .padding(.trailing, secret ? placeDeLOeil : 0)
                 // Un champ prend toute sa boîte, une vingtaine de lettres quand rien ne dit sa largeur. À la taille de
                 // son texte, un mot de passe caché n'aurait aucune place : le système lui donne une largeur nulle.
@@ -3912,7 +3932,7 @@ struct SaisieDessineeHumalis: View {
         // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { actif = true })
+        .simultaneousGesture(TapGesture().onEnded { actif = true })${css?.redimensionnable ? '\n        .overlay(alignment: .bottomTrailing) { poignee }' : ''}
         #if os(macOS)
         .onAppear { if let premier, !premier.pris { premier.pris = true; DispatchQueue.main.async { actif = true } } }
         #endif
@@ -3940,18 +3960,18 @@ struct SaisieDessineeHumalis: View {
 }
 
 /** L'état d'un élément dont un style dépend : le pointeur est dessus, ou il a le focus. */
-struct EtatDeVueHumalis { var survol = false; var focus = false }
+${css?.focusDistinct ? FOCUS_SWIFT : ''}struct EtatDeVueHumalis { var survol = false; var focus = false${css?.focusDistinct ? '; var focusVisible = false; var focusDedans = false' : ''}${css?.appuis.size ? '; var appui = false; var appuiCss: Binding<Bool> = .constant(false)' : ''} }
 
 /** L'élément et ce qu'il contient, écrits d'après son état (« :hover », « :focus », « :focus-within »). */
 struct EtatVueHumalis<Contenu: View>: View {
     @ViewBuilder let contenu: (EtatDeVueHumalis) -> Contenu
-    @State private var survol = false
-    @FocusState private var focus: Bool
+    @State private var survol = false${css?.appuis.size ? '\n    @State private var appui = false' : ''}
+    @FocusState private var focus: Bool${css?.focusDistinct ? ETAT_FOCUS : ''}
     var body: some View {
-        contenu(EtatDeVueHumalis(survol: survol, focus: focus))
+        contenu(EtatDeVueHumalis(survol: survol, focus: ${css?.focusDistinct ? '!groupe && focus, focusVisible: !groupe && visible, focusDedans: focus || dedans' : 'focus'}${css?.appuis.size ? ', appui: appui, appuiCss: $appui' : ''}))
             .contentShape(Rectangle())
             .onHover { survol = $0 }
-            .focused($focus)
+            .focused($focus)${css?.focusDistinct ? SUIVI_FOCUS : ''}
     }
 }
 
@@ -3982,8 +4002,8 @@ struct LargeurVueHumalis<Contenu: View>: View {
 }
 
 /** Un bouton qui peut être bloqué : son CSS (« :disabled ») dit son allure, le système n'y ajoute rien. */
-struct BoutonDessineHumalis: ButtonStyle {
-    func makeBody(configuration: ButtonStyleConfiguration) -> some View { CorpsDeBoutonHumalis(configuration: configuration) }
+struct BoutonDessineHumalis: ButtonStyle {${css?.contours ? '\n    var contourCss = false' : ''}${css?.appuis.size ? '\n    var appuiCss: Binding<Bool>? = nil' : ''}
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { CorpsDeBoutonHumalis(${css?.contours ? 'contourCss: contourCss, ' : ''}${css?.appuis.size ? 'appuiCss: appuiCss, ' : ''}configuration: configuration) }
 }
 
 #if os(macOS)
@@ -4008,18 +4028,18 @@ struct BoutonQuiDepasseHumalis: PrimitiveButtonStyle {
 #endif
 
 /** L'anneau du clavier suit les coins, comme « :focus-visible » : rien après un clic, ni après une fenêtre qui se ferme. */
-private struct CorpsDeBoutonHumalis: View {
+private struct CorpsDeBoutonHumalis: View {${css?.contours ? '\n    var contourCss: Bool' : ''}${css?.appuis.size ? '\n    var appuiCss: Binding<Bool>?' : ''}
     let configuration: ButtonStyleConfiguration
     #if os(macOS)
     @Environment(\.isFocused) private var focus
     @State private var clavier = false
     var body: some View {
-        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
-            .overlay { if focus && clavier { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.accentColor, lineWidth: 2).padding(-2).allowsHitTesting(false) } }
+        configuration.label${css?.appuis.size ? '.opacity(configuration.isPressed && appuiCss == nil ? 0.75 : 1).onChange(of: configuration.isPressed) { _, presse in appuiCss?.wrappedValue = presse }.onDisappear { appuiCss?.wrappedValue = false }' : '.opacity(configuration.isPressed ? 0.75 : 1)'}
+            .overlay { if focus && clavier${css?.contours ? ' && !contourCss' : ''} { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.accentColor, lineWidth: 2).padding(-2).allowsHitTesting(false) } }
             .onChange(of: focus) { _, la in clavier = la && NSApp.currentEvent?.type == .keyDown }
     }
     #else
-    var body: some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) }
+    var body: some View { configuration.label${css?.appuis.size ? '.opacity(configuration.isPressed && appuiCss == nil ? 0.75 : 1).onChange(of: configuration.isPressed) { _, presse in appuiCss?.wrappedValue = presse }.onDisappear { appuiCss?.wrappedValue = false }' : '.opacity(configuration.isPressed ? 0.75 : 1)'} }
     #endif
 }
 
@@ -4191,7 +4211,7 @@ struct InterrupteurBoutonHumalis: View {
 }
 
 /** Une liste déroulante dessinée par son CSS : la valeur choisie, la flèche, puis le menu du système. */
-struct ListeDessineeHumalis: View {
+${css?.radios ? RADIOS_SWIFT : ''}struct ListeDessineeHumalis: View {
     let s: StyleHumalis
     let valeurs: [String]
     var etiquettes: [String]? = nil
@@ -4302,6 +4322,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     }
 }
 `;
+export const DESSIN_SWIFT = dessinSwift();
 
 /** Du JSON dans une chaîne brute de Swift. « "# » la fermerait et « \#( » s'exécuterait : le dièse s'écrit \u0023, que JSON relit. */
 export const jsonEnSwift = (json: string): string => `#"${json.replaceAll('#', '\\u0023')}"#`;

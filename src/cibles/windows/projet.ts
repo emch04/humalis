@@ -80,10 +80,10 @@ import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
-import { DESSIN_CS, tableDesIconesCs } from './bibliotheque/dessin.js';
+import { dessinCs, tableDesIconesCs } from './bibliotheque/dessin.js';
 import { PEINDRE_DESSIN_CS } from './bibliotheque/peindre-dessin.js';
 import { LICENCE_LIBWEBP, WEBP_CS } from './bibliotheque/webp.js';
-import { PLACER_DESSIN_CS } from './bibliotheque/placer-dessin.js';
+import { placerDessinCs } from './bibliotheque/placer-dessin.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
@@ -848,10 +848,10 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
       fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact, recues).generer(app));
     }
     partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.classe, `Composants/${d.classe}.cs`])));
-    fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
+    fichiers.set('Humalis/PlacerDessin.cs', placerDessinCs(css.passages.size > 0));
     fichiers.set('Humalis/Impression.cs', IMPRESSION_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
-    fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
+    fichiers.set('Humalis/Dessin.cs', dessinCs(css) + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
     const systeme = systemeDessine(application, css);
     if (css.table.length > SEUIL_DES_STYLES) stylesParNumero = css;
     const table = stylesParNumero ? TABLE_DES_STYLES_CS.trimEnd() : `public static class StylesDessines\n{\n${[...css.table.map(({ nom, json }) => `    public static readonly StyleDessine ${nom} = StyleDessine.Lire(${chaineCs(json)});`), ...css.choixNommes.map(({ nom, themes }) => `    public static StyleDessine ${nom} => Dessin.choixHumalis(${themes.map((t) => `new[] { ${t.debuts.join(', ')} }, new[] { ${t.styles.join(', ')} }`).join(', ')});`)].join('\n')}\n}`;

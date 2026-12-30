@@ -57,7 +57,7 @@ describe('le CSS', () => {
       const exact = new CssExact([{ css: `${DEHORS}.x{opacity:.9}.x:hover{color:red}.x:focus-visible{color:blue}${regles}@container equipe (max-width:760px){.x{opacity:.5}}` }], new Set());
       return (exact.resoudre([dehors], { largeur: 1000, hauteur: 800 }).de(vise)!.selon?.si ?? []).map((t) => conditionDEtat(t)?.replace(/\d+/, '') ?? (t as unknown as { gauche: { nom: string } }).gauche.nom);
     };
-    expect(lus('un').sort()).toEqual(['etat.focus', 'etat.survol', 'largeur.auPlus(760)', 'un']);
+    expect(lus('un').sort()).toEqual(['etat.focusVisible', 'etat.survol', 'largeur.auPlus(760)', 'un']);
     expect(lus('un', 'deux').sort()).toEqual(['deux', 'etat.survol', 'largeur.auPlus(760)', 'un']);
     expect(lus('un', 'deux', 'trois').sort()).toEqual(['deux', 'largeur.auPlus(760)', 'trois', 'un']);
     expect(lus('un', 'deux', 'trois', 'quatre').sort()).toEqual(['deux', 'quatre', 'trois', 'un']);

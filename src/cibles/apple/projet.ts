@@ -97,7 +97,7 @@ import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { valeursLuesDehors } from '../commun/valeurs-dehors.js';
 import { BARRE_ONGLETS_SWIFT, ICONES_ONGLETS_SWIFT, ongletsCompactsSwift, type OngletApple } from './barre-onglets.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
-import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
+import { dessinSwift, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
 import { FILTRE_MAX, LIEN_DE_NOTIFICATION_SWIFT, pagesDeConnexion, routeDeLAdresseSwift } from '../commun/lien-de-notification.js';
@@ -1777,7 +1777,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
   if (cssExact || application.iconesDessinees?.length) {
     const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : '@MainActor enum StylesSysteme {\n    static let actifs = false\n    static let table: [String: StyleHumalis] = [:]\n}\n';
     ecrire('Humalis/Impression.swift', IMPRESSION_SWIFT);
-    ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
+    ecrire('Humalis/Dessin.swift', dessinSwift(cssExact) + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
   }
   const stylesParNumero = cssExact !== undefined && cssExact.table.length > SEUIL_DES_STYLES;
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");

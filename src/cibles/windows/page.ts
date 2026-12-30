@@ -652,6 +652,7 @@ export class GenerateurBloc implements HoteActions {
       actionDuLien: (n) => this.appelMethodes(this.clics.get(n.id), this.allerDuLien(n)),
       image: (n) => this.image(n),
       sourceMedia: (v) => this.sourceMedia(v),
+      invalide: n => '(' + testsDuChamp(`${(this.portee.champs.get(n.id) as ChampPage).signal}.Lire()`, n.saisie).join(' || ') + ')',
       saisie: (n, formulaire) => this.champ(n, formulaire).replace(/\)$/, ', nu: true)'),
       visible: (id) => this.visibles.has(id),
       libelleEnfonce: () => message('enfoncé'), message,

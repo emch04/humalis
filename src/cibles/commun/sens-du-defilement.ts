@@ -23,7 +23,7 @@ struct SensDuDefilementHumalis: Equatable {
 }
 `;
 
-export const SENS_DU_DEFILEMENT_KT = String.raw`
+export const sensDuDefilementKt = (passages = false) => String.raw`
 /** Le dernier sens du défilement d'une page : 0 rien encore, 1 elle descend, 2 elle remonte ou elle est en haut. */
 class SensDuDefilement {
     var sens = 0
@@ -46,9 +46,9 @@ class SensDuDefilement {
 }
 
 /** Entre deux styles : chaque nombre à cette part du chemin ; ce qui n'a pas de milieu (un mot, une taille absente) prend l'arrivée. */
-internal fun entreStyles(de: org.json.JSONObject, vers: org.json.JSONObject, part: Double): org.json.JSONObject {
+internal fun entreStyles(de: org.json.JSONObject, vers: org.json.JSONObject, ${passages ? 'progression: Double, chemin: ((String) -> Double)? = null' : 'part: Double'}): org.json.JSONObject {
     // Une longueur : des points « p » et une part « c », deux nombres. La couleur d'un fond s'écrit aussi « c », mais c'est une liste.
-    fun longueur(o: org.json.JSONObject) = o.keys().asSequence().all { (it == "p" || it == "c") && o.opt(it) is Number }
+    ${passages ? 'var part = progression\n    ' : ''}fun longueur(o: org.json.JSONObject) = o.keys().asSequence().all { (it == "p" || it == "c") && o.opt(it) is Number }
     fun milieu(a: Any?, b: Any?): Any? = when {
         a is Number && b is Number -> a.toDouble() + (b.toDouble() - a.toDouble()) * part
         a is org.json.JSONArray && b is org.json.JSONArray && a.length() == b.length() -> org.json.JSONArray().also { l -> for (i in 0 until b.length()) l.put(milieu(a.opt(i), b.opt(i))) }
@@ -61,12 +61,13 @@ internal fun entreStyles(de: org.json.JSONObject, vers: org.json.JSONObject, par
         else -> b
     }
     // Ce qu'un style n'écrit pas vaut ceci.
-    val repos = mapOf("op" to 1.0, "ro2" to 0.0, "ec" to org.json.JSONArray("[1,1]"), "tx" to org.json.JSONObject("{\"p\":0}"), "ty" to org.json.JSONObject("{\"p\":0}"), "pa" to org.json.JSONArray("[0,0,0,0]"), "ar" to org.json.JSONArray("[0,0,0,0]"))
+    val repos = mapOf(${passages ? '"fo" to org.json.JSONArray().put(org.json.JSONObject().put("c", org.json.JSONArray("[0,0,0,0]"))), ' : ''}"op" to 1.0, "ro2" to 0.0, "ec" to org.json.JSONArray("[1,1]"), "tx" to org.json.JSONObject("{\"p\":0}"), "ty" to org.json.JSONObject("{\"p\":0}"), "pa" to org.json.JSONArray("[0,0,0,0]"), "ar" to org.json.JSONArray("[0,0,0,0]"))
     val sortie = org.json.JSONObject(vers.toString())
     for (cle in (de.keys().asSequence() + vers.keys().asSequence()).toSet()) {
-        if (!vers.has(cle) && cle !in repos) continue
+        ${passages ? 'part = chemin?.invoke(cle) ?: progression\n        if (chemin != null && part == 1.0) continue\n        ' : ''}if (!vers.has(cle) && cle !in repos) continue
         milieu(de.opt(cle) ?: repos[cle] ?: continue, vers.opt(cle) ?: repos[cle])?.let { sortie.put(cle, it) }
     }
     return sortie
 }
 `;
+export const SENS_DU_DEFILEMENT_KT = sensDuDefilementKt();

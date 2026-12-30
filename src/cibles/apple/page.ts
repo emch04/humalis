@@ -1392,7 +1392,9 @@ export class GenerateurPage implements HotePage {
     if (etat !== undefined) {
       // Un style change au survol ou avec le focus : la vue qui entoure l'élément suit son état.
       this.exact!.etats.delete(noeud);
-      e.bloc(`EtatVueHumalis { etat${etat} in`, () => this.ecrireNoeud(e, noeud));
+      const focus = this.app.cssExact!.focusDistinct;
+      const options = focus && noeud.type === 'bloc' ? '(groupe: true)' : focus && noeud.type === 'element' && noeud.genre === 'champ' ? '(saisie: true)' : '';
+      e.bloc(`EtatVueHumalis${options} { etat${etat} in`, () => this.ecrireNoeud(e, noeud));
       this.exact!.etats.set(noeud, etat);
       return;
     }
@@ -1407,7 +1409,7 @@ export class GenerateurPage implements HotePage {
     }
     if (entree && !entree.masque && !this.enAnimation.has(entree)) {
       const code = this.codeExact(entree);
-      const suit = this.app.cssExact!.estAnime(code) ? 'EtapesHumalis' : this.app.cssExact!.aUneTailleAuDoigt(code) ? 'TailleAuDefilementHumalis' : undefined;
+      const suit = this.app.cssExact!.estAnime(code) ? 'EtapesHumalis' : this.app.cssExact!.aUneTailleAuDoigt(code) ? 'TailleAuDefilementHumalis' : entree.selon && this.app.cssExact!.avecPassage(code) ? 'PassageHumalis' : undefined;
       if (suit) {
         const nom = `anime${++this.animations}`;
         this.enAnimation.set(entree, { nom, code });
@@ -1553,6 +1555,8 @@ export class GenerateurPage implements HotePage {
 
   /** Une condition de style : reçue de l'appel (« duParent1 »), ou calculée ici. */
   private conditionDeStyle(si: Test): string {
+    const champ = this.app.cssExact?.invalides.get(si);
+    if (champ) return '(' + testsDuChamp(this.portee.champs.get(champ.id)!.variable, champ.saisie).join(' || ') + ')';
     const duParent = conditionDuParent(si);
     return (duParent && (this.dessinAppel?.recues.nom(duParent) ?? conditionDEtat(duParent.si))) ?? this.valeurs.condition(duParent?.si ?? si);
   }
@@ -1844,7 +1848,10 @@ export class GenerateurPage implements HotePage {
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
           nomSeul.push(...nomSeul.map((l) => l.replace('.accessibilityLabel(', '.bulleHumalis(')));
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          const appui = this.app.cssExact!.appuis.get(noeud);
+          const reglagesCss = [this.app.cssExact!.contours && entree.selon ? `contourCss: ${style}.anneau != nil` : '', appui ? `appuiCss: etat${appui}.appuiCss` : ''].filter(Boolean);
+          const boutonCss = reglagesCss.length ? `.buttonStyle(BoutonDessineHumalis(${reglagesCss.join(', ')}))` : undefined;
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), boutonCss ? boutonCss : this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
           if (mis !== undefined) e.ligne('}');
         });
         return true;
@@ -2555,7 +2562,9 @@ export class GenerateurPage implements HotePage {
     if (this.exact && saisieLue && (lu || sorte === 'choix')) {
       const apres = [...this.desactive(noeud), ...envoi, id];
       if (sorte === 'choix') {
-        this.boiteExacte(e, origine, () => e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
+        const parties = this.exact.partiesDe(origine);
+        const groupe = parties?.has('radio') ? `ChoixDessineHumalis(legende: ${parties.get('legende')}, etiquette: ${parties.get('libelleRadio')}, radio: ${parties.get('radio')}, coche: ${parties.get('radioCoche')}, ` : 'ChoixHumalis(';
+        this.boiteExacte(e, origine, () => e.ligne(`${groupe}libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
         return;
       }
       if (lu!.masque) return;

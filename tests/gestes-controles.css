@@ -1,0 +1,15 @@
+input::before, textarea::before, select::before, .etiquette::before, .portrait::before, .attente::before, .avancement::before, .symbole::before, dialog.humalis-fenetre::before { content: "Début" }
+.etiquette::after, .attente::after { content: "Fin" }
+.humalis-message-action { background: blue; padding: 7px 13px }
+dialog.humalis-question::backdrop { background: linear-gradient(red,blue); backdrop-filter: blur(7px) }
+.humalis-choix { padding: 8px; border: 1px solid red }
+.humalis-choix input[type="radio"] { accent-color: red }
+input:invalid { color: red }
+input:valid { color: green }
+input:required { background: white }
+textarea { resize: vertical }
+textarea::selection { color: red; background: blue }
+option { color: red; background: white }
+option:checked { background: blue }
+.ancre { anchor-name: --origine }
+.bulle { position: fixed; position-anchor: --origine; top: anchor(bottom); left: anchor(left); width: anchor-size(width) }

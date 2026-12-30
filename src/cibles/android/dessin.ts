@@ -5,7 +5,11 @@
 import type { IconeDessinee } from '../../icones-svg.js';
 import { chaineKotlin } from './noms.js';
 
-export const DESSIN_KT = String.raw`// Produit par Humalis : les pages « dessinee pour » en Compose, chaque élément dans la boîte que son CSS décrit.
+import { ANNEAU_KT, FOCUS_KT } from './focus.js';
+import { HAUTEUR_KT, POIGNEE_KT, SELECTION_KT } from './saisie-css.js';
+import { RADIOS_KT } from './radios.js';
+import { PASSAGE_KT } from './transitions.js';
+export const dessinKt = (css?: import('../commun/css-exact.js').CssExact) => String.raw`// Produit par Humalis : les pages « dessinee pour » en Compose, chaque élément dans la boîte que son CSS décrit.
 package PAQUET
 
 import android.graphics.Bitmap
@@ -131,7 +135,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
+${css?.radios ? 'import androidx.compose.ui.input.key.onPreviewKeyEvent\nimport androidx.compose.foundation.selection.selectable\nimport androidx.compose.foundation.selection.selectableGroup\n' : ''}${css?.redimensionnable ? 'import androidx.compose.foundation.layout.size\nimport androidx.compose.foundation.gestures.draggable\n' : ''}import androidx.compose.ui.focus.onFocusChanged${css?.focusDistinct ? '\nimport androidx.compose.foundation.focusGroup' : ''}
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -576,20 +580,20 @@ internal class ChoixDessin(val themes: Array<Theme>) {
 }
 
 /** Un élément dont le CSS suit le pointeur ou le focus (« :hover », « :focus »). */
-class EtatDessin {
+class EtatDessin {${css?.appuis.size ? '\n    val appui @Composable get() = source.collectIsPressedAsState().value' : ''}
     internal val source = MutableInteractionSource()
     var survol by mutableStateOf(false)
         internal set
-    var focus by mutableStateOf(false)
+    ${css?.focusDistinct ? 'var focusVisible by mutableStateOf(false)\n    var focusDedans by mutableStateOf(false)\n    ' : ''}var focus by mutableStateOf(false)
         internal set
 }
 @Composable
 fun AvecEtat(contenu: @Composable (EtatDessin) -> Unit) = contenu(remember { EtatDessin() })
 @Composable
-fun Modifier.suitEtat(etat: EtatDessin): Modifier {
+fun Modifier.suitEtat(etat: EtatDessin${css?.focusDistinct ? ', groupe: Boolean = false, saisie: Boolean = false' : ''}): Modifier {
     // Un doigt ne survole pas : seul un pointeur (souris, stylet) change l'allure.
     etat.survol = etat.source.collectIsHoveredAsState().value
-    return hoverable(etat.source).onFocusChanged { etat.focus = it.hasFocus }
+    ${css?.focusDistinct ? FOCUS_KT : 'return hoverable(etat.source).onFocusChanged { etat.focus = it.hasFocus }'}
 }
 
 /** Un bloc dont la largeur change ce qu'il contient (« @container ») : celle de son contenu, en pixels du CSS. */
@@ -700,7 +704,7 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
             drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(r) }, c)
         }
     }
-    if (s.cache) m = m.semantics { hideFromAccessibility() }
+    if (s.cache) m = m.semantics { hideFromAccessibility() }${css?.contours ? ANNEAU_KT : ''}
     val forme = if (s.contour != null || s.retient || coupeAussi && s.coins.any { it > 0 }) FormeDessin(s, x) else null
     if (forme != null && s.contour != null) m = m.graphicsLayer { shape = forme; clip = true }
     m = m.then(decor(s))
@@ -833,7 +837,7 @@ private fun auSensDuDefilement(cible: StyleDessine): StyleDessine {
     return passage.ici()
 }
 
-private class PassageDessin(var vers: StyleDessine, var sens: Int) {
+${css?.passages.size ? PASSAGE_KT : ''}${css?.radios ? RADIOS_KT : ''}private class PassageDessin(var vers: StyleDessine, var sens: Int) {
     var de = vers
     var tour by mutableIntStateOf(0)
     /** L'arrivée est notée, mais le trajet n'est pas encore parti : l'élément reste où il était. */
@@ -1000,7 +1004,13 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     val curseur = style.curseur
     if (curseur != null) m = Modifier.pointerHoverIcon(curseurDessin(curseur)).then(m)
     val zones = if (style.positionne) remember { ZonesDessin(noeud) } else null
-    val dedans: @Composable () -> Unit = if (zones == null) contenu else { { CompositionLocalProvider(LocalZonesDessin provides zones, content = contenu); ZonesTouchees(zones) } }
+    ${css?.ornementsControles ? `val ornementsDuControle = remember(style) { style.j.optJSONArray("ornementsDuControle")?.let { l -> List(2) { StyleDessine(l.getJSONObject(it)) } } }
+    val orne: @Composable () -> Unit = if (ornementsDuControle == null) contenu else { {
+        OrnementDessine(ornementsDuControle[0])
+        contenu()
+        OrnementDessine(ornementsDuControle[1])
+    } }
+    ` : ''}val dedans: @Composable () -> Unit = if (zones == null) ${css?.ornementsControles ? 'orne' : 'contenu'} else { { CompositionLocalProvider(LocalZonesDessin provides zones, content = ${css?.ornementsControles ? 'orne' : 'contenu'}); ZonesTouchees(zones) } }
     if (noeud.defilement != null) CompositionLocalProvider(LocalTrajetDessin provides null, LocalDeplacementHumalis provides null, LocalNoeudDessin provides noeud, LocalDefilementDessin provides noeud.defilement, LocalRangeeAccrochee provides rangee) { Layout(dedans, m, noeud) }
     else CompositionLocalProvider(LocalTrajetDessin provides null, LocalDeplacementHumalis provides null, LocalNoeudDessin provides noeud) { Layout(dedans, m, noeud) }
 }
@@ -1139,11 +1149,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.contenuDe(s: StyleD
 
 /** Un bouton ou un lien : tout son dessin vient du CSS ; TalkBack le lit comme un bouton d'Android. */
 @Composable
-fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, ${css?.appuis.size ? 'appuiCss: EtatDessin? = null, ' : ''}contenu: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val appuye by source.collectIsPressedAsState()
+    val appuye by ${css?.appuis.size ? '(appuiCss?.source ?: source)' : 'source'}.collectIsPressedAsState()
     val ouvrirDroit = appuiLong ?: if (optionsMenu != null) action else null
-    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
+    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
     if (enfonce != null) m = m.semantics { selected = enfonce }
     if (optionsMenu != null) m = m.semantics { customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }
     if (nom != null) m = m.clearAndSetSemantics {
@@ -1151,7 +1161,7 @@ fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = nul
         if (enfonce != null) selected = enfonce
         if (optionsMenu != null) customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
     }
-    CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye) 0.75f else 1f, contenu = contenu) }
+    CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye${css?.appuis.size ? ' && appuiCss == null' : ''}) 0.75f else 1f, contenu = contenu) }
 }
 
 /** Le clic droit d'une souris ou d'un pavé tactile ouvre le menu d'options. */
@@ -1308,7 +1318,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     val mesureur = LocalEcritures.current
     val haute = remember(style, e) { (mesureur?.measure("Ag", ecriture, density = Density(1f, 1f))?.size?.height ?: (style.taille * e * 1.2).toInt()).toDouble() }
     val dedans = style.interieur(null, x)
-    val plafond = style.hM?.en(null, x)?.let { max(haute, it - dedans[0] - dedans[2] - (style.bords[0] + style.bords[2]) * x.z) } ?: Double.POSITIVE_INFINITY
+    val plafond = style.hM?.en(null, x)?.let { max(haute, it - dedans[0] - dedans[2] - (style.bords[0] + style.bords[2]) * x.z) } ?: Double.POSITIVE_INFINITY${css?.redimensionnable ? HAUTEUR_KT : ''}
     // Le clavier s'ouvre : la page monte un peu plus que la ligne, pour montrer aussi le bord de ce qui l'entoure.
     val demande = remember { BringIntoViewRequester() }
     var ici by remember { mutableStateOf(false) }
@@ -1320,15 +1330,15 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
     val boutonADroite = oeil != null || (choixDateHeure != null && iconeChoix != null)
     BoiteDessinee(style, modifier.clickable(source, null, enabled = actif) { foyer.requestFocus() }) {
         // Une ligne garde sa hauteur, au milieu d'un champ plus haut ; une zone de texte remplit la sienne.
-        NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else haute * lignes, plafond, if (lignes > 1) StyleDessine.plein else StyleDessine.ligne) {
+        NatifDessine(NoeudNatif.Nature.LARGE, if (lignes > 1 && style.auContenu) null else ${css?.redimensionnable ? 'hauteurZone' : 'haute * lignes'}, plafond, if (lignes > 1) StyleDessine.plein else StyleDessine.ligne) {
             Box {
                 // Le repère du curseur et le fond d'un texte choisi : la couleur du projet, jamais celle d'Android.
                 val repere = teinteDuProjet(style)
-                CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalTextSelectionColors provides TextSelectionColors(repere, repere.copy(alpha = 0.3f))) {
-                    autour { collage ->
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalTextSelectionColors provides TextSelectionColors(repere, ${css?.selection ? 'couleurDessin(style.j.opt("choisiFond")) ?: ' : ''}repere.copy(alpha = 0.3f))) {
+                    autour { collage ->${css?.selection ? SELECTION_KT : ''}
                         BasicTextField(
-                            valeur, changer, collage.fillMaxSize().then(if (boutonADroite) Modifier.padding(end = (28 * x.z).toFloat().dp) else Modifier).bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
-                            enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation(), cursorBrush = SolidColor(style.curseurDeSaisie ?: style.encre),
+                            ${css?.selection ? 'lu, { nouvelle -> edition = nouvelle; if (nouvelle.text != valeur) changer(nouvelle.text) },' : 'valeur, changer,'} collage.fillMaxSize().then(if (boutonADroite) Modifier.padding(end = (28 * x.z).toFloat().dp) else Modifier).bringIntoViewRequester(demande).focusRequester(foyer).onFocusChanged { ici = it.isFocused }.then(if (envoyer == null) Modifier else Modifier.entreeEnvoie(envoyer)).semantics { contentDescription = nom },
+                            enabled = actif, textStyle = ecriture, singleLine = lignes == 1, visualTransformation = ${css?.selection ? 'transformation' : 'if (oeil == null || oeil.value) VisualTransformation.None else PasswordVisualTransformation()'}, cursorBrush = SolidColor(style.curseurDeSaisie ?: style.encre),
                             keyboardOptions = if (envoyer == null) clavier else clavier.copy(imeAction = ImeAction.Done),
                             // La touche ✓ envoie le formulaire, comme « Entrée » dans un navigateur, et ferme le clavier.
                             keyboardActions = if (envoyer == null) KeyboardActions.Default else KeyboardActions(onDone = { defaultKeyboardAction(ImeAction.Done); envoyer() }),
@@ -1350,7 +1360,7 @@ fun SaisieDessinee(style: StyleDessine, valeur: String, changer: (String) -> Uni
                         translate((size.width - cote) / 2, (size.height - cote) / 2) { with(dessin) { draw(Size(cote, cote), alpha = (s.opacite ?: 0.7).toFloat(), colorFilter = ColorFilter.tint(s.encre)) } }
                     })
                 }
-                if (choixDateHeure != null && iconeChoix != null) {
+                ${css?.redimensionnable ? POIGNEE_KT + '\n                ' : ''}if (choixDateHeure != null && iconeChoix != null) {
                     val dessin = rememberVectorPainter(iconeChoix)
                     val dit = "Choisissez…" + " : " + nom
                     Box(Modifier.align(Alignment.CenterEnd).then(TailleOeil(x.z)).clickable(enabled = actif, role = Role.Button) { choixOuvert = true }.semantics { contentDescription = dit }.drawBehind {
@@ -1742,7 +1752,7 @@ fun ConfirmationDessinee() {
     val s = StylesDessines::systeme
     val poser: (String) -> StyleDessine = { partie -> when (partie) { "voile" -> StyleDessine.lire("{\"d\":\"block\"}"); else -> StyleDessine.racine } }
     CoucheDessinee({ q.reponse.complete(false) }) {
-        RacineDessinee(remember { poser("voile").avec("fo" to org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]")) }, Modifier.jusquAuxCotes().fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { q.reponse.complete(false) }.clearAndSetSemantics { }) {}
+        RacineDessinee(${css?.voiles ? 's("question-voile")' : String.raw`remember { poser("voile").avec("fo" to org.json.JSONArray("[{\"c\":[0,0,0,0.45]}]")) }`}, Modifier.jusquAuxCotes().fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { q.reponse.complete(false) }.clearAndSetSemantics { }) {}
         RacineDessinee(remember { StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\"}") }, Modifier.fillMaxSize()) {
             val question = s("question")
             BoiteDessinee(remember(question) { question.avec("ab" to null, "fx" to null, "to" to null, "ri" to null, "bo" to null, "le" to null, "tx" to null, "ty" to null, "ma" to null) }, Modifier.clickable(remember { MutableInteractionSource() }, null) { }.semantics { paneTitle = q.question }) {
@@ -1777,7 +1787,7 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
                         BoiteDessinee(s(nom), Modifier.semantics { liveRegion = if (m.genre == "erreur") LiveRegionMode.Assertive else LiveRegionMode.Polite }) {
                             OrnementDessine(s(nom + "-avant"))
                             BoiteDessinee(s(nom + "-texte")) { TexteDessine(s(nom + "-texte"), m.texte) }
-                            m.action?.let { (libelle, actions) -> BoutonDessine(s(nom + "-texte"), { Messages.enCours.remove(m); lancer(actions) }) { TexteDessine(s(nom + "-texte"), libelle) } }
+                            m.action?.let { (libelle, actions) -> BoutonDessine(s(nom + "${css?.actionMessage ? '-action' : '-texte'}"), { Messages.enCours.remove(m); lancer(actions) }) { TexteDessine(s(nom + "${css?.actionMessage ? '-action' : '-texte'}"), libelle) } }
                             BoutonDessine(s(nom + "-fermer"), { Messages.enCours.remove(m) }, "Fermer le message") { TexteDessine(s(nom + "-fermer"), "×") }
                         }
                     }
@@ -1787,6 +1797,7 @@ fun MessagesDessines(lancer: (suspend () -> Unit) -> Unit) {
     }
 }
 `;
+export const DESSIN_KT = dessinKt();
 
 /** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
 export function tableDesIconesKt(icones: IconeDessinee[], masques: IconeDessinee[]): string {

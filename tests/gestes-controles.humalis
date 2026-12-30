@@ -1,0 +1,22 @@
+utiliser style "./gestes-controles.css"
+
+page "accueil" en pleine fenetre dessinee pour 900 par 700 :
+    titre "A"
+    champ "Objet" avec obligatoire
+    champ texte long "Notes"
+    liste deroulante "Format" parmi ["A", "B"]
+    choix "Transport" parmi ["A", "B"]
+    badge "Prêt" avec style "etiquette"
+    avatar "AB" avec style "portrait"
+    chargement "Attente" avec style "attente"
+    progression 32 avec style "avancement"
+    icone "fermer" avec style "symbole"
+    bouton "Retirer" avec style "ancre"
+    quand l'utilisateur clique sur "Retirer" :
+        confirmer "Retirer ?" avec oui "Oui" et non "Non" :
+            afficher "Retiré" avec action "Annuler" :
+                afficher "Rétabli"
+    bloc avec style "bulle" :
+        texte "Détail"
+    fenetre "Détails" avec nom "details" :
+        texte "Contenu"

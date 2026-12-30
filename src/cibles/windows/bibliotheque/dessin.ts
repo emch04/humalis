@@ -8,7 +8,12 @@
 import type { IconeDessinee } from '../../../icones-svg.js';
 import { chaineCs } from '../noms.js';
 
-export const DESSIN_CS = String.raw`// Produit par Humalis : les pages « dessinee pour », peintes par WPF d'après leur CSS.
+import { ANNEAU_CS, FOCUS_CS } from './focus.js';
+import { HAUTEUR_CS } from './saisie-css.js';
+import { RADIOS_CS } from './radios.js';
+import { VOILE_CS } from './voile.js';
+import { PASSAGE_CS } from './transitions.js';
+export const dessinCs = (css?: import('../../commun/css-exact.js').CssExact) => String.raw`// Produit par Humalis : les pages « dessinee pour », peintes par WPF d'après leur CSS.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -114,9 +119,9 @@ public sealed partial class StyleDessine
             f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
     }
 
-    partial void LireAllure(JsonElement j)
+    ${css?.passages.size ? 'internal string? Original;\n    internal Dictionary<string, double[]>? Passages;\n    ' : ''}${css?.contours ? 'internal double[]? Anneau;\n    ' : ''}${css?.ornementsControles ? 'internal StyleDessine[]? OrnementsDuControle;\n    ' : ''}${css?.voiles ? 'internal double FlouVoile;\n    ' : ''}${css?.selection ? 'internal Color? ChoisiFond, ChoisiTexte;\n    ' : ''}${css?.redimensionnable ? 'internal bool Vertical;\n    ' : ''}partial void LireAllure(JsonElement j)
     {
-        double? N(string nom) => MesureDessin.Nombre(j, nom);
+        ${css?.passages.size ? 'Original = j.GetRawText();\n        if (j.TryGetProperty("pas", out var pas)) Passages = pas.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.EnumerateArray().Select(v => v.GetDouble()).ToArray());\n        ' : ''}${css?.contours ? 'if (j.TryGetProperty("anneau", out var anneau)) Anneau = anneau.EnumerateArray().Select(v => v.GetDouble()).ToArray();\n        ' : ''}${css?.ornementsControles ? 'if (j.TryGetProperty("ornementsDuControle", out var ornements)) OrnementsDuControle = ornements.EnumerateArray().Select(LireElement).ToArray();\n        ' : ''}${css?.voiles ? 'FlouVoile = MesureDessin.Nombre(j, "bl") ?? 0;\n        ' : ''}double? N(string nom) => MesureDessin.Nombre(j, nom);
         bool B(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.True;
         string? T(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         Color? C(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Array ? Couleur(v) : null;
@@ -137,7 +142,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
+        ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         Tirets = T("bt"); if (C("cr") is { } curseurDeSaisie) PinceauDeSaisie = Geler(new SolidColorBrush(curseurDeSaisie));
@@ -192,11 +197,11 @@ public sealed class FragmentDessin
 }
 
 /// <summary>Un élément dont le CSS suit le pointeur ou le focus (« :hover », « :focus »).</summary>
-public sealed class EtatDessin
+${css?.passages.size ? PASSAGE_CS : ''}public sealed class EtatDessin
 {
     private readonly Signal pointeur = new(false), clavier = new(false);
-    public bool survol => pointeur.Lire() is true;
-    public bool focus => clavier.Lire() is true;
+    ${css?.appuis.size ? 'internal readonly Signal pression = new(false);\n    public bool appui => pression.Lire() is true;\n    ' : ''}public bool survol => pointeur.Lire() is true;
+    ${css?.focusDistinct ? FOCUS_CS : ''}public bool focus => clavier.Lire() is true;
     internal void Suivre(FrameworkElement e)
     {
         // Une fenêtre fermée sous le pointeur se rouvre sans lui.
@@ -204,7 +209,7 @@ public sealed class EtatDessin
         clavier.Ecrire(false);
         e.MouseEnter += (_, _) => pointeur.Ecrire(true);
         e.MouseLeave += (_, _) => pointeur.Ecrire(false);
-        e.IsKeyboardFocusWithinChanged += (_, _) => clavier.Ecrire(e.IsKeyboardFocusWithin);
+        e.IsKeyboardFocusWithinChanged += (_, _) => ${css?.focusDistinct ? 'Focus(e);' : 'clavier.Ecrire(e.IsKeyboardFocusWithin);'}
     }
 }
 
@@ -408,11 +413,11 @@ public static class Dessin
     }
 
     /// <summary>« :hover », « :focus » : l'élément et son contenu suivent son état.</summary>
-    public static T AvecEtat<T>(Func<EtatDessin, T> construire) where T : FrameworkElement
+    public static T AvecEtat<T>(Func<EtatDessin, T> construire${css?.appuis.size ? ', bool appuiCss = false' : ''}${css?.focusDistinct ? ', bool groupe = false' : ''}) where T : FrameworkElement
     {
-        var etat = new EtatDessin();
+        var etat = new EtatDessin()${css?.focusDistinct ? ' { Groupe = groupe }' : ''};
         var e = construire(etat);
-        etat.Suivre(e);
+        etat.Suivre(e);${css?.appuis.size ? '\n        if (appuiCss && e is BoutonDessine bouton) bouton.Appui = etat.pression;' : ''}
         return e;
     }
 
@@ -432,7 +437,7 @@ public static class Dessin
 
     internal static Func<StyleDessine> Animer(FrameworkElement element, Func<StyleDessine> source, Func<StyleDessine, StyleDessine>? apres = null)
     {
-        Signal? horloge = null;
+        ${css?.passages.size ? 'PassageDessin? passage = null;\n        ' : ''}Signal? horloge = null;
         AnimationDessin? active = null;
         string? jouee = null;
         long debut = 0;
@@ -484,7 +489,7 @@ public static class Dessin
 
         return () =>
         {
-            var cible = source();
+            var cible = source();${css?.passages.size ? '\n            if (cible.Passages != null || passage != null) cible = (passage ??= new PassageDessin(element)).Lire(element, cible);' : ''}
             if (cible.Animation is not { } a)
             {
                 active = null;
@@ -688,7 +693,7 @@ public static class Dessin
             dedans = new object?[] { choix };
         }
         var boite = new BoiteDessinee(style, dedans);
-        var b = new BoutonDessine(boite, lien) { IsDefault = false };
+        var b = new BoutonDessine(boite, lien) { IsDefault = false };${css?.contours ? '\n        var anneauSysteme = b.FocusVisualStyle;\n        new Effet(() => b.FocusVisualStyle = style().Anneau == null ? anneauSysteme : null);' : ''}
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
         new Effet(() => { AutomationProperties.SetName(b, nom()); b.ToolTip = nom() is { Length: > 0 } bulle ? bulle : null; });
         // Un bouton qui écrit déjà son nom n'a pas besoin de bulle : elle ne vient que sur une icône seule, bouton bloqué compris.
@@ -760,7 +765,7 @@ public static class Dessin
     }
 
     /// <summary>Un élément qui garde l'allure de Windows (un composant natif, un lecteur), à sa place dans le CSS.</summary>
-    public static BoiteDessinee Ordinaire(Func<StyleDessine> style, FrameworkElement element)
+    ${css?.radios ? RADIOS_CS : ''}public static BoiteDessinee Ordinaire(Func<StyleDessine> style, FrameworkElement element)
     {
         element.HorizontalAlignment = HorizontalAlignment.Stretch;
         SuivreSaTaille(element);
@@ -874,7 +879,12 @@ public static class Dessin
             {
                 (c.Foreground, c.FontFamily, c.FontSize, c.FontWeight) = (s.Pinceau, s.Police.FontFamily, Math.Max(1, s.Taille * zt), s.Police.Weight);
                 if (c is TextBox { AcceptsReturn: true }) { TextBlock.SetLineHeight(c, ligne); TextBlock.SetLineStackingStrategy(c, LineStackingStrategy.BlockLineHeight); }
-                if (c is TextBoxBase t) t.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
+                ${css?.selection ? `if (c is TextBoxBase choix)
+                {
+                    if (s.ChoisiFond is { } fond) { choix.SelectionBrush = new SolidColorBrush(fond); choix.SelectionOpacity = 1; }
+                    if (s.ChoisiTexte is { } texte) choix.SelectionTextBrush = new SolidColorBrush(texte);
+                }
+                ` : ''}if (c is TextBoxBase t) t.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
                 if (c is PasswordBox p) p.CaretBrush = s.PinceauDeSaisie ?? s.Pinceau;
             }
             // « field-sizing: content » : la hauteur du texte, jusqu'à la plus grande que le CSS permet ; il défile au-delà.
@@ -887,7 +897,7 @@ public static class Dessin
             gris.Allure = s.Teinter(s.Indice ?? Color.FromRgb(0x75, 0x75, 0x75), lignes == 1);
         });
         Montrer();
-        var boite = Boite(style, Poser(couche, () => StyleDessine.Ligne));
+        var boite = Boite(style, Poser(couche, () => StyleDessine.Ligne));${css?.redimensionnable ? HAUTEUR_CS : ''}
         // Comme dans un navigateur : cliquer dans la boîte, même hors de la ligne de texte, y met le curseur.
         boite.Touchable = true;
         boite.MouseLeftButtonDown += (_, e) => { if (saisies.FirstOrDefault(c => c.IsVisible) is { IsKeyboardFocusWithin: false } c) { c.Focus(); e.Handled = true; } };
@@ -1115,13 +1125,13 @@ public static class Dessin
     /// <summary>Ce qui se pose par-dessus toutes les pages.</summary>
     internal static FrameworkElement Couche => couche ??= new BoiteDessinee(() => StyleDessine.Racine, new object?[] { Boite(() => Systeme!("messages"), messages) });
 
-    internal static void Message(string texte, string genre, double millisecondes, bool persistant, string? libelle, Func<Task>? action)
+    ${css?.voiles ? VOILE_CS : ''}internal static void Message(string texte, string genre, double millisecondes, bool persistant, string? libelle, Func<Task>? action)
     {
         StyleDessine S(string partie) => Systeme!($"message-{genre}{partie}");
         BoiteDessinee? ici = null;
         void Retirer() { if (ici is null || !montres.Remove(ici)) return; if (libelle is null) Messages.Oublie(texte, genre); messages.Remplacer(montres.ToArray()); }
         ici = Boite(() => S(""), Boite(() => S("-avant")), Texte(() => S("-texte"), () => texte),
-            libelle is not null && action is not null ? Bouton(() => S("-texte"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("-texte"), () => libelle) }) : null,
+            libelle is not null && action is not null ? Bouton(() => S("${css?.actionMessage ? '-action' : '-texte'}"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("${css?.actionMessage ? '-action' : '-texte'}"), () => libelle) }) : null,
             Bouton(() => S("-fermer"), () => "Fermer le message", () => { Retirer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => S("-fermer"), () => "×") }));
         AutomationProperties.SetLiveSetting(ici, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         AutomationProperties.SetName(ici, texte);
@@ -1148,7 +1158,10 @@ public static class Dessin
         var boite = BoiteAjustee(() => Systeme!("question"), Posee, Boite(() => Systeme!("question-texte"), Texte(() => Systeme!("question-texte"), () => question)), Boite(() => Systeme!("question-boutons"), refuser, Choix("question-oui", oui, true)));
         AutomationProperties.SetName(boite, question);
         KeyboardNavigation.SetTabNavigation(boite, KeyboardNavigationMode.Cycle);
-        voile.Child = new BoiteDessinee(() => milieu, new object?[] { boite });
+        ${css?.voiles ? `voile.Background = Brushes.Transparent;
+        var couches = VoileDessine(() => Systeme!("question-voile"));
+        couches.Children.Add(new BoiteDessinee(() => milieu, new object?[] { boite }));
+        voile.Child = couches;` : 'voile.Child = new BoiteDessinee(() => milieu, new object?[] { boite });'}
         voile.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == voile) Repondre(false); };
         voile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Repondre(false); } };
         hote.Children.Add(voile);
@@ -1206,9 +1219,9 @@ public static class Dessin
             // La taille du menu une fois posé : elle dit s'il tient de ce côté du bouton.
             var pose = new Signal(null);
             if (nomme is not null) carte.SizeChanged += (_, e) => pose.Ecrire(e.NewSize);
-            var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
+            ${css?.voiles ? 'var pile = VoileDessine(() => Couvrir(partie("voile")));' : `var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
             var pile = new Grid();
-            pile.Children.Add(fond);
+            pile.Children.Add(fond);`}
             // Plus haute que l'écran (un petit portable, un grand texte), elle défile, comme sur le site.
             pile.Children.Add(new ZoneDefilanteHumalis(false) { Content = new BoiteDessinee(() => Coin(boite(), Contre(), pose.Lire() as Size?), new object?[] { carte }), Focusable = false });
             var voile = new Border { Background = Brushes.Transparent, Child = pile };
@@ -1437,7 +1450,13 @@ public sealed class BoiteDessinee : Panel, IElementDessin
 
     public BoiteDessinee(Func<StyleDessine> style, object?[] contenu, bool depuisLeBas = false, FilHumalis? fil = null, string? menu = null, Func<StyleDessine, StyleDessine>? apres = null)
     {
-        (this.contenu, this.depuisLeBas, this.fil, this.menu) = (contenu, depuisLeBas, fil, menu);
+        ${css?.ornementsControles ? `if (Effet.SansSuivre(() => style().OrnementsDuControle) != null)
+        {
+            var avant = Dessin.Ornement(() => style().OrnementsDuControle?[0] ?? StyleDessine.Absent);
+            var apresControle = Dessin.Ornement(() => style().OrnementsDuControle?[1] ?? StyleDessine.Absent);
+            contenu = [avant, .. contenu, apresControle];
+        }
+        ` : ''}(this.contenu, this.depuisLeBas, this.fil, this.menu) = (contenu, depuisLeBas, fil, menu);
         StyleSuivi = Dessin.Animer(this, style, apres);
         SnapsToDevicePixels = true;
         new Effet(() =>
@@ -1755,7 +1774,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     {
         var z = Dessin.Contexte.Z;
         if (Touchable) dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        PeintreDessin.Peindre(dc, style, new Rect(RenderSize), VisualTreeHelper.GetDpi(this).DpiScaleX, !PeinteParLeParent(style));
+        PeintreDessin.Peindre(dc, style, new Rect(RenderSize), VisualTreeHelper.GetDpi(this).DpiScaleX, !PeinteParLeParent(style));${css?.contours ? ANNEAU_CS : ''}
         foreach (var (rang, c) in places?.Places ?? new())
             if (rang < InternalChildren.Count && Dessin.StyleDe(InternalChildren[rang]) is { } s && PeinteParLeParent(s)) PeintreDessin.Ombres(dc, s, new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)), z);
     }
@@ -1784,7 +1803,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
 /// <summary>Un bouton de Windows sans son allure : le CSS de sa boîte dit tout.</summary>
 public sealed class BoutonDessine : Button, IPorteBoite
 {
-    private static readonly ControlTemplate nu = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+    ${css?.appuis.size ? 'internal Signal? Appui;\n    ' : ''}private static readonly ControlTemplate nu = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
         "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"><ContentPresenter/></Border></ControlTemplate>");
     private readonly bool lien;
     public BoiteDessinee Boite { get; }
@@ -1804,7 +1823,7 @@ public sealed class BoutonDessine : Button, IPorteBoite
     protected override void OnIsPressedChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnIsPressedChanged(e);
-        Boite.Opacity = IsPressed ? 0.75 : 1;
+        ${css?.appuis.size ? 'if (Appui != null) { Appui.Ecrire(IsPressed); return; }\n        ' : ''}Boite.Opacity = IsPressed ? 0.75 : 1;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
@@ -1920,6 +1939,7 @@ public sealed class PageDessinee : Grid
     }
 }
 `;
+export const DESSIN_CS = dessinCs();
 
 /** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
 export function tableDesIconesCs(icones: IconeDessinee[], masques: IconeDessinee[], site: [string, string][] = []): string {

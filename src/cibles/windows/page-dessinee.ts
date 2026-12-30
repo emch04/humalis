@@ -22,6 +22,7 @@ export interface DemandeDessinCs { composant: ComposantHumalis; vue: NoeudVue[];
 
 /** Ce que la page ordinaire sait déjà écrire, et que la page dessinée reprend. */
 export interface HoteDessin {
+  invalide(n: Element): string;
   x: ExpressionsCs;
   css: CssExact;
   exact: ResolutionPage;
@@ -100,6 +101,8 @@ export class EcrivainDessin {
   }
 
   private condition(si: Test): string {
+    const champ = this.h.css.invalides.get(si);
+    if (champ) return this.h.invalide(champ);
     const duParent = conditionDuParent(si), recue = duParent && this.recues?.nom(duParent);
     // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
     return conditionDEtat(si) ?? (recue ? `${recue}()` : (duParent && conditionDEtat(duParent.si)) ?? this.x.condition(duParent?.si ?? si));
@@ -133,7 +136,7 @@ export class EcrivainDessin {
     const numero = this.h.exact.etats.get(n), largeur = this.h.exact.largeurs.get(n), entree = this.h.exact.de(n);
     // « @container » : le bloc se mesure, et ce qu'il contient suit sa largeur.
     const mesure = largeur === undefined || !entree ? code : `Dessin.AvecLargeur(${this.style(entree)}, largeur${largeur} => ${decaler(code)})`;
-    return numero === undefined ? mesure : `Dessin.AvecEtat(etat${numero} => ${decaler(mesure)})`;
+    return numero === undefined ? mesure : `Dessin.AvecEtat(etat${numero} => ${decaler(mesure)}${this.h.css.appuis.has(n) ? ', appuiCss: true' : ''}${this.h.css.focusDistinct && n.type === 'bloc' ? ', groupe: true' : ''})`;
   }
 
   /** Les éléments d'une boîte, dans un tableau. */
@@ -390,6 +393,11 @@ export class EcrivainDessin {
     const label = this.h.exact.enveloppe(n), saisie = this.h.exact.de(n);
     const sorte = n.saisie?.sorte ?? 'texte';
     if (!saisie) return this.ordinaire(n, [], formulaire)[0];
+    const parties = this.h.exact.partiesDe(n);
+    if (sorte === 'choix' && parties?.has('radio')) {
+      const styles = ['legende', 'libelleRadio', 'radio', 'radioCoche'].map(c => `() => ${this.code(parties.get(c)!)}`);
+      return this.avecEtat(n, appel('Dessin.ChoixDessine', [this.style(saisie, n.id), ...styles, this.h.saisie(n, formulaire)]));
+    }
     if (sorte === 'choix' || !label) return this.avecEtat(n, appel('Dessin.Ordinaire', [this.style(saisie, n.id), this.h.ordinaire(n, [], formulaire)]));
     if (label.masque) return undefined;
     const style = this.style(saisie), libelle = this.x.enTexte(n.contenu);

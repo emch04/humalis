@@ -28,6 +28,7 @@ export interface PartiesDuChamp { variable: string; changer: string; actif?: str
 
 /** Ce que la page ordinaire sait déjà écrire, et que la page dessinée reprend. */
 export interface HoteDessin {
+  invalide(n: Element): string;
   valeurs: Valeurs;
   css: CssExact;
   exact: ResolutionPage;
@@ -97,6 +98,8 @@ export class EcrivainDessin {
   }
 
   private condition(si: Test): string {
+    const champ = this.h.css.invalides.get(si);
+    if (champ) return this.h.invalide(champ);
     const duParent = conditionDuParent(si);
     // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
     return conditionDEtat(si) ?? (duParent && (this.recues?.nom(duParent) ?? conditionDEtat(duParent.si))) ?? this.h.valeurs.b(duParent?.si ?? si);
@@ -114,7 +117,8 @@ export class EcrivainDessin {
       if (horsDe !== undefined && etat?.startsWith(`etat${horsDe}.`)) return sinon;
       return alors === sinon ? sinon : `(if (${this.condition(si[i]!)}) ${alors} else ${sinon})`;
     };
-    return entree.selon ? choix(0, 0) : this.code(entree.code);
+    const lu = entree.selon ? choix(0, 0) : this.code(entree.code);
+    return horsDe === undefined && entree.selon && this.h.css.avecPassage(entree.selon.cas.join(' ')) ? `passageDessin(${lu})` : lu;
   }
 
   /** Le même, dans une variable dès qu'il se calcule : l'élément et son texte lisent le même. */
@@ -152,7 +156,7 @@ export class EcrivainDessin {
     const ecrire = largeur === undefined || !entree ? ecrireLa : (suivi: string) => e.bloc(`AvecLargeur(${this.lire(entree, this.h.exact.etats.get(n))}) { largeur${largeur} ->`, () => ecrireLa(`${suivi}.suitLargeur(largeur${largeur})`));
     const numero = this.h.exact.etats.get(n);
     if (numero === undefined) ecrire('');
-    else e.bloc(`AvecEtat { etat${numero} ->`, () => ecrire(`.suitEtat(etat${numero})`));
+    else e.bloc(`AvecEtat { etat${numero} ->`, () => ecrire(`.suitEtat(etat${numero}${this.h.css.focusDistinct && n.type === 'bloc' ? ', groupe = true' : this.h.css.focusDistinct && n.type === 'element' && n.genre === 'champ' ? ', saisie = true' : ''})`));
   }
 
   private modificateur(m: string, seul = false): string {
@@ -367,6 +371,7 @@ export class EcrivainDessin {
           const ouvrir = menu ? `{ ${menu.ouvert} = true }` : undefined;
           const args = [
             style, action ? `{ ${action} }` : ouvrir ?? 'null',
+            ...(this.h.css.appuis.has(n) ? [`appuiCss = etat${this.h.css.appuis.get(n)}`] : []),
             ...(action && ouvrir ? [`appuiLong = ${ouvrir}`] : []),
             ...(menu ? [`optionsMenu = ${menu.options}`] : []),
             ...(nom !== undefined ? [`nom = ${nom}`] : []),
@@ -391,6 +396,15 @@ export class EcrivainDessin {
     const label = this.h.exact.enveloppe(n), saisie = this.h.exact.de(n);
     const sorte = n.saisie?.sorte ?? 'texte';
     if (!saisie) { this.ordinaire(e, n); return; }
+    const parties = this.h.exact.partiesDe(n);
+    if (sorte === 'choix' && parties?.has('radio')) {
+      const lu = this.h.champ(e, n);
+      if (lu) this.avecEtat(e, n, suivi => {
+        const styles = ['legende', 'libelleRadio', 'radio', 'radioCoche'].map(c => this.code(parties.get(c)!));
+        e.ligne(`ChoixDessine(${this.lire(saisie)}, ${styles.join(', ')}, ${lu.variable}, ${lu.choix}, ${lu.changer}, ${lu.libelle}, ${lu.actif ?? 'true'}, Modifier${suivi})`);
+      });
+      return;
+    }
     if (sorte === 'choix' || !label) { e.bloc(`OrdinaireDessine(${this.lire(saisie)}) {`, () => this.h.ordinaire(e, n)); return; }
     if (label.masque) return;
     const lu = this.h.champ(e, n);

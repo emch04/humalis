@@ -31,7 +31,13 @@ interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: b
 interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
 
 /** Ce qui part vers Swift : seules les valeurs utiles y sont. */
+import { Transitions } from './transitions.js';
+
 export interface StyleJ {
+  anneau?: number[];
+  choisiFond?: CouleurJ; choisiTexte?: CouleurJ; vertical?: true;
+  ornementsDuControle?: StyleJ[];
+  pas?: Record<string, number[]>;
   d?: string; ix?: boolean; col?: boolean; wr?: boolean; jc?: string; ai?: string; ji?: string; ac?: string; as?: string; js?: string;
   gl?: number; gc?: number; /** Les écarts entre rangées et entre colonnes qui suivent l'écran ou le bloc ; ils remplacent gl et gc. */ gm?: (Mesure | null)[];
   /** « row-reverse », « column-reverse » ; « wrap-reverse ». */ rv?: true; wv?: true;
@@ -142,8 +148,8 @@ export interface StyleJ {
 interface ChoixHas { c: Compose; direct: boolean; suivant?: true }
 interface Selecteur { parties: Compose[]; liens: string[]; pseudo?: Pseudo }
 /** « valeur » et « piste » : les deux parties d'une barre de progression (« ::-webkit-progress-value », « ::-webkit-progress-bar »). */
-type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste' | 'voile';
-const PSEUDOS: readonly Pseudo[] = ['before', 'after', 'placeholder', 'valeur', 'piste', 'voile'];
+type Pseudo = 'before' | 'after' | 'selection' | 'placeholder' | 'valeur' | 'piste' | 'voile';
+const PSEUDOS: readonly Pseudo[] = ['before', 'after', 'selection', 'placeholder', 'valeur', 'piste', 'voile'];
 /**
  * Une partie d'un sélecteur. « impossible » : le traducteur ne sait pas la lire (la règle est écartée) ;
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
@@ -302,14 +308,17 @@ function marquesDeConteneur(selecteur: string): string[] | undefined {
   }
   return marques;
 }
+const VISIBLE = '§visible', DEDANS_FOCUS = '§dedansFocus';
+const INVALIDE = '§invalide', OBLIGATOIRE = '§obligatoire', CHAMP = '§champ';
+const APPUI = '§appui';
 const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
 /** « input[type="checkbox"] » : la sorte de saisie, comme sur le web. Une case n'a pas le fond ni la hauteur des autres champs. */
-const TYPES_DE_SAISIE: Record<string, string> = { case: 'checkbox', motDePasse: 'password', email: 'email' };
+const TYPES_DE_SAISIE: Record<string, string> = { choix: 'radio', case: 'checkbox', motDePasse: 'password', email: 'email' };
 const typeDeSaisie = (type: string): string => `§type-${type}`;
-const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
+const ETATS_SUIVIS: Record<string, string> = { required: OBLIGATOIRE, invalid: INVALIDE, active: APPUI, hover: SURVOL, focus: FOCUS, 'focus-visible': VISIBLE, 'focus-within': DEDANS_FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
-export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' | 'largeur'; /** « @container » : la mesure du bloc et sa limite, en pixels. */ limite?: string }
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'focusVisible' | 'focusDedans' | 'appui' | 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' | 'largeur'; /** « @container » : la mesure du bloc et sa limite, en pixels. */ limite?: string }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
 /** Les parties du code d'un texte mis en forme, dans l'ordre où les applications les reçoivent. */
 export const PARTIES_DU_CODE = ['pre', 'code', 'ajoute', 'retire', 'mot', 'p'] as const;
@@ -503,8 +512,8 @@ function sousLaPage(s: Selecteur, sens: string): Selecteur {
 function lireSelecteur(brut: string): Selecteur | undefined {
   let texte = brut.trim();
   let pseudo: Selecteur['pseudo'];
-  const avant = /::?(before|after|placeholder)\s*$/.exec(texte);
-  if (avant) { pseudo = avant[1] as Pseudo; texte = texte.slice(0, avant.index); }
+  const avant = /::?(before|after|selection|placeholder)\s*$/.exec(texte);
+  if (avant) { pseudo = avant[1] as Pseudo; texte = texte.slice(0, avant.index) || '*'; }
   const barre = /::-webkit-progress-(value|bar)\s*$/.exec(texte);
   if (barre) { pseudo = barre[1] === 'value' ? 'valeur' : 'piste'; texte = texte.slice(0, barre.index); }
   // « dialog::backdrop » : le voile derrière une fenêtre.
@@ -577,7 +586,8 @@ function lireCompose(m: string): Compose | undefined {
         argument = m.slice(i + 1, j - 1);
         i = j;
       }
-      if (ETATS_SUIVIS[p]) c.classes.push(ETATS_SUIVIS[p]!);
+      if (p === 'valid') { c.classes.push(CHAMP); c.non.push({ classes: [INVALIDE], non: [], a: [] }); }
+      else if (ETATS_SUIVIS[p]) c.classes.push(ETATS_SUIVIS[p]!);
       else if (ETATS.has(p)) c.jamais = true;
       else if (p === 'first-child') c.premier = true;
       else if (p === 'last-child') c.dernier = true;
@@ -1040,7 +1050,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|transition.*|animation.*|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|outline.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1066,7 +1076,7 @@ const COTES_LOGIQUES: Readonly<Record<string, string>> = Object.fromEntries([
 /** Les curseurs que Mac, Windows et une souris branchée à Android savent montrer. */
 const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', 'grabbing', 'move', 'all-scroll', 'ew-resize', 'col-resize', 'e-resize', 'w-resize', 'ns-resize', 'row-resize', 'n-resize', 's-resize', 'crosshair', 'zoom-in', 'zoom-out', 'help', 'wait', 'progress']);
 /** Celles que « appliquer » sait lire. */
-const LUES = /^((page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1109,6 +1119,17 @@ const POLICES_DU_SYSTEME = new Set(['Helvetica Neue', 'Helvetica', 'Avenir Next'
 interface ConditionsRangees { parBoite: Map<Boite, ClassesSi[]>; duHas: ClassesSi[] }
 
 export class CssExact {
+  contours = false;
+  selection = false;
+  redimensionnable = false;
+  readonly invalides = new WeakMap<Test, Extract<NoeudVue, { type: 'element' }>>();
+  actionMessage = false;
+  radios = false;
+  private styleRadio = false;
+  voiles = false;
+  ornementsControles = false;
+  focusDistinct = false;
+  readonly appuis = new Map<NoeudVue, number>();
   /** Ce que les feuilles du projet demandent et que le dessin ne reprend pas : la règle, puis la raison. */
   readonly nonRepris = new Map<string, string>();
   /** Les variables partagées : une condition de style qui ne lit qu'elles vaut dans toutes les vues. */
@@ -1165,6 +1186,9 @@ export class CssExact {
           }
           return [[nom, v.replace(/\s*!important\s*$/, ''), important]];
         });
+        if (projet && /humalis-choix|\bradio\b|\bfieldset\b|\blegend\b|\blabel\b|\binput\b/.test(selecteur)) this.styleRadio = true;
+        if (projet && selecteur.includes('::backdrop')) this.voiles = true;
+        if (projet && /\.humalis-message-action\b/.test(selecteur)) this.actionMessage = true;
         for (const ecrit of parVirgules(selecteur)) {
           // « :is(.liste > h2, .x) » : un choix avec un combinateur devient un sélecteur à part.
           const deplies = deplierIs(ecrit);
@@ -1267,6 +1291,10 @@ export class CssExact {
     return noms.length > 0 && noms.every((nom) => /\.s/.test(nom) && this.effaces.has(nom));
   }
 
+  readonly passages = new Set<string>();
+  avecPassage(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.passages.has(nom));
+  }
   private readonly enTransition = new Set<string>();
   private readonly auDoigt = new Set<string>();
   private readonly animes = new Set<string>();
@@ -1733,6 +1761,24 @@ export class CssExact {
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
           const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
+          if (this.styleRadio && enfant.tag === 'fieldset') {
+            this.radios = true;
+            const partie = (tag: string, parent: Boite, classes: string[] = []): Boite => {
+              const b: Boite = { tag, classes: new Set(classes), parent, enfants: [], branches: [] };
+              parent.enfants.push(b);
+              return b;
+            };
+            const groupe = { ...enfant, enfants: [] }, legende = partie('legend', groupe), label = partie('label', groupe);
+            const radio = partie('input', label, [typeDeSaisie('radio')]);
+            const etiquette = this.calculer(label, DEDANS, milieu.herite, dessin);
+            resolution.ajouterPartie(enfant.noeud, 'legende', this.ref(this.calculer(legende, DEDANS, milieu.herite, dessin).style));
+            resolution.ajouterPartie(enfant.noeud, 'libelleRadio', this.ref(etiquette.style));
+            for (const nom of ['radio', 'radioCoche']) {
+              const cible = nom === 'radioCoche' ? { ...radio, classes: new Set([...radio.classes, COCHE]) } : radio;
+              const r = this.calculer(cible, DEDANS, etiquette.herite, dessin);
+              resolution.ajouterPartie(enfant.noeud, nom, this.ref({ ...r.style, ...(r.herite.aa ? { aa: r.herite.aa } : {}) }));
+            }
+          }
           if (bord && this.dessineLaPoignee()) resolution.ajouterPartie(enfant.noeud, 'poignee', this.ref(this.styleDeLaPoignee(enfant, milieu.herite, dessin)));
           if (voile.length) resolution.ajouterPartie(enfant.noeud, 'voile', this.ref(this.appliquer(voile, milieu.herite, dessin, 'block').style));
         }
@@ -1817,12 +1863,18 @@ export class CssExact {
         const m = sous('li', ['humalis-message', `humalis-message-${genre}`], liste);
         cles.set(`message-${genre}`, m);
         cles.set(`message-${genre}-texte`, sous('span', ['humalis-message-texte'], m));
+        if (this.actionMessage) cles.set(`message-${genre}-action`, sous('button', ['humalis-message-action'], m));
         cles.set(`message-${genre}-fermer`, sous('button', ['humalis-message-fermer'], m));
       }
       const base: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
       const heritages = new Map<Boite, Herite>([[html, this.calculer(html, DEDANS, base, dessin).herite]]);
       const herite = (b: Boite): Herite => heritages.get(b) ?? (heritages.set(b, this.calculer(b, DEDANS, herite(b.parent!), dessin).herite), heritages.get(b)!);
       const styles = new Map([...cles].map(([cle, b]) => [cle, this.ref(this.calculer(b, DEDANS, herite(b.parent!), dessin).style)]));
+      if (this.voiles) {
+        const cible = { ...question, classes: new Set([...question.classes, 'humalis-question']) };
+        const fond = this.appliquer(this.declarationsDe(cible, DEDANS, 'voile'), herite(question), dessin, 'block').style;
+        styles.set('question-voile', this.ref(fond.fo ? fond : { ...fond, fo: [{ c: [0, 0, 0, 0.45] }] }));
+      }
       // L'icône ou la pastille que le CSS pose devant un message (« .humalis-message::before ») ; « display: none » sans elle.
       for (const [cle, b] of cles) if (b.tag === 'li') styles.set(`${cle}-avant`, this.ref(this.pseudo(b, 'before', herite(b), dessin, DEDANS) ?? { d: 'none' }));
       return styles;
@@ -1872,6 +1924,7 @@ export class CssExact {
       if (codes.some((c) => this.accroches.has(c))) this.accroches.add(nom);
       if (codes.some((c) => this.textes.has(c))) this.textes.add(nom);
       if (codes.some((c) => this.ancres.has(c))) this.ancres.add(nom);
+      if (codes.some(c => this.passages.has(c))) this.passages.add(nom);
       if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.auDoigt.has(c))) this.auDoigt.add(nom);
       if (codes.some((c) => this.animes.has(c))) this.animes.add(nom);
@@ -1893,6 +1946,7 @@ export class CssExact {
       if (cle.includes('"sa":')) this.accroches.add(nom);
       if (style.ct !== undefined) this.textes.add(nom);
       if (cle.includes('"nx":')) this.ancres.add(nom);
+      if (cle.includes('"pas":')) this.passages.add(nom);
       if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"dz":')) this.auDoigt.add(nom);
       if (cle.includes('"ka":')) this.animes.add(nom);
@@ -2080,7 +2134,7 @@ export class CssExact {
       const [debut, nom, limite] = marque.split('|');
       if (`${debut}|` === CONTENEUR && (nom === '' || noms.includes(nom!))) etats.push({ boite: b, classes: [marque], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat: 'largeur', limite } as unknown as Test });
     }
-    for (const [classe, etat] of [[SURVOL, 'survol'], [FOCUS, 'focus']] as const) {
+    for (const [classe, etat] of [[APPUI, 'appui'], [SURVOL, 'survol'], [FOCUS, 'focus'], [VISIBLE, 'focusVisible'], [DEDANS_FOCUS, 'focusDedans']] as const) {
       if (toutes.has(classe) && this.reglesNommant(classe).some((r) => this.litEtat(r, classe, b, true) || this.litEtat(r, classe, b, false))) etats.push({ boite: b, classes: [classe], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat } as unknown as Test });
     }
     if (n.type === 'element') {
@@ -2088,6 +2142,11 @@ export class CssExact {
       if (n.enfonce && n.enfonce !== true && toutes.has(ENFONCE)) etats.push({ boite: b, classes: [ENFONCE], si: n.enfonce });
       // « textarea:placeholder-shown » : la saisie est vide ; « input:checked » : la case est cochée.
       if (n.genre === 'champ') {
+        if (toutes.has(INVALIDE) && (n.saisie?.obligatoire || ['email', 'adresseWeb', 'date', 'heure', 'nombre'].includes(n.saisie?.sorte ?? ''))) {
+          const si: Test = { gauche: { type: 'champ', id: n.id }, operateur: 'vide' };
+          this.invalides.set(si, n);
+          etats.push({ boite: b, classes: [INVALIDE], si });
+        }
         const sorte = n.saisie?.sorte ?? 'texte', gauche: Valeur = { type: 'champ', id: n.id };
         if (sorte === 'case') { if (toutes.has(COCHE)) etats.push({ boite: b, classes: [COCHE], si: { gauche, operateur: 'vrai' } }); }
         else if (toutes.has(VIDE) && !['choix', 'liste', 'nombre', 'date', 'heure', 'fichier'].includes(sorte)) etats.push({ boite: b, classes: [VIDE], si: { gauche, operateur: 'vide' } });
@@ -2115,7 +2174,7 @@ export class CssExact {
     return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
       if (this.convient(p, b, DEDANS)) return true;
-      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
+      const ajoutees = [APPUI, VISIBLE, DEDANS_FOCUS, SURVOL, FOCUS, BLOQUE, ENFONCE, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
       ajoutees.forEach((c) => b.classes.add(c));
       try { return this.convient(p, b, DEDANS); } finally { ajoutees.forEach((c) => b.classes.delete(c)); }
     });
@@ -2130,6 +2189,8 @@ export class CssExact {
   private noterEtats(resolution: ResolutionPage, conds: ClassesSi[], listes: string[][]): void {
     conds.forEach((c, i) => {
       const lu = enEtat(c.si);
+      if (lu?.etat === 'focusVisible' || lu?.etat === 'focusDedans') this.focusDistinct = true;
+      if (lu?.etat === 'appui' && listes.some(l => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) this.appuis.set(c.boite.noeud!, lu.numero);
       if (lu && !deLaPage(lu) && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) (lu.etat === 'largeur' ? resolution.largeurs : resolution.etats).set(c.boite.noeud!, lu.numero);
     });
   }
@@ -2781,7 +2842,7 @@ export class CssExact {
       // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
       const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;
       if (libelle) libelle.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: libelle, enfants: [], branches: [] });
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...[...classes].filter((c) => c !== 'humalis-champ'), ...(TYPES_DE_SAISIE[sorte] ? [typeDeSaisie(TYPES_DE_SAISIE[sorte])] : [])]), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([CHAMP, ...(n.saisie?.obligatoire ? [OBLIGATOIRE] : []), ...[...classes].filter((c) => c !== 'humalis-champ'), ...(TYPES_DE_SAISIE[sorte] ? [typeDeSaisie(TYPES_DE_SAISIE[sorte])] : [])]), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
@@ -3224,7 +3285,17 @@ export class CssExact {
   }
   private calculer(b: Boite, rang: Rang, h: Herite, dessin: { largeur: number; hauteur: number }): { style: StyleJ; herite: Herite } {
     const ecrit = this.sansAncre(b, this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block'));
-    const lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
+    let lu = ecrit.style.fx && this.sousUnVoisin(b, ecrit.style, h, dessin) ? { style: { ...ecrit.style, ep: true as const }, herite: ecrit.herite } : ecrit;
+    const n = b.noeud, apple = this.courant.os === 'macos' || this.courant.os === 'ios';
+    // Les contrôles construisent leur boîte eux-mêmes, y compris les saisies à l'intérieur du libellé.
+    if (n && (n.type === 'fenetre' || n.type === 'element' && (n.genre === 'champ' || !apple && n.genre === 'image')
+      || n.type === 'widget' && (['chargement', 'progression'].includes(n.genre) || !apple && ['icone', 'avatar', 'badge'].includes(n.genre)))) {
+      const avant = this.pseudo(b, 'before', lu.herite, dessin, rang), apres = this.pseudo(b, 'after', lu.herite, dessin, rang);
+      if (avant || apres) {
+        this.ornementsControles = true;
+        lu = { ...lu, style: { ...lu.style, ornementsDuControle: [avant ?? CACHE, apres ?? CACHE] } };
+      }
+    }
     const barre = b.tag === 'header' && b.classes.has('humalis-barre-laterale');
     const accent = lu.herite.aa && (lu.style.sys || (b.tag === 'input' && b.parent?.classes.has('humalis-case')) || [b, b.parent].some((x) => x?.enfants.some((f) => f.noeud?.type === 'bloc' && f.noeud.natif?.genre === 'glisser')));
     if (!barre && !accent && !BALISES_COMPLETEES.has(b.tag)) return lu;
@@ -3239,6 +3310,18 @@ export class CssExact {
     // Une ligne qui glisse aussi : c'est la couleur de son action vers la droite.
     if (accent) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
+      const choix = this.declarationsDe(b, rang, 'selection');
+      if (choix.length) {
+        this.selection = true;
+        const s = this.appliquer(choix, r.herite, dessin, 'inline').style;
+        const fond = s.fo?.find(f => f.c)?.c;
+        if (fond) r.style.choisiFond = fond;
+        if (choix.some(([p]) => p === 'color') && s.c) r.style.choisiTexte = s.c;
+      }
+      if (b.tag === 'textarea' && this.declarationsDe(b, rang).filter(([p]) => p === 'resize').at(-1)?.[1] === 'vertical') {
+        this.redimensionnable = true;
+        r.style.vertical = true;
+      }
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;
     }
@@ -3407,6 +3490,7 @@ export class CssExact {
 
     const ctx: Contexte = { taille: h.t, dessin, courante: h.c };
     const s: StyleJ = {};
+    let transitions: Transitions | undefined;
     let propriete = '';
     /** Ce que le projet écrit et que le dessin ne reprend pas ; les règles de base de Humalis ne se disent pas. */
     const dire = (quoi: string, raison: string, ecrit = `${propriete}: ${valeur}`) => { if (this.declareesParLeProjet.has(ecrit)) this.noter(quoi, raison); };
@@ -3449,6 +3533,7 @@ export class CssExact {
     const mg = (v: string): Marge | undefined => (v === 'auto' ? 'auto' : lg(v));
     // Chaque bord : son trait, son épaisseur et sa couleur, écrits ensemble ou séparément ; sans trait, il ne se voit pas.
     const bords: { e: number; c?: CouleurJ; trait: boolean; tirets?: 't' | 'p' | undefined }[] = Array.from({ length: 4 }, () => ({ e: 3, trait: false }));
+    let contour: (typeof bords)[0] = { e: 3, trait: false }, retrait = 0;
     let boiteAuBord = false;
     const epaisseur = (m: string) => (m === 'thin' ? 1 : m === 'medium' ? 3 : m === 'thick' ? 5 : lg(m)?.p);
     const unTrait = (m: string, ecrit: string) => {
@@ -3660,6 +3745,11 @@ export class CssExact {
           rayon({ 'border-top-left-radius': 0, 'border-top-right-radius': 1, 'border-bottom-right-radius': 2, 'border-bottom-left-radius': 3 }[p]!, lg(parEspaces(v)[0]!));
           break;
         }
+        case 'outline': contour = lireBord(v); contour.trait &&= parEspaces(v).some(m => TRAIT.test(m)); break;
+        case 'outline-style': contour.trait = unTrait(v, v); break;
+        case 'outline-width': contour.e = epaisseur(v) ?? 3; break;
+        case 'outline-color': { const c = couleur(v, h.c); if (c) contour.c = c; break; }
+        case 'outline-offset': retrait = lg(v)?.p ?? 0; break;
         case 'border': { const b = lireBord(v); bords.forEach((_, i) => { bords[i] = { ...b }; }); break; }
         case 'border-top': case 'border-right': case 'border-bottom': case 'border-left': bords[COTES.indexOf(p.slice(7) as 'top')] = lireBord(v); break;
         case 'border-inline': case 'border-block': for (const i of p.endsWith('block') ? [0, 2] : [1, 3]) bords[i] = lireBord(v); break;
@@ -3745,7 +3835,7 @@ export class CssExact {
         case 'backdrop-filter': case '-webkit-backdrop-filter': {
           const rayon = parseFloat(/blur\(\s*([\d.]+)/i.exec(v)?.[1] ?? '0');
           if (!rayon) delete s.bl;
-          else if (this.courant.os === 'windows') this.noter('backdrop-filter', 'Windows ne floute pas ce qui est derrière un élément : sa couleur reste seule');
+          else if (this.courant.os === 'windows' && !this.voiles) this.noter('backdrop-filter', 'Windows ne floute pas ce qui est derrière un élément : sa couleur reste seule');
           else s.bl = rayon;
           break;
         }
@@ -3761,7 +3851,9 @@ export class CssExact {
         case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
         case 'transform-origin': { const o = placeFond(v, ctx); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; pointFixe = [o.x, o.y]; break; }
         case 'rotate': if (!tourne(v)) delete s.ro2; break;
-        case 'transition': case 'transition-duration': case 'transition-timing-function': if (this.suitLeDefilement) { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
+        case 'transition': case 'transition-duration': case 'transition-timing-function': case 'transition-delay': case 'transition-property':
+          (transitions ??= new Transitions()).lire(p, parVirgules(v).map(x => parEspaces(x.trim())));
+          if (this.suitLeDefilement && p !== 'transition-property' && p !== 'transition-delay') { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
         case 'mask': case '-webkit-mask': case 'mask-image': case '-webkit-mask-image': {
           const ic = this.imageDeFond(v, true);
           if (ic !== undefined) { s.ic = ic; delete s.mk; }
@@ -3777,6 +3869,11 @@ export class CssExact {
         }
       }
     }
+    if (contour.trait && contour.e > 0 && (contour.c ?? h.c)[3] > 0) {
+      s.anneau = [contour.e, retrait, ...(contour.c ?? h.c)];
+      this.contours = true;
+    }
+    if (transitions) s.pas = transitions.resultat(COURBES);
     // « background-size » et « background-position » : une valeur par couche, la première pour celle du dessus.
     const couches = [...(s.fo ?? [])].reverse().filter((f) => !f.c);
     couches.forEach((f, i) => {

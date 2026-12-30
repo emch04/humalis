@@ -112,14 +112,14 @@ import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-de
 import { CssExact } from '../commun/css-exact.js';
 import { lienDeNotificationKotlin } from '../commun/lien-de-notification.js';
 import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
-import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
+import { sensDuDefilementKt } from '../commun/sens-du-defilement.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
 import { couleurOuverture, ICONE_VIDE, OUVERTURE_KT, themeOuverture } from './ouverture.js';
 import { styleOuverture } from '../commun/style-ouverture.js';
 import { separerOngletsLus } from '../commun/onglets-lus.js';
 import { BARRE_ONGLETS_KT } from './barre-onglets.js';
 import { IMAGES_DE_WIDGETS_KT, TAILLES_WIDGET_ANDROID, WIDGET_DESSINE_KT, WIDGET_DESSINE_XML } from './widget-dessine.js';
-import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
+import { dessinKt, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { dessinsSvgProjetKt, lireSvgComplet, PEINDRE_DESSIN_KT } from './peindre-dessin.js';
 import { PLACER_DESSIN_KT } from './placer-dessin.js';
@@ -1362,9 +1362,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page, recues }).generer());
     }
     partagerLesDessins(fichiers, new Map(demandes.map((d) => [d.fonction, `${dossierCode}/${d.fonction}.kt`])));
-    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
+    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + sensDuDefilementKt(app.dessin.css.passages.size > 0)));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
-    ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT + (widgets.length ? WIDGET_DESSINE_KT : '')));
+    ecrireCode('Dessin.kt', kotlin(paquet, dessinKt(app.dessin.css) + (widgets.length ? WIDGET_DESSINE_KT : '')));
     ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));
     ecrireCode('Impression.kt', `package ${paquet}\n${IMPRESSION_KT}`);
     ecrireCode('StylesDessines.kt', stylesDessinesKotlin(paquet, application, app.dessin.css, policesNommees(application.theme, policesLues)));

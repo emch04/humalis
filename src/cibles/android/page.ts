@@ -309,6 +309,7 @@ export class GenerateurPage implements HoteActions {
         return parente || this.ecran.parent !== undefined ? `nav.currentBackStackEntry?.destination?.route?.substringBefore('?')?.substringBefore("/{") == (${this.route(cible) ?? '""'}).substringBefore('?')` : cible === page ? 'true' : undefined;
       },
       image: (n) => this.sourceDImage(n),
+      invalide: n => '(' + testsDuChamp(this.portee.champs.get(n.id)!.variable, n.saisie).join(' || ') + ')',
       champ: (e, n) => this.champDessine(e, n),
       envoiDuChamp: (n) => this.envoiDuChamp(n),
       collageDuChamp: (n) => this.collageDuChamp(n),

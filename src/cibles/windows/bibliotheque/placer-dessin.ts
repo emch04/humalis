@@ -3,7 +3,7 @@
  * Les mêmes calculs que Dessin.swift (src/cibles/apple/dessin.ts), écrits sans WPF : l'essai les joue sur n'importe quel
  * système et les compare à un navigateur (tests/windows-dessin-placer.test.ts). Les styles viennent de commun/css-exact.ts.
  */
-export const PLACER_DESSIN_CS = String.raw`// Produit par Humalis : la mise en page des pages « dessinee pour », sans rien dessiner.
+export const placerDessinCs = (passages = false) => String.raw`// Produit par Humalis : la mise en page des pages « dessinee pour », sans rien dessiner.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -280,7 +280,7 @@ public sealed class AnimationDessin
 
     public bool Finie(double temps) => Fois > 0 && temps >= Attente + Duree * Fois;
 
-    public double EvaluerCourbe(double x)
+    public double EvaluerCourbe(double x)${passages ? ' => CourbeDe(x, Courbe);\n    internal static double CourbeDe(double x, double[] Courbe)' : ''}
     {
         if (x <= 0) return 0;
         if (x >= 1) return 1;
@@ -335,11 +335,11 @@ public sealed class AnimationDessin
     private static readonly Dictionary<string, JsonElement> ValeursRepos = CreerValeursRepos();
     private static Dictionary<string, JsonElement> CreerValeursRepos()
     {
-        using var doc = JsonDocument.Parse("{\"op\":1.0,\"ro2\":0.0,\"ec\":[1.0,1.0],\"tx\":{\"p\":0.0},\"ty\":{\"p\":0.0},\"pa\":[0.0,0.0,0.0,0.0],\"ar\":[0.0,0.0,0.0,0.0]}");
+        using var doc = JsonDocument.Parse("{${passages ? String.raw`\"fo\":[{\"c\":[0,0,0,0]}],` : ''}\"op\":1.0,\"ro2\":0.0,\"ec\":[1.0,1.0],\"tx\":{\"p\":0.0},\"ty\":{\"p\":0.0},\"pa\":[0.0,0.0,0.0,0.0],\"ar\":[0.0,0.0,0.0,0.0]}");
         return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
     }
 
-    public static StyleDessine EntreStyles(string deJson, string versJson, double part)
+    public static StyleDessine EntreStyles(string deJson, string versJson, double part${passages ? ', Func<string, double>? chemin = null' : ''})
     {
         using var docDe = JsonDocument.Parse(deJson);
         using var docVers = JsonDocument.Parse(versJson);
@@ -360,7 +360,7 @@ public sealed class AnimationDessin
                 if (!bExiste) continue;
                 w.WritePropertyName(cle);
                 if (!aExiste) b.WriteTo(w);
-                else EcrireMilieu(w, a, b, part);
+                else EcrireMilieu(w, a, b, ${passages ? 'chemin?.Invoke(cle) ?? ' : ''}part);
             }
             w.WriteEndObject();
         }
@@ -1346,3 +1346,4 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     }
 }
 `;
+export const PLACER_DESSIN_CS = placerDessinCs();
