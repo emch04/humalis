@@ -683,6 +683,7 @@ export const CODES: Record<string, string> = {
   "geste-hors-evenement": "HUM-0524",
   "geste-sans-personne": "HUM-0525",
   "geste-apres-attente": "HUM-0526",
+  "imprimer-autre-chose": "HUM-4266",
   "noter-dans-la-page": "HUM-0527",
   "copier-pas-un-texte": "HUM-0528",
   "copier-message-vide": "HUM-0529",

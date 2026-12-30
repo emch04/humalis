@@ -1,3 +1,17 @@
+import type { Diagnostic } from '../../analyse/erreurs.js';
+import type { Application } from '../../ri/types.js';
+
+const IMPRIME = /"type":"impression"/;
+/** Le programme écrit « imprimer la page ». */
+export const imprimeUnePage = (application: Application): boolean => IMPRIME.test(JSON.stringify([application.ecrans, application.composants, application.disposition]));
+
+/** « imprimer la page » dans une page que le CSS ne dessine pas : l'application n'en connaît pas la mise en page sur le papier. */
+export function refusDImprimer(application: Application, cible: string): Diagnostic[] {
+  const ligneDe = (v: unknown): number => Number(/"type":"impression","ligne":(\d+)/.exec(JSON.stringify(v))?.[1] ?? 1);
+  const lieux = [...application.ecrans.filter((e) => !e.dessin), ...(application.ecrans.some((e) => e.dessin) ? [] : application.composants)];
+  return lieux.filter((e) => IMPRIME.test(JSON.stringify(e))).map((e) => ({ gravite: 'erreur' as const, ligne: ligneDe(e), message: `« imprimer la page » sur ${cible} demande une page dessinée par son style : écrivez « page "${e.nom}" dessinee pour 1000 par 700 : ». Sur le web, toute page s'imprime.` }));
+}
+
 /**
  * L'impression d'une page dessinée, sur Apple, Android et Windows. La page affichée prend un instant la largeur du papier et ses règles
  * « @media print », avec tout ce qu'elle montre à ce moment-là ; elle est découpée en feuilles, puis confiée au système.
@@ -156,7 +170,7 @@ ${FEUILLES_SWIFT}
         return donnees as Data
     }
 
-    func imprimer(_ titre: String) async {
+    func imprimer(_ titre: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "") async {
         #if os(macOS)
         let reglages = NSPrintInfo.shared
         guard let pdf = await pdf(feuille: reglages.paperSize), let document = PDFDocument(data: pdf) else { return }
@@ -211,7 +225,7 @@ private struct SurLePapierHumalis: ViewModifier {
 struct CommandeImprimerHumalis: Commands {
     var body: some Commands {
         CommandGroup(replacing: .printItem) {
-            Button("Imprimer…") { Task { await ImpressionHumalis.commune.imprimer(NSApplication.shared.keyWindow?.title ?? "") } }.keyboardShortcut("p", modifiers: .command)
+            Button("Imprimer…") { Task { await ImpressionHumalis.commune.imprimer() } }.keyboardShortcut("p", modifiers: .command)
         }
     }
 }
@@ -375,8 +389,9 @@ internal object ImpressionHumalis {
         }
     }
 
-    fun imprimer(titre: String) {
+    fun imprimer() {
         val activite = activite(vue?.get()?.context) ?: return
+        val titre = activite.applicationInfo.loadLabel(activite.packageManager).toString()
         val service = activite.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
         service.print(titre, Feuilles(titre), PrintAttributes.Builder().setMinMargins(PrintAttributes.Margins.NO_MARGINS).build())
     }
@@ -429,9 +444,10 @@ public static class ImpressionHumalis
     /// <summary>La marge d'un navigateur : un centimètre.</summary>
     private const double Marge = 38;
 
-    public static void Imprimer(string titre)
+    public static void Imprimer()
     {
         if (FenetrePrincipale.Courante is not { } fenetre || Page(fenetre) is not { } page) return;
+        var titre = fenetre.Title;
         var choix = new PrintDialog();
         if (choix.ShowDialog() != true) return;
         var feuille = new Size(choix.PrintableAreaWidth, choix.PrintableAreaHeight);

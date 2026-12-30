@@ -920,6 +920,9 @@ export class GenerateurMoteur extends GenerateurPage {
         }
         e.ligne(actionVoixJs(action, x, (a) => adresseJs(a, x, chaine), (nom) => this.lu(nom)));
         return true;
+      case 'impression':
+        e.ligne('window.print();');
+        return true;
       case 'vibration':
         e.ligne('appareil.vibrer();');
         return true;

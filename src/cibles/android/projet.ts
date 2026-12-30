@@ -1,5 +1,5 @@
 import { tableauxDessines } from '../commun/tableaux-dessines.js';
-import { IMPRESSION_KT } from '../commun/impression-native.js';
+import { IMPRESSION_KT, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_KT } from '../commun/tableau-de-donnees-dessine.js';
 import { SEUIL_DES_STYLES } from '../commun/styles-par-numero.js';
 import { partagerLesVariantes, type EcritureDesVariantes } from '../commun/variantes-partagees.js';
@@ -193,6 +193,7 @@ function verifier(application: Application): Diagnostic[] {
   d.push(...refusDesEnvoisAuServeur(application, 'Android'));
   // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
   d.push(...avertissementsLiensVersUnFichier(application, 'Android'));
+  d.push(...refusDImprimer(application, 'Android'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message: `${message} : ${PAS_ENCORE}.` });
   const utilises = new Set<string>();
@@ -236,6 +237,7 @@ function cssDesPagesDessinees(application: Application, options: OptionsAndroid)
   const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set(polices.map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => cheminPropre(chemin)));
   for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
   css.fenetreLibre = true;
+  css.imprime = imprimeUnePage(application);
   css.partagees = new Set(application.partages.map((p) => p.nom));
   return css;
 }

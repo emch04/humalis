@@ -1659,6 +1659,10 @@ class Construction {
         case 'VerificationIdentite':
           actions.push({ type: 'verificationIdentite', alors: this.actions(instruction.alors), sinon: this.actions(instruction.sinon) });
           break;
+        case 'Impression':
+          actions.push({ type: 'impression', ligne: instruction.ligne });
+          break;
+
         case 'Vibration':
           actions.push({ type: 'vibration' });
           break;

@@ -1638,6 +1638,8 @@ type ActionSeule =
   | { type: 'scanCode'; variable: string }
   /** « verifier identite : … sinon : … ». */
   | { type: 'verificationIdentite'; alors: Action[]; sinon: Action[] }
+  /** « imprimer la page ». */
+  | { type: 'impression'; ligne: number }
   /** « vibrer ». */
   | { type: 'vibration' }
   /** « afficher nonLues sur l'icone » : zéro efface le nombre. */

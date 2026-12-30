@@ -23,6 +23,7 @@ import type {
   Fenetre,
   Instruction,
   Minuterie,
+  Impression,
   Partager,
 } from '../parser/ast.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -198,6 +199,11 @@ export function verifierCopier(hote: Hote, copier: Copier, place: PlaceGeste): v
     hote.erreur(`« copier » attend un texte ou un nombre ; ici, c’est ${decrireType(type)}. Écrivez le texte voulu : copier "{p.nom}".`, copier.ligne);
   }
   if (copier.message === '') hote.erreur('le message de « copier » est vide : écrivez un texte, ou « sans message ».', copier.ligne);
+}
+
+/** « imprimer la page » : la fenêtre d'impression ne s'ouvre jamais toute seule ; après une attente, elle s'ouvre encore. */
+export function verifierImprimer(hote: Hote, impression: Impression, place: PlaceGeste): void {
+  verifierGeste(hote, 'imprimer la page', { ...place, apresUneAttente: false }, impression.ligne);
 }
 
 /** « noter panier et total » : des valeurs connues, dans un événement ou une fonction. */

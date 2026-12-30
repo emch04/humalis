@@ -1,5 +1,5 @@
 import { tableauxDessines } from '../commun/tableaux-dessines.js';
-import { IMPRESSION_CS } from '../commun/impression-native.js';
+import { IMPRESSION_CS, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_CS } from '../commun/tableau-de-donnees-dessine.js';
 import { partagerLesDessins } from '../commun/dessins-partages.js';
 import { avecPageDePortail } from '../commun/page-de-portail.js';
@@ -200,6 +200,7 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   d.push(...refusDesEnvoisAuServeur(application, 'Windows'));
   // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
   d.push(...avertissementsLiensVersUnFichier(application, 'Windows'));
+  d.push(...refusDImprimer(application, 'Windows'));
   const natifs = new Map<string, VueNatifCs>();
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
   for (const c of application.composantsExternes) {
@@ -337,6 +338,7 @@ function cssDesPagesDessinees(application: Application, options: OptionsWindows)
   for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
   css.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
   css.partagees = new Set(application.partages.map((p) => p.nom));
+  css.imprime = imprimeUnePage(application);
   return css;
 }
 
@@ -960,7 +962,7 @@ ${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineC
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Hauteurs = new double[] { ${css.debutsDesHauteurs('windows').join(', ')} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Orientation = ${css.aDuPortrait};\n        (Dessin.Impression, Dessin.Imprimable) = (${css.aDeLImpression}, ${css.imprimable});\n        Dessinees.Imprimer = Dessin.Imprimable ? () => ImpressionHumalis.Imprimer(FenetrePrincipale.Courante?.Title ?? "") : null;\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
+${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Hauteurs = new double[] { ${css.debutsDesHauteurs('windows').join(', ')} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Orientation = ${css.aDuPortrait};\n        (Dessin.Impression, Dessin.Imprimable) = (${css.aDeLImpression}, ${css.imprimable});\n        Dessinees.Imprimer = Dessin.Imprimable ? ImpressionHumalis.Imprimer : null;\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };

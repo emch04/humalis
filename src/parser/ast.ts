@@ -1382,6 +1382,7 @@ export type Instruction =
   | ScanCode
   | VerificationIdentite
   | Vibration
+  | Impression
   | NombreSurIcone
   | ConnexionCleAcces
   | OuvertureSession
@@ -1877,6 +1878,12 @@ export interface NombreSurIcone {
 
 /** Un moyen de la double authentification. Les codes de secours vont avec tous. */
 export type MoyenDouble = 'application' | 'email' | 'sms';
+
+/** « imprimer la page » : la page affichée, avec ses règles « @media print ». */
+export interface Impression {
+  type: 'Impression';
+  ligne: number;
+}
 
 /** « vibrer ». */
 export interface Vibration {

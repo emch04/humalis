@@ -420,6 +420,9 @@ export class EcrivainActions {
       case 'nombreIcone':
         e.ligne(`IconeApplication.Nombre(${this.x.enNombre(a.valeur)});`);
         return;
+      case 'impression':
+        e.ligne('ImpressionHumalis.Imprimer();');
+        return;
       case 'copie': {
         const message = a.message === null ? 'null' : a.texte ? this.x.enTexte(a.texte) : chaineCs(a.message);
         e.ligne(`Messages.Copier(${this.x.enTexte(a.valeur)}, ${message}${this.hote.copieReservee?.(a.valeur) ? ', secret: true' : ''});`);

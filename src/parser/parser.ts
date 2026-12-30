@@ -3672,6 +3672,14 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     }
     return { type: 'VerificationIdentite', alors, sinon, ligne: debut.ligne };
   }
+  // « imprimer la page » ; « imprimer facture » est dit, plutôt que pris pour un nom inconnu.
+  if (estLeMot(flux.actuel(), 'imprimer') && (['FIN_LIGNE', 'CHAINE', 'LIAISON'].includes(flux.regarder(1).type) || estLeMot(flux.regarder(1), 'page') || estUnNom(flux.regarder(1)))) {
+    const { ligne } = flux.avancer();
+    // Avancer saute les mots de liaison : « la » est déjà passé.
+    if (!estLeMot(flux.actuel(), 'page') || flux.regarder(1).type !== 'FIN_LIGNE') throw new ErreurSyntaxique('on imprime la page affichée, entière : imprimer la page. Ce qui ne doit pas être sur le papier se cache dans le style, avec « @media print ».', ligne);
+    flux.avancer();
+    return { type: 'Impression', ligne };
+  }
   if (estLeMot(flux.actuel(), 'vibrer') && flux.regarder(1).type === 'FIN_LIGNE') return { type: 'Vibration', ligne: flux.avancer().ligne };
   // « commencer activite "livraison" », « terminer activite "livraison" » : l'activité en direct.
   if ((estLeMot(flux.actuel(), 'commencer') || estLeMot(flux.actuel(), 'terminer')) && estLeMot(flux.regarder(1), 'activite') && flux.regarder(2).type === 'CHAINE') {

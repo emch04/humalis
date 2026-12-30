@@ -80,6 +80,7 @@ import {
   verifierMinuterie,
   verifierCopier,
   verifierNoter,
+  verifierImprimer,
   verifierPartager,
   verifierConfirmer,
   verifierFenetre,
@@ -2723,6 +2724,10 @@ class AnalysePage {
 
       case 'Copier':
         verifierCopier(this.hote(), instruction, this.placeGeste(contexte));
+        return;
+
+      case 'Impression':
+        verifierImprimer(this.hote(), instruction, this.placeGeste(contexte));
         return;
 
       case 'Noter':
@@ -7015,6 +7020,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'scanner code';
     case 'VerificationIdentite':
       return 'verifier identite';
+    case 'Impression':
+      return 'imprimer la page';
     case 'Vibration':
       return 'vibrer';
     case 'NombreSurIcone':

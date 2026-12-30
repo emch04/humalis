@@ -311,6 +311,9 @@ export class EcrivainActions {
         else e.ligne(`vieHumalis.affichage.launch { while (${dePage ? 'true' : tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
         return;
       }
+      case 'impression':
+        e.ligne('ImpressionHumalis.imprimer()');
+        return;
       case 'copie':
         // « texte » : le message dans chaque langue ; ce qui se copie est la valeur.
         e.ligne(`copier(${this.v.t(a.valeur)}, ${a.message === null ? 'null' : a.texte ? this.v.t(a.texte) : chaineKotlin(a.message)}${this.hote.copieReservee?.(a.valeur) ? ', secret = true' : ''})`);

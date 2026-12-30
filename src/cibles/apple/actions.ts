@@ -443,6 +443,9 @@ export class EcrivainActions {
       case 'langue':
         e.ligne(a.code === 'automatique' ? 'Langues.commun.suivreAppareil()' : `Langues.commun.changer(${chaineSwift(a.code)})`);
         return;
+      case 'impression':
+        e.ligne('await ImpressionHumalis.commune.imprimer()');
+        return;
       case 'copie': {
         const message = a.message === null ? 'nil' : a.texte ? this.v.texte(a.texte) : chaineSwift(a.message);
         e.ligne(`copier(${this.v.enTexte(a.valeur)}, message: ${message}${this.hote.copieReservee?.(a.valeur) ? ', secret: true' : ''})`);

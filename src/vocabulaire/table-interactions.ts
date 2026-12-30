@@ -250,6 +250,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: AU_CLIC('        partager "Viens voir Boutique Démo" avec lien "https://boutique.exemple.fr"'),
   }),
 
+  mot({
+    mot: 'imprimer la page',
+    categorie: 'action',
+    concept: 'action.imprimer',
+    cibles: ecran('window.print()', 'window.print()'),
+    couvre: ['web:window.print'],
+    description:
+      'Dans un événement : « imprimer la page » ouvre la fenêtre d’impression du système avec la page affichée. Elle suit les règles « @media print » du style ; « break-before: page » commence une feuille, « break-inside: avoid » garde un bloc entier. Sur Apple, Android et Windows, la page est « dessinee pour … ».',
+    exemple: AU_CLIC('        imprimer la page'),
+  }),
+
   // ─── La recherche pendant la frappe ──────────────────────────────────
   mot({
     mot: 'ecrit',

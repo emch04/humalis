@@ -241,7 +241,7 @@ function origineDe(liste: Valeur, calculs: ReadonlyMap<string, Valeur>, profonde
 /** Les actions qui laissent la liste telle qu'elle était au clic : elles n'attendent rien et ne la remplacent pas. */
 const TRANQUILLES = new Set<Action['type']>([
   'locale', 'affectation', 'ajout', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer',
-  'message', 'note', 'visibilite', 'changerTexte', 'viderChamp', 'remplirChamp', 'vibration', 'navigation', 'copie', 'nombreIcone',
+  'message', 'note', 'visibilite', 'changerTexte', 'viderChamp', 'remplirChamp', 'vibration', 'impression', 'navigation', 'copie', 'nombreIcone',
 ]);
 function tranquilles(actions: Action[], liste: string): boolean {
   return actions.every((a) => TRANQUILLES.has(a.type) && !(a.type === 'affectation' && a.nom === liste && !a.position) && !(a.type === 'repetition' && a.canal) && sousActions(a).every((bloc) => tranquilles(bloc, liste)));

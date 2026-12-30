@@ -10,7 +10,7 @@ import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { aUneConnexion, partagesDeLaPersonne, partagesDuServeur, secretsDesPages } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { tableauxDessines } from '../commun/tableaux-dessines.js';
-import { IMPRESSION_SWIFT } from '../commun/impression-native.js';
+import { IMPRESSION_SWIFT, imprimeUnePage, refusDImprimer } from '../commun/impression-native.js';
 import { TABLEAU_DESSINE_SWIFT } from '../commun/tableau-de-donnees-dessine.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
@@ -199,6 +199,7 @@ function verifier(application: Application): Diagnostic[] {
   d.push(...verifierOptimPourLaCible(application, 'apple'));
   // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
   d.push(...avertissementsLiensVersUnFichier(application, 'Apple'));
+  d.push(...refusDImprimer(application, 'Apple'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
 
@@ -1583,6 +1584,7 @@ function ecrireProjetApple(recue: Application, options: OptionsApple, riens: Rie
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
+  if (cssExact) cssExact.imprime = imprimeUnePage(application);
   if (cssExact) cssExact.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
   // La fenêtre principale a au moins 720 points de large, celle des réglages 480 (applicationSwift) ; une barre latérale prend sur la page.
   // Agrandie au double (⌘ +), elle n'offre plus que la moitié : la page prend alors ses règles d'écran étroit, comme dans un navigateur.

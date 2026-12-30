@@ -1068,6 +1068,9 @@ ${prise}${code}}
             e.ligne('}');
           }
           break;
+        case 'impression':
+          e.ligne('window.print();');
+          break;
         case 'copie':
           // « copier code » : le résultat est dit à la personne, sauf « sans message ».
           e.ligne(
