@@ -2473,9 +2473,9 @@ function codeAvantServices(serveur: ServeurRI, hybride = false): string {
       else res.status(404).json({ erreur: 'session inconnue' });
     }, next);
   });` : ''}${gardien ? '' : `
-  // Les comptes sont tenus par le serveur « ${projet.comptes.replace(/[\\'\`$]/g, '')} » : ni connexion ni comptes ici (le coffre des clés et l'IA restent).
+  // Les comptes sont tenus par le serveur « ${projet.comptes.replace(/[\\'\`$]/g, '')} » : ni connexion ni comptes ici (le coffre des clés, l'IA et les accords d'agents restent).
   avant.use('/auth', (req, res, next) => {
-    if (req.path.startsWith('/cles') || req.path.startsWith('/ia')) next();
+    if (/^\\\/+(?:cles|ia|agents\\\/+accords)(?:\\\/|$)/i.test(req.path)) next();
     else res.status(404).json({ erreur: ${JSON.stringify(`les comptes sont tenus par le serveur « ${projet.comptes} »`)} });
   });
   avant.use(['/users', '/settings'], (_req, res) => {
@@ -2706,7 +2706,7 @@ ${codePaiements(route, variable, gardeLireUne, voirUne(), separee, donnee, verif
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
-  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur, Boolean(serveur.projet && hybride));
+  const google = avecEtapeApresFournisseur(serveur, avecInscriptionParFournisseur(serveur, (serveur.connexionGoogle ? ROUTE_GOOGLE : '') + (serveur.connexionApple ? ROUTE_APPLE : ''))) + routeMotDePasse(serveur, Boolean(serveur.projet && hybride && serveur.projet.comptes === serveur.nom));
   const boutique = JSON.stringify(serveur.nom);
   const fidelite = serveur.fidelite ? routeFidelite(serveur.fidelite) : '';
   const avecBon = serveur.routes.some((r) => r.bon);

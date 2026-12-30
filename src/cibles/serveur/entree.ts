@@ -111,12 +111,34 @@ const PAGE_DOCUMENTATION = ${JSON.stringify(documentes.length ? pageAccueilDocum
 const CSP_DOCUMENTATION = ${JSON.stringify(CSP_DOCUMENTATION)};
 
 /**
+ * Le chemin décodé, en minuscules et sans doubles barres, comme le lit le routeur Express des services ;
+ * null si l'adresse contient un encodage illisible, une barre encodée, un caractère de contrôle ou « .. ».
+ */
+const normaliserChemin = (urlBrute) => {
+  const brut = String(urlBrute ?? '/').split('?')[0] || '/';
+  if (!brut.startsWith('/') || /(?:%2f|%5c|%00|%0d|%0a|\\|\0)/i.test(brut)) return null;
+  const morceaux = [];
+  for (const partie of brut.split('/')) {
+    if (partie === '') continue;
+    let lue;
+    try {
+      lue = decodeURIComponent(partie);
+    } catch {
+      return null;
+    }
+    if (lue === '.' || lue === '..' || /[/\\\x00-\x1f\x7f]/.test(lue)) return null;
+    morceaux.push(lue.toLowerCase());
+  }
+  return '/' + morceaux.join('/');
+};
+
+/**
  * Une adresse de la documentation : l'accueil, la page ou le document d'un service (à demander au service, à ses
  * propres adresses), ou une adresse inconnue (404). Rien quand le chemin n'en est pas une, ou sans service documenté.
  */
 const documentation = (chemin) => {
   if (DOCUMENTATION.length === 0) return null;
-  const adresse = chemin.replace(/\/$/, '').toLowerCase();
+  const adresse = chemin === '/' ? '/' : chemin.replace(/\/$/, '').toLowerCase();
   if (adresse === '/documentation') return { accueil: true };
   if (adresse !== '/openapi.json' && !adresse.startsWith('/documentation/') && !adresse.startsWith('/openapi/')) return null;
   const page = /^\/documentation\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(adresse);
@@ -127,16 +149,30 @@ const documentation = (chemin) => {
 };
 
 const destination = (chemin) => {
-  const ligne = TABLE.find((l) => chemin === l.chemin || chemin.startsWith(l.chemin + '/') || chemin.startsWith(l.chemin + '?'));
+  const ligne = TABLE.find((l) => {
+    const base = l.chemin.toLowerCase();
+    return chemin === base || chemin.startsWith(base + '/');
+  });
   if (ligne) return new URL(ADRESSES[ligne.service]);
   return SITE ? new URL(SITE) : null;
 };
 
-// Les en-têtes qui ne regardent qu'une connexion ne passent pas d'un côté à l'autre.
+// Les en-têtes qui ne regardent qu'une connexion (ainsi que ceux nommés dans Connection) ne passent pas d'un côté à l'autre.
 const PROPRES_A_LA_CONNEXION = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer']);
+const jetonsDeConnexion = (entete) =>
+  new Set(
+    String(entete ?? '')
+      .split(',')
+      .map((n) => n.trim().toLowerCase())
+      .filter(Boolean),
+  );
 const entetes = (req, cible) => {
+  const retires = jetonsDeConnexion(req.headers.connection);
   const sortie = {};
-  for (const [nom, valeur] of Object.entries(req.headers)) if (!PROPRES_A_LA_CONNEXION.has(nom)) sortie[nom] = valeur;
+  for (const [nom, valeur] of Object.entries(req.headers)) {
+    const cle = nom.toLowerCase();
+    if (!PROPRES_A_LA_CONNEXION.has(cle) && !retires.has(cle)) sortie[nom] = valeur;
+  }
   // Une seule adresse, celle du visiteur : chaque service (HUMALIS_RELAIS=1) la lit telle quelle. La chaîne entière
   // lui faisait prendre le relais placé devant celui-ci pour le visiteur : tous partageaient alors les mêmes limites,
   // et dix mots de passe faux d'un seul fermaient la connexion à tout le monde.
@@ -152,7 +188,11 @@ const entetes = (req, cible) => {
 let sante = null;
 
 const serveur = createServer((req, res) => {
-  const chemin = (req.url ?? '/').split('?')[0];
+  const chemin = normaliserChemin(req.url ?? '/');
+  if (!chemin) {
+    res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ erreur: "l'adresse de la requête contient un morceau invalide" }));
+    return;
+  }
   // GET /sante : prêt quand chaque service répond prêt.
   if (chemin === '/sante' && req.method === 'GET') {
     // Une seule tournée des services par seconde, quel que soit le nombre d'appels.
@@ -191,12 +231,18 @@ const serveur = createServer((req, res) => {
   transmettre(req, res, cible, req.url);
 });
 
-/** La requête passée au service, à l'adresse donnée ; la réponse revient telle quelle. */
+/** La requête passée au service, à l'adresse donnée ; la réponse revient sans les en-têtes propres à la liaison amont. */
 function transmettre(req, res, cible, adresse) {
   const envoi = (cible.protocol === 'https:' ? requeteChiffree : request)(
     { protocol: cible.protocol, hostname: cible.hostname, port: cible.port || (cible.protocol === 'https:' ? 443 : 80), method: req.method, path: (cible.pathname.replace(/\/+$/, '') || '') + adresse, headers: entetes(req, cible) },
     (reponse) => {
-      res.writeHead(reponse.statusCode ?? 502, reponse.headers);
+      const retires = jetonsDeConnexion(reponse.headers.connection);
+      const entetesReponse = {};
+      for (const [nom, valeur] of Object.entries(reponse.headers)) {
+        const cle = nom.toLowerCase();
+        if (!PROPRES_A_LA_CONNEXION.has(cle) && !retires.has(cle)) entetesReponse[nom] = valeur;
+      }
+      res.writeHead(reponse.statusCode ?? 502, entetesReponse);
       // Une lecture « en direct » (text/event-stream) passe au fil de l'eau.
       reponse.pipe(res);
     },
@@ -217,7 +263,13 @@ function transmettre(req, res, cible, adresse) {
 // 4.0.0 : ouvert sans attendre, le tuyau laissait passer des requêtes entières, avec leur propre X-Forwarded-For).
 const SANS_SUITE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'content-length', 'upgrade', 'trailer']);
 serveur.on('upgrade', (req, socket, tete) => {
-  const cible = destination((req.url ?? '/').split('?')[0]);
+  const chemin = normaliserChemin(req.url ?? '/');
+  if (!chemin) {
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  const cible = destination(chemin);
   const websocket = req.method === 'GET' && String(req.headers.upgrade ?? '').toLowerCase() === 'websocket';
   if (!cible || !websocket) {
     socket.end('HTTP/1.1 ' + (cible ? '426 Upgrade Required' : '404 Not Found') + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
