@@ -54,6 +54,40 @@ describe('« imprimer la page »', () => {
       expect(c.stderr.split('\n').filter((l) => l.includes('error:'))).toEqual([]);
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 400_000);
+  it.skipIf(!avecSwift)('Mac : avec deux fenêtres, la page imprimée est celle de la fenêtre de devant', () => {
+    const d = mkdtempSync(join(tmpdir(), 'humalis-deux-fenetres-'));
+    try {
+      const longue = Array.from({ length: 160 }, (_, i) => `    texte "Ligne ${i}"\n`).join('');
+      const { application } = compiler(`${page('imprimer la page')}\npage "liste" dessinee pour 800 par 600 :\n${longue}`);
+      const sources = [...genererProjetApple(application!, options).fichiers].filter(([n, t]) => /\/(Humalis|Pages|Composants)\/\w+\.swift$/.test(n) && typeof t === 'string').map(([n, t]) => { const f = join(d, n.split('/').pop()!); writeFileSync(f, t as string); return f; });
+      writeFileSync(join(d, 'main.swift'), `import SwiftUI
+import AppKit
+import PDFKit
+final class Essai: NSApplication { nonisolated(unsafe) static var devant: NSWindow?; override var keyWindow: NSWindow? { Essai.devant } }
+MainActor.assumeIsolated {
+    _ = Essai.shared
+    NSApp.setActivationPolicy(.prohibited)
+    @MainActor func fenetre(_ vue: some View) -> NSWindow {
+        let f = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        f.isReleasedWhenClosed = false; f.contentView = NSHostingView(rootView: vue); f.orderBack(nil); return f
+    }
+    let courte = fenetre(PageAccueil()), longue = fenetre(PageListe())
+    @MainActor func attendre(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    attendre(0.6)
+    for (nom, f) in [("courte", courte), ("longue", longue), ("courte", courte)] {
+        Essai.devant = f
+        var feuilles: Int?
+        Task { @MainActor in feuilles = (await ImpressionHumalis.commune.pdf(feuille: CGSize(width: 595, height: 842))).flatMap { PDFDocument(data: $0)?.pageCount } ?? -1 }
+        for _ in 0..<100 where feuilles == nil { attendre(0.05) }
+        print(nom, (feuilles ?? -2) == 1 ? "une feuille" : (feuilles ?? -2) > 1 ? "plusieurs feuilles" : "rien")
+    }
+}
+`);
+      const c = spawnSync('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-o', join(d, 'p')], { encoding: 'utf8', timeout: 300_000 });
+      expect(c.status, c.stderr.split('\n').filter((l) => l.includes('error:')).join('\n')).toBe(0);
+      expect(spawnSync(join(d, 'p'), [], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, HOME: d, CFFIXED_USER_HOME: d } }).stdout.trim().split('\n')).toEqual(['courte une feuille', 'longue plusieurs feuilles', 'courte une feuille']);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 400_000);
   it.skipIf(manqueCompose() !== null)('Android compile', () => {
     expect(compilerCompose(genererProjetAndroid(compiler(page('imprimer la page')).application!, options).fichiers)).toEqual([]);
   }, 400_000);

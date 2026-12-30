@@ -29,7 +29,7 @@ const lire = (f: Map<string, string>, fin: string) => [...f].find(([c]) => c.end
 describe('Android', () => {
   const f = produire(genererProjetAndroid);
   it('la barre paraît pendant le défilement, sauf « scrollbar-width: none »', () => {
-    expect(lire(f, '/Dessin.kt')).toMatch(/if \(!style\.sansBarre\) m = m\.barreQuiDefile\(etat, x\.z, style\.defileCote\)/);
+    expect(lire(f, '/Dessin.kt')).toMatch(/if \(!style\.sansBarre\) m = m\.barreQuiDefile\(etat, x\.z, style, style\.defileCote\)/);
     expect([...f.values()].join('').replaceAll('\\"', '"')).toMatch(/"sn":true/);
   });
   it('un bouton nommé montre son nom sous la souris', () => { expect(lire(f, '/Dessin.kt')).toMatch(/contenu\(\); BulleDuNom\(nom, /); });

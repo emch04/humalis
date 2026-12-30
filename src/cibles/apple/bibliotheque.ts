@@ -2622,6 +2622,11 @@ struct GrilleHumalis<Contenu: View>: View {
     }
 }
 
+/** La barre d'un groupe d'onglets : VoiceOver y dit « onglet », et sa place parmi les autres. */
+struct OngletsLusHumalis: ViewModifier {
+    func body(content: Content) -> some View { content.accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar) }
+}
+
 /** Un repère de navigation (<nav>, <header>, <footer>, <section>) exposé au rotor « Repères » de VoiceOver. */
 enum GenreRegionHumalis: String {
     case menu, entete, pied, section

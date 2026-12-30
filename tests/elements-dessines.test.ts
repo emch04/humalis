@@ -7,6 +7,12 @@ import { contenuDePuce, elementsDessines, genreDePuce } from '../src/cibles/comm
 import { compiler } from '../src/compilateur.js';
 import type { NoeudVue } from '../src/ri/types.js';
 import { compilerCompose, manqueCompose } from './aide-compose.js';
+import { DOTNET, avecDotnet } from './api-existante/api-simple.js';
+import { octetsAEcrire } from '../src/cibles/binaire.js';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 const SOURCE = `utiliser style "./e.css"
 
@@ -77,4 +83,26 @@ describe.each([['Apple', genererProjetApple], ['Android', genererProjetAndroid],
     expect(t).toMatch(/"c":\[0\.867,0\.867,0\.933,1\]/);
   });
 });
+it('les lecteurs d’écran disent « onglet » et sa sélection, et si un déroulant est déplié', () => {
+  const apple = tout(produire(genererProjetApple)), android = tout(produire(genererProjetAndroid)), windows = tout(produire(genererProjetWindows));
+  expect(apple).toContain('.modifier(OngletsLusHumalis())');
+  expect(apple).toMatch(/\.accessibilityValue\(Text\(verbatim: .+ \? "Déplié" : "Replié"\)\)/);
+  const pageApple = [...produire(genererProjetApple)].find(([c]) => c.endsWith('PageAccueil.swift'))![1];
+  // La page est écrite deux fois : pour Mac, et pour iPhone et iPad.
+  expect(pageApple.match(/\? \.isSelected : \[\]/g)?.length).toBe(4);
+  expect(android.match(/ouvrant = "onglet"/g)?.length).toBe(2);
+  expect(android.match(/ouvrant = "deroulant"/g)?.length).toBe(3);
+  expect(windows.match(/ouvrant: "onglet"/g)?.length).toBe(2);
+  expect(windows.match(/ouvrant: "deroulant"/g)?.length).toBe(3);
+});
 it.skipIf(manqueCompose())('Android : le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid))).toEqual([]); }, 300_000);
+it.skipIf(!avecDotnet)('Windows : l’application produite se construit', () => {
+  const d = mkdtempSync(join(tmpdir(), 'humalis-elements-'));
+  try {
+    const { fichiers } = genererProjetWindows(ecran(), { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', CSS]]) } as never);
+    for (const [nom, contenu] of fichiers) { mkdirSync(dirname(join(d, nom)), { recursive: true }); writeFileSync(join(d, nom), octetsAEcrire(contenu as never) as string); }
+    const r = spawnSync(DOTNET, ['build', '-c', 'Debug', '-p:EnableWindowsTargeting=true', '-p:UseSharedCompilation=false', '-v', 'q', '-nologo'], { cwd: d, encoding: 'utf8', timeout: 230_000 });
+    expect(r.stdout.split('\n').filter((l) => /\berror [A-Z]+\d+/.test(l)).slice(0, 5)).toEqual([]);
+    expect(r.status, r.stdout.slice(-800)).toBe(0);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}, 240_000);

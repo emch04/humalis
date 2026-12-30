@@ -33,13 +33,13 @@ import { sequencesSwift } from './sequence.js';
 import { nomIcone } from './icones.js';
 import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } from './noms.js';
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
-import type { CssApple } from './css.js';
+import { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
 import { conditionDEtat, conditionDuParent, PARTIES_DU_CODE, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
-import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
+import { CAS_PAR_PROPRIETE, CHOIX_PAR_PROPRIETE, refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
 type ClassesSi = { classes: string[]; si: Test };
@@ -1107,7 +1107,7 @@ export class GenerateurPage implements HotePage {
         const d = this.ecran.dessin!;
         const jusquEnBas = this.app.cssExact!.basLu;
         const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: true | number[] }, ios: boolean) => {
-          const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
+          const fond = `${ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : ''}${this.app.cssExact!.pageBarree && lu.fond !== 'StyleHumalis.racine' ? `, barreDeDefilement: ${lu.fond}` : ''}`;
           const plein = ios ? `${lu.pleinEcran === true ? ', pleinEcran: true' : lu.pleinEcran ? `, pleinEcranParmi: [${lu.pleinEcran.join(', ')}]` : ''}${jusquEnBas ? ', jusquEnBas: true' : ''}` : '';
           e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}${!ios && d.pleine ? `, titre: ${titreCode}` : ''}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.
@@ -1723,7 +1723,7 @@ export class GenerateurPage implements HotePage {
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
       const region = noeud.classes.includes('humalis-barre-laterale') ? 'entete' : ['menu', 'entete', 'pied'].includes(noeud.genre) ? noeud.genre : undefined;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(region ? [`.modifier(RegionHumalis(genre: .${region}))`] : []), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : menuGarde(noeud) ? `, menu: ${chaineSwift(menuGarde(noeud)!)}` : '');
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(region ? [`.modifier(RegionHumalis(genre: .${region}))`] : noeud.classes.includes('humalis-onglets-barre') ? ['.modifier(OngletsLusHumalis())'] : []), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : menuGarde(noeud) ? `, menu: ${chaineSwift(menuGarde(noeud)!)}` : '');
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {
@@ -1867,7 +1867,7 @@ export class GenerateurPage implements HotePage {
           const appui = this.app.cssExact!.appuis.get(noeud);
           const reglagesCss = [this.app.cssExact!.contours && entree.selon ? `contourCss: ${style}.anneau != nil` : '', appui ? `appuiCss: etat${appui}.appuiCss` : ''].filter(Boolean);
           const boutonCss = reglagesCss.length ? `.buttonStyle(BoutonDessineHumalis(${reglagesCss.join(', ')}))` : undefined;
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), boutonCss ? boutonCss : this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), boutonCss ? boutonCss : this.osExact === 'macos' && !enMenu && (this.pseudoDe(entree, 'avant') ?? this.pseudoDe(entree, 'apres')) ? '.buttonStyle(BoutonQuiDepasseHumalis())' : noeud.desactive || this.osExact === 'macos' ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [((mis) => (noeud.ouvrant === 'deroulant' ? `.accessibilityValue(Text(verbatim: ${mis} ? ${messageSwift('Déplié', this.app)} : ${messageSwift('Replié', this.app)}))` : `.accessibilityAddTraits(${mis} ? .isSelected : [])`))(noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce))] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
           if (mis !== undefined) e.ligne('}');
         });
         return true;
@@ -2065,8 +2065,9 @@ export class GenerateurPage implements HotePage {
   }
 
   /** Le style traduit de ces classes (CSS, puis styles écrits en SwiftUI). */
-  private stylesDe(classes: string[], sorte: Parameters<typeof modificateurs>[1]): string[] {
+  private stylesDe(classes: string[], sorte: Parameters<typeof modificateurs>[1], tranche?: number): string[] {
     const { traduites, natives } = this.stylesNatifsDe(classes);
+    if (tranche !== undefined) return tranche < CssApple.TRANCHES ? this.app.css.modificateurs(traduites, sorte, this.blocPlein, tranche) : natives;
     return [...this.app.css.modificateurs(traduites, sorte, this.blocPlein), ...natives];
   }
 
@@ -2077,12 +2078,14 @@ export class GenerateurPage implements HotePage {
   private stylesSelon(classes: string[], sorte: Parameters<typeof modificateurs>[1], si: ClassesSi[]): string[] {
     // Une page dessinée choisit ses styles dans son CSS : ce passage-ci n'y sert qu'à une fenêtre du système, avec les premières conditions.
     if ((this.ecran.dessin && this.app.cssExact) || this.dessinAppel) while (tropDeStyles(si.map((c) => c.si))) si = si.slice(0, -1);
-    if (tropDeStyles(si.map((c) => c.si))) {
+    const parPropriete = tropDeStyles(si.map((c) => c.si));
+    if (parPropriete && tropDeStyles(si.map((c) => c.si), CAS_PAR_PROPRIETE)) {
       this.refuser(this.ligne, refusStyleConditionnel(si.flatMap((c) => c.classes)));
       return this.stylesDe(classes, sorte);
     }
+    let tranche: number | undefined;
     const cas = (i: number, ajoutees: string[], vraies: Test[]): string[] => {
-      if (i === si.length) return this.stylesDe([...classes, ...ajoutees], sorte);
+      if (i === si.length) return this.stylesDe([...classes, ...ajoutees], sorte, tranche);
       // Une condition que la précédente rend impossible ne se demande pas.
       if (vraies.some((v) => seExcluent(v, si[i]!.si))) return cas(i + 1, ajoutees, vraies);
       const alors = cas(i + 1, [...ajoutees, ...si[i]!.classes], [...vraies, si[i]!.si]);
@@ -2091,7 +2094,11 @@ export class GenerateurPage implements HotePage {
       const corps = (lignes: string[]) => ['    $0', ...lignes.map((l) => (l.startsWith('#') ? l : `        ${l}`))];
       return [`.siHumalis(${this.valeurs.condition(si[i]!.si)}, {`, ...corps(alors), '}, sinon: {', ...corps(sinon), '})'];
     };
-    return cas(0, [], []);
+    if (!parPropriete) return cas(0, [], []);
+    // Beaucoup de conditions : la couleur suit celles qui changent la couleur, le fond celles qui changent le fond, dans le même ordre.
+    const tranches = Array.from({ length: CssApple.TRANCHES + 1 }, (_, n) => { tranche = n; return cas(0, [], []); });
+    if (tranches.some((lignes) => lignes.filter((l) => l.includes('.siHumalis(')).length > CHOIX_PAR_PROPRIETE)) this.refuser(this.ligne, refusStyleConditionnel(si.flatMap((c) => c.classes)));
+    return tranches.flat();
   }
 
   /**
@@ -2618,7 +2625,7 @@ export class GenerateurPage implements HotePage {
         : sorte === 'liste'
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
-            ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
+            ? `DateDessineeHumalis(s: ${s}, libelle: ${libelle}, texte: ${lien}, genre: .${sorte}${obligatoire})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
         if (lu!.avant) e.ligne(this.pseudoExact(lu!.avant));

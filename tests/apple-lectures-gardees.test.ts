@@ -18,6 +18,8 @@ let pasDeReponse = "pas de réponse"
 func raisonDe(_ e: Error) -> String { if case .refusDuServeur(let r, _)? = e as? ErreurHumalis { return r }; return pasDeReponse }
 struct EtatRequete { enum Statut { case repos, chargement, erreur, introuvable }; var statut: Statut = .repos; var message = "" }
 struct SourceHumalis: Sendable { let nom: String }
+/** Le réseau de l'essai, et non celui de l'ordinateur qui le joue (un partage de connexion est en « données réduites »). */
+@MainActor enum ReseauDEssai { static var reduit = false }
 @MainActor enum Configuration { static let langueEnvoyee = "fr" }
 @MainActor final class Messages { static let commun = Messages(); enum Genre { case info, erreur }; struct Un { let id: Int; let texte: String }; var dits: [String] = []; var liste: [Un] = []; func afficher(_ t: String, _ g: Genre, persistant: Bool = false) { dits.append(t); liste.append(Un(id: dits.count, texte: t)) }; func fermer(_ id: Int) { liste.removeAll { $0.id == id } } }
 enum Coffre {
@@ -98,6 +100,8 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         LecturesGardees.commun.demarrer([]) { [] }; await pause(300); let avant = s.demandes.count
         for _ in 0..<3 { _ = await LecturesGardees.commun.preparer("/p", comme: [String].self) }
         dire("trois pages préparées lisent une réponse privée", "\(s.demandes.count - avant) demande")
+        ReseauDEssai.reduit = true; let sobre = s.demandes.count; _ = await LecturesGardees.commun.preparer("/q", comme: [String].self)
+        dire("données ou énergie réduites, rien ne se prépare", "\(s.demandes.count - sobre) demande"); ReseauDEssai.reduit = false
         await pause(2100); s.refus["/l"] = 403
         p = Page(); await p.ouvrir("montrer"); await pause(60); dire("droit retiré", "\(p.vues) \(p.etat)"); s.coupe = true
         dire("puis hors ligne", await LecturesGardees.commun.lire("/l", comme: [String].self) ?? ["rien"]); s.coupe = false; s.refus = [:]
@@ -118,7 +122,9 @@ describe('les lectures gardées, sur Apple', () => {
   it.skipIf(!mac)('ce qui est gardé d’abord, le serveur derrière ; rien ne reste d’un droit retiré, d’une réponse privée ou d’une session fermée (exécuté)', () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-lectures-'));
     try {
-      writeFileSync(join(d, 'Lectures.swift'), LECTURES_GARDEES_SWIFT);
+      const reseau = 'guard chemin?.status == .satisfied, chemin?.isConstrained != true, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }';
+      expect(LECTURES_GARDEES_SWIFT.split(reseau)).toHaveLength(2);
+      writeFileSync(join(d, 'Lectures.swift'), LECTURES_GARDEES_SWIFT.replace(reseau, 'guard !ReseauDEssai.reduit else { return false }'));
       writeFileSync(join(d, 'Autour.swift'), AUTOUR);
       writeFileSync(join(d, 'Essai.swift'), ESSAI);
       const c = spawnSync('xcrun', ['swiftc', '-swift-version', '6', '-parse-as-library', '-target', 'arm64-apple-macos15.0', '-o', join(d, 'essai'), ...readdirSync(d).filter((f) => f.endsWith('.swift')).map((f) => join(d, f))], { encoding: 'utf8', timeout: 200_000 });
@@ -146,6 +152,7 @@ describe('les lectures gardées, sur Apple', () => {
         'page quittée entre-temps : ["e"] repos, 1 en 1 tours, 0 message',
         'réponse privée, hors ligne : ["rien"]',
         'trois pages préparées lisent une réponse privée : 1 demande',
+        'données ou énergie réduites, rien ne se prépare : 0 demande',
         'droit retiré : ["e", ""] erreur',
         'puis hors ligne : ["rien"]',
         'un autre compte : ["rien"]',

@@ -179,6 +179,9 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -830,6 +833,16 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
         s.echelle?.let { scaleX = it[0].toFloat(); scaleY = it[1].toFloat() }
         s.pointFixe?.let { transformOrigin = androidx.compose.ui.graphics.TransformOrigin((it[0] / 100).toFloat(), (it[1] / 100).toFloat()) }
     }
+    // Une couche de Compose déplace, tourne et change la taille, sans incliner : la matrice s'applique à la toile, au plus près de l'élément.
+    s.matrice?.let { a ->
+        m = m.drawWithContent {
+            val x0 = size.width * ((s.pointFixe?.get(0) ?: 50.0) / 100).toFloat(); val y0 = size.height * ((s.pointFixe?.get(1) ?: 50.0) / 100).toFloat()
+            val f = androidx.compose.ui.graphics.Matrix()
+            f[0, 0] = a[0].toFloat(); f[0, 1] = a[1].toFloat(); f[1, 0] = a[2].toFloat(); f[1, 1] = a[3].toFloat()
+            f[3, 0] = x0 - a[0].toFloat() * x0 - a[2].toFloat() * y0; f[3, 1] = y0 - a[1].toFloat() * x0 - a[3].toFloat() * y0
+            drawContext.canvas.save(); drawContext.canvas.concat(f); drawContent(); drawContext.canvas.restore()
+        }
+    }
     val vers = s.auDefilement
     val etat = LocalDefilementDessin.current
     // L'échelle, la place et l'opacité suivent le doigt sans refaire la mise en page.
@@ -1139,7 +1152,7 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
             val mesure = rang.measure(c)
             layout(mesure.width, mesure.height) { Snapshot.withoutReadObservation { rangee.ouvrir(etat, noeud.accroches) }; mesure.place(0, 0) }
         }
-        if (!style.sansBarre) m = m.barreQuiDefile(etat, x.z, style.defileCote)
+        if (!style.sansBarre) m = m.barreQuiDefile(etat, x.z, style, style.defileCote)
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
         if (rangee != null) { m = m.onPlaced { rangee.contenu = it }; SuivreLAccroche(rangee, etat) }
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }
@@ -1396,7 +1409,7 @@ private class SousLeBouton : PopupPositionProvider {
 
 /** La barre d'une zone qui défile : elle paraît pendant le geste, puis s'efface, comme dans Chrome sur Android. « scrollbar-width: none » la retire. */
 @Composable
-private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, deCote: Boolean = false): Modifier {
+private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, s: StyleDessine, deCote: Boolean = false): Modifier {
     val force = remember(etat) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(etat) { snapshotFlow { etat.isScrollInProgress }.collectLatest { enCours -> if (enCours) force.snapTo(1f) else if (force.value > 0f) { delay(700); force.animateTo(0f) } } }
     return drawWithContent {
@@ -1404,25 +1417,33 @@ private fun Modifier.barreQuiDefile(etat: ScrollState, z: Double, deCote: Boolea
         val reste = etat.maxValue
         if (force.value <= 0f || reste <= 0 || reste == Int.MAX_VALUE) return@drawWithContent
         val toute = if (deCote) size.width else size.height
-        val trait = (4 * z).toFloat()
+        val trait = ((if (s.barreFine) 2.5 else 4.0) * z).toFloat()
         val longueur = (toute * toute / (toute + reste)).coerceIn(min(toute, trait * 8), toute)
         val debut = (toute - longueur) * etat.value / reste
-        drawRoundRect(Color.Gray.copy(alpha = 0.6f * force.value), if (deCote) Offset(debut, size.height - trait * 1.5f) else Offset(size.width - trait * 1.5f, debut), if (deCote) Size(longueur, trait) else Size(trait, longueur), androidx.compose.ui.geometry.CornerRadius(trait / 2))
+        val (curseur, piste) = s.barreCouleurs ?: listOf(Color.Gray.copy(alpha = 0.6f), Color.Transparent)
+        if (piste.alpha > 0f) drawRect(piste.copy(alpha = piste.alpha * force.value), if (deCote) Offset(0f, size.height - trait * 2) else Offset(size.width - trait * 2, 0f), if (deCote) Size(size.width, trait * 2) else Size(trait * 2, size.height))
+        drawRoundRect(curseur.copy(alpha = curseur.alpha * force.value), if (deCote) Offset(debut, size.height - trait * 1.5f) else Offset(size.width - trait * 1.5f, debut), if (deCote) Size(longueur, trait) else Size(trait, longueur), androidx.compose.ui.geometry.CornerRadius(trait / 2))
     }
 }
 
 /** Un bouton ou un lien : tout son dessin vient du CSS ; TalkBack le lit comme un bouton d'Android. */
 @Composable
-fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, ${css?.appuis.size ? 'appuiCss: EtatDessin? = null, ' : ''}contenu: @Composable () -> Unit) {
+fun BoutonDessine(style: StyleDessine, action: (() -> Unit)?, nom: String? = null, actif: Boolean = true, enfonce: Boolean? = null, ouvrant: String? = null, appuiLong: (() -> Unit)? = null, optionsMenu: List<ActionHumalis>? = null, modifier: Modifier = Modifier, ${css?.appuis.size ? 'appuiCss: EtatDessin? = null, ' : ''}contenu: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val appuye by ${css?.appuis.size ? '(appuiCss?.source ?: source)' : 'source'}.collectIsPressedAsState()
     val ouvrirDroit = appuiLong ?: if (optionsMenu != null) action else null
-    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, null, enabled = actif, role = Role.Button, onLongClick = appuiLong) { action?.invoke() }
-    if (enfonce != null) m = m.semantics { selected = enfonce }
+    var m = modifier.clicDroitDessin(if (actif) ouvrirDroit else null).combinedClickable(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, null, enabled = actif, role = if (ouvrant == "onglet") Role.Tab else Role.Button, onLongClick = appuiLong) { action?.invoke() }
+    // TalkBack dit « développé » ou « réduit » pour un déroulant, et propose de l'ouvrir ou de le fermer ; « sélectionné » pour un onglet.
+    fun SemanticsPropertyReceiver.etat() {
+        if (enfonce == null) return
+        if (ouvrant != "deroulant") selected = enfonce
+        else if (enfonce) collapse { action?.invoke(); true } else expand { action?.invoke(); true }
+    }
+    if (enfonce != null) m = m.semantics { etat() }
     if (optionsMenu != null) m = m.semantics { customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }
     if (nom != null) m = m.clearAndSetSemantics {
         contentDescription = nom
-        if (enfonce != null) selected = enfonce
+        etat()
         if (optionsMenu != null) customActions = optionsMenu.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } }
     }
     CompositionLocalProvider(LocalToucherDessin provides ToucherDessin(${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source, actif, appuiLong, action)) { BoiteDessinee(style, m, opacite = if (appuye${css?.appuis.size ? ' && appuiCss == null' : ''}) 0.75f else 1f, contenu = if (nom == null) contenu else { { contenu(); BulleDuNom(nom, ${css?.appuis.size ? 'appuiCss?.source ?: ' : ''}source) } }) }
@@ -1853,7 +1874,7 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
                 CompositionLocalProvider(LocalDerriere provides null) { RacineDessinee(fond(), Modifier.fillMaxSize()) {} }
                 CompositionLocalProvider(LocalPageDessinee provides posees) {
                     Box(Modifier.placeDessin(gauche, haut, if (papier != null) entier(x.vueL) else l, h).quitterLaSaisie(h)) {
-                        RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z)).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
+                        RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre || fond().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z, fond())).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
                     }
                 }
             }

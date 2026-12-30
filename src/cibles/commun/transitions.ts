@@ -1,6 +1,6 @@
 /** Une même propriété CSS peut piloter plusieurs valeurs du dessin. */
 const champs = new Map(Object.entries({
-  transform: 'ec tx ty ro2', scale: 'ec', translate: 'tx ty', rotate: 'ro2', opacity: 'op',
+  transform: 'ec tx ty ro2 mt', scale: 'ec', translate: 'tx ty', rotate: 'ro2', opacity: 'op',
   color: 'c', background: 'fo', 'background-color': 'fo', 'box-shadow': 'om', 'border-radius': 'ar',
   border: 'bd', 'border-color': 'bd', 'border-width': 'bd', 'font-size': 't', 'font-weight': 'g',
   'letter-spacing': 'tr', 'line-height': 'li', padding: 'pa pm', margin: 'ma', width: 'la', height: 'ha',

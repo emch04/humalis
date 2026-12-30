@@ -359,7 +359,7 @@ public sealed class AnimationDessin
     private static readonly Dictionary<string, JsonElement> ValeursRepos = CreerValeursRepos();
     private static Dictionary<string, JsonElement> CreerValeursRepos()
     {
-        using var doc = JsonDocument.Parse("{${passages ? String.raw`\"fo\":[{\"c\":[0,0,0,0]}],` : ''}\"op\":1.0,\"ro2\":0.0,\"ec\":[1.0,1.0],\"tx\":{\"p\":0.0},\"ty\":{\"p\":0.0},\"pa\":[0.0,0.0,0.0,0.0],\"ar\":[0.0,0.0,0.0,0.0]}");
+        using var doc = JsonDocument.Parse("{${passages ? String.raw`\"fo\":[{\"c\":[0,0,0,0]}],` : ''}\"op\":1.0,\"ro2\":0.0,\"ec\":[1.0,1.0],\"mt\":[1.0,0.0,0.0,1.0],\"tx\":{\"p\":0.0},\"ty\":{\"p\":0.0},\"pa\":[0.0,0.0,0.0,0.0],\"ar\":[0.0,0.0,0.0,0.0]}");
         return doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
     }
 

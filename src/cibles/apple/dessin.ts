@@ -122,7 +122,7 @@ extension Array where Element == Double {
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, gm: [MesureHumalis?]?, rv: Bool?, wv: Bool?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
-    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
+    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?${css?.barres ? ', baf: Bool?, bac: [[Double]]?' : ''}
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?, bct: Bool?
     /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
     var lk: String?
@@ -138,11 +138,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var tdc: [Double]?, tds: String?, tde: CGFloat?, uo: CGFloat?, ti: CGFloat?, ba: Bool?
     var xs: [String: String]?, ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
-    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
+    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.deforme ? 'mt: [CGFloat]?, ' : ''}${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, ${css?.barres ? 'baf, bac, ' : ''}pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, tdc, tds, tde, uo, ti, ba, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.deforme ? 'mt, ' : ''}${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -238,7 +238,7 @@ struct StyleHumalis: Codable, Hashable {
     var an: Bool? { stockage.v.an }
     var au: Bool? { stockage.v.au }
     var sn: Bool? { stockage.v.sn }
-    /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
+${css?.barres ? '    var baf: Bool? { stockage.v.baf }\n    var bac: [[Double]]? { stockage.v.bac }\n' : ''}    /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
     var lr: Bool? { get { stockage.v.lr } set { ecrire { $0.lr = newValue } } }
     var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
     var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
@@ -323,6 +323,8 @@ struct StyleHumalis: Codable, Hashable {
     var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
+${css?.deforme ? '    var mt: [CGFloat]? { get { stockage.v.mt } set { ecrire { $0.mt = newValue } } }\n' : ''}    /** Le point fixe d'une taille, d'une rotation ou d'une inclinaison. */
+    var pointFixe: UnitPoint { UnitPoint(x: (oo?[0] ?? 50) / 100, y: (oo?[1] ?? 50) / 100) }
     ${css?.passages.size ? 'var pas: [String: [Double]]? { stockage.v.pas }\n    ' : ''}${css?.contours ? 'var anneau: [Double]? { stockage.v.anneau }\n    ' : ''}${css?.ornementsControles ? 'var ornementsDuControle: [StyleHumalis]? { stockage.v.ornementsDuControle }\n    ' : ''}${css?.selection ? 'var choisiFond: [Double]? { stockage.v.choisiFond }\n    var choisiTexte: [Double]? { stockage.v.choisiTexte }\n    ' : ''}${css?.redimensionnable ? 'var vertical: Bool? { stockage.v.vertical }\n    ' : ''}var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
     var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
@@ -2623,7 +2625,7 @@ struct BoiteHumalis<Contenu: View>: View {
             ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
         }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .coordinateSpace(.named("contenuHumalis"))
+            .coordinateSpace(.named("contenuHumalis"))${css?.barres ? '\n            .barreHumalis(s)' : ''}
     }
 
     @ViewBuilder private var corps: some View {
@@ -2655,7 +2657,7 @@ struct BoiteHumalis<Contenu: View>: View {
     private var rangee: some View {
         AuMoinsLaVueHumalis(largeur: visible?.width) {
             LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { ${css?.ornementsControles ? 'orne' : 'contenu()'}.environment(\.fondEtenduHumalis, false) }
-        }
+        }${css?.barres ? '.barreHumalis(s)' : ''}
     }
 
     /** « min-height: 100% » dans une zone qui défile : la hauteur visible de cette zone. */
@@ -2686,15 +2688,81 @@ ${css?.aDuTexteDecoupe !== false ? '            .modifier(BoiteDecoupeeHumalis(s
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
-            .rotationEffect(.degrees(s.ro2 ?? 0))
-            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
+${css?.deforme ? '            .modifier(InclinaisonHumalis(m: s.mt, fixe: s.pointFixe))\n' : ''}            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: s.pointFixe)
+            .rotationEffect(.degrees(s.ro2 ?? 0), anchor: s.pointFixe)
             .modifier(FiltresEtFusionHumalis(filtres: s.ft, fusion: s.mb, z: z))
             .allowsHitTesting(s.cach != true && s.pe != true)
             .modifier(SourisHumalis(curseur: s.cu, copiable: s.se))
     }
 }
 
-/** « cursor » et « user-select: text » : le curseur de la souris sur Mac, et un texte qui se sélectionne et se copie. */
+${css?.barres ? `extension View {
+    /** « scrollbar-color », « scrollbar-width: thin » : la barre de la zone autour. Un iPhone garde celle du système, comme Safari. */
+    @ViewBuilder func barreHumalis(_ s: StyleHumalis) -> some View {
+        #if os(macOS)
+        if s.bac != nil || s.baf == true { background(PoseLaBarreHumalis(couleurs: s.bac, fine: s.baf == true).accessibilityHidden(true)) } else { self }
+        #else
+        self
+        #endif
+    }
+}
+#if os(macOS)
+/** La barre du système, peinte aux couleurs du site : on la glisse et on y clique comme avant. */
+final class BarreHumalis: NSScroller {
+    var curseur: NSColor? { didSet { needsDisplay = true } }
+    var piste: NSColor? { didSet { needsDisplay = true } }
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+    override func drawKnob() {
+        guard let curseur else { super.drawKnob(); return }
+        let large = bounds.width < bounds.height
+        let r = rect(for: .knob).insetBy(dx: large ? 2.5 : 1, dy: large ? 1 : 2.5)
+        curseur.setFill()
+        NSBezierPath(roundedRect: r, xRadius: min(r.width, r.height) / 2, yRadius: min(r.width, r.height) / 2).fill()
+    }
+    override func drawKnobSlot(in r: NSRect, highlight: Bool) {
+        guard let piste else { super.drawKnobSlot(in: r, highlight: highlight); return }
+        piste.setFill()
+        r.fill()
+    }
+}
+private struct PoseLaBarreHumalis: NSViewRepresentable {
+    let couleurs: [[Double]]?
+    let fine: Bool
+    func makeNSView(context: Context) -> Vue { Vue() }
+    func updateNSView(_ v: Vue, context: Context) { v.regler(couleurs, fine) }
+    final class Vue: NSView {
+        private var couleurs: [[Double]]?, fine = false
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); poser() }
+        func regler(_ c: [[Double]]?, _ f: Bool) { (couleurs, fine) = (c, f); poser() }
+        private func couleur(_ i: Int) -> NSColor? { couleurs.flatMap { $0.count > i && $0[i].count == 4 ? NSColor(srgbRed: $0[i][0], green: $0[i][1], blue: $0[i][2], alpha: $0[i][3]) : nil } }
+        private func poser() {
+            guard let zone = enclosingScrollView else { return }
+            for (debout, ancienne) in [(true, zone.verticalScroller), (false, zone.horizontalScroller)] {
+                guard let ancienne else { continue }
+                let b = ancienne as? BarreHumalis ?? BarreHumalis(frame: ancienne.frame)
+                (b.curseur, b.piste) = (couleur(0), couleur(1))
+                b.controlSize = fine ? .small : .regular
+                if b !== ancienne { b.scrollerStyle = zone.scrollerStyle; if debout { zone.verticalScroller = b } else { zone.horizontalScroller = b } }
+            }
+            zone.tile()
+        }
+    }
+}
+#endif
+
+` : ''}${css?.deforme ? `/** « skew(…) », « matrix(…) » : la matrice du CSS (a, b, c, d) autour du point fixe ; le doigt suit la forme inclinée. */
+struct InclinaisonHumalis: GeometryEffect {
+    let m: [CGFloat]?
+    let fixe: UnitPoint
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        guard let m, m.count == 4 else { return ProjectionTransform() }
+        let x = size.width * fixe.x, y = size.height * fixe.y
+        return ProjectionTransform(CGAffineTransform(translationX: -x, y: -y).concatenating(CGAffineTransform(a: m[0], b: m[1], c: m[2], d: m[3], tx: x, ty: y)))
+    }
+}
+
+` : ''}/** « cursor » et « user-select: text » : le curseur de la souris sur Mac, et un texte qui se sélectionne et se copie. */
 struct SourisHumalis: ViewModifier {
     let curseur: String?
     let copiable: Bool
@@ -3593,9 +3661,13 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var pleinEcranParmi: [Int]? = nil
     /** Son CSS lit « env(safe-area-inset-bottom) » : sur iPhone, la page descend jusqu'au bas de l'écran. */
     var jusquEnBas = false
+    /** Ce que le CSS dit de la barre de la page : cachée, fine, ses couleurs. */
+    var barreDeDefilement: StyleHumalis? = nil
     /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
     var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
+    /** Son identité, pour n'imprimer que la page de la fenêtre de devant. */
+    @State private var page = PageAImprimerHumalis()
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
     @Environment(\.colorSchemeContrast) private var contraste
@@ -3608,12 +3680,12 @@ struct PageDessineeHumalis<Contenu: View>: View {
     }
     private var aSaTaille: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
-        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
         return GeometryReader { g in
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     .environment(\.echelleHumalis, papier == nil ? agrandi : 1)
                     .environment(\.vueHumalis, papier ?? g.size)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: agrandi))
@@ -3624,6 +3696,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             // Une fenêtre dessinée commence sous la barre de titre : sans cette coupe, la page qui défile se voit, floue, derrière le titre.
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
@@ -3634,14 +3707,14 @@ struct PageDessineeHumalis<Contenu: View>: View {
     }
     private var aLEchelle: some View {
         let agrandi = AgrandissementHumalis.commun.facteur
-        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+        let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
         return GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(agrandi), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             // Plus haute que la fenêtre (une longue page, un texte agrandi), elle défile, comme sur le site.
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     // Une page à l'échelle s'y tient aussi sur le papier : son dessin entier dans la largeur de la feuille.
                     .environment(\.echelleHumalis, papier.map { $0.width / largeur } ?? fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur) * agrandi)
                     .environment(\.vueHumalis, papier ?? g.size)
@@ -3653,6 +3726,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             .frame(width: g.size.width, height: g.size.height)
         }
         .overlay(alignment: .topLeading) { if papier != nil { ImpressionHumalis.commune.cliche } }
@@ -3669,10 +3743,10 @@ struct PageDessineeHumalis<Contenu: View>: View {
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit) : ()
             let plein = pleinEcranParmi?.contains(VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit)) ?? pleinEcran
             let bords = BordsDePageHumalis(g, barre: barre, sousLaBarre: plein && fenetre == nil, jusquEnBas: jusquEnBas && fenetre == nil)
-            let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier : nil
+            let papier = PlagesDessinees.imprimable ? ImpressionHumalis.commune.papier(page) : nil
             ScrollView(.vertical) {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
-                    .surLePapierHumalis(papier)
+                    .surLePapierHumalis(papier, page)${css?.barres ? '\n                    .barreHumalis(barreDeDefilement ?? .racine)' : ''}
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, papier ?? CGSize(width: g.size.width, height: bords.hauteur))
                     .environment(\.zoneHautHumalis, bords.haut)
@@ -3687,6 +3761,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(barreDeDefilement?.sn == true ? .never : .automatic)
             .scrollDismissesKeyboard(.interactively)
             .modifier(SansVoileDeBordHumalis(bords: (plein ? Edge.Set.top : []).union(jusquEnBas ? .bottom : [])))
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.
@@ -3695,7 +3770,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .ignoresSafeArea(.container, edges: fenetre == nil ? (plein ? Edge.Set.top : []).union(jusquEnBas && !bords.clavier ? .bottom : []) : .vertical)
         }
         .modifier(SondeDuBasHumalis(barre: $barre))
-        .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier != nil { ImpressionHumalis.commune.cliche } }
+        .overlay(alignment: .topLeading) { if PlagesDessinees.imprimable, ImpressionHumalis.commune.papier(page) != nil { ImpressionHumalis.commune.cliche } }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.fenetreHumalis(), theme == .dark, contraste: contraste == .increased, mouvementReduit: mouvementReduit))) } }
         // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;
@@ -4545,6 +4620,74 @@ ${css?.radios ? RADIOS_SWIFT : ''}struct ListeDessineeHumalis: View {
             }
         }
         .itemHumalis(s)
+    }
+}
+
+/**
+ * Une date ou une heure dans une page dessinée : la saisie du site, avec sa taille, son bord et ses lettres ; on y touche, et le
+ * calendrier ou l'horloge du système s'ouvre à côté. Rien n'est choisi tant que la personne n'a rien choisi.
+ */
+struct DateDessineeHumalis: View {
+    let s: StyleHumalis
+    let libelle: String
+    @Binding var texte: String
+    let genre: GenreDate
+    var obligatoire = false
+    @State private var ouvert = false
+
+    /** « 2026-11-08 », « 14:30 » : la forme gardée, la même dans tous les pays et tous les calendriers. */
+    private var forme: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = genre == .date ? "yyyy-MM-dd" : "HH:mm"
+        return f
+    }
+    private var choisie: Date? { forme.date(from: texte) }
+    private var ecrite: String? {
+        choisie.map { d in genre == .date ? d.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year()) : d.formatted(.dateTime.hour().minute()) }
+    }
+    private var indice: String { genre == .date ? "Choisir une date" : "Choisir une heure" }
+
+    var body: some View {
+        Button { ouvert = true } label: {
+            BoiteHumalis(s) {
+                HStack(spacing: 6) {
+                    Text(verbatim: ecrite ?? indice).modifier(StyleTexteHumalis(s)).opacity(ecrite == nil ? 0.65 : 1)
+                    Spacer(minLength: 0)
+                    Image(systemName: genre == .date ? "calendar" : "clock").font(.system(size: 13)).foregroundStyle(couleurHumalis(s)).accessibilityHidden(true)
+                }
+                .itemHumalis(StyleHumalis.plein)
+            }
+        }
+        .buttonStyle(BoutonDessineHumalis())
+        .accessibilityLabel(Text(verbatim: libelle))
+        .accessibilityValue(Text(verbatim: ecrite ?? indice))
+        .popover(isPresented: $ouvert) { choix.presentationCompactAdaptation(.popover) }
+        .itemHumalis(s)
+    }
+
+    private var choix: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let lien = Binding(get: { choisie ?? Date() }, set: { texte = forme.string(from: $0) })
+            if genre == .date {
+                DatePicker(libelle, selection: lien, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+            } else {
+                #if os(macOS)
+                DatePicker(libelle, selection: lien, displayedComponents: .hourAndMinute).datePickerStyle(.stepperField).labelsHidden()
+                #else
+                DatePicker(libelle, selection: lien, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
+                #endif
+            }
+            HStack {
+                if !obligatoire && choisie != nil { Button("Effacer", role: .destructive) { texte = ""; ouvert = false } }
+                Spacer(minLength: 16)
+                Button(genre == .date ? "Aujourd'hui" : "Maintenant") { texte = forme.string(from: Date()); ouvert = false }
+            }
+        }
+        .padding(16)
+        .frame(minWidth: genre == .date ? 280 : 200)
+        .environment(\.calendar, Calendar(identifier: .gregorian))
     }
 }
 

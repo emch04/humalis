@@ -7,8 +7,8 @@ export const RESSOURCE_DES_STYLES_KT = `app/src/main/resources/humalis/${FICHIER
 export const TABLE_DES_STYLES_KT = String.raw`
 /** Les textes des styles, des choix et des jeux de variantes, rangés par blocs compressés dans « ${FICHIER_DES_STYLES} ». */
 private object TableDesStyles {
-    private val octets: ByteArray = TableDesStyles::class.java.getResourceAsStream("/humalis/${FICHIER_DES_STYLES}")?.use { it.readBytes() }
-        ?: ByteArray(20).also { android.util.Log.e("humalis", "${FICHIER_DES_STYLES} manque dans l'application : les pages n'ont pas leurs styles.") }
+    private val octets: ByteArray = TableDesStyles::class.java.getResourceAsStream("/humalis/${FICHIER_DES_STYLES}")?.use { it.readBytes() }?.takeIf { it.size >= 20 }
+        ?: ByteArray(20).also { android.util.Log.e("humalis", "${FICHIER_DES_STYLES} manque dans l'application, ou est vide : les pages n'ont pas leurs styles.") }
     private fun nombre(place: Int): Int = (0..3).fold(0) { n, i -> n or ((octets[place + i].toInt() and 255) shl (i * 8)) }
     val styles = nombre(0)
     val choix = nombre(4)
@@ -27,13 +27,21 @@ private object TableDesStyles {
         return ouverts.getOrPut(bloc) { ouvrir(bloc) }.getOrElse(rang % parBloc) { "" }
     }
 
-    private fun ouvrir(bloc: Int): List<String> {
+    /** Un bloc abîmé : l'erreur se dit une fois, ses pages s'affichent sans leurs styles, et l'application reste ouverte. */
+    private fun ouvrir(bloc: Int): List<String> = try { decompresser(bloc) } catch (e: Exception) {
+        android.util.Log.e("humalis", "${FICHIER_DES_STYLES} est abîmé (bloc $bloc) : des pages n'ont pas leurs styles.", e)
+        emptyList()
+    }
+
+    private fun decompresser(bloc: Int): List<String> {
         val debut = 20 + nombreDeBlocs * 4
         val de = if (bloc == 0) 0 else nombre(20 + (bloc - 1) * 4)
         val a = nombre(20 + bloc * 4)
         val lecteur = java.util.zip.Inflater(true)
-        return java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(octets, debut + de, a - de), lecteur).use { it.readBytes() }
-            .toString(Charsets.UTF_8).split('\n').also { lecteur.end() }
+        try {
+            return java.util.zip.InflaterInputStream(java.io.ByteArrayInputStream(octets, debut + de, a - de), lecteur).use { it.readBytes() }
+                .toString(Charsets.UTF_8).split('\n')
+        } finally { lecteur.end() }
     }
 }
 `;
@@ -43,13 +51,19 @@ export const LECTURE_DES_STYLES_KT = [
   'private val lus = arrayOfNulls<StyleDessine>(TableDesStyles.styles)',
   'private val choisis = arrayOfNulls<ChoixDessin>(TableDesStyles.choix)',
   'private val jeux = arrayOfNulls<IntArray>(TableDesStyles.jeux)',
+  '/** Ce que montre une page dont le style ne se lit pas : son contenu, sans dessin. */',
+  'private val sansStyle by lazy { StyleDessine.lire("{\\"d\\":\\"block\\"}") }',
   '/** Un style, par son numéro. */',
-  'fun s(i: Int): StyleDessine = lus[i] ?: StyleDessine.lire(TableDesStyles.texte(i)).also { lus[i] = it }',
+  'fun s(i: Int): StyleDessine = lus.getOrElse(i) { sansStyle } ?: (TableDesStyles.texte(i).takeIf { it.isNotEmpty() }?.let { StyleDessine.lire(it) } ?: sansStyle).also { lus[i] = it }',
   '/** Un choix entre des styles, selon la largeur et le mode sombre, par son numéro. */',
-  'fun v(i: Int): StyleDessine = Dessin.choixHumalis(choisis[i] ?: ChoixDessin.lire(TableDesStyles.texte(lus.size + i)).also { choisis[i] = it })',
+  'fun v(i: Int): StyleDessine {',
+  '    val choix = choisis.getOrNull(i) ?: TableDesStyles.texte(lus.size + i).takeIf { it.isNotEmpty() && i in choisis.indices }?.let { ChoixDessin.lire(it) }?.also { choisis[i] = it }',
+  '    return if (choix == null) sansStyle else Dessin.choixHumalis(choix)',
+  '}',
   "/** Le style d'une variante, dans un composant que plusieurs endroits partagent ; un nombre négatif est un choix (-1 est le choix 0). */",
   'fun j(jeu: Int, variante: Int): StyleDessine {',
-  "    val n = (jeux[jeu] ?: TableDesStyles.texte(lus.size + choisis.size + jeu).split(',').map { it.toInt() }.toIntArray().also { jeux[jeu] = it })[variante]",
+  "    val numeros = jeux.getOrNull(jeu) ?: TableDesStyles.texte(lus.size + choisis.size + jeu).takeIf { it.isNotEmpty() && jeu in jeux.indices }?.split(',')?.map { it.toInt() }?.toIntArray()?.also { jeux[jeu] = it }",
+  '    val n = numeros?.getOrNull(variante) ?: return sansStyle',
   '    return if (n < 0) v(-n - 1) else s(n)',
   '}',
 ];

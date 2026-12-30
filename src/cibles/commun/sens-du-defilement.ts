@@ -61,7 +61,7 @@ internal fun entreStyles(de: org.json.JSONObject, vers: org.json.JSONObject, ${p
         else -> b
     }
     // Ce qu'un style n'écrit pas vaut ceci.
-    val repos = mapOf(${passages ? '"fo" to org.json.JSONArray().put(org.json.JSONObject().put("c", org.json.JSONArray("[0,0,0,0]"))), ' : ''}"op" to 1.0, "ro2" to 0.0, "ec" to org.json.JSONArray("[1,1]"), "tx" to org.json.JSONObject("{\"p\":0}"), "ty" to org.json.JSONObject("{\"p\":0}"), "pa" to org.json.JSONArray("[0,0,0,0]"), "ar" to org.json.JSONArray("[0,0,0,0]"))
+    val repos = mapOf(${passages ? '"fo" to org.json.JSONArray().put(org.json.JSONObject().put("c", org.json.JSONArray("[0,0,0,0]"))), ' : ''}"op" to 1.0, "ro2" to 0.0, "ec" to org.json.JSONArray("[1,1]"), "mt" to org.json.JSONArray("[1,0,0,1]"), "tx" to org.json.JSONObject("{\"p\":0}"), "ty" to org.json.JSONObject("{\"p\":0}"), "pa" to org.json.JSONArray("[0,0,0,0]"), "ar" to org.json.JSONArray("[0,0,0,0]"))
     val sortie = org.json.JSONObject(vers.toString())
     for (cle in (de.keys().asSequence() + vers.keys().asSequence()).toSet()) {
         ${passages ? 'part = chemin?.invoke(cle) ?: progression\n        if (chemin != null && part == 1.0) continue\n        ' : ''}if (!vers.has(cle) && cle !in repos) continue

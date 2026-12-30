@@ -23,6 +23,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -61,7 +62,8 @@ public sealed partial class StyleDessine
     public double? Opacite, Plan;
     public double Rotation;
     /// <summary>« scale(…) », et son point fixe en pour cent.</summary>
-    public double[]? Echelle, PointFixe;
+    /// <summary>Matrice : « skew(…) », « matrix(…) », en a, b, c, d.</summary>
+    public double[]? Echelle, PointFixe, Matrice;
     public bool Cache, Traverse, DecoupeTexte;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
@@ -91,6 +93,9 @@ public sealed partial class StyleDessine
     public bool SansAllure, AuContenu, Systeme, CouleursGardees;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
     public bool SansBarre;
+    /// <summary>« scrollbar-width: thin » ; « scrollbar-color » : le curseur, puis la piste.</summary>
+    public bool BarreFine;
+    public Color[]? BarreCouleurs;
     /// <summary>« fixed », sous un voisin au « z-index » plus grand : il reste dans la page.</summary>
     public bool EnPlace;
     /// <summary>« scroll-snap-type » d'une rangée qui défile, et « scroll-snap-align » d'un élément : son début, son milieu ou sa fin.</summary>
@@ -160,7 +165,9 @@ public sealed partial class StyleDessine
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
-        Echelle = Deux("ec"); PointFixe = Deux("oo");
+        BarreFine = B("baf");
+        BarreCouleurs = j.TryGetProperty("bac", out var bac) ? bac.EnumerateArray().Select(Couleur).ToArray() : null;
+        Echelle = Deux("ec"); PointFixe = Deux("oo"); Matrice = Deux("mt");
         Cache = B("cach"); Traverse = B("pe"); DecoupeTexte = B("bct");
         ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitEpais = N("tde"); TraitTeinte = C("tdc"); TraitGenre = T("tds"); Retrait = N("ti") ?? 0; Equilibre = B("ba"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
@@ -591,10 +598,10 @@ public static class Dessin
                 Panel.SetZIndex(element, plan);
                 (element.GetValue(HoteProperty) as BoiteDessinee)?.Ordonner();
             }
-            if (s.Rotation != 0 || s.Echelle is not null)
+            if (s.Rotation != 0 || s.Echelle is not null || s.Matrice is not null)
             {
                 element.RenderTransformOrigin = s.PointFixe is { } o ? new Point(o[0] / 100, o[1] / 100) : new Point(0.5, 0.5);
-                element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
+                element.RenderTransform = new TransformGroup { Children = { new MatrixTransform(s.Matrice is { } mt ? new Matrix(mt[0], mt[1], mt[2], mt[3], 0, 0) : Matrix.Identity), new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
             }
             else element.ClearValue(UIElement.RenderTransformProperty);
             FiltresEtFusionDessin.ReglerEffetMateriel(element, s, ContexteSuivi.Z);
@@ -722,7 +729,7 @@ public static class Dessin
     }
 
     /// <summary>Un bouton ou un lien : un vrai bouton de Windows, dont tout le dessin vient du CSS.</summary>
-    public static BoutonDessine Bouton(Func<StyleDessine> style, Func<string> nom, Func<Task>? clic, string? id, object?[] contenu, Func<bool>? desactive = null, bool lien = false, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", bool principal = false)
+    public static BoutonDessine Bouton(Func<StyleDessine> style, Func<string> nom, Func<Task>? clic, string? id, object?[] contenu, Func<bool>? desactive = null, bool lien = false, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", bool principal = false, string? ouvrant = null)
     {
         object?[] dedans = contenu;
         if (enfonce is not null)
@@ -752,7 +759,9 @@ public static class Dessin
         ToolTipService.SetShowOnDisabled(b, true);
         b.ToolTipOpening += (_, e) => { if (Ecrit(b)) e.Handled = true; };
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
-        if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
+        // Un onglet et un déroulant ont leur propre état pour le Narrateur ; les autres boutons disent « enfoncé ».
+        if (enfonce is not null && ouvrant is not null) { (b.Ouvrant, b.Ouvert) = (ouvrant, enfonce); new Effet(() => b.DireLEtat(enfonce())); }
+        else if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
         // Sans action à lui, il laisse passer le clic : le menu posé sur ce bouton l'attend.
         if (clic is not null) b.Click += (_, e) => { e.Handled = true; UI.Lancer(clic); };
         return Poser(b, boite.StyleSuivi);
@@ -1650,7 +1659,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     /// <summary>« scrollbar-width: none » : la zone défile sans barre, et sans lui laisser de place.</summary>
     private void MontrerBarre()
     {
-        if (zone is not null && !style.DefileCote) zone.VerticalScrollBarVisibility = style.SansBarre ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+${css?.barres ? '        if (zone is not null) BarresDuSite.Regler(zone, style);\n' : ''}        if (zone is not null && !style.DefileCote) zone.VerticalScrollBarVisibility = style.SansBarre ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
     }
 
     /// <summary>Cette boîte ne sert plus : elle rend son contenu, et n'entend plus ce qui y change.</summary>
@@ -2021,16 +2030,73 @@ public sealed class BoutonDessine : Button, IPorteBoite
         ${css?.appuis.size ? 'if (Appui != null) { Appui.Ecrire(IsPressed); return; }\n        ' : ''}Boite.Opacity = IsPressed ? 0.75 : 1;
     }
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
-    private sealed class Pair(Button b, bool lien) : ButtonAutomationPeer(b)
+    /// <summary>« onglet » ou « deroulant » : ce que le Narrateur en dit, et son état.</summary>
+    internal string? Ouvrant;
+    internal Func<bool>? Ouvert;
+    internal void DireLEtat(bool oui)
     {
-        protected override AutomationControlType GetAutomationControlTypeCore() => lien ? AutomationControlType.Hyperlink : AutomationControlType.Button;
+        if (UIElementAutomationPeer.FromElement(this) is not { } pair) return;
+        if (Ouvrant == "onglet") pair.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !oui, oui);
+        else pair.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, oui ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded, oui ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
+    private sealed class Pair(BoutonDessine b, bool lien) : ButtonAutomationPeer(b), IExpandCollapseProvider, ISelectionItemProvider
+    {
+        private bool Oui => b.Ouvert is { } ouvert && Effet.SansSuivre(ouvert);
+        private void Toucher() { if (b.IsEnabled) b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b)); }
+        public override object? GetPattern(PatternInterface forme) => forme switch
+        {
+            PatternInterface.ExpandCollapse => b.Ouvrant == "deroulant" ? this : null,
+            PatternInterface.SelectionItem => b.Ouvrant == "onglet" ? this : null,
+            _ => base.GetPattern(forme),
+        };
+        public ExpandCollapseState ExpandCollapseState => Oui ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+        public void Expand() { if (!Oui) Toucher(); }
+        public void Collapse() { if (Oui) Toucher(); }
+        public bool IsSelected => Oui;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() { if (!Oui) Toucher(); }
+        public void AddToSelection() => Select();
+        public void RemoveFromSelection() { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => lien ? AutomationControlType.Hyperlink : b.Ouvrant == "onglet" ? AutomationControlType.TabItem : AutomationControlType.Button;
         // Son nom dit déjà ce que son contenu écrit.
         protected override List<AutomationPeer>? GetChildrenCore() => null;
     }
 }
 
-/// <summary>La page entière : sa boîte, à l'échelle de la fenêtre, et ce qui est posé dessus (« position: fixed »).</summary>
+${css?.barres ? `/// <summary>« scrollbar-color » et « scrollbar-width: thin » : la barre de Windows, peinte aux couleurs du site. Le contraste élevé garde la sienne.</summary>
+public static class BarresDuSite
+{
+    private static readonly Dictionary<string, Style> faites = new();
+    public static void Regler(ScrollViewer zone, StyleDessine? s)
+    {
+        if (s is null || (s.BarreCouleurs is not { Length: 2 } && !s.BarreFine) || SystemParameters.HighContrast) { zone.Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar)); return; }
+        var curseur = s.BarreCouleurs?[0] ?? Color.FromArgb(0x99, 0x80, 0x80, 0x80);
+        var piste = s.BarreCouleurs?[1] ?? Colors.Transparent;
+        var large = s.BarreFine ? 8 : 14;
+        var cle = curseur + "|" + piste + "|" + large;
+        if (!faites.TryGetValue(cle, out var style)) faites[cle] = style = Faire(curseur, piste, large);
+        zone.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = style;
+    }
+
+    private static Style Faire(Color curseur, Color piste, int large)
+    {
+        string Modele(bool debout) =>
+            "<ControlTemplate TargetType='ScrollBar'><Border Background='" + piste + "'><Track x:Name='PART_Track' IsDirectionReversed='" + (debout ? "True" : "False") + "'>"
+            + "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.Page" + (debout ? "Up" : "Left") + "Command' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>"
+            + "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.Page" + (debout ? "Down" : "Right") + "Command' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>"
+            + "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Background='" + curseur + "' CornerRadius='" + (large - 4) / 2 + "' Margin='2'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>"
+            + "</Track></Border></ControlTemplate>";
+        return (Style)System.Windows.Markup.XamlReader.Parse(
+            "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>"
+            + "<Setter Property='Width' Value='" + large + "'/><Setter Property='MinWidth' Value='" + large + "'/><Setter Property='Template'><Setter.Value>" + Modele(true) + "</Setter.Value></Setter>"
+            + "<Style.Triggers><Trigger Property='Orientation' Value='Horizontal'><Setter Property='Width' Value='Auto'/><Setter Property='MinWidth' Value='0'/><Setter Property='Height' Value='" + large + "'/><Setter Property='MinHeight' Value='" + large + "'/>"
+            + "<Setter Property='Template'><Setter.Value>" + Modele(false) + "</Setter.Value></Setter></Trigger></Style.Triggers></Style>");
+    }
+}
+
+` : ''}/// <summary>La page entière : sa boîte, à l'échelle de la fenêtre, et ce qui est posé dessus (« position: fixed »).</summary>
 public sealed class PageDessinee : Grid
 {
     /// <summary>La page en train d'être construite.</summary>
@@ -2059,7 +2125,10 @@ public sealed class PageDessinee : Grid
         // Revenue devant après une autre page : l'échelle est celle de l'autre, la sienne se recalcule.
         var ouverte = false;
         Loaded += (_, _) => { if (ouverte) { vue = default; InvalidateMeasure(); } ouverte = true; };
-        // La hauteur visible n'est connue qu'après la mise en page (un zoom, une barre qui paraît) : la page se mesure de nouveau avec elle.
+${css?.barres ? `        Effet? barre = null;
+        Loaded += (_, _) => { if (ZoneDefilanteHumalis.Page is { } deLaPage) { barre?.Dispose(); barre = new Effet(() => BarresDuSite.Regler(deLaPage, fond())); } };
+        Unloaded += (_, _) => { barre?.Dispose(); barre = null; if (ZoneDefilanteHumalis.Page is { } deLaPage) BarresDuSite.Regler(deLaPage, null); };
+` : ''}        // La hauteur visible n'est connue qu'après la mise en page (un zoom, une barre qui paraît) : la page se mesure de nouveau avec elle.
         ZoneDefilanteHumalis.SuivreLaHauteur(this);
     }
 

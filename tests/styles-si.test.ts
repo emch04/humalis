@@ -6,7 +6,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { programme } from './analyse/aide.js';
 
 /** « avec style "choisi" si … » sur Android et Windows (Apple : apple-styles-si.test.ts). Avant, les deux refusaient le programme. */
-const CSS = '.carte { padding: 8px; color: #111111; gap: 4px; } .choisi { background: #ff0000; color: #ffffff; font-size: 20px; gap: 10px; } .ici { opacity: 0.5; } .rien-du-tout { cursor: pointer; }';
+const CSS = '.carte { padding: 8px; color: #111111; gap: 4px; } .choisi { background: #ff0000; color: #ffffff; font-size: 20px; gap: 10px; } .ici { opacity: 0.5; } .rien-du-tout { cursor: pointer; } .teinte0 { color: #100000; } .teinte1 { color: #200000; } .teinte2 { color: #300000; } .teinte3 { color: #400000; } .teinte4 { color: #500000; }';
 const options = { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['theme.css', CSS]]) };
 const page = (...lignes: string[]) => programme('utiliser style "theme.css"', '', 'page "accueil" :', '>variable nuit = faux', '>variable n = 1', '>titre "Accueil"', ...lignes, '>bouton "Lune"', '>quand l\'utilisateur clique sur "Lune" :', '>>changer nuit par non nuit');
 const produire = (cible: typeof genererProjetAndroid | typeof genererProjetWindows | typeof genererProjetApple, source: string) => {
@@ -49,9 +49,14 @@ describe('« avec style … si … » sur Windows', () => {
   });
 });
 
-it('plus de quatre conditions libres sur un même élément : refusé avec la ligne, sur Apple et Android', () => {
-  const cinq = `>texte "A" avec ${['a', 'b', 'c', 'd', 'e'].map((c, i) => `style "choisi" si n est supérieur à ${i}`).join(' et ')}`;
-  for (const cible of [genererProjetApple, genererProjetAndroid]) expect(produire(cible, page(cinq)).erreurs.join('\n')).toMatch(/^7 : .*quatre conditions au plus sur un même élément/);
+it('au-delà de huit conditions libres, ou de quatre sur une même propriété : refusé avec la ligne, sur Apple et Android', () => {
+  const conditions = (n: number, style: (i: number) => string) => `>texte "A" avec ${Array.from({ length: n }, (_, i) => `style "${style(i)}" si n est supérieur à ${i}`).join(' et ')}`;
+  for (const cible of [genererProjetApple, genererProjetAndroid]) {
+    expect(produire(cible, page(conditions(9, () => 'choisi'))).erreurs.join('\n')).toMatch(/^7 : .*huit conditions au plus sur un même élément/);
+    // Cinq conditions qui changent la même couleur, chacune à sa façon : seize cas ne suffisent plus.
+    expect(produire(cible, page(conditions(5, (i) => `teinte${i}`))).erreurs.join('\n')).toMatch(/^7 : .*quatre sur une même propriété/);
+    expect(produire(cible, page(conditions(5, () => 'choisi'))).erreurs).toEqual([]);
+  }
 });
 
 it('des conditions qui s’excluent (« n est égal à 1 », « n est égal à 2 »…) : autant qu’on veut, un choix chacune', () => {
@@ -65,7 +70,7 @@ it('des conditions qui s’excluent (« n est égal à 1 », « n est égal à 2
   }
   // Deux variables différentes, ou un texte à trou, ne s'excluent pas.
   const libres = `>texte "A" avec ${[0, 1, 2, 3, 4].map((i) => `style "choisi" si "{n}" est égal à "{n}${i}"`).join(' et ')}`;
-  expect(produire(genererProjetApple, page(libres)).erreurs.join('\n')).toContain('quatre conditions au plus');
+  expect(produire(genererProjetApple, page(libres.replace(/"\{n\}(\d)"/g, '"{n}$1"').replaceAll('"choisi"', '"teinte0"'))).erreurs).toEqual([]);
 });
 
 it('Android : une fonction qui rend le mot « Serveur » n’appelle pas le serveur', () => {

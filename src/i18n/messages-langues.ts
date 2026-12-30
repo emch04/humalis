@@ -427,6 +427,13 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Nouvelle version prête :': { es: 'Nueva versión lista:', pt: 'Nova versão pronta:', sw: 'Toleo jipya liko tayari:', ln: 'Version ya sika ezali prêt :' },
   "L'installer maintenant ? L'application se ferme, puis s'ouvre de nouveau.": { es: '¿Instalarla ahora? La aplicación se cierra y vuelve a abrirse.', pt: 'Instalar agora? A aplicação fecha e volta a abrir.', sw: 'Lisakinishwe sasa? Programu itafungwa, kisha itafunguka tena.', ln: 'Kotya yango sikoyo? Application ekokangama, na sima ekofungwama lisusu.' },
   'Installer': { es: 'Instalar', pt: 'Instalar', sw: 'Sakinisha', ln: 'Kotya' },
+  'Choisir une date': { es: 'Elegir una fecha', pt: 'Escolher uma data', sw: 'Chagua tarehe', ln: 'Pona dati' },
+  'Choisir une heure': { es: 'Elegir una hora', pt: 'Escolher uma hora', sw: 'Chagua saa', ln: 'Pona ngonga' },
+  'Effacer': { es: 'Borrar', pt: 'Apagar', sw: 'Futa', ln: 'Longola' },
+  "Aujourd'hui": { es: 'Hoy', pt: 'Hoje', sw: 'Leo', ln: 'Lelo' },
+  'Maintenant': { es: 'Ahora', pt: 'Agora', sw: 'Sasa', ln: 'Sikoyo' },
+  'Déplié': { es: 'Expandido', pt: 'Expandido', sw: 'Imefunguliwa', ln: 'Efungwami' },
+  'Replié': { es: 'Contraído', pt: 'Recolhido', sw: 'Imefungwa', ln: 'Ekangami' },
   'Clé à saisir à la main': { es: 'Clave para escribir a mano', pt: 'Chave para escrever à mão', sw: 'Ufunguo wa kuandika kwa mkono', ln: 'Clé ya kokoma na loboko' },
   'Pas de connexion au serveur. Vérifiez le réseau, puis réessayez.': { es: 'Sin conexión con el servidor. Compruebe la red e inténtelo de nuevo.', pt: 'Sem ligação ao servidor. Verifique a rede e tente novamente.', sw: 'Hakuna muunganisho na seva. Angalia mtandao, kisha jaribu tena.', ln: 'Connexion na serveur ezali te. Tala réseau, na sima meka lisusu.' },
 };

@@ -12,9 +12,9 @@ const variable = (nom: string): Valeur => ({ type: 'variable', nom });
 const nombre = (valeur: number): Valeur => ({ type: 'nombre', valeur });
 
 /** Un bouton que le langage n'a pas écrit : l'onglet, le titre d'un déroulant. Son clic s'ajoute aux événements de la page. */
-function bouton(n: Bloc, id: string, classe: string, enfonce: Test, actions: Gestionnaire['actions'], clics: Gestionnaire[]): NoeudVue {
+function bouton(n: Bloc, ouvrant: 'onglet' | 'deroulant', id: string, classe: string, enfonce: Test, actions: Gestionnaire['actions'], clics: Gestionnaire[]): NoeudVue {
   clics.push({ declencheur: 'clic', cibles: [id], actions, ligne: n.ligne });
-  return { type: 'element', id, genre: 'bouton', contenu: n.titre ?? { type: 'texte', parties: [] }, options: [], classes: [classe], enfonce, ouvrant: true, ligne: n.ligne, ...(n.reglages?.icone ? { reglages: { icone: n.reglages.icone } } : {}) };
+  return { type: 'element', id, genre: 'bouton', contenu: n.titre ?? { type: 'texte', parties: [] }, options: [], classes: [classe], enfonce, ouvrant, ligne: n.ligne, ...(n.reglages?.icone ? { reglages: { icone: n.reglages.icone } } : {}) };
 }
 
 /** <ul> et <ol> : une entrée par élément, précédée de sa puce ou de son numéro (« list-style-type », lu dans le CSS). */
@@ -27,7 +27,7 @@ function onglets(n: Bloc, clics: Gestionnaire[]): Bloc {
   const parties = n.corps.filter((c): c is Bloc => c.type === 'bloc' && c.genre === 'onglet'), etat = n.etat!;
   const ouvert = (i: number): Test => ({ gauche: variable(etat), operateur: 'egal', droite: nombre(i) });
   return bloc('div', ['humalis-onglets', ...n.classes], [
-    bloc('div', ['humalis-onglets-barre'], parties.map((p, i) => bouton(p, `${etat}_${i + 1}`, 'humalis-onglet', ouvert(i), [{ type: 'affectation', nom: etat, valeur: nombre(i) }], clics)), n.ligne),
+    bloc('div', ['humalis-onglets-barre'], parties.map((p, i) => bouton(p, 'onglet', `${etat}_${i + 1}`, 'humalis-onglet', ouvert(i), [{ type: 'affectation', nom: etat, valeur: nombre(i) }], clics)), n.ligne),
     ...parties.map((p, i): NoeudVue => ({ type: 'condition', test: ouvert(i), alors: [bloc('div', ['humalis-onglets-panneau'], p.corps, p.ligne)], sinon: [], ligne: p.ligne })),
   ], n.ligne);
 }
@@ -38,7 +38,7 @@ function deroulant(n: Bloc, clics: Gestionnaire[]): Bloc {
   const poser = (v: boolean) => [{ type: 'affectation' as const, nom: etat, valeur: i === undefined ? ({ type: 'booleen', valeur: v } as Valeur) : nombre(v ? i : -1) }];
   const nom = n.sousMenu ? 'humalis-sous-menu' : 'humalis-deroulant';
   return bloc('div', [nom, ...n.classes], [
-    bouton(n, `${etat}_titre${i === undefined ? '' : `_${i + 1}`}`, n.sousMenu ? `${nom}-bouton` : `${nom}-titre`, ouvert, [{ type: 'si', test: ouvert, alors: poser(false), sinon: poser(true) }], clics),
+    bouton(n, 'deroulant', `${etat}_titre${i === undefined ? '' : `_${i + 1}`}`, n.sousMenu ? `${nom}-bouton` : `${nom}-titre`, ouvert, [{ type: 'si', test: ouvert, alors: poser(false), sinon: poser(true) }], clics),
     { type: 'condition', test: ouvert, alors: [bloc('div', [n.sousMenu ? `${nom}-liste` : `${nom}-zone`], n.corps, n.ligne)], sinon: [], ligne: n.ligne },
   ], n.ligne);
 }

@@ -19,7 +19,7 @@ import { versUneEntree } from '../commun/entrees.js';
 import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
-import { refusStyleConditionnel, seExcluent, tropDeStyles, type ClassesSi } from '../commun/styles-conditionnels.js';
+import { CAS_PAR_PROPRIETE, CHOIX_PAR_PROPRIETE, refusStyleConditionnel, seExcluent, tropDeStyles, type ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { nomsChanges } from '../../ri/actions.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -1461,22 +1461,32 @@ export class GenerateurPage implements HoteActions {
    * Ce que le CSS des classes donne à cet élément. Un style écrit en Kotlin (« fun Modifier.carte() ») passe
    * avant le CSS traduit de la même classe : il est posé en premier, autour de l'élément.
    */
-  private css(classes: string[] | undefined, sorte: 'texte' | 'bouton' | 'bloc' | 'autre', si: ClassesSi[] = []): StyleCompose {
-    if (tropDeStyles(si.map((c) => c.si))) this.refuser(`${refusStyleConditionnel(si.flatMap((c) => c.classes))} Ici,`);
-    else if (si.length > 0) {
+  private css(classes: string[] | undefined, sorte: 'texte' | 'bouton' | 'bloc' | 'autre', si: ClassesSi[] = [], enMorceaux = tropDeStyles(si.map((c) => c.si)), dehors = true): StyleCompose {
+    const refuser = () => this.refuser(`${refusStyleConditionnel(si.flatMap((c) => c.classes))} Ici,`);
+    if (dehors && enMorceaux) {
+      if (tropDeStyles(si.map((c) => c.si), CAS_PAR_PROPRIETE)) { refuser(); return this.css(classes, sorte); }
+      // Beaucoup de conditions : chaque propriété ne suit que celles qui la changent.
+      const style = this.css(classes, sorte, si, true, false);
+      const morceaux = [...style.texte.values(), ...Object.values(style.morceaux!).flat(), style.fond ?? '', style.forme ?? '', style.bordure ?? ''];
+      if (morceaux.some((m) => m.split('if (').length - 1 > CHOIX_PAR_PROPRIETE)) refuser();
+      return style;
+    }
+    if (si.length > 0) {
       // Le style est calculé avec et sans la classe, et l'application choisit selon la condition.
       const [premiere, ...autres] = si;
       // Une condition que celle-ci rend impossible ne se demande pas dans ce cas.
-      const alors = this.css([...(classes ?? []), ...premiere!.classes], sorte, autres.filter((c) => !seExcluent(c.si, premiere!.si)));
-      return styleSelon(this.valeurs.b(premiere!.si), alors, this.css(classes, sorte, autres));
+      const alors = this.css([...(classes ?? []), ...premiere!.classes], sorte, autres.filter((c) => !seExcluent(c.si, premiere!.si)), enMorceaux, false);
+      return styleSelon(this.valeurs.b(premiere!.si), alors, this.css(classes, sorte, autres, enMorceaux, false));
     }
     const table = this.app.stylesNatifs;
     const natives = (classes ?? []).flatMap((c) => {
       const fonction = table?.get(nomStyleNatif(c.replace(/^android:/, '')));
       return fonction ? [{ classe: c, fonction }] : [];
     });
-    const style = this.app.css.style((classes ?? []).filter((c) => !natives.some((n) => n.classe === c)), sorte, sorte === 'bloc' && this.blocPlein);
-    return natives.length ? { ...style, dehors: natives.map((n) => `.${n.fonction}()`).join('') + style.dehors } : style;
+    const style = this.app.css.style((classes ?? []).filter((c) => !natives.some((n) => n.classe === c)), sorte, sorte === 'bloc' && this.blocPlein, enMorceaux);
+    const posees = natives.map((n) => `.${n.fonction}()`).join('');
+    if (style.morceaux) style.morceaux.dehors.unshift(posees);
+    return natives.length ? { ...style, dehors: posees + style.dehors } : style;
   }
 
   /** Une vue Kotlin écrite à la main : les propriétés de la page passent par leur nom, au type de ses paramètres. */

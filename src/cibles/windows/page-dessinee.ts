@@ -392,7 +392,7 @@ export class EcrivainDessin {
         // Un lien vers la page ouverte a le style que le CSS donne à « .humalis-actif ».
         const ici = lien && entree.actif && n.cible !== undefined ? `() => Routeur.EstOuverte(${chaineCs(n.cible)}) ? ${this.code(entree.actif)} : ${style.replace(/^\(\) => /, '')}` : style;
         const desactive = n.desactive === undefined ? undefined : `desactive: () => ${n.desactive === true ? 'true' : this.x.condition(n.desactive)}`;
-        const enfonce = n.enfonce === undefined ? undefined : `enfonce: () => ${n.enfonce === true ? 'true' : this.x.condition(n.enfonce)}, etatEnfonce: ${this.h.libelleEnfonce()}`;
+        const enfonce = n.enfonce === undefined ? undefined : `enfonce: () => ${n.enfonce === true ? 'true' : this.x.condition(n.enfonce)}, etatEnfonce: ${this.h.libelleEnfonce()}${n.ouvrant ? `, ouvrant: ${chaineCs(n.ouvrant)}` : ''}`;
         code = appel('Dessin.Bouton', [ici, this.h.description(n) ?? this.h.texteDe(n), action ?? 'null', id, liste(this.avecOrnements(entree, contenuTexte(ici.replace(/EstVisible\("[^"]*"\) \? (.*) : StyleDessine\.Absent$/, '$1')))), desactive, lien ? 'lien: true' : undefined, enfonce]);
         break;
       }

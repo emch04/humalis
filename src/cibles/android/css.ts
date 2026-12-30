@@ -272,6 +272,8 @@ export interface StyleCompose {
   ecart?: number;
   /** L'écart suit une condition : son expression, d'après l'écart ordinaire du bloc. */
   ecartSelon?: (ordinaire: number) => string;
+  /** Les mêmes modificateurs, propriété par propriété : avec beaucoup de conditions, chacune suit seulement celles qui la changent. */
+  morceaux?: Record<'dehors' | 'decor' | 'dedans', string[]>;
 }
 
 /** Ce que vaut un paramètre de Text que le style d'un cas ne donne pas : comme s'il n'était pas écrit. */
@@ -288,6 +290,11 @@ export function styleSelon(condition: string, alors: StyleCompose, sinon: StyleC
   }
   const ecart = (s: StyleCompose, ordinaire: number) => s.ecartSelon?.(ordinaire) ?? (s.ecart ?? ordinaire).toFixed(2);
   const r: StyleCompose = { texte, dehors: suite(alors.dehors, sinon.dehors), decor: suite(alors.decor, sinon.decor), dedans: suite(alors.dedans, sinon.dedans) };
+  if (alors.morceaux && sinon.morceaux) {
+    const m = (quoi: 'dehors' | 'decor' | 'dedans') => alors.morceaux![quoi].map((a, i) => suite(a, sinon.morceaux![quoi][i] ?? ''));
+    r.morceaux = { dehors: m('dehors'), decor: m('decor'), dedans: m('dedans') };
+    for (const quoi of ['dehors', 'decor', 'dedans'] as const) r[quoi] = r.morceaux[quoi].join('');
+  }
   if (alors.fond || sinon.fond) r.fond = choix(alors.fond ?? 'Color.Unspecified', sinon.fond ?? 'Color.Unspecified');
   if (alors.forme || sinon.forme) r.forme = choix(alors.forme ?? 'ButtonDefaults.shape', sinon.forme ?? 'ButtonDefaults.shape');
   if (alors.bordure || sinon.bordure) r.bordure = choix(alors.bordure ?? 'null', sinon.bordure ?? 'null');
@@ -408,7 +415,7 @@ export class CssAndroid {
     return { ...(typeof r.largeur === 'number' ? { naturelle: r.largeur } : {}), ...(r.largeurMin ? { minimum: r.largeurMin } : {}), ...(typeof r.largeurMax === 'number' ? { maximum: r.largeurMax } : {}) };
   }
 
-  style(classes: string[], sorte: 'texte' | 'bouton' | 'bloc' | 'autre', plein = false): StyleCompose {
+  style(classes: string[], sorte: 'texte' | 'bouton' | 'bloc' | 'autre', plein = false, enMorceaux = false): StyleCompose {
     const r = this.vise(classes) ? this.rendu(classes) : {};
     // À côté d'un bord réglable, la ligne donne sa largeur au bloc : il la remplit.
     if (plein) Object.assign(r, { largeur: 'infini', largeurMin: undefined, largeurMax: undefined });
@@ -422,38 +429,37 @@ export class CssAndroid {
     if (r.interligne !== undefined) texte.set('lineHeight', `${nombre(r.interligne)}.sp`);
     if (r.alignement) texte.set('textAlign', r.alignement);
 
-    const dehors: string[] = [];
+    // Une place par propriété, vide quand elle ne dit rien : les cas d'une condition se comparent place par place.
+    const dehors: string[] = [], decor: string[] = [], dedans: string[] = [];
+    const poser = (ou: string[], dit: unknown, code: () => string) => { ou.push(dit ? code() : ''); };
     const marges = [r.margeGauche, r.margeHaut, r.margeDroite, r.margeBas];
-    if (marges.some((m) => m)) dehors.push(`.padding(start = ${dp(r.margeGauche ?? 0)}, top = ${dp(r.margeHaut ?? 0)}, end = ${dp(r.margeDroite ?? 0)}, bottom = ${dp(r.margeBas ?? 0)})`);
+    poser(dehors, marges.some((m) => m), () => `.padding(start = ${dp(r.margeGauche ?? 0)}, top = ${dp(r.margeHaut ?? 0)}, end = ${dp(r.margeDroite ?? 0)}, bottom = ${dp(r.margeBas ?? 0)})`);
     const borne = (nom: 'width' | 'height', n?: Longueur, min?: number, max?: Longueur) => {
-      if (n === 'infini') dehors.push(nom === 'width' ? '.fillMaxWidth()' : '.fillMaxHeight()');
-      else if (n !== undefined) dehors.push(`.${nom}(${dp(n)})`);
-      if (max === 'infini' && n === undefined) dehors.push(nom === 'width' ? '.fillMaxWidth()' : '.fillMaxHeight()');
+      const plein = nom === 'width' ? '.fillMaxWidth()' : '.fillMaxHeight()';
+      poser(dehors, n !== undefined || max === 'infini', () => (typeof n === 'number' ? `.${nom}(${dp(n)})` : plein));
       const bornes = [min !== undefined ? `min = ${dp(min)}` : '', typeof max === 'number' ? `max = ${dp(max)}` : ''].filter(Boolean);
-      if (bornes.length) dehors.push(`.${nom}In(${bornes.join(', ')})`);
+      poser(dehors, bornes.length, () => `.${nom}In(${bornes.join(', ')})`);
     };
     borne('width', r.largeur, r.largeurMin, r.largeurMax);
     borne('height', r.hauteur, r.hauteurMin, r.hauteurMax);
-    if (r.opacite !== undefined) dehors.push(`.alpha(${nombre(r.opacite)}f)`);
+    poser(dehors, r.opacite !== undefined, () => `.alpha(${nombre(r.opacite!)}f)`);
 
     const forme = r.arrondi ? (r.arrondi >= 9999 ? 'CircleShape' : `RoundedCornerShape(${dp(r.arrondi)})`) : undefined;
-    const decor: string[] = [];
     const bouton = sorte === 'bouton';
-    if (r.ombre) decor.push(`.shadow(${dp(r.ombre)}, ${forme ?? 'RectangleShape'})`);
+    poser(decor, r.ombre, () => `.shadow(${dp(r.ombre!)}, ${forme ?? 'RectangleShape'})`);
     // Une ombre sans fond se verrait au travers du bloc : il prend la couleur de la surface.
-    if (r.ombre && !r.fond && !bouton) decor.push(`.background(MaterialTheme.colorScheme.surface${forme ? `, ${forme}` : ''})`);
-    if (r.fond && !bouton) decor.push(`.background(${r.fond}${forme ? `, ${forme}` : ''})`);
-    if (r.bordure && !bouton) decor.push(`.border(${dp(r.bordure.epaisseur)}, ${r.bordure.couleur}${forme ? `, ${forme}` : ''})`);
-    if (forme && !bouton && !r.fond && !r.bordure && !r.ombre) decor.push(`.clip(${forme})`);
+    poser(decor, (r.ombre || r.fond) && !bouton, () => `.background(${r.fond ?? 'MaterialTheme.colorScheme.surface'}${forme ? `, ${forme}` : ''})`);
+    poser(decor, r.bordure && !bouton, () => `.border(${dp(r.bordure!.epaisseur)}, ${r.bordure!.couleur}${forme ? `, ${forme}` : ''})`);
+    poser(decor, forme && !bouton && !r.fond && !r.bordure && !r.ombre, () => `.clip(${forme})`);
 
-    const dedans: string[] = [];
     const remplissage = [r.gauche, r.haut, r.droite, r.bas];
-    if (remplissage.some((m) => m) && !bouton) dedans.push(`.padding(start = ${dp(r.gauche ?? 0)}, top = ${dp(r.haut ?? 0)}, end = ${dp(r.droite ?? 0)}, bottom = ${dp(r.bas ?? 0)})`);
+    poser(dedans, remplissage.some((m) => m) && !bouton, () => `.padding(start = ${dp(r.gauche ?? 0)}, top = ${dp(r.haut ?? 0)}, end = ${dp(r.droite ?? 0)}, bottom = ${dp(r.bas ?? 0)})`);
     return {
       texte,
       dehors: dehors.join(''),
       decor: decor.join(''),
       dedans: dedans.join(''),
+      ...(enMorceaux ? { morceaux: { dehors, decor, dedans } } : {}),
       ...(bouton && r.fond ? { fond: r.fond } : {}),
       ...(bouton && forme ? { forme } : {}),
       ...(bouton && r.bordure ? { bordure: `BorderStroke(${dp(r.bordure.epaisseur)}, ${r.bordure.couleur})` } : {}),

@@ -1011,6 +1011,12 @@ déplié, `list-style-type` les puces. Un carrousel qui avance seul, un sous-men
 `text-indent` et `text-wrap: balance` sont suivis ; `text-align: justify` l'est sur
 Android et Windows, SwiftUI ne sachant pas justifier un texte.
 
+`transform` suit l'ordre où tu l'écris, `skew()` et `matrix()` compris ; un déplacement
+en pour cent s'écrit avant une rotation. Une barre de défilement prend ses couleurs
+(`scrollbar-color`) et sa finesse (`scrollbar-width: thin`) sur Mac, Android et Windows ;
+l'iPhone garde la sienne, comme Safari. Un `champ date` ou un `champ heure` a la même
+boîte que les autres champs, et le calendrier du système s'ouvre à côté.
+
 Les réglages d'accessibilité de la personne aussi : `prefers-contrast: more`,
 `prefers-reduced-motion: reduce` et, sur Windows, `forced-colors: active` choisissent
 leurs règles dès que le réglage change. Les titres gardent leur niveau, et le menu,

@@ -50,6 +50,11 @@ export function tropDeStyles(si: Test[], limite = 16): boolean {
   return reste < 0;
 }
 
-/** Trop de conditions libres : plus de seize styles, pour un seul élément d'une page ordinaire (une page dessinée en accepte six). */
+/** Au-delà de quatre conditions libres, chaque propriété choisit à part, selon les seules conditions qui la changent ; huit au plus, pour deux cent cinquante-six cas à comparer. */
+export const CAS_PAR_PROPRIETE = 256;
+/** Une même propriété garde seize cas au plus : au-delà, elle suit trop de conditions à la fois. */
+export const CHOIX_PAR_PROPRIETE = 15;
+
+/** Trop de conditions libres sur un seul élément d'une page ordinaire (une page dessinée en accepte six). */
 export const refusStyleConditionnel = (classes: string[]) =>
-  `« avec style "${classes.join(' ')}" si … » : quatre conditions au plus sur un même élément (davantage si une seule peut être vraie : « mode est egal a "a" », « mode est egal a "b" »…). Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : ».`;
+  `« avec style "${classes.join(' ')}" si … » : huit conditions au plus sur un même élément, et quatre sur une même propriété (davantage si une seule peut être vraie : « mode est egal a "a" », « mode est egal a "b" »…). Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : ».`;

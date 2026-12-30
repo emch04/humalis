@@ -1023,6 +1023,12 @@ open tab, `.humalis-deroulant-titre[aria-expanded="true"]` an unfolded title,
 `text-indent` and `text-wrap: balance` are followed; `text-align: justify` is on Android
 and Windows, as SwiftUI cannot justify text.
 
+`transform` follows the order you write it in, `skew()` and `matrix()` included; a move in
+percent is written before a rotation. A scrollbar takes its colours (`scrollbar-color`) and
+its thickness (`scrollbar-width: thin`) on Mac, Android and Windows; iPhone keeps its own,
+like Safari. A `champ date` or a `champ heure` has the same box as the other fields, and the
+system calendar opens next to it.
+
 So are the person's accessibility settings: `prefers-contrast: more`,
 `prefers-reduced-motion: reduce` and, on Windows, `forced-colors: active` pick their
 rules as soon as the setting changes. Headings keep their level, and the menu, the header

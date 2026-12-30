@@ -380,17 +380,17 @@ export class CssApple {
    * Un bloc garde la hauteur de son contenu : une taille fixe pensée pour une page web le ferait déborder. Sa largeur minimale
    * vaut sur Mac, où la fenêtre a la place ; sur un téléphone, elle sortirait de l'écran.
    */
-  modificateurs(classes: string[], sorte?: string, plein = false): string[] {
+  modificateurs(classes: string[], sorte?: string, plein = false, tranche?: number): string[] {
     // À côté d'un bord réglable, la ligne donne sa largeur au bloc : il la remplit.
     if (plein) {
       const remplir = (r: Rendu): Rendu => ({ ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: 'infini', largeurMin: undefined, largeurMax: undefined, aGauche: true });
-      const [ios, mac] = (['ios', 'macos'] as const).map((os) => this.lignes(remplir(this.rendu(classes, os))));
+      const [ios, mac] = (['ios', 'macos'] as const).map((os) => this.lignes(remplir(this.rendu(classes, os)), tranche));
       return ios!.join() === mac!.join() ? ios! : ['#if os(iOS)', ...ios!, '#else', ...mac!, '#endif'];
     }
     if (classes.length === 0) return [];
     const ajuster = (r: Rendu, mac = false): Rendu => (sorte === 'bloc' ? { ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: r.largeur === 'infini' ? 'infini' : undefined, largeurMin: mac ? r.largeurMin : undefined } : r);
-    const ios = this.lignes(ajuster(this.rendu(classes, 'ios')));
-    const mac = this.lignes(ajuster(this.rendu(classes, 'macos'), true));
+    const ios = this.lignes(ajuster(this.rendu(classes, 'ios')), tranche);
+    const mac = this.lignes(ajuster(this.rendu(classes, 'macos'), true), tranche);
     if (ios.join() === mac.join()) return ios;
     // Swift refuse une branche vide devant des modificateurs : on n'écrit que la plateforme concernée.
     if (ios.length === 0) return mac.length ? ['#if os(macOS)', ...mac, '#endif'] : [];
@@ -407,21 +407,34 @@ export class CssApple {
     return { ...(typeof r.largeur === 'number' ? { naturelle: r.largeur } : {}), ...(r.largeurMin ? { minimum: r.largeurMin } : {}), ...(typeof r.largeurMax === 'number' ? { maximum: r.largeurMax } : {}) };
   }
 
-  private lignes(r: Rendu): string[] {
-    const l: string[] = [];
+  /** Le nombre de tranches de « lignes » : une par propriété, toujours dans le même ordre. */
+  static readonly TRANCHES = 16;
+  /** Les modificateurs de ce rendu, dans l'ordre ; ceux d'une seule tranche quand elle est donnée. */
+  private lignes(r: Rendu, tranche?: number): string[] {
+    const tranches: string[][] = [];
+    let l: string[] = [];
+    const suivante = () => { l = []; tranches.push(l); };
+    suivante();
     if (r.police !== undefined) l.push(`.font(.custom(PolicesHumalis.vrai(${JSON.stringify(r.police)}), size: ${nombre(r.taille ?? 17)}))`);
     else if (r.taille !== undefined) l.push(`.font(.system(size: ${nombre(r.taille)}))`);
+    suivante();
     if (r.graisse) l.push(`.fontWeight(${r.graisse})`);
+    suivante();
     if (r.couleur) l.push(`.foregroundStyle(${r.couleur})`);
+    suivante();
     if (r.casse) l.push(`.textCase(${r.casse})`);
+    suivante();
     if (r.espaceLettres) l.push(`.tracking(${nombre(r.espaceLettres.px ?? (r.espaceLettres.em ?? 0) * (r.taille ?? 16))})`);
+    suivante();
     if (r.interligne !== undefined) {
       const taille = r.taille ?? 16;
       const hauteur = typeof r.interligne === 'number' ? r.interligne : r.interligne.fois * taille;
       if (hauteur > taille * 1.2) l.push(`.lineSpacing(${nombre(hauteur - taille * 1.2)})`);
     }
+    suivante();
     if (r.alignement) l.push(`.multilineTextAlignment(${r.alignement})`);
     const cote = (nom: string, n?: number) => { if (n) l.push(`.padding(.${nom}, ${nombre(n)})`); };
+    suivante();
     cote('top', r.haut); cote('trailing', r.droite); cote('bottom', r.bas); cote('leading', r.gauche);
     const dim = (n?: Longueur) => (n === 'infini' ? '.infinity' : n === undefined ? undefined : nombre(n));
     const cadre = [
@@ -433,15 +446,23 @@ export class CssApple {
       r.hauteurMax !== undefined || r.hauteur !== undefined ? `maxHeight: ${dim(r.hauteur ?? r.hauteurMax)}` : '',
       r.aGauche ? 'alignment: .leading' : '',
     ].filter(Boolean);
+    suivante();
     if (cadre.length) l.push(`.frame(${cadre.join(', ')})`);
+    suivante();
     if (r.fond) l.push(`.background(${r.fond})`);
+    suivante();
     if (r.arrondi) l.push(`.clipShape(RoundedRectangle(cornerRadius: ${nombre(r.arrondi)}))`);
+    suivante();
     if (r.bordure) l.push(`.overlay(RoundedRectangle(cornerRadius: ${nombre(r.arrondi ?? 0)}).stroke(${r.bordure.couleur}, lineWidth: ${nombre(r.bordure.epaisseur)}))`);
+    suivante();
     if (r.ombre) l.push(`.shadow(color: ${r.ombre.couleur}, radius: ${nombre(r.ombre.rayon)}, x: ${nombre(r.ombre.x)}, y: ${nombre(r.ombre.y)})`);
+    suivante();
     if (r.opacite !== undefined) l.push(`.opacity(${nombre(r.opacite)})`);
+    suivante();
     cote('top', r.margeHaut); cote('trailing', r.margeDroite); cote('bottom', r.margeBas); cote('leading', r.margeGauche);
+    suivante();
     if (r.masque) l.push('.frame(width: 0, height: 0)', '.hidden()');
-    return l;
+    return tranche === undefined ? tranches.flat() : tranches[tranche] ?? [];
   }
 
   /** Ce qui est passé et ce qui ne l'est pas, pour la personne qui écrit le CSS. */
