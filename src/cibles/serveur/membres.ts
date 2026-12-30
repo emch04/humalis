@@ -49,6 +49,8 @@ export interface Separation extends base.Separation {
 export interface Portee extends base.Portee {
   /** Les seules fiches possibles, quand le groupe est la fiche elle-même. */
   ids?: string[];
+  /** Les seuls groupes visibles (0 ou plusieurs), pour ne jamais mêler les autres groupes au journal de synchronisation. */
+  groupes?: { champ: string; valeurs: string[] };
 }
 export interface ReglesMembres {
   groupe: string;
@@ -114,9 +116,9 @@ export function porteeDe(moi: base.Moi | undefined, separation: Separation | nul
   const place = moi && places.get(moi);
   if (!place) return null;
   const { groupes } = place;
-  if (separation.champ === 'id') return { egal: {}, ids: groupes, test: (fiche) => groupes.includes(String(fiche.id)) };
+  if (separation.champ === 'id') return { egal: {}, ids: groupes, groupes: { champ: 'id', valeurs: groupes }, test: (fiche) => groupes.includes(String(fiche.id)) };
   if (groupes.length === 1) return { egal: { [separation.champ]: groupes[0]! } };
-  return { egal: {}, test: (fiche) => groupes.includes(String(fiche[separation.champ] ?? '')) };
+  return { egal: {}, groupes: { champ: separation.champ, valeurs: groupes }, test: (fiche) => groupes.includes(String(fiche[separation.champ] ?? '')) };
 }
 
 /** La personne est bien dans le groupe de cette fiche, avec un rôle qui ne suffit pas. */

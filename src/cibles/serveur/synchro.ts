@@ -376,6 +376,7 @@ $corps$ LANGUAGE plpgsql` + '`' + String.raw`);
 
 interface Portee {
   egal: Record<string, unknown>;
+  groupes?: { champ: string; valeurs: string[] };
   test?: (fiche: Record<string, unknown>) => boolean;
 }
 
@@ -411,8 +412,8 @@ function reponseInterne(): { res: Response; finie: Promise<{ statut: number; cor
 
 function rejouer(req: Request, routeur: Router, methode: string, url: string, corps: unknown): Promise<{ statut: number; corps: unknown }> {
   const sous = Object.create(req) as Request & { _body: boolean; _parsedUrl?: unknown };
-  const { 'x-humalis-envoi': _envoi, 'content-length': _taille, ...entetes } = req.headers;
-  Object.assign(sous, { method: methode, url, originalUrl: req.baseUrl + url, body: corps, _body: true, query: {}, params: {}, headers: entetes, _parsedUrl: undefined });
+  const { 'x-humalis-envoi': _envoi, 'idempotency-key': _idem, 'content-length': _taille, ...entetes } = req.headers;
+  Object.assign(sous, { method: methode, url, originalUrl: req.baseUrl + url, body: corps, _body: true, query: {}, params: { ...req.params }, headers: entetes, _parsedUrl: undefined });
   const { res, finie } = reponseInterne();
   return new Promise((ok, echec) => {
     finie.then(ok);
@@ -448,6 +449,18 @@ export function creerSynchro(journal: JournalSynchro, { env = process.env, horlo
       const demande = Number(requete.limite ?? PAGE);
       const limite = Number.isSafeInteger(demande) && demande > 0 ? Math.min(demande, PAGE_MAXIMUM) : PAGE;
       const egal = portee?.egal ?? {};
+      if (portee?.groupes && portee.groupes.valeurs.length === 0) {
+        const vide = await journal.page(donnee, depuis, 1, { __aucun__: '' });
+        const reinitialiser = depuis > 0 && depuis < vide.plancher;
+        return { changements: [], curseur: vide.tete, encore: false, reinitialiser, heure: horloge() };
+      }
+      const dansGroupes = portee?.groupes
+        ? (ligne: Page['lignes'][number]): boolean => {
+            const { champ, valeurs } = portee.groupes!;
+            const g = champ === 'id' ? ligne.id : String((ligne.fiche ?? ligne.portee)[champ] ?? '');
+            return valeurs.includes(g);
+          }
+        : undefined;
       let page = await journal.page(donnee, depuis, limite, egal);
       // Cet appareil est resté absent trop longtemps : des suppressions ont été oubliées, il repart de zéro.
       const reinitialiser = depuis > 0 && depuis < page.plancher;
@@ -455,17 +468,37 @@ export function creerSynchro(journal: JournalSynchro, { env = process.env, horlo
         depuis = 0;
         page = await journal.page(donnee, 0, limite, egal);
       }
-      const encore = page.lignes.length === limite;
-      const derniere = page.lignes.at(-1)?.version ?? depuis;
-      const changements = page.lignes.flatMap((ligne) => {
-        const fiche = ligne.fiche;
-        if (ligne.supprime) return [{ id: ligne.id, supprime: true, version: ligne.version }];
-        // Une ligne dont la fiche vient de partir : la prochaine page en parlera.
-        if (!fiche) return [];
-        // Une condition ne laisse plus voir cette fiche : elle quitte l'appareil, sans rien en dire.
-        if (portee?.test && !portee.test(fiche)) return [{ id: ligne.id, supprime: true, version: ligne.version }];
-        return [{ id: ligne.id, supprime: false, valeurs: valeursDe(fiche), version: ligne.version }];
-      });
+      const convertir = (lignes: Page['lignes']) =>
+        lignes.flatMap((ligne) => {
+          if (dansGroupes && !dansGroupes(ligne)) return [];
+          const fiche = ligne.fiche;
+          if (ligne.supprime) return [{ id: ligne.id, supprime: true, version: ligne.version }];
+          // Une ligne dont la fiche vient de partir : la prochaine page en parlera.
+          if (!fiche) return [];
+          // Une condition ne laisse plus voir cette fiche : elle quitte l'appareil, sans rien en dire.
+          if (portee?.test && !portee.test(fiche)) return [{ id: ligne.id, supprime: true, version: ligne.version }];
+          return [{ id: ligne.id, supprime: false, valeurs: valeursDe(fiche), version: ligne.version }];
+        });
+      const changements = convertir(page.lignes);
+      let encore = page.lignes.length === limite;
+      let derniere = page.lignes.at(-1)?.version ?? depuis;
+      while (dansGroupes && encore && changements.length < limite) {
+        const suite = await journal.page(donnee, derniere, limite, egal);
+        if (suite.lignes.length === 0) {
+          encore = false;
+          break;
+        }
+        derniere = suite.lignes.at(-1)!.version;
+        encore = suite.lignes.length === limite;
+        for (const c of convertir(suite.lignes)) {
+          changements.push(c);
+          if (changements.length >= limite) {
+            derniere = c.version;
+            encore = true;
+            break;
+          }
+        }
+      }
       return { changements, curseur: encore ? derniere : Math.max(derniere, page.tete), encore, reinitialiser, heure: horloge() };
     },
 
