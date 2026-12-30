@@ -69,16 +69,18 @@ export interface SortieFormes {
 
 const pascal = (texte: string, repli: string): string => nomApplication(simplifier(texte) || repli);
 const ressource = (texte: string, repli: string): string => (simplifier(texte) || repli).replace(/[^a-z0-9_]/g, '_').replace(/^([^a-z])/, 'x$1');
-const xml = (texte: string): string => texte.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-/** Une chaîne de ressource Android : l'apostrophe et les guillemets s'échappent. */
-const chaineXml = (texte: string): string => xml(texte).replace(/'/g, "\\'").replace(/@/g, '\\@').replace(/\?/g, '\\?');
+const xml = (texte: string): string => texte.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Dans un commentaire XML <!-- … -->, la suite « -- » est interdite par XML 1.0. */
+const commentaireXml = (texte: string): string => xml(texte).replace(/--+/g, '—').replace(/-$/g, '- ');
+/** Une chaîne de ressource Android : l'antislash, l'apostrophe, @ et ? s'échappent. */
+const chaineXml = (texte: string): string => xml(texte.replace(/\\/g, '\\\\')).replace(/'/g, "\\'").replace(/@/g, '\\@').replace(/\?/g, '\\?');
 
 /** Le dessin vectoriel d'une icône (tuile, raccourci, widget) : les mêmes traits que sur le web. */
 export function iconeDrawable(nom: string): string {
   const formes = FORMES_LUCIDE[lucideDe(nom) ?? nom] ?? FORMES_LUCIDE['circle-help'] ?? '<circle cx="12" cy="12" r="10" />';
   const chemins = (formes.match(/<\w+[^>]*\/>/g) ?? []).flatMap((f) => enChemin(f) ?? []);
   return `<?xml version="1.0" encoding="utf-8"?>
-<!-- Produit par Humalis : l'icône « ${xml(nom)} », d'après Lucide (licence ISC). -->
+<!-- Produit par Humalis : l'icône « ${commentaireXml(nom)} », d'après Lucide (licence ISC). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -578,7 +580,7 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
     const [largeur, hauteur, cl, ch] = { petite: [110, 110, 2, 2], moyenne: [250, 110, 4, 2], grande: [250, 250, 4, 4] }[w.taille ?? 'petite'];
     chaines.push({ nom: `${res}_description`, valeur: w.nom });
     ctx.ecrireFichier(`app/src/main/res/xml/${res}.xml`, `<?xml version="1.0" encoding="utf-8"?>
-<!-- Produit par Humalis : ${xml(quoi)} (taille ${w.taille ?? 'petite'}). -->
+<!-- Produit par Humalis : ${commentaireXml(quoi)} (taille ${w.taille ?? 'petite'}). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/${res}_description"
     android:minWidth="${largeur}dp"
@@ -1148,7 +1150,7 @@ class ${classe} : InputMethodService() {
 }
 `));
     ctx.ecrireFichier(`app/src/main/res/xml/${res}.xml`, `<?xml version="1.0" encoding="utf-8"?>
-<!-- Produit par Humalis : ${xml(quoi)}. -->
+<!-- Produit par Humalis : ${commentaireXml(quoi)}. -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android" android:supportsSwitchingToNextInputMethod="true">
     <subtype android:label="${xml(k.nom)}" android:imeSubtypeMode="keyboard" android:imeSubtypeLocale="" />
 </input-method>

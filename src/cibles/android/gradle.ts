@@ -86,6 +86,17 @@ export function constructionApp(identifiant: string, nomAffiche: string, avec: {
   const natifCpp = natifJeu || Boolean(avec.iaGguf) || Boolean(avec.whisper) || Boolean(avec.vision) || Boolean(avec.optim) || Boolean(avec.symbolique);
   // whisper.cpp, la vision OpenCV 5.1.0, HiGHS et SymEngine : téléphones (arm64) et émulateurs (x86_64).
   const abisNatif = natifJeu || avec.whisper || avec.vision || avec.optim || avec.symbolique ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
+  const idKt = JSON.stringify(identifiant).replace(/\$/g, '\\$');
+  const ressourceNomAffiche = nomAffiche
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
+    .replace(/^([@?])/, '\\$1')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const nomAfficheKt = JSON.stringify(ressourceNomAffiche).replace(/\$/g, '\\$');
   return `// Produit par Humalis.
 ${IMPORTS_STRATE}
 plugins {
@@ -94,17 +105,17 @@ plugins {
 }
 
 android {
-    namespace = "${identifiant}"
+    namespace = ${idKt}
     compileSdk = ${VERSIONS.sdkCible}
 
     defaultConfig {
-        applicationId = "${identifiant}"
+        applicationId = ${idKt}
         minSdk = ${VERSIONS.sdkMinimum}
         targetSdk = ${VERSIONS.sdkCible}
         // La version de chaque publication : gradle bundleRelease -Phumalis.version=1.2.0 -Phumalis.numero=12
         versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: ${avec.numero ?? 1}
         versionName = (project.findProperty("humalis.version") as String?) ?: ${JSON.stringify(avec.version ?? "1.0")}
-        resValue("string", "app_name", "${nomAffiche.replace(/[\x00-\x1f\x7f"\\$]/g, '')}")
+        resValue("string", "app_name", ${nomAfficheKt})
 ${natifCpp ? `        // ${avec.whisper && !natifJeu ? "Les bibliothèques natives (whisper.cpp compilé depuis ses sources) : téléphones (arm64) et émulateurs (x86_64)." : avec.iaGguf && !natifJeu ? "Les bibliothèques natives (llama.cpp GGUF arm64-v8a)." : "Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64)."}
         ndk { abiFilters += listOf(${abisNatif}) }
 ` : ''}    }

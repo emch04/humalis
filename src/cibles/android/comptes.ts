@@ -171,7 +171,16 @@ export function lireFirebase(texte: string, identifiant: string): Firebase | und
  * ouvrir sa première page : écrits seulement dans MainActivity.kt, les identifiants manquaient alors.
  */
 export function firebaseXml(firebase: Firebase): string {
-  const x = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  const x = (t: string) =>
+    t
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+      .replace(/\\/g, '\\\\')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '&quot;')
+      .replace(/^([@?])/, '\\$1');
   const ligne = (nom: string, valeur: string) => `    <string name="${nom}" translatable="false">${x(valeur)}</string>\n`;
   return `<?xml version="1.0" encoding="utf-8"?>\n<!-- Produit par Humalis : les identifiants publics de Firebase (google-services.json). -->\n<resources>\n${ligne('google_app_id', firebase.application)}${ligne('gcm_defaultSenderId', firebase.expediteur)}${ligne('google_api_key', firebase.cleApi)}${ligne('project_id', firebase.projet)}</resources>\n`;
 }

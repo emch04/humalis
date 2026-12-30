@@ -26,7 +26,7 @@ export function guidStable(texte: string): string {
   return `${parts.slice(0, 8)}-${parts.slice(8, 12)}-4${parts.slice(13, 16)}-${((parseInt(parts[16]!, 16) & 0x3) | 0x8).toString(16)}${parts.slice(17, 20)}-${parts.slice(20, 32)}`.toUpperCase();
 }
 
-const xml = (t: string) => t.replace(/[\r\n\0]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xml = (t: string) => t.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const psChaine = (t: string) => `'${t.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ').replace(/['\u2018\u2019\u201a\u201b]/g, (q) => q + q)}'`;
 const psCommentaire = (t: string) => t.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ');
 

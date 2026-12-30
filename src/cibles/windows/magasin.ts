@@ -53,7 +53,7 @@ function associations(formes: FormesRI | undefined): string[] {
   return [...groupes.values()].map(({ ouvre, commandes, extensions }, i) => `        <uap:Extension Category="windows.fileTypeAssociation">
           <uap3:FileTypeAssociation Name="fichiers${i + 1}" MultiSelectModel="Document" ${ouvre ? 'Parameters="--fichier &quot;%1&quot;"' : menu(commandes[0]!)}>
             <uap:SupportedFileTypes>
-${extensions.map((e) => `              <uap:FileType>${e}</uap:FileType>`).join('\n')}
+${extensions.map((e) => `              <uap:FileType>${echapperXml(e)}</uap:FileType>`).join('\n')}
             </uap:SupportedFileTypes>${commandes.length > 0 ? `
             <uap2:SupportedVerbs>
 ${commandes.map((n) => `              <uap3:Verb Id="menu${n}" MultiSelectModel="Document" ${menu(n)}>${echapperXml(menus[n - 1]!.titre.trim())}</uap3:Verb>`).join('\n')}
@@ -75,7 +75,7 @@ export interface PaquetWindows {
 export function manifesteMagasin(application: Application, p: PaquetWindows): string {
   const { formes, site } = application;
   const nom = echapperXml(p.nomAffiche.trim().slice(0, 256));
-  const programme = `Executable="${p.executable}.exe" ${ENTREE}`;
+  const programme = `Executable="${echapperXml(p.executable)}.exe" ${ENTREE}`;
   const extensions = [
     ...(formes?.demarrage ? [`        <desktop:Extension Category="windows.startupTask" ${programme} uap10:Parameters="--demarrage">
           <desktop:StartupTask TaskId="Demarrage" Enabled="true" DisplayName="${nom}" />
@@ -102,7 +102,7 @@ export function manifesteMagasin(application: Application, p: PaquetWindows): st
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap2 uap3 uap10 desktop rescap">
-  <Identity Name="@NOM@" Publisher="@EDITEUR@" Version="${site?.version !== undefined ? `${site.version}.0` : '@VERSION@'}" ProcessorArchitecture="@PROCESSEUR@" />
+  <Identity Name="@NOM@" Publisher="@EDITEUR@" Version="${site?.version !== undefined ? `${echapperXml(site.version)}.0` : '@VERSION@'}" ProcessorArchitecture="@PROCESSEUR@" />
   <Properties>
     <DisplayName>${nom}</DisplayName>
     <PublisherDisplayName>@EDITEUR_AFFICHE@</PublisherDisplayName>

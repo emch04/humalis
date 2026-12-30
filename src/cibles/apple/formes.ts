@@ -84,7 +84,14 @@ const LUCIDE: Record<string, string> = {
 /** Une icône d'une forme : un nom Humalis, un nom Lucide, sinon un cercle (le système refuse un nom inconnu). */
 export const iconeForme = (nom: string): string => SYMBOLES[nom] ?? LUCIDE[nom] ?? 'circle';
 
-const echapperXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const echapperXml = (t: string) =>
+  t
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 const chaineXml = (t: string) => `<string>${echapperXml(t)}</string>`;
 
 /** Les formes du programme qui demandent quelque chose à la cible Apple. */
@@ -1099,7 +1106,7 @@ struct PhaseFormesHumalis: ViewModifier {
 	<true/>
 	<key>com.apple.developer.parent-application-identifiers</key>
 	<array>
-		<string>$(AppIdentifierPrefix)${c.identifiant}</string>
+		<string>$(AppIdentifierPrefix)${echapperXml(c.identifiant)}</string>
 	</array>
 </dict>
 </plist>

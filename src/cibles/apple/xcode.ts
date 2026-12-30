@@ -1,4 +1,5 @@
 import type { AccesNatif } from '../../ri/types.js';
+import { enCommentaire } from '../commun/commentaire.js';
 import { SIGNATURE_HUMALIS } from '../commun/signature.js';
 
 /**
@@ -120,7 +121,7 @@ const ID = {
 };
 
 /** Une valeur du fichier du projet, entre guillemets si elle en a besoin. */
-const pb = (valeur: string): string => (/^[A-Za-z0-9_./]+$/.test(valeur) ? valeur : `"${valeur.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/[\x00-\x1f\x7f]/g, '')}"`);
+const pb = (valeur: string): string => (/^[A-Za-z0-9_./]+$/.test(valeur) ? valeur : `"${valeur.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ')}"`);
 
 /** Échappe un texte inséré dans un nœud XML `<string>` d'Info.plist ou d'entitlements. */
 const xmlEsc = (valeur: string): string => valeur
@@ -298,10 +299,10 @@ function avecCibles(texte: string, o: OptionsXcode, cibles: CibleXcode[]): strin
   cibles.forEach((c, i) => {
     const id = (role: number) => idCible(i, role);
     const produit = PRODUITS[c.genre];
-    fichiers.push(`\t\t${id(1)} /* ${c.nom}.${produit.extension} */ = {isa = PBXFileReference; explicitFileType = ${produit.fichier}; includeInIndex = 0; path = ${pb(`${c.nom}.${produit.extension}`)}; sourceTree = BUILT_PRODUCTS_DIR; };\n`);
-    dossiers.push(`\t\t${id(2)} /* ${c.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ${pb(c.nom)}; sourceTree = "<group>"; };\n`);
+    fichiers.push(`\t\t${id(1)} /* ${enCommentaire(`${c.nom}.${produit.extension}`)} */ = {isa = PBXFileReference; explicitFileType = ${produit.fichier}; includeInIndex = 0; path = ${pb(`${c.nom}.${produit.extension}`)}; sourceTree = BUILT_PRODUCTS_DIR; };\n`);
+    dossiers.push(`\t\t${id(2)} /* ${enCommentaire(c.nom)} */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ${pb(c.nom)}; sourceTree = "<group>"; };\n`);
     phases.push(phase(id(3), 'PBXSourcesBuildPhase'), phase(id(4), 'PBXFrameworksBuildPhase'), phase(id(5), 'PBXResourcesBuildPhase'));
-    const groupes = [...(c.partageDossier ? [`${ID.sources} /* ${o.nom} */`] : []), `${id(2)} /* ${c.nom} */`];
+    const groupes = [...(c.partageDossier ? [`${ID.sources} /* ${enCommentaire(o.nom)} */`] : []), `${id(2)} /* ${enCommentaire(c.nom)} */`];
     if (c.partageDossier && o.jeuxExclus?.length) {
       referencesExceptions.push(id(13));
       exceptions.push(`\t\t${id(13)} = {
@@ -313,7 +314,7 @@ ${o.jeuxExclus.map((chemin) => `\t\t\t\t${pb(chemin)},`).join('\n')}
 \t\t};
 `);
     }
-    natives.push(`\t\t${id(6)} /* ${c.nom} */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = ${id(7)};\n\t\t\tbuildPhases = (\n\t\t\t\t${id(3)},\n\t\t\t\t${id(4)},\n\t\t\t\t${id(5)},\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tfileSystemSynchronizedGroups = (\n${groupes.map((g) => `\t\t\t\t${g},`).join('\n')}\n\t\t\t);\n\t\t\tname = ${pb(c.nom)};\n\t\t\tproductName = ${pb(c.nom)};\n\t\t\tproductReference = ${id(1)};\n\t\t\tproductType = ${pb(produit.type)};\n\t\t};\n`);
+    natives.push(`\t\t${id(6)} /* ${enCommentaire(c.nom)} */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = ${id(7)};\n\t\t\tbuildPhases = (\n\t\t\t\t${id(3)},\n\t\t\t\t${id(4)},\n\t\t\t\t${id(5)},\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tfileSystemSynchronizedGroups = (\n${groupes.map((g) => `\t\t\t\t${g},`).join('\n')}\n\t\t\t);\n\t\t\tname = ${pb(c.nom)};\n\t\t\tproductName = ${pb(c.nom)};\n\t\t\tproductReference = ${id(1)};\n\t\t\tproductType = ${pb(produit.type)};\n\t\t};\n`);
     configs.push(`${config(id(8), 'Debug', reglagesCibleSecondaire(o, c, true))}\n${config(id(9), 'Release', reglagesCibleSecondaire(o, c, false))}\n`);
     listes.push(`\t\t${id(7)} = {\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t${id(8)},\n\t\t\t\t${id(9)},\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t};\n`);
     // La télévision a sa propre application : elle n'est pas rangée dans celle de l'iPhone.
@@ -340,7 +341,7 @@ ${o.jeuxExclus.map((chemin) => `\t\t\t\t${pb(chemin)},`).join('\n')}
   ajouter('/* End PBXFileReference section */', fichiers.join(''));
   if (exceptions.length) {
     ajouter('/* Begin PBXFileSystemSynchronizedRootGroup section */', `/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */\n${exceptions.join('')}/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */\n\n`);
-    remplacer(`${ID.sources} /* ${o.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path =`, `${ID.sources} /* ${o.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (\n${referencesExceptions.map((id) => `\t\t\t\t${id},`).join('\n')}\n\t\t\t); path =`);
+    remplacer(`${ID.sources} /* ${enCommentaire(o.nom)} */ = {isa = PBXFileSystemSynchronizedRootGroup; path =`, `${ID.sources} /* ${enCommentaire(o.nom)} */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (\n${referencesExceptions.map((id) => `\t\t\t\t${id},`).join('\n')}\n\t\t\t); path =`);
   }
   ajouter('/* End PBXFileSystemSynchronizedRootGroup section */', dossiers.join(''));
   ajouter('/* End PBXFrameworksBuildPhase section */', phases.filter((_, k) => k % 3 === 1).join(''));
@@ -349,9 +350,9 @@ ${o.jeuxExclus.map((chemin) => `\t\t\t\t${pb(chemin)},`).join('\n')}
   ajouter('/* End PBXNativeTarget section */', natives.join(''));
   ajouter('/* End XCBuildConfiguration section */', configs.join(''));
   ajouter('/* End XCConfigurationList section */', listes.join(''));
-  remplacer(`\t\t\t\t${ID.cible} /* ${o.nom} */,\n\t\t\t);\n\t\t};\n/* End PBXProject section */`, `\t\t\t\t${ID.cible} /* ${o.nom} */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 6)} /* ${c.nom} */,`).join('\n')}\n\t\t\t);\n\t\t};\n/* End PBXProject section */`);
-  remplacer(`\t\t\t\t${ID.sources} /* ${o.nom} */,\n\t\t\t\t${ID.produits} /* Products */,`, `\t\t\t\t${ID.sources} /* ${o.nom} */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 2)} /* ${c.nom} */,`).join('\n')}\n\t\t\t\t${ID.produits} /* Products */,`);
-  remplacer(`\t\t\t\t${ID.application} /* ${o.nom}.app */,\n\t\t\t);\n\t\t\tname = Products;`, `\t\t\t\t${ID.application} /* ${o.nom}.app */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 1)} /* ${c.nom}.${PRODUITS[c.genre].extension} */,`).join('\n')}\n\t\t\t);\n\t\t\tname = Products;`);
+  remplacer(`\t\t\t\t${ID.cible} /* ${enCommentaire(o.nom)} */,\n\t\t\t);\n\t\t};\n/* End PBXProject section */`, `\t\t\t\t${ID.cible} /* ${enCommentaire(o.nom)} */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 6)} /* ${enCommentaire(c.nom)} */,`).join('\n')}\n\t\t\t);\n\t\t};\n/* End PBXProject section */`);
+  remplacer(`\t\t\t\t${ID.sources} /* ${enCommentaire(o.nom)} */,\n\t\t\t\t${ID.produits} /* Products */,`, `\t\t\t\t${ID.sources} /* ${enCommentaire(o.nom)} */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 2)} /* ${enCommentaire(c.nom)} */,`).join('\n')}\n\t\t\t\t${ID.produits} /* Products */,`);
+  remplacer(`\t\t\t\t${ID.application} /* ${enCommentaire(`${o.nom}.app`)} */,\n\t\t\t);\n\t\t\tname = Products;`, `\t\t\t\t${ID.application} /* ${enCommentaire(`${o.nom}.app`)} */,\n${cibles.map((c, i) => `\t\t\t\t${idCible(i, 1)} /* ${enCommentaire(`${c.nom}.${PRODUITS[c.genre].extension}`)} */,`).join('\n')}\n\t\t\t);\n\t\t\tname = Products;`);
   return texte;
 }
 
@@ -400,12 +401,14 @@ function avecEssaisUi(texte: string, o: OptionsXcode): string {
   ajouter('/* Begin PBXProject section */', `/* Begin PBXContainerItemProxy section */\n\t\t${ID.proxy} = {\n\t\t\tisa = PBXContainerItemProxy;\n\t\t\tcontainerPortal = ${ID.projet};\n\t\t\tproxyType = 1;\n\t\t\tremoteGlobalIDString = ${ID.cible};\n\t\t\tremoteInfo = ${pb(o.nom)};\n\t\t};\n/* End PBXContainerItemProxy section */\n\n/* Begin PBXTargetDependency section */\n\t\t${ID.dependance} = {\n\t\t\tisa = PBXTargetDependency;\n\t\t\ttarget = ${ID.cible};\n\t\t\ttargetProxy = ${ID.proxy};\n\t\t};\n/* End PBXTargetDependency section */\n\n`);
   ajouter('/* End XCBuildConfiguration section */', `${config(ID.essaisDebug, 'Debug', reglages(true))}\n${config(ID.essaisRelease, 'Release', reglages(false))}\n`);
   ajouter('/* End XCConfigurationList section */', `\t\t${ID.essaisConfigs} = {\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t${ID.essaisDebug},\n\t\t\t\t${ID.essaisRelease},\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t};\n`);
-  texte = texte.replace(`\t\t\t\t${ID.cible} /* ${o.nom} */,\n\t\t\t);\n\t\t};\n/* End PBXProject section */`, `\t\t\t\t${ID.cible} /* ${o.nom} */,\n\t\t\t\t${ID.essais},\n\t\t\t);\n\t\t};\n/* End PBXProject section */`);
-  texte = texte.replace(`\t\t\t\t${ID.sources} /* ${o.nom} */,\n\t\t\t\t${ID.produits} /* Products */,`, `\t\t\t\t${ID.sources} /* ${o.nom} */,\n\t\t\t\t${ID.essaisSources},\n\t\t\t\t${ID.produits} /* Products */,`);
+  texte = texte.replace(`\t\t\t\t${ID.cible} /* ${enCommentaire(o.nom)} */,`, `\t\t\t\t${ID.cible} /* ${enCommentaire(o.nom)} */,\n\t\t\t\t${ID.essais},`);
+  texte = texte.replace(`\t\t\t\t${ID.sources} /* ${enCommentaire(o.nom)} */,`, `\t\t\t\t${ID.sources} /* ${enCommentaire(o.nom)} */,\n\t\t\t\t${ID.essaisSources},`);
   return texte;
 }
 
 function projetDeBase(o: OptionsXcode, produit: string): string {
+  const nomCom = enCommentaire(o.nom);
+  const produitCom = enCommentaire(produit);
   return `// !$*UTF8*$!
 {
 \tarchiveVersion = 1;
@@ -415,11 +418,11 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 \tobjects = {
 
 /* Begin PBXFileReference section */
-\t\t${ID.application} /* ${produit} */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ${pb(produit)}; sourceTree = BUILT_PRODUCTS_DIR; };
+\t\t${ID.application} /* ${produitCom} */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ${pb(produit)}; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-\t\t${ID.sources} /* ${o.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ${pb(o.nom)}; sourceTree = "<group>"; };
+\t\t${ID.sources} /* ${nomCom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ${pb(o.nom)}; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -436,7 +439,7 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 \t\t${ID.racine} = {
 \t\t\tisa = PBXGroup;
 \t\t\tchildren = (
-\t\t\t\t${ID.sources} /* ${o.nom} */,
+\t\t\t\t${ID.sources} /* ${nomCom} */,
 \t\t\t\t${ID.produits} /* Products */,
 \t\t\t);
 \t\t\tsourceTree = "<group>";
@@ -444,7 +447,7 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 \t\t${ID.produits} /* Products */ = {
 \t\t\tisa = PBXGroup;
 \t\t\tchildren = (
-\t\t\t\t${ID.application} /* ${produit} */,
+\t\t\t\t${ID.application} /* ${produitCom} */,
 \t\t\t);
 \t\t\tname = Products;
 \t\t\tsourceTree = "<group>";
@@ -452,7 +455,7 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-\t\t${ID.cible} /* ${o.nom} */ = {
+\t\t${ID.cible} /* ${nomCom} */ = {
 \t\t\tisa = PBXNativeTarget;
 \t\t\tbuildConfigurationList = ${ID.configsCible};
 \t\t\tbuildPhases = (
@@ -460,16 +463,14 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 \t\t\t\t${ID.phaseFrameworks} /* Frameworks */,
 \t\t\t\t${ID.phaseRessources} /* Resources */,
 \t\t\t);
-\t\t\tbuildRules = (
-\t\t\t);
-\t\t\tdependencies = (
-\t\t\t);
+\t\t\tbuildRules = (\n\t\t\t);
+\t\t\tdependencies = (\n\t\t\t);
 \t\t\tfileSystemSynchronizedGroups = (
-\t\t\t\t${ID.sources} /* ${o.nom} */,
+\t\t\t\t${ID.sources} /* ${nomCom} */,
 \t\t\t);
 \t\t\tname = ${pb(o.nom)};
 \t\t\tproductName = ${pb(o.nom)};
-\t\t\tproductReference = ${ID.application} /* ${produit} */;
+\t\t\tproductReference = ${ID.application} /* ${produitCom} */;
 \t\t\tproductType = "com.apple.product-type.application";
 \t\t};
 /* End PBXNativeTarget section */
@@ -498,7 +499,7 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 \t\t\tprojectDirPath = "";
 \t\t\tprojectRoot = "";
 \t\t\ttargets = (
-\t\t\t\t${ID.cible} /* ${o.nom} */,
+\t\t\t\t${ID.cible} /* ${nomCom} */,
 \t\t\t);
 \t\t};
 /* End PBXProject section */
@@ -558,12 +559,15 @@ ${config(ID.releaseCible, 'Release', reglagesCible(o, false))}
 
 /** Le schéma partagé : `xcodebuild -scheme` le trouve sans ouvrir Xcode. Une autre cible (la télévision) a le sien. */
 export function schemaXcode(nom: string, essais = false, autre?: { nom: string; rang: number; projet: string }): string {
+  const nomXml = xmlEsc(nom);
+  const cibleXml = autre ? xmlEsc(autre.nom) : nomXml;
+  const projetXml = autre ? xmlEsc(autre.projet) : nomXml;
   const reference = `<BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "${autre ? idCible(autre.rang, 6) : ID.cible}"
-               BuildableName = "${autre ? autre.nom : nom}.app"
-               BlueprintName = "${autre ? autre.nom : nom}"
-               ReferencedContainer = "container:${autre ? autre.projet : nom}.xcodeproj">
+               BuildableName = "${cibleXml}.app"
+               BlueprintName = "${cibleXml}"
+               ReferencedContainer = "container:${projetXml}.xcodeproj">
             </BuildableReference>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion = "2700" version = "1.7">
@@ -577,7 +581,7 @@ export function schemaXcode(nom: string, essais = false, autre?: { nom: string; 
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">${essais ? `
       <Testables>
          <TestableReference skipped = "NO">
-            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "${ID.essais}" BuildableName = "${nom}Essais.xctest" BlueprintName = "${nom}Essais" ReferencedContainer = "container:${nom}.xcodeproj"></BuildableReference>
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "${ID.essais}" BuildableName = "${nomXml}Essais.xctest" BlueprintName = "${nomXml}Essais" ReferencedContainer = "container:${nomXml}.xcodeproj"></BuildableReference>
          </TestableReference>
       </Testables>` : ''}
    </TestAction>

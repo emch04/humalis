@@ -12,6 +12,13 @@
 import { LISTE_MAC } from './mises-a-jour.js';
 import { fichierMac } from './xcode.js';
 
+const xmlPlist = (t: string) =>
+  t
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
 /** Les réglages d'export d'Xcode (xcodebuild -exportArchive -exportOptionsPlist). */
 export function reglagesExport(methode: 'app-store-connect' | 'developer-id', equipe: string | undefined, destination: 'export' | 'upload' = 'export'): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -25,7 +32,7 @@ export function reglagesExport(methode: 'app-store-connect' | 'developer-id', eq
     <key>signingStyle</key>
     <string>automatic</string>${equipe ? `
     <key>teamID</key>
-    <string>${equipe}</string>` : ''}${methode === 'app-store-connect' ? `
+    <string>${xmlPlist(equipe)}</string>` : ''}${methode === 'app-store-connect' ? `
     <key>uploadSymbols</key>
     <true/>
     <key>manageAppVersionAndBuildNumber</key>
