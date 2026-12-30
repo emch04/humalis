@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -36,8 +37,8 @@ export async function compilerEtChargerServeur(nom: string, source: string): Pro
 
   // Réutilise un dossier de dépendances identique s'il existe déjà dans racineEssais.
   const textePkg = fichiers.get('package.json')!;
-  const deps = JSON.stringify((JSON.parse(textePkg) as { dependencies?: unknown; devDependencies?: unknown }).dependencies ?? {});
-  const cleDeps = Buffer.from(deps).toString('base64url').slice(0, 32);
+  const pkgObj = JSON.parse(textePkg) as { dependencies?: unknown; devDependencies?: unknown };
+  const cleDeps = createHash('sha256').update(JSON.stringify([pkgObj.dependencies ?? {}, pkgObj.devDependencies ?? {}])).digest('hex').slice(0, 16);
   const cacheDeps = join(racineEssais(), 'deps-' + cleDeps);
   const marque = join(cacheDeps, 'node_modules', '.pret');
   if (!existsSync(marque)) {

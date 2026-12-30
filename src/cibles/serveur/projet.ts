@@ -5032,6 +5032,29 @@ ${lignes.join('\n')}
       }
 
       // Relaie un appel vers une API, avec le secret lu dans l'environnement du serveur.
+      const REPONSE_SOURCE_MAX = 5 * 1024 * 1024;
+      async function lireReponseSourceBornee(reponse: globalThis.Response): Promise<string | null> {
+        if (Number(reponse.headers.get('content-length')) > REPONSE_SOURCE_MAX) {
+          await reponse.body?.cancel().catch(() => undefined);
+          return null;
+        }
+        const lecteur = reponse.body?.getReader();
+        if (!lecteur) return '';
+        const morceaux: Uint8Array[] = [];
+        let total = 0;
+        for (;;) {
+          const { done, value } = await lecteur.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > REPONSE_SOURCE_MAX) {
+            await lecteur.cancel().catch(() => undefined);
+            return null;
+          }
+          morceaux.push(value);
+        }
+        return Buffer.concat(morceaux).toString('utf8');
+      }
+
       function relayerVersSource(config: { base: string; variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string }; entetes: Record<string, string>${passerelles.some((p) => p.cache !== undefined) ? '; cache?: { espace: string; secondes: number }' : ''} }): RequestHandler {
         function lireJson(texte: string): { valeur: unknown } | undefined {
           try { return { valeur: JSON.parse(texte) }; }
@@ -5092,7 +5115,11 @@ ${lignes.join('\n')}
               res.status(502).json({ erreur: "L'API a répondu par une redirection. Configurez son adresse finale." });
               return;
             }
-            const texte = await reponse.text();
+            const texte = await lireReponseSourceBornee(reponse);
+            if (texte === null) {
+              res.status(502).json({ erreur: "La réponse de l'API dépasse 5 Mo." });
+              return;
+            }
             if (texte === '') {
               res.status(reponse.status).end();
               return;

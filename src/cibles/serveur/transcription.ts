@@ -45,8 +45,31 @@ import type { Readable } from 'node:stream';
 export const SON_MAX = 25 * 1024 * 1024;
 /** Dix minutes au plus, quand la durée se lit dans le fichier (WAV). */
 export const DUREE_MAX_SECONDES = 600;
-/** Le service a deux minutes pour répondre. */
+/** Le service a deux minutes pour répondre, et sa réponse texte ne dépasse pas 5 Mo. */
 const DELAI_MS = 120_000;
+const REPONSE_TRANSCRIPTION_MAX = 5 * 1024 * 1024;
+
+async function lireReponseBornee(reponse: Response): Promise<string | null> {
+  if (Number(reponse.headers.get('content-length')) > REPONSE_TRANSCRIPTION_MAX) {
+    await reponse.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const lecteur = reponse.body?.getReader();
+  if (!lecteur) return '';
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > REPONSE_TRANSCRIPTION_MAX) {
+      await lecteur.cancel().catch(() => undefined);
+      return null;
+    }
+    morceaux.push(value);
+  }
+  return Buffer.concat(morceaux).toString('utf8');
+}
 
 export interface ReglageTranscription { adresse: string; modele: string; cle: string }
 
@@ -211,7 +234,8 @@ export function creerTranscription(env: Record<string, string | undefined>, opti
         const delai = erreur instanceof Error && (erreur.name === 'TimeoutError' || erreur.name === 'AbortError');
         throw options.refus(delai ? "le service de transcription n'a pas répondu à temps : réessayez." : 'le service de transcription ne répond pas : réessayez plus tard.', 503);
       }
-      const brut = await reponse.text();
+      const brut = await lireReponseBornee(reponse);
+      if (brut === null) throw options.refus('la réponse du service de transcription dépasse 5 Mo.', 502);
       if (!reponse.ok) {
         const detail = messageDuService(brut);
         throw options.refus('le service de transcription a refusé ce son (statut ' + reponse.status + (detail ? ' : ' + detail : '') + ').', 502);

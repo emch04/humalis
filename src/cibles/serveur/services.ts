@@ -363,7 +363,28 @@ export function creerServices(reglages: ReglagesServices): Services {
       ...(corps ? { body: JSON.stringify(corps) } : {}),
       signal: AbortSignal.timeout(10_000),
     });
-    const texte = await reponse.text();
+    const PLAFOND_SERVICE = 16 * 1024 * 1024;
+    if (Number(reponse.headers.get('content-length')) > PLAFOND_SERVICE) {
+      await reponse.body?.cancel().catch(() => undefined);
+      throw new Error('la réponse du serveur « ' + service + ' » dépasse 16 Mo');
+    }
+    let texte = '';
+    const lecteur = reponse.body?.getReader();
+    if (lecteur) {
+      const morceaux: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await lecteur.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > PLAFOND_SERVICE) {
+          await lecteur.cancel().catch(() => undefined);
+          throw new Error('la réponse du serveur « ' + service + ' » dépasse 16 Mo');
+        }
+        morceaux.push(value);
+      }
+      texte = Buffer.concat(morceaux).toString('utf8');
+    }
     let lu: unknown = null;
     try {
       lu = texte ? JSON.parse(texte) : null;

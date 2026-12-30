@@ -1326,6 +1326,29 @@ import express, { type RequestHandler } from 'express';
 export type SurPaiement<T, S> = Record<string, (travail: T, s: S, id: string, champ: string, montant: number) => Promise<void>>;
 
 const TOLERANCE_SECONDES = 5 * 60;
+const REPONSE_PAIEMENT_MAX = 256 * 1024;
+
+async function lireReponsePaiement(reponse: Response): Promise<string> {
+  if (Number(reponse.headers.get('content-length')) > REPONSE_PAIEMENT_MAX) {
+    await reponse.body?.cancel().catch(() => undefined);
+    throw new Error('la réponse du relais de paiement dépasse 256 Ko');
+  }
+  const lecteur = reponse.body?.getReader();
+  if (!lecteur) return '';
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > REPONSE_PAIEMENT_MAX) {
+      await lecteur.cancel().catch(() => undefined);
+      throw new Error('la réponse du relais de paiement dépasse 256 Ko');
+    }
+    morceaux.push(value);
+  }
+  return Buffer.concat(morceaux).toString('utf8');
+}
 
 const reglages = (env: Record<string, string | undefined>) => {
   const adresse = (env.HUMALIS_PAIEMENT_ADRESSE ?? '').trim();
@@ -1384,8 +1407,11 @@ export function creerPaiements<T, S>({ surConfirme, surErreur, env = process.env
           body: corps,
           signal: AbortSignal.timeout(15_000),
         });
-        if (!reponse.ok) throw new Error('le relais a répondu ' + reponse.status);
-        const { url } = (await reponse.json()) as { url?: unknown };
+        if (!reponse.ok) {
+          await reponse.body?.cancel().catch(() => undefined);
+          throw new Error('le relais a répondu ' + reponse.status);
+        }
+        const { url } = JSON.parse(await lireReponsePaiement(reponse)) as { url?: unknown };
         if (typeof url !== 'string' || !/^https:\/\/[^/\s]|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new Error("le relais n'a pas rendu d'adresse https");
         return { url };
       } catch (erreur) {
