@@ -342,16 +342,17 @@ function demarrageActif(): boolean {
   return app.getLoginItemSettings(process.platform === 'win32' ? { args: [ARGUMENT_DEMARRAGE] } : undefined).openAtLogin;
 }
 
-/** Une valeur de la ligne Exec= d'un fichier .desktop, entre guillemets. */
-const valeurExec = (texte: string) => \`"\${texte.replace(/(["\`$\\\\])/g, '\\\\$1')}"\`;
+/** Une valeur de la ligne Exec= d'un fichier .desktop, entre guillemets (codes % doublés, contrôles retirés). */
+const valeurExec = (texte: string) => \`"\${texte.replace(/[\\x00-\\x1f\\x7f]/g, ' ').replace(/%/g, '%%').replace(/(["\`$\\\\])/g, '\\\\$1')}"\`;
 
 function reglerDemarrage(actif: boolean): void {
   if (process.platform === 'linux') {
     // Une AppImage se lance par son propre fichier (APPIMAGE), pas par le dossier monté le temps qu'elle tourne.
     const programme = process.env.APPIMAGE ?? process.execPath;
     if (actif) {
+      const nomPropre = NOM.replace(/[\\x00-\\x1f\\x7f]+/g, ' ');
       mkdirSync(dirname(fichierAutostart()), { recursive: true });
-      writeFileSync(fichierAutostart(), ['[Desktop Entry]', 'Type=Application', \`Name=\${NOM}\`, \`Exec=\${valeurExec(programme)} \${ARGUMENT_DEMARRAGE}\`, 'X-GNOME-Autostart-enabled=true', 'Terminal=false', ''].join('\\n'));
+      writeFileSync(fichierAutostart(), ['[Desktop Entry]', 'Type=Application', \`Name=\${nomPropre}\`, \`Exec=\${valeurExec(programme)} \${ARGUMENT_DEMARRAGE}\`, 'X-GNOME-Autostart-enabled=true', 'Terminal=false', ''].join('\\n'));
     } else rmSync(fichierAutostart(), { force: true });
   } else {
     app.setLoginItemSettings({ openAtLogin: actif, ...(process.platform === 'win32' ? { args: [ARGUMENT_DEMARRAGE] } : {}) });
@@ -497,7 +498,8 @@ function MENUS_LINUX(slug: string): string {
 function poserLesMenusLinux(): void {
   if (process.platform !== 'linux' || (!app.isPackaged && !process.env.HUMALIS_ESSAI_MENUS)) return;
   const programme = process.env.APPIMAGE ?? process.execPath;
-  const exec = \`"\${programme.replace(/(["\`$\\\\])/g, '\\\\$1')}"\`;
+  const execDesktop = \`"\${programme.replace(/[\\x00-\\x1f\\x7f]/g, ' ').replace(/%/g, '%%').replace(/(["\`$\\\\])/g, '\\\\$1')}"\`;
+  const execSh = \`"\${programme.replace(/[\\x00-\\x1f\\x7f]/g, ' ').replace(/(["\`$\\\\])/g, '\\\\$1')}"\`;
   const donnees = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
   const ecrire = (fichier: string, contenu: string, mode = 0o644) => {
     try {
@@ -509,16 +511,19 @@ function poserLesMenusLinux(): void {
     }
   };
   for (const forme of FORMES_FICHIERS.filter((f) => f.sorte === 'menu')) {
-    const titre = (forme.titre ?? NOM).replace(/[\\r\\n]+/g, ' ');
+    const titre = (forme.titre ?? NOM).replace(/[\\x00-\\x1f\\x7f]+/g, ' ').trim();
     const types = [...new Set(forme.extensions.map((e) => TYPES[e] ?? 'application/octet-stream'))];
     // Dolphin (KDE 6, et KDE 5 par son ancien dossier) : le fichier doit être exécutable.
-    const dolphin = ['[Desktop Entry]', 'Type=Service', 'X-KDE-ServiceTypes=KonqPopupMenu/Plugin', \`MimeType=\${types.join(';')};\`, 'Actions=humalis', '', '[Desktop Action humalis]', \`Name=\${titre}\`, \`Exec=\${exec} --humalis-forme=\${forme.numero} %F\`, ''].join('\\n');
+    const dolphin = ['[Desktop Entry]', 'Type=Service', 'X-KDE-ServiceTypes=KonqPopupMenu/Plugin', \`MimeType=\${types.join(';')};\`, 'Actions=humalis', '', '[Desktop Action humalis]', \`Name=\${titre}\`, \`Exec=\${execDesktop} --humalis-forme=\${forme.numero} %F\`, ''].join('\\n');
     ecrire(join(donnees, 'kio', 'servicemenus', \`${slug}-\${forme.numero}.desktop\`), dolphin, 0o755);
     ecrire(join(donnees, 'kservices5', 'ServiceMenus', \`${slug}-\${forme.numero}.desktop\`), dolphin, 0o755);
     // Nemo (Cinnamon) : filtré par extension.
-    ecrire(join(donnees, 'nemo', 'actions', \`${slug}-\${forme.numero}.nemo_action\`), ['[Nemo Action]', \`Name=\${titre}\`, \`Exec=\${exec} --humalis-forme=\${forme.numero} %F\`, 'Selection=notnone', \`Extensions=\${forme.extensions.join(';')};\`, ''].join('\\n'));
-    // Nautilus (GNOME) : un script dans « Scripts ».
-    ecrire(join(donnees, 'nautilus', 'scripts', titre.replace(/[/\\\\]/g, '-')), \`#!/bin/sh\\nexec \${exec} --humalis-forme=\${forme.numero} "$@"\\n\`, 0o755);
+    const extensionsPropres = forme.extensions.map((e) => e.replace(/[;\\x00-\\x1f\\x7f]/g, '')).filter(Boolean);
+    ecrire(join(donnees, 'nemo', 'actions', \`${slug}-\${forme.numero}.nemo_action\`), ['[Nemo Action]', \`Name=\${titre}\`, \`Exec=\${execDesktop} --humalis-forme=\${forme.numero} %F\`, 'Selection=notnone', \`Extensions=\${extensionsPropres.join(';')};\`, ''].join('\\n'));
+    // Nautilus (GNOME) : un script dans « Scripts » (jamais hors de son dossier).
+    const brutNautilus = titre.replace(/[/\\\\]/g, '-').replace(/^\\.+/, '');
+    const nomNautilus = !brutNautilus || brutNautilus === '.' || brutNautilus === '..' || brutNautilus.startsWith('-') ? \`${slug}-\${forme.numero}\` : brutNautilus;
+    ecrire(join(donnees, 'nautilus', 'scripts', nomNautilus), \`#!/bin/sh\\nexec \${execSh} --humalis-forme=\${forme.numero} "$@"\\n\`, 0o755);
   }
 }
 `;

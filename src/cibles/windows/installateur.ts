@@ -27,8 +27,8 @@ export function guidStable(texte: string): string {
 }
 
 const xml = (t: string) => t.replace(/[\r\n\0]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const psChaine = (t: string) => `'${t.replace(/[\r\n\0]/g, ' ').replace(/'/g, "''")}'`;
-const psCommentaire = (t: string) => t.replace(/[\r\n\0]/g, ' ');
+const psChaine = (t: string) => `'${t.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ').replace(/['\u2018\u2019\u201a\u201b]/g, (q) => q + q)}'`;
+const psCommentaire = (t: string) => t.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ');
 
 /** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
 export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = [], aLaMain = false, inscrit = false): string {

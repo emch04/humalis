@@ -186,7 +186,7 @@ public static class MisesAJour
 
 /** La fin de publier.ps1 avec « -MiseAJour » : l'installateur et la liste signés, à déposer à l'adresse du programme. */
 export function miseAJourPs(m: MisesAJourWindows): string {
-  const ps = (t: string) => `'${t.replace(/'/g, "''")}'`;
+  const ps = (t: string) => `'${t.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]/g, ' ').replace(/['\u2018\u2019\u201a\u201b]/g, (q) => q + q)}'`;
   return `
 if ($MiseAJour) {
   $dossier = Join-Path 'publication' 'mises-a-jour'
