@@ -1417,7 +1417,22 @@ export class GenerateurPage implements HotePage {
       }
     }
     if (this.exact && this.ecrireExact(e, noeud)) return;
-    if (this.exact) this.direAlluresOrdinaire(noeud);
+    if (this.exact) {
+      // Une barre de progression est dessinée par son propre chemin ; avec « et pourcentage », celle du système garde son chiffre.
+      const barre = noeud.type === 'widget' && noeud.genre === 'progression' && !noeud.reglages.pourcentage && this.exact.de(noeud) !== undefined;
+      if (!barre) this.direAlluresOrdinaire(noeud);
+      // Son allure est celle du système, sa place reste celle de son CSS : marges, largeur, case de la rangée ou de la grille.
+      const entree = (noeud.type === 'element' && noeud.genre !== 'champ') || noeud.type === 'widget' ? this.exact.de(noeud) : undefined;
+      if (entree?.masque) return;
+      if (entree && !barre) {
+        const exact = this.exact;
+        e.ligne('Group {');
+        e.indenter(() => { this.exact = undefined; try { this.ecrireNoeud(e, noeud); } finally { this.exact = exact; } });
+        e.ligne('}');
+        e.ligne(`  .itemHumalis(${this.codeExact(entree)})`);
+        return;
+      }
+    }
     switch (noeud.type) {
       case 'element':
         return this.visible(e, noeud.id, () => this.ecrireElement(e, noeud));
@@ -1701,6 +1716,25 @@ export class GenerateurPage implements HotePage {
         : `Text(verbatim: ${libelle}).modifier(StyleTexteHumalis(${bouton}))`;
       const etiquette = `, etiquette: AnyView(BoiteHumalis(${bouton}) { ${[lu.avant && this.pseudoExact(lu.avant, true), contenu, lu.apres && this.pseudoExact(lu.apres, true)].filter(Boolean).join('; ')} }.modifier(CibleTactileHumalis()))`;
       this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.ecrireFichier(e, noeud, '', etiquette), [`.identifiantHumalis(${chaineSwift(noeud.id)})`]));
+      return true;
+    }
+    if (noeud.type === 'widget' && ['badge', 'chargement', 'compteur'].includes(noeud.genre)) {
+      const entree = this.exact!.de(noeud), parties = this.exact!.partiesDe(noeud), id = `.accessibilityIdentifier(${chaineSwift(noeud.id)})`;
+      if (!entree || (noeud.genre === 'compteur' && (!parties || noeud.contenu.type !== 'variable'))) return false;
+      if (entree.masque) return true;
+      const code = this.codeExact(entree);
+      this.visible(e, noeud.id, () => {
+        if (noeud.genre === 'badge') return this.boiteExacte(e, noeud, () => { const mots = this.valeurs.enTexte(noeud.contenu); e.ligne(`TexteCalculeHumalis(${mots}, ${code})`); }, [id]);
+        if (noeud.genre === 'chargement') {
+          const ecrit = noeud.contenu.type !== 'texte' || noeud.contenu.parties.length > 0;
+          e.ligne(`ChargementDessineHumalis(s: ${code}${ecrit ? `, nom: ${this.valeurs.enTexte(noeud.contenu)}` : ''})`);
+        } else {
+          const partie = (cle: string) => parties!.get(cle)!.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1'), r = noeud.reglages;
+          const nom = r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.description !== undefined ? chaineSwift(r.description) : 'nil';
+          e.ligne(`CompteurDessineHumalis(s: ${code}, moins: ${partie('moins')}, nombre: ${partie('valeur')}, plus: ${partie('plus')}, valeur: ${this.lienDuWidget(noeud, NOMBRE)}, minimum: ${noeud.minimum ?? 0}, maximum: ${noeud.maximum ?? 'Double.greatestFiniteMagnitude'}, description: ${nom})`);
+        }
+        e.indenter(() => [`.itemHumalis(${code})`, ...this.colle(code), id].forEach((l) => e.ligne(l)));
+      });
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'avatar') {
@@ -2559,19 +2593,23 @@ export class GenerateurPage implements HotePage {
 
   // ─── Les éléments d'écran ────────────────────────────────────────────────
 
+  /** La variable qu'un compteur ou des étoiles modifient, en « Binding ». */
+  private lienDuWidget(noeud: Extract<NoeudVue, { type: 'widget' }>, type: TypeValeur): string {
+    const lue = noeud.contenu.type === 'variable' ? this.portee.variables.get(noeud.contenu.nom) : undefined;
+    if (!lue) {
+      this.refuser(noeud.ligne, `« ${noeud.genre} » demande une variable pour garder sa valeur`);
+      return '.constant(0)';
+    }
+    return this.app.types.egaux(lue.type, type) && !lue.opt ? (lue.code.includes('.') ? `Binding(get: { ${lue.code} }, set: { ${lue.code} = $0 })` : `$${lue.code}`) : `Binding(get: { ${this.valeurs.vers(lue, type)} }, set: { ${lue.code} = $0 })`;
+  }
+
   private ecrireWidget(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'widget' }>): void {
     const id = `.identifiantHumalis(${chaineSwift(noeud.id)})`;
     const r = noeud.reglages;
     const decrite = r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.description !== undefined ? chaineSwift(r.description) : undefined;
     const description = decrite ?? 'nil';
     const lue = noeud.contenu.type === 'variable' ? this.portee.variables.get(noeud.contenu.nom) : undefined;
-    const lien = (type: TypeValeur): string => {
-      if (!lue) {
-        this.refuser(noeud.ligne, `« ${noeud.genre} » demande une variable pour garder sa valeur`);
-        return '.constant(0)';
-      }
-      return this.app.types.egaux(lue.type, type) && !lue.opt ? (lue.code.includes('.') ? `Binding(get: { ${lue.code} }, set: { ${lue.code} = $0 })` : `$${lue.code}`) : `Binding(get: { ${this.valeurs.vers(lue, type)} }, set: { ${lue.code} = $0 })`;
-    };
+    const lien = (type: TypeValeur): string => this.lienDuWidget(noeud, type);
     switch (noeud.genre) {
       case 'icone': {
         // Le nom est le texte de l'élément : « icone "panier" ».
@@ -2606,7 +2644,7 @@ export class GenerateurPage implements HotePage {
         if (entree) {
           if (entree.masque) return;
           e.ligne(`BarreDessineeHumalis(s: ${entree.parValeur ? `styleParValeurHumalis(${this.codeExact(entree)}, ${this.valeurs.nombre(noeud.contenu)}, [${entree.parValeur.map(([v, code]) => `${v}: ${code}`).join(', ')}])` : this.codeExact(entree)}, valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : noeud.maximum ?? 100}, description: ${description})`);
-          e.ligne(`  ${id}`);
+          e.ligne(`  ${id}.itemHumalis(${this.codeExact(entree)})`);
           return;
         }
         e.ligne(`ProgressionHumalis(valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : r.pourcentage ? 100 : (noeud.maximum ?? 100)}, description: ${description}, pourcentage: ${r.pourcentage ?? false})`);

@@ -1927,11 +1927,25 @@ private struct DecorHumalis: View {
                     IconeTraceeHumalis(icone: icone).clipShape(forme())
                 }
             }
-            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true && $0.element.f == 0 }.reversed(), id: \.offset) { _, o in
-                forme().strokeBorder(o.c.couleurHumalis, lineWidth: o.e * x.z)
+            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true }.reversed(), id: \.offset) { _, o in
+                if o.f == 0, o.x == 0, o.y == 0 { forme().strokeBorder(o.c.couleurHumalis, lineWidth: o.e * x.z) }
+                else { ombreDedans(o) }
             }
             bordures
         }
+    }
+
+    /** « box-shadow: inset 0 4px 12px » : ce qui entoure la boîte, décalé et flou, vu seulement à l'intérieur. */
+    private func ombreDedans(_ o: OmbreHumalis) -> some View {
+        Canvas { ctx, t in
+            let cadre = CGRect(origin: .zero, size: t), loin = (abs(o.x) + abs(o.y) + o.f * 2 + abs(o.e)) * x.z + 4
+            ctx.clip(to: forme().path(in: cadre))
+            var autour = Path(cadre.insetBy(dx: -loin, dy: -loin))
+            autour.addPath(forme().inset(by: o.e * x.z).path(in: cadre).offsetBy(dx: o.x * x.z, dy: o.y * x.z))
+            if o.f > 0 { ctx.addFilter(.blur(radius: o.f * x.z / 2)) }
+            ctx.fill(autour, with: .color(o.c.couleurHumalis), style: FillStyle(eoFill: true))
+        }
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder private var bordures: some View {
@@ -3183,6 +3197,8 @@ struct QuestionDessineeHumalis: View {
             if let d = c.demande, let boite = st["question"] {
                 ZStack {
                     VoileHumalis { c.repondre(false) }
+                    // Échap refuse, comme sur le site.
+                    Button("") { c.repondre(false) }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
                     BoiteHumalis(boiteSeuleHumalis(boite)) {
                         Text(verbatim: d.question).modifier(StyleTexteHumalis(st["question-texte"] ?? .racine)).itemHumalis(st["question-texte"] ?? .racine)
                         BoiteHumalis(st["question-boutons"] ?? .racine) {
@@ -3726,6 +3742,56 @@ struct CaseDessineeHumalis: View {
 /** Une barre de progression dessinée par son CSS : la piste est le fond de l'élément, la valeur a sa couleur. */
 /** « progress[value="3"] » : le style de cette valeur, sinon celui de la barre. */
 func styleParValeurHumalis(_ s: StyleHumalis, _ valeur: Double, _ cas: [Double: StyleHumalis]) -> StyleHumalis { cas[valeur] ?? s }
+
+/** « chargement » d'une page dessinée : l'anneau du site, d'un quart de tour coloré, puis son texte. Il ne tourne pas si la personne demande moins de mouvement. */
+struct ChargementDessineHumalis: View {
+    let s: StyleHumalis
+    /** Le texte écrit à côté de l'anneau ; sans lui, VoiceOver dit « Chargement ». */
+    var nom: String? = nil
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.accessibilityReduceMotion) private var calme
+    var body: some View {
+        let t = (s.t ?? 16) * z, trait = 0.2 * t
+        BoiteHumalis(s) {
+            TimelineView(.animation(paused: calme)) { temps in
+                ZStack {
+                    Circle().strokeBorder(Color(.sRGB, red: 0.54, green: 0.54, blue: 0.56, opacity: 0.35), lineWidth: trait)
+                    Circle().inset(by: trait / 2).trim(from: 0, to: 0.25).stroke((s.c ?? [0, 0, 0, 1]).couleurHumalis, lineWidth: trait)
+                        .rotationEffect(.degrees(-135 + (calme ? 0 : temps.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8) / 0.8 * 360)))
+                }
+            }
+            .frame(width: 1.25 * t, height: 1.25 * t)
+            if let nom { TexteCalculeHumalis(nom, s) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: nom ?? "Chargement"))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/** « compteur » d'une page dessinée : moins, la valeur, plus, chacun dans la boîte que son CSS lui donne. */
+struct CompteurDessineHumalis: View {
+    let s: StyleHumalis
+    let moins: StyleHumalis
+    let nombre: StyleHumalis
+    let plus: StyleHumalis
+    @Binding var valeur: Double
+    var minimum: Double = -.greatestFiniteMagnitude
+    var maximum: Double = .greatestFiniteMagnitude
+    var description: String? = nil
+    private func bouton(_ st: StyleHumalis, _ signe: String, _ nom: String, _ neuf: Double) -> some View {
+        Button { valeur = neuf } label: { BoiteHumalis(st) { TexteCalculeHumalis(signe, st) }.modifier(CibleTactileHumalis()) }
+            .buttonStyle(BoutonDessineHumalis()).itemHumalis(st).disabled(neuf == valeur).accessibilityLabel(Text(verbatim: nom))
+    }
+    var body: some View {
+        BoiteHumalis(s) {
+            bouton(moins, "−", "Moins", Swift.max(minimum, valeur - 1))
+            BoiteHumalis(nombre) { TexteCalculeHumalis(formaterNombre(valeur), nombre) }.itemHumalis(nombre)
+                .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: description ?? "Quantité")).accessibilityValue(Text(verbatim: formaterNombre(valeur)))
+            bouton(plus, "+", "Plus", Swift.min(maximum, valeur + 1))
+        }
+    }
+}
 
 struct BarreDessineeHumalis: View {
     let s: StyleHumalis

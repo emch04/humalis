@@ -2566,7 +2566,7 @@ export class CssExact {
             partie('code', ['humalis-code-ligne'], partie('p', [], corps, 'mef-p'), 'mef-mot');
           }
           // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
-          if ((this.courant.os === 'windows' || this.courant.os === 'android') && n.type === 'widget' && n.genre === 'compteur') {
+          if (n.type === 'widget' && n.genre === 'compteur') {
             for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
           }
           break;
