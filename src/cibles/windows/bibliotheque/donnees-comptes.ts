@@ -1075,6 +1075,31 @@ public static class CleAcces
 
     private static uint VerificationDe(object? valeur) => V.T(valeur) switch { "required" => 1u, "preferred" => 2u, "discouraged" => 3u, _ => 0u };
 
+    private static readonly string[] DomainesDuProgramme = Array.Empty<string>();
+    private static readonly HashSet<string> SuffixesPublicsDeuxLabels = new(StringComparer.Ordinal)
+    {
+        "co.uk", "org.uk", "gov.uk", "ac.uk", "com.au", "net.au", "org.au",
+        "co.jp", "ne.jp", "or.jp", "com.br", "co.nz", "co.za", "com.mx", "com.cn",
+    };
+    private static readonly System.Text.RegularExpressions.Regex MotifDomaineWebAuthn = new(
+        @"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static string VerifierRpId(string brut)
+    {
+        var r = (brut ?? "").Trim().ToLowerInvariant();
+        if (r.Length == 0 || r.Length > 253 || r.Contains(':') || System.Net.IPAddress.TryParse(r, out _))
+            throw new RefusCleAcces("SecurityError", -1);
+        if (r != "localhost" && (!MotifDomaineWebAuthn.IsMatch(r) || SuffixesPublicsDeuxLabels.Contains(r)))
+            throw new RefusCleAcces("SecurityError", -1);
+        var autorises = new HashSet<string>(DomainesDuProgramme, StringComparer.Ordinal);
+        if (Uri.TryCreate(Configuration.Serveur, UriKind.Absolute, out var srv) && srv.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) && srv.Host.Length > 0)
+            autorises.Add(srv.Host.ToLowerInvariant());
+        if (autorises.Count > 0 && !autorises.Any(h => h == r || (r != "localhost" && r.Contains('.') && h.EndsWith("." + r, StringComparison.Ordinal))))
+            throw new RefusCleAcces("SecurityError", -1);
+        return r;
+    }
+
     private static byte[] DonneesDuClient(string type, string defi, string rpId) =>
         Encoding.UTF8.GetBytes(V.EnJson(V.FicheDe(("type", type), ("challenge", defi), ("origin", "https://" + rpId), ("crossOrigin", false))));
 
@@ -1098,7 +1123,7 @@ public static class CleAcces
     {
         using var arene = new Arene();
         var rp = V.Champ(options, "rp");
-        var rpId = V.T(V.Champ(rp, "id"));
+        var rpId = VerifierRpId(V.T(V.Champ(rp, "id")));
         var utilisateur = V.Champ(options, "user");
         var identifiant = EnOctets(V.T(V.Champ(utilisateur, "id")));
         var defi = V.T(V.Champ(options, "challenge"));
@@ -1142,7 +1167,7 @@ public static class CleAcces
     public static Task<Fiche> Signer(object? options, IntPtr fenetre) => Task.Run(() =>
     {
         using var arene = new Arene();
-        var rpId = V.T(V.Champ(options, "rpId"));
+        var rpId = VerifierRpId(V.T(V.Champ(options, "rpId")));
         var json = DonneesDuClient("webauthn.get", V.T(V.Champ(options, "challenge")), rpId);
         var delai = V.N(V.Champ(options, "timeout"));
         var reglage = new OptionsSignature { Version = 4, Delai = delai > 0 ? (uint)delai : 60000, Verification = VerificationDe(V.Champ(options, "userVerification")) };

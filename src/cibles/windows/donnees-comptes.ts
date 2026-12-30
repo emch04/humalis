@@ -80,8 +80,21 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
     fichiers.set('Humalis/DonneeLocale.cs', DONNEE_LOCALE_CS);
   }
   if (securite) {
+    const hotesCles = [...new Set(
+      [application.site?.adresse, ...application.sources.map((s) => s.adresse)]
+        .map((u) => {
+          if (!u || !/^https:\/\//i.test(u)) return '';
+          try { return new URL(u).hostname.toLowerCase(); } catch { return ''; }
+        })
+        .filter(Boolean),
+    )];
     fichiers.set('Humalis/CompteSecurise.cs', COMPTE_SECURISE_CS);
-    fichiers.set('Humalis/CleAcces.cs', CLE_ACCES_CS);
+    fichiers.set(
+      'Humalis/CleAcces.cs',
+      hotesCles.length > 0
+        ? CLE_ACCES_CS.replace('Array.Empty<string>()', `new[] { ${hotesCles.map(chaineCs).join(', ')} }`)
+        : CLE_ACCES_CS,
+    );
     if (hello) fichiers.set('Humalis/WindowsHello.cs', WINDOWS_HELLO_CS);
   }
   return { fichiers, sqlite: locales.length > 0, hello, actif: true };

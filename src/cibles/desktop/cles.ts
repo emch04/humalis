@@ -76,6 +76,31 @@ const entier32 = (n: number) => {
   return b;
 };
 
+/** Les suffixes publics à deux étiquettes courants qu'aucune application ne possède en entier. */
+const SUFFIXES_PUBLICS_DEUX_LABELS = new Set([
+  'co.uk', 'org.uk', 'gov.uk', 'ac.uk', 'com.au', 'net.au', 'org.au',
+  'co.jp', 'ne.jp', 'or.jp', 'com.br', 'co.nz', 'co.za', 'com.mx', 'com.cn',
+]);
+
+const MOTIF_DOMAINE_WEBAUTHN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/**
+ * Vérifie que rpId est un nom de domaine WebAuthn valide (jamais d'adresse IP, de port, de chemin ni de TLD nu)
+ * et, lorsque l'application connaît ses domaines HTTPS, qu'il correspond à l'un d'eux ou à son domaine parent.
+ */
+function rpIdValide(brut: unknown, domainesPermis?: string[]): string | null {
+  const r = String(brut ?? '').trim().toLowerCase();
+  if (!r || r.length > 253) return null;
+  if (/^\d+(?:\.\d+){3}$/.test(r) || r.includes(':')) return null;
+  if (r !== 'localhost' && (!MOTIF_DOMAINE_WEBAUTHN.test(r) || SUFFIXES_PUBLICS_DEUX_LABELS.has(r))) return null;
+  const permis = (domainesPermis ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean);
+  if (permis.length > 0) {
+    const autorise = permis.some((h) => h === r || (r !== 'localhost' && r.includes('.') && h.endsWith('.' + r)));
+    if (!autorise) return null;
+  }
+  return r;
+}
+
 /** clientDataJSON : écrit ici, comme le ferait un navigateur sur https://<domaine des clés>. */
 const donneesDuClient = (type: string, defi: string, rpId: string) =>
   Buffer.from(JSON.stringify({ type, challenge: defi, origin: 'https://' + rpId, crossOrigin: false }), 'utf8');
@@ -325,25 +350,32 @@ async function signerSurWindows(options: Options, fenetre: BrowserWindow | null)
 
 // ─── Le pont ─────────────────────────────────────────────────────────────
 
-/** Les clés d'accès, pour la page de l'application seulement. */
-export function ouvrirLesCles(nomApplication: string, depuisLaPage: (evenement: IpcMainInvokeEvent) => boolean): void {
+/** Les clés d'accès, pour la page de l'application seulement, bornées aux domaines HTTPS de l'application. */
+export function ouvrirLesCles(nomApplication: string, depuisLaPage: (evenement: IpcMainInvokeEvent) => boolean, domainesPermis?: string[]): void {
   const pret = (evenement: IpcMainInvokeEvent, options: unknown): Options | undefined =>
     depuisLaPage(evenement) && options !== null && typeof options === 'object' ? (options as Options) : undefined;
   const pasIci: Resultat = { ok: false, raison: "Les clés d'accès de l'application demandent un Mac (Touch ID) ou Windows (Windows Hello)." };
+  const domaineRefuse: Resultat = { ok: false, raison: "Ce domaine de clé d'accès n'est pas autorisé pour cette application." };
   ipcMain.handle('humalis:cles:creer', async (evenement, options: unknown): Promise<Resultat> => {
     const o = pret(evenement, options);
     if (!o) return { ok: false, raison: ANNULEE };
+    const rpId = rpIdValide(o.rp?.id, domainesPermis);
+    if (!rpId) return domaineRefuse;
+    const propre: Options = { ...o, rp: { ...(o.rp ?? {}), id: rpId } };
     const fenetre = BrowserWindow.fromWebContents(evenement.sender);
-    if (process.platform === 'darwin') return creerSurMac(o, nomApplication);
-    if (process.platform === 'win32') return creerSurWindows(o, fenetre);
+    if (process.platform === 'darwin') return creerSurMac(propre, nomApplication);
+    if (process.platform === 'win32') return creerSurWindows(propre, fenetre);
     return pasIci;
   });
   ipcMain.handle('humalis:cles:signer', async (evenement, options: unknown): Promise<Resultat> => {
     const o = pret(evenement, options);
     if (!o) return { ok: false, raison: ANNULEE };
+    const rpId = rpIdValide(o.rpId, domainesPermis);
+    if (!rpId) return domaineRefuse;
+    const propre: Options = { ...o, rpId };
     const fenetre = BrowserWindow.fromWebContents(evenement.sender);
-    if (process.platform === 'darwin') return signerSurMac(o, fenetre, nomApplication);
-    if (process.platform === 'win32') return signerSurWindows(o, fenetre);
+    if (process.platform === 'darwin') return signerSurMac(propre, fenetre, nomApplication);
+    if (process.platform === 'win32') return signerSurWindows(propre, fenetre);
     return pasIci;
   });
 }

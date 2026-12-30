@@ -98,7 +98,7 @@ function produireProjetDesktop(application: Application, options: OptionsDesktop
   const secret = etats.some((e) => e.memorisee && e.secret);
   // « memorisee en secret », refusé sur le web, est gardé dans le coffre de l'ordinateur.
   // Les clés d'accès : Touch ID (Secure Enclave) sur Mac, Windows Hello sur Windows, par le processus principal (cles.ts).
-  const cles = /"quoi":"(connexionCle|ajoutCle)"/.test(JSON.stringify([application.ecrans, application.composants]));
+  const cles = /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
   if (cles) {
     fichiers.set('electron/cles.ts', CLES_PRINCIPAL_TS);
     fichiers.set('electron/natif/cles-mac.swift', CLES_MAC_SWIFT);
@@ -112,6 +112,14 @@ function produireProjetDesktop(application: Application, options: OptionsDesktop
 
   const slug = simplifier(options.nom).replace(/_/g, '-') || 'application-humalis';
   const { relais, origines } = adressesDuServeur(application);
+  const domainesCles = [...new Set(
+    [options.serveur, application.site?.adresse, ...application.sources.map((s) => s.adresse)]
+      .map((u) => {
+        if (!u || !/^https:\/\//i.test(u)) return '';
+        try { return new URL(u).hostname.toLowerCase(); } catch { return ''; }
+      })
+      .filter(Boolean),
+  )];
   const misesAJour = adresseDesMisesAJour(application);
   const actionsMedias = JSON.stringify([application.ecrans, application.composants]);
   const captureAudio = /"type":"enregistrerAudio"|"type":"enregistrerVideo"|"type":"voix","operation":"parler"/.test(actionsMedias);
@@ -145,6 +153,7 @@ function produireProjetDesktop(application: Application, options: OptionsDesktop
       icone,
       pont,
       cles,
+      domainesCles,
       formes,
       slug,
       misesAJour: misesAJour !== undefined,
@@ -340,6 +349,8 @@ interface OptionsPrincipal {
   pont: boolean;
   /** Les clés d'accès (electron/cles.ts). */
   cles: boolean;
+  /** Les noms d'hôtes HTTPS autorisés pour les clés d'accès de l'application. */
+  domainesCles: string[];
   /** Les formes spéciales du bureau. */
   formes: FormesBureau;
   slug: string;
@@ -457,7 +468,17 @@ async function relayer(requete: Request, url: URL): Promise<Response> {
     if (valeur) entetes.set(nom, valeur);
   }
   const envoi = requete.method !== 'GET' && requete.method !== 'HEAD';
-  const jetonCsrf = async () => (await session.defaultSession.cookies.get({ url: SERVEUR, name: 'astratra_csrf' }))[0]?.value;
+  const jetonCsrf = async () => {
+    for (const c of await session.defaultSession.cookies.get({ url: SERVEUR, name: 'astratra_csrf' })) {
+      try {
+        const v = decodeURIComponent(c.value);
+        if (v && /^[\\x20-\\x7e]+$/.test(v)) return c.value;
+      } catch {
+        // Un cookie mal encodé (posé par un sous-domaine voisin) est ignoré.
+      }
+    }
+    return undefined;
+  };
   const jeton = envoi ? await jetonCsrf() : undefined;
   if (jeton) entetes.set('x-csrf-token', decodeURIComponent(jeton));
   try {
@@ -568,13 +589,61 @@ function dansLApplication(adresse: string): boolean {
   }
 }
 
-/** Les seules adresses qu'un lien peut ouvrir hors de l'application : jamais javascript:, data: ni file:. */
-function adresseExterne(adresse: string): boolean {
+/**
+ * Les seules adresses qu'un lien peut ouvrir hors de l'application : jamais javascript:, data:, file:,
+ * ni userinfo (@), caractères bidi/contrôles, guillemets/espaces, ni mailto:?attach= ou tel: piégé.
+ */
+const CHAMPS_COURRIEL = new Set(['to', 'cc', 'bcc', 'subject', 'body']);
+function adresseExterne(adresse: string): string | null {
+  if (!adresse || adresse.length > 4096) return null;
+  if (/[\\u0000-\\u001f\\u007f-\\u009f\\u200b\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]/.test(adresse)) return null;
+  let url: URL;
   try {
-    return ['https:', 'http:', 'mailto:', 'tel:'].includes(new URL(adresse).protocol);
+    url = new URL(adresse);
   } catch {
-    return false;
+    return null;
   }
+  let sure: string;
+  switch (url.protocol) {
+    case 'https:':
+    case 'http:':
+      if (!url.hostname || url.username || url.password) return null;
+      sure = url.href;
+      break;
+    case 'mailto:': {
+      const brut = url.search.replace(/^\\?/, '');
+      if (brut) {
+        for (const morceau of brut.split(/[&;]/)) {
+          if (!morceau) continue;
+          let champ: string;
+          try {
+            champ = decodeURIComponent(morceau.split('=')[0] ?? '').trim().toLowerCase();
+          } catch {
+            return null;
+          }
+          if (!CHAMPS_COURRIEL.has(champ)) return null;
+        }
+      }
+      sure = url.href;
+      break;
+    }
+    case 'tel:': {
+      if (url.search || url.hash) return null;
+      let numero: string;
+      try {
+        numero = decodeURIComponent(url.pathname).replace(/\\s+/g, '');
+      } catch {
+        return null;
+      }
+      if (!/^\\+?[0-9][0-9\\-.()]{0,31}$/.test(numero)) return null;
+      sure = 'tel:' + numero;
+      break;
+    }
+    default:
+      return null;
+  }
+  if (/[\\x00-\\x20"\\x7f]/.test(sure)) return null;
+  return sure;
 }
 
 app.on('web-contents-created', (_evenement, contenu) => {
@@ -582,7 +651,8 @@ app.on('web-contents-created', (_evenement, contenu) => {
   contenu.on('will-navigate', (evenement, adresse) => {
     if (dansLApplication(adresse)) return;
     evenement.preventDefault();
-    if (adresseExterne(adresse)) void shell.openExternal(adresse);
+    const sure = adresseExterne(adresse);
+    if (sure) void shell.openExternal(sure);
   });
   // Tout sous-cadre (vue web, vue document et cadres imbriqués) ne navigue jamais vers http:, file:, ni les routes du serveur.
   contenu.on('will-frame-navigate', (details) => {
@@ -601,7 +671,8 @@ app.on('web-contents-created', (_evenement, contenu) => {
   // un cadre externe (« vue web » ou « vue document ») ne peut pas ouvrir d'application ni d'onglet.
   contenu.setWindowOpenHandler(({ url, referrer }) => {
     const deLApplication = referrer?.url?.startsWith(\`\${ORIGINE}/\`) && !referrer.url.startsWith(\`\${ORIGINE}/humalis/apercu.html\`);
-    if (deLApplication && adresseExterne(url)) void shell.openExternal(url);
+    const sure = deLApplication ? adresseExterne(url) : null;
+    if (sure) void shell.openExternal(sure);
     return { action: 'deny' };
   });
   contenu.on('will-attach-webview', (evenement) => evenement.preventDefault());
@@ -705,7 +776,7 @@ ${o.captureAudio || o.captureVideo || o.reunion ? `    // Seules les captures d�
     session.defaultSession.setPermissionRequestHandler((_contenu, _permission, repondre) => repondre(false));
     session.defaultSession.setPermissionCheckHandler(() => false);`}
     protocol.handle(SCHEMA, servir);
-${o.secret ? '    ouvrirCoffre();\n' : ''}${o.icone ? '    ecouterLeNombreDeLIcone();\n' : ''}${o.cles ? "    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? ''));\n" : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
+${o.secret ? '    ouvrirCoffre();\n' : ''}${o.icone ? '    ecouterLeNombreDeLIcone();\n' : ''}${o.cles ? `    // Les clés d'accès : seulement pour la page de l'application.\n    ouvrirLesCles(NOM, (evenement) => dansLApplication(evenement.senderFrame?.url ?? '')${o.domainesCles.length > 0 ? `, [${o.domainesCles.map(chaine).join(', ')}]` : ''});\n` : ''}${fichiers ? '    ecouterLesFormes();\n' : ''}    Menu.setApplicationMenu(menu());
 ${f.demarrage ? '    preparerDemarrage();\n' : ''}${tray ? '    void poserLesIcones();\n' : ''}${menusLinux ? '    poserLesMenusLinux();\n' : ''}${discret ? `    // « avec discret » : lancée par le démarrage de l'ordinateur, elle attend dans la barre du système, sans fenêtre.
     if (lanceeAuDemarrage() && !${fichiers ? 'process.argv.some((a) => a.startsWith(\'--humalis-forme=\') || formeDuFichier(a) !== undefined)' : 'false'}) {
       if (process.platform === 'darwin') app.dock?.hide();
