@@ -32,5 +32,14 @@ describe.each([['Android', genererProjetAndroid], ['Windows', genererProjetWindo
     expect(tout(produire(generer, '.humalis-champ select{color:#111}'))).not.toContain('choixListe');
   });
 });
+// Une application sombre sous un Windows clair : la liste s'ouvrait en blanc, avec un texte blanc.
+it('Windows : sans règle pour « option », la liste ouverte prend le fond de la liste, jamais le blanc du système', () => {
+  const code = produire(genererProjetWindows, '.humalis-champ select{color:#eee;background:#232323}').get('Humalis/Dessin.cs')!;
+  const fond = /private static Color FondDesChoix\(StyleDessine s\)\s*\{([\s\S]*?)\n    \}/.exec(code)![1]!;
+  expect([...fond.matchAll(/return (dit|sien|boite|Apparence)/g)].map((m) => m[1])).toEqual(['dit', 'sien', 'boite', 'Apparence']);
+  expect(code).toMatch(/DropDownOpened \+= [\s\S]*?dedans\.Background = StyleDessine\.Geler\(new SolidColorBrush\(FondDesChoix\(/);
+  expect(code).toContain('dedans.BorderBrush = StyleDessine.Geler(new SolidColorBrush(trait.A > 0 ? trait');
+  expect(code).toContain('EstSombre(FondDesChoix(s)) != Apparence.Sombre');
+});
 it('Apple : le menu du système', () => { expect(tout(produire(genererProjetApple))).not.toContain('choixListe'); });
 it.skipIf(manqueCompose())('Android : le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid))).toEqual([]); }, 300_000);

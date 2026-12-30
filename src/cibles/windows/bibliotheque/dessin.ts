@@ -1123,13 +1123,15 @@ public static class Dessin
             menu.VerticalOffset = 4;
             if (menu.Child is not Border dedans) return;
             dedans.MinWidth = boite.ActualWidth;
-            // Le fond de « option », sinon celui de la liste ; sans ce CSS, celui des questions, sur lequel son texte se lit.
+            if (SystemParameters.HighContrast) return;
             var s = Effet.SansSuivre(style);
-            var question = Effet.SansSuivre(() => Systeme?.Invoke("question"));
-            var fond = s.ChoixListe is { } option ? FondUni(option) ?? (FondUni(s) is { A: 255 } sien ? sien : null) : null;
-            if ((fond ?? (question is null ? null : FondUni(question))) is { } c) dedans.Background = StyleDessine.Geler(new SolidColorBrush(c));
+            dedans.Background = StyleDessine.Geler(new SolidColorBrush(FondDesChoix(s)));
+            // Son contour est celui de la liste ; sans bord, un trait discret, tiré de son texte.
+            var trait = s.BordsC.FirstOrDefault(c => c.A > 0);
+            dedans.BorderBrush = StyleDessine.Geler(new SolidColorBrush(trait.A > 0 ? trait : Color.FromArgb(0x33, s.Encre.R, s.Encre.G, s.Encre.B)));
         };
-        new Effet(() => champ.ItemContainerStyle = style() is { } s && (s.ChoixListe ?? s.ChoixCoche) is not null ? StyleDesChoix(s, ContexteSuivi.Z * EchelleTexteSuivie) : null);
+        // Les lignes du système suivent le thème de l'application : sur un fond contraire, elles prennent l'écriture du CSS, pour rester lisibles.
+        new Effet(() => champ.ItemContainerStyle = style() is { } s && ((s.ChoixListe ?? s.ChoixCoche) is not null || EstSombre(FondDesChoix(s)) != Apparence.Sombre) ? StyleDesChoix(s, ContexteSuivi.Z * EchelleTexteSuivie) : null);
         boite.SizeChanged += (_, _) =>
         {
             if (!champ.IsDescendantOf(boite)) return;
@@ -1139,6 +1141,18 @@ public static class Dessin
         return boite;
     }
 
+    /// <summary>
+    /// Le fond d'une liste ouverte, comme dans un navigateur : celui de « option », sinon celui de la liste elle-même. Une liste transparente
+    /// prend celui des questions, puis celui du thème : jamais le blanc de Windows dans une application sombre.
+    /// </summary>
+    private static Color FondDesChoix(StyleDessine s)
+    {
+        if (s.ChoixListe is { } option && FondUni(option) is { A: 255 } dit) return dit;
+        if (FondUni(s) is { A: 255 } sien) return sien;
+        if (Systeme?.Invoke("question") is { } question && FondUni(question) is { A: 255 } boite) return boite;
+        return Apparence.Sombre ? Color.FromRgb(0x2B, 0x2B, 0x2B) : Colors.White;
+    }
+    private static bool EstSombre(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) < 128;
     private static Color? FondUni(StyleDessine s) { foreach (var f in s.Fonds) if (f.C is { } c) return c; return null; }
 
     /// <summary>Les lignes d'une liste ouverte : « option », sous la souris la couleur du système, et « option:checked » pour le choix en cours.</summary>
