@@ -32,7 +32,7 @@ describe('la place d’une fenêtre dessinée', () => {
   it('Windows : plus haute que l’écran, elle défile, et garde une marge', () => {
     const i = DESSIN_CS.indexOf('public static FrameworkElement Fenetre(');
     const fenetre = DESSIN_CS.slice(i, DESSIN_CS.indexOf('\n    }\n', i));
-    expect(fenetre).toMatch(/pile\.Children\.Add\(new ZoneDefilanteHumalis\(false\) \{ Content = [^}]*Coin\(boite\(\)\)[^}]*\}[^}]*Focusable = false/);
+    expect(fenetre).toMatch(/pile\.Children\.Add\(new ZoneDefilanteHumalis\(false\) \{ Content = [^}]*Coin\(boite\(\), Contre\(\)\)[^}]*\}[^}]*Focusable = false/);
     expect(fenetre).toMatch(/Hm = new MesureDessin \{ V = 100 \}/);
     expect(fenetre).toMatch(/v == "s" \? haut!\.Value : v == "c" \? 12 \* x\.Z : 0/);
   });

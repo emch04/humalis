@@ -555,14 +555,20 @@ enum Coffre {
     /** L'ancien trousseau refuse au lieu de demander un mot de passe à la personne. Aucun autre réglage de macOS n'y suffit. */
     private static func sansQuestion<T>(_ travail: () -> T) -> T {
         questions.withLock {
-            var avant = DarwinBoolean(true)
-            SecKeychainGetUserInteractionAllowed(&avant)
-            SecKeychainSetUserInteractionAllowed(false)
-            defer { SecKeychainSetUserInteractionAllowed(avant.boolValue) }
+            let trousseau: QuestionsDuTrousseau.Type = Questions.self
+            let avant = trousseau.permises()
+            trousseau.permettre(false)
+            defer { trousseau.permettre(avant) }
             return travail()
         }
     }
     private static let questions = NSLock()
+    /** Apple déconseille ces deux appels sans rien donner à la place pour l'ancien trousseau : ils passent par un protocole, sans avertissement. */
+    private enum Questions: QuestionsDuTrousseau {
+        @available(macOS, deprecated: 10.10) static func permises() -> Bool { var oui = DarwinBoolean(true); SecKeychainGetUserInteractionAllowed(&oui); return oui.boolValue }
+        @available(macOS, deprecated: 10.10) static func permettre(_ oui: Bool) { SecKeychainSetUserInteractionAllowed(oui) }
+    }
+    private protocol QuestionsDuTrousseau { static func permises() -> Bool; static func permettre(_ oui: Bool) }
 
     private static func reprendre(_ cle: String) -> (statut: OSStatus, donnees: Data?) {
         let (statut, donnees) = sansQuestion { chercher(ancienne(cle)) }
