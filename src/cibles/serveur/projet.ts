@@ -2581,8 +2581,13 @@ function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTem
       // « le serveur "x" peut lire produit » sur une action fermée aux personnes : seul ce service passe.
       const pourServices = (a: Action) => (route.droitsServices ?? []).some((d) => d.actions.includes(a));
       const garde = (a: Action) => (route.droits[a] === null ? (conditionsDe(route, a).length ? '...acces.connecte' : pourServices(a) ? '...acces.seulServices' : 'refuse') : `...acces.${conditionsDe(route, a).length && route.droits[a] !== 'tout_le_monde' ? 'connecte' : gardeDe(route.droits[a]!)}`);
+      const gardeLireUne = route.droits.lireUn
+        ? `...acces.${conditionsDe(route, 'lire').length && route.droits.lireUn !== 'tout_le_monde' ? 'connecte' : gardeDe(route.droits.lireUn)}`
+        : garde('lire');
+      const actionLireUne = route.droits.lireUn && conditionsDe(route, 'lire').length > 0 ? 'lireUn' : 'lire';
       const csrf = (a: Action) => (route.droits[a] === null && !conditionsDe(route, a).length && !pourServices(a) ? '' : ', csrfMiddleware');
-      const voir = (a: Action) => (separee ? codeFicheVisible(variable, donnee, route.donnee, a, donneeRoute.par, paramGroupe, donneeRoute.membres !== undefined) : '');
+      const voir = (a: Action | 'lireUn') => (separee ? codeFicheVisible(variable, donnee, route.donnee, a, donneeRoute.par, paramGroupe, donneeRoute.membres !== undefined) : '');
+      const voirUne = () => voir(actionLireUne);
       // Ce que tout le monde peut lire se garde un peu (navigateur, relais) ; une lecture réservée, jamais.
       const cache = route.droits.lire === 'tout_le_monde' ? 'lecturePublique' : 'lecturePrivee';
       // « en cache pendant … » : après la garde des droits ; une copie par compte quand la réponse dépend de la personne.
@@ -2595,17 +2600,17 @@ function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTem
       // Une liste ne garde que les paramètres qu'elle comprend : ses champs, « limite » et « depuis ».
       const parametresListe = [...donneeRoute.champs.map((c) => camel(c.nom)), 'limite', 'depuis'];
       const enCacheListe = route.cache !== undefined ? `, cacheHumalis.lecture(${JSON.stringify(route.donnee)}, ${route.cache}, ${parPersonne ? 'personneDuCache' : 'undefined'}, ${JSON.stringify(parametresListe)})${presente}` : '';
-      const gardesLectureUne = route.droits.lireUn ? `lecturePrivee, ...acces.${gardeDe(route.droits.lireUn)}` : `${cache}, ${garde('lire')}`;
+      const gardesLectureUne = route.droits.lireUn ? `lecturePrivee, ${gardeLireUne}` : `${cache}, ${garde('lire')}`;
       // GET /:id/<champ> : le fichier, à qui peut lire la fiche (même séparation), avec les plages.
       const routeDuFichier = fichier
         ? `      ${variable}.get('/:id/${champDuFichier}', ${gardesLectureUne}, async (req, res, next) => {
         try {
-${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+${voirUne()}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
           if (!trouve) {
             sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          await servirFichier(req, res, rangement, trouve.${champDuFichier});
+${verifParamsChamps('trouve')}          await servirFichier(req, res, rangement, trouve.${champDuFichier});
         } catch (erreur) {
           sansCache(res);
           next(erreur);
@@ -2614,12 +2619,12 @@ ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages
       // GET /:id/<champ>/pages/:numero : une page d'une archive d'images (CBZ, EPUB), avec les mêmes droits.
       ${variable}.get('/:id/${champDuFichier}/pages/:numero', ${gardesLectureUne}, async (req, res, next) => {
         try {
-${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+${voirUne()}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
           if (!trouve) {
             sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          await servirPage(res, rangement, trouve.${champDuFichier}, String(req.params.numero));
+${verifParamsChamps('trouve')}          await servirPage(res, rangement, trouve.${champDuFichier}, String(req.params.numero));
         } catch (erreur) {
           sansCache(res);
           next(erreur);
@@ -2645,9 +2650,9 @@ ${paramsChamps.length ? `          if (filtres) { ${paramsChamps.map((pc) => `fi
           next(erreur);
         }
       });
-${donneesSens(serveur).some((d) => d.nom === route.donnee) ? routeProches(variable, route.donnee, garde('lire'), separee ? codePortee(variable, 'lire', paramGroupe) : '', Boolean(separee)) : ''}      ${variable}.get('/:id', ${route.droits.lireUn ? `lecturePrivee, ...acces.${gardeDe(route.droits.lireUn)}` : `${cache}, ${garde('lire')}${enCache}`}, async (req, res, next) => {
+${donneesSens(serveur).some((d) => d.nom === route.donnee) ? routeProches(variable, route.donnee, garde('lire'), separee ? codePortee(variable, 'lire', paramGroupe) : '', Boolean(separee)) : ''}      ${variable}.get('/:id', ${route.droits.lireUn ? `lecturePrivee, ${gardeLireUne}` : `${cache}, ${garde('lire')}${enCache}`}, async (req, res, next) => {
         try {
-${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+${voirUne()}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
 ${paramsChamps.length ? `          if (!trouve) { sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') }); return; }\n${verifParamsChamps('trouve')}          res.json(${envelopperFiche('trouve')});\n` : `          if (trouve) res.json(${envelopperFiche('trouve')});
           else sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });`}
         } catch (erreur) {
@@ -2655,7 +2660,7 @@ ${paramsChamps.length ? `          if (!trouve) { sansCache(res).status(404).jso
           next(erreur);
         }
       });
-${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${route.verificationHumaine ? ', verificationHumaine' : ''}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
+${routeDuFichier}${route.bon ? routeBon(variable, route, gardeLireUne, schema, donnee, separee, voirUne(), verifParamsChamps('trouve')) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${route.verificationHumaine ? ', verificationHumaine' : ''}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
         try {
 ${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee && donneeRoute.membres !== 'groupe' ? variable : undefined, [donneeRoute.membres === 'groupe' ? codePremierMembre(serveur, aCompleter(serveur.donnees.find((d) => d.nom === serveur.rolesDans!.selon)!), pascal) : '', codeApresEcriture(serveur, route, route.apresCreation, 'cree', donneeRoute.par)].filter(Boolean).join('\n'), avecAnnonces(serveur), paramGroupe, paramsChamps, cleDEcriture(route, route.apresCreation))}
         } catch (erreur) {
@@ -2697,7 +2702,7 @@ ${verifParamsChamps('cible')}` : ''}${fichier ? `          // La fiche partie, s
           next(erreur);
         }
       });
-${codePaiements(route, variable, garde('lire'), voir('lire'), separee, donnee)}${codeDocuments(serveur, route, variable, garde('lire'), separee, voir('lire'))}${codeActions(serveur, route, variable, paramGroupe)}      app.use('${cheminRoute}', ${variable});`;
+${codePaiements(route, variable, gardeLireUne, voirUne(), separee, donnee, verifParamsChamps('fiche'))}${codeDocuments(serveur, route, variable, gardeLireUne, separee, voirUne(), verifParamsChamps)}${codeActions(serveur, route, variable, paramGroupe)}      app.use('${cheminRoute}', ${variable});`;
     })
     .join('\n\n');
   const schemas = [...new Set(serveur.routes.map((r) => `SCHEMA_${simplifier(r.donnee).toUpperCase()}`))].join(', ');
@@ -4435,16 +4440,16 @@ export const direct = {
 };
 `;
 
-function routeBon(variable: string, route: ServeurRI['routes'][number], garde: string, schema: string, donnee: string, separee = false): string {
+function routeBon(variable: string, route: ServeurRI['routes'][number], garde: string, schema: string, donnee: string, separee = false, voir = '', verifChemin = ''): string {
   const fichier = simplifier(route.donnee).replace(/_/g, '-');
   return `      ${variable}.get('/:id/bon', lecturePrivee, ${garde}, async (req, res, next) => {
         try {
-${separee ? codeFicheVisible(variable, donnee, route.donnee, 'lire') : ''}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+${voir}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
           if (!trouve) {
             res.status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          const fichier = await creerBon({ boutique: BOUTIQUE, donnee: '${route.donnee}', schema: ${schema}, fiche: trouve });
+${verifChemin}          const fichier = await creerBon({ boutique: BOUTIQUE, donnee: '${route.donnee}', schema: ${schema}, fiche: trouve });
           // L'identifiant vient de la base : ses seuls lettres et chiffres vont dans le nom du fichier.
           const court = String(trouve.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
           res.set('Content-Type', 'application/pdf');
@@ -4635,7 +4640,8 @@ function testsBon(serveur: ServeurRI): string {
   const stockages = serveur.donnees.map((d) => `  ${camel(d.nom)}: creerStockageMemoire(),`).join('\n');
   const blocs = serveur.routes.filter((r) => r.bon).map((route) => {
     const adresse = cheminDeRoute(route);
-    const refus = route.droits.lire === 'admin' || route.droits.lire?.startsWith('role:') ? [401, 403] : route.droits.lire === 'connecte' ? [401, 200] : [200, 200];
+    const droitLecture = route.droits.lireUn ?? route.droits.lire;
+    const refus = droitLecture === 'admin' || droitLecture?.startsWith('role:') ? [401, 403] : droitLecture === 'connecte' ? [401, 200] : [200, 200];
     return `describe('le bon de « ${route.donnee} »', () => {
   it('suit les droits de la lecture : visiteur ${refus[0]}, utilisateur ${refus[1]}', async () => {
     const fiche = await stockages.${camel(route.donnee)}.creer(${ficheExemple(serveur, route.donnee)});

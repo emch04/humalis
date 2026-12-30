@@ -1143,7 +1143,8 @@ export class ServeurMemoire {
         return rep(200, resumer(lignes, calculs, resume.regroupePar !== undefined ? camel(resume.regroupePar) : undefined), { 'cache-control': 'private, no-store' });
       }
       if ((premier === 'documents' && troisieme === 'bon') || (reste.length === 2 && deuxieme === 'bon')) {
-        return gardeDe('lire') ?? rep(501, { erreur: "la machine ne produit pas de PDF : ce bon n'est pas disponible ici" });
+        const refus = this.garde(route.droits.lireUn ?? route.droits.lire, c, conditions('lire') && route.droits.lireUn === undefined);
+        return refus ?? rep(501, { erreur: "la machine ne produit pas de PDF : ce bon n'est pas disponible ici" });
       }
       if (reste.length === 1) {
         const refus = this.garde(route.droits.lireUn ?? route.droits.lire, c, conditions('lire') && route.droits.lireUn === undefined);
@@ -1158,7 +1159,7 @@ export class ServeurMemoire {
       return refus ?? this.creer(c, route, donnee);
     }
     if (methode === 'POST' && premier === 'payer' && reste.length === 3) {
-      const refus = gardeDe('lire') ?? this.csrf(c);
+      const refus = this.garde(route.droits.lireUn ?? route.droits.lire, c, conditions('lire') && route.droits.lireUn === undefined) ?? this.csrf(c);
       return refus ?? rep(501, { erreur: "la machine ne simule pas les paiements : rien n'a été payé. Le panneau /__machine permet de marquer la fiche « payée » à la main." });
     }
     if (methode === 'PATCH' && premier === 'faire' && reste.length === 3) {

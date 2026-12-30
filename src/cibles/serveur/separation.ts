@@ -9,6 +9,7 @@ import { camel } from '../web/noms.js';
 type Route = ServeurRI['routes'][number];
 type Donnee = ServeurRI['donnees'][number];
 export type ActionSeparee = 'lire' | 'creer' | 'modifier' | 'supprimer';
+export type ActionRegle = ActionSeparee | 'lireUn';
 
 export const conditionsDe = (route: Route, action: ActionSeparee) => route.conditions?.[action] ?? [];
 export const estSeparee = (donnee: Donnee, route: Route) => donnee.par !== undefined || donnee.membres !== undefined || Object.values(route.conditions ?? {}).some((c) => c.length > 0);
@@ -38,13 +39,16 @@ const rolesDe = (qui: string): string => (qui.startsWith('role:') ? JSON.stringi
 /** Les réglages d'une route séparée, écrits une fois au-dessus de ses gestionnaires. */
 export function constantesSeparation(variable: string, donnee: Donnee, route: Route): string {
   const separation = donnee.membres === 'groupe' ? "{ champ: 'id', parCompte: false, membres: true }" : donnee.par ? `{ champ: ${JSON.stringify(camel(donnee.par))}, parCompte: ${donnee.par === 'compte'}${donnee.membres ? ', membres: true' : ''} }` : 'null';
-  const regles = (['lire', 'creer', 'modifier', 'supprimer'] as const).map((action) => {
+  const construire = (action: ActionSeparee, libre = route.droits[action]) => {
     const conditions = conditionsDe(route, action);
-    if (conditions.length === 0) return `${action}: undefined`;
-    const libre = route.droits[action];
+    if (conditions.length === 0) return 'undefined';
     const lignes = [...(libre ? [`{ roles: ${rolesDe(libre)} }`] : []), ...conditions.map((c) => `{ roles: ${rolesDe(c.qui)}, test: ${testDe(c)} }`)];
-    return `${action}: [${lignes.join(', ')}] as RegleAcces[]`;
-  });
+    return `[${lignes.join(', ')}] as RegleAcces[]`;
+  };
+  const regles = [
+    ...(['lire', 'creer', 'modifier', 'supprimer'] as const).map((action) => `${action}: ${construire(action)}`),
+    ...(route.droits.lireUn && conditionsDe(route, 'lire').length > 0 ? [`lireUn: ${construire('lire', route.droits.lireUn)}`] : []),
+  ];
   return `      const separation${variable}: Separation | null = ${separation};
       const regles${variable} = { ${regles.join(', ')} };
 `;
@@ -57,7 +61,7 @@ export interface ParamGroupe {
 }
 
 /** Le début d'un gestionnaire : ce que cette personne peut atteindre, ou un refus. */
-export function codePortee(variable: string, action: ActionSeparee, paramGroupe?: ParamGroupe): string {
+export function codePortee(variable: string, action: ActionRegle, paramGroupe?: ParamGroupe): string {
   const controleGroupe = paramGroupe
     ? `          const groupeAdresse = String(req.params[${JSON.stringify(paramGroupe.param)}] ?? '');
           if (portee.egal[${JSON.stringify(paramGroupe.champ)}] !== undefined && portee.egal[${JSON.stringify(paramGroupe.champ)}] !== groupeAdresse) {
@@ -76,7 +80,7 @@ ${controleGroupe}`;
 }
 
 /** Une fiche hors de portée est « introuvable » : on ne révèle pas qu'elle existe ailleurs. */
-export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionSeparee, champGroupe?: string, paramGroupe?: ParamGroupe, membres = false): string {
+export function codeFicheVisible(variable: string, donnee: string, nomDonnee: string, action: ActionRegle, champGroupe?: string, paramGroupe?: ParamGroupe, membres = false): string {
   return `${codePortee(variable, action, paramGroupe)}          const visible = await stockages.${donnee}.trouver(String(req.params.id));
           if (!visible || !dansPortee(visible, portee)) {
 ${membres ? `            if (dansLeGroupe(req, visible, separation${variable})) {
@@ -86,7 +90,7 @@ ${membres ? `            if (dansLeGroupe(req, visible, separation${variable})) 
 ` : ''}            sansCache(res).status(404).json({ erreur: introuvable('${nomDonnee}') });
             return;
           }
-${action !== 'lire' && champGroupe !== undefined ? `          res.locals.groupeDirect = visible[${JSON.stringify(camel(champGroupe))}];\n` : ''}`;
+${action !== 'lire' && action !== 'lireUn' && champGroupe !== undefined ? `          res.locals.groupeDirect = visible[${JSON.stringify(camel(champGroupe))}];\n` : ''}`;
 }
 
 const qui = (droit: string | null | undefined) => (droit?.startsWith('role:') ? droit.slice(5).split(',')[0] : 'utilisateur');

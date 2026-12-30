@@ -281,12 +281,13 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
         responses: { '200': json('Le résumé, calculé par le serveur.', { type: 'object' }), ...ERREURS },
       });
     }
-    if (route.bon && route.droits.lire) {
+    const droitBon = route.droits.lireUn ?? route.droits.lire;
+    if (route.bon && droitBon) {
       ajouter(`${base}/{id}/bon`, 'get', {
         tags: [tag],
         operationId: `bon_${slug(tag)}`,
         summary: `Le bon en PDF d’une fiche « ${route.donnee} »`,
-        security: acces(route.droits.lire).security,
+        security: acces(droitBon).security,
         parameters: [...paramsChemin, parId],
         responses: { '200': { description: 'Le PDF.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } }, ...ERREURS },
       });

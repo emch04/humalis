@@ -1164,9 +1164,10 @@ ${enMembres ? `          if (portee.test) {
 
 const libelleColonne = (nom: string) => (nom.charAt(0).toUpperCase() + nom.slice(1)).replace(/_/g, ' ');
 
-/** Les documents d'une route : GET /documents/<nom>/:id/bon, avec les droits de la lecture. */
-export function codeDocuments(serveur: ServeurRI, route: Route, variable: string, garde: string, separee: boolean, voir: string): string {
+/** Les documents d'une route : GET /documents/<nom>/:id/bon, avec les droits de la lecture d'une fiche. */
+export function codeDocuments(serveur: ServeurRI, route: Route, variable: string, garde: string, separee: boolean, voir: string, verifChemin?: (nomFiche: string) => string): string {
   const nomFiche = fiche(route.donnee);
+  const controleChemin = verifChemin ? verifChemin(nomFiche) : '';
   return (serveur.documents ?? [])
     .filter((d) => d.donnee === route.donnee)
     .map((document) => `      ${variable}.get('/documents/${slug(document.nom)}/:id/bon', lecturePrivee, ${garde}, async (req, res, next) => {
@@ -1176,7 +1177,7 @@ ${voir}          const ${nomFiche} = ${separee ? 'visible' : `await stockages.${
             res.status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          const fichier = await creerDocument(${chaine(document.nom)}, [${document.lignes.map((l) => {
+${controleChemin}          const fichier = await creerDocument(${chaine(document.nom)}, [${document.lignes.map((l) => {
             if (l.genre !== 'tableau') return `{ genre: '${l.genre}' as const, texte: ${valeur(l.valeur)} }`;
             const par = serveur.donnees.find((d) => d.nom === l.donnee)?.par;
             const groupe = l.groupeDe !== undefined && par !== undefined ? [`${chaine(camel(par))}: ${fiche(l.groupeDe)}[${chaine(camel(par))}]`] : [];
@@ -1247,7 +1248,7 @@ export function creerDocument(nom: string, lignes: LigneDocument[]): Promise<Buf
 const CENTS = (champ: string) => `Math.round(Number(fiche[${chaine(camel(champ))}]) * 100)`;
 
 /** POST /payer/<champ>/:id : le montant vient de la fiche, jamais de la page. */
-export function codePaiements(route: Route, variable: string, garde: string, voir: string, separee: boolean, donnee: string): string {
+export function codePaiements(route: Route, variable: string, garde: string, voir: string, separee: boolean, donnee: string, verifChemin = ''): string {
   return (route.payables ?? [])
     .map((champ) => `      ${variable}.post('/payer/${slug(champ)}/:id', ${garde}, csrfMiddleware, async (req, res, next) => {
         try {
@@ -1256,7 +1257,7 @@ ${voir}          const fiche = ${separee ? 'visible' : `await stockages.${donnee
             res.status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          if (fiche.paye === true) {
+${verifChemin}          if (fiche.paye === true) {
             res.status(409).json({ erreur: 'déjà payé' });
             return;
           }
