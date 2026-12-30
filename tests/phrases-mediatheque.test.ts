@@ -87,7 +87,7 @@ describe('« quand l’utilisateur clique sur » un avatar qui a un nom', () => 
     expect(c.apple).toMatch(/Button \{ [^}]+ \} label: \{\s*AvatarHumalis\(nom: "Camille Martin"\)/);
     expect(c.apple).toContain('.accessibilityLabel(Text(verbatim: "Ouvrir le profil"))');
     expect(c.android).toMatch(/Box\(Modifier\.clickable\(role = Role\.Button\) \{ portee\.launch \{ quandCliqueOuvrirLeProfil\(\) \} \}\.semantics \{ contentDescription = "Ouvrir le profil" \}\)/);
-    expect(c.windows).toMatch(/UI\.BoutonAutour\(UI\.Badge\(\(\) => V\.Initiales\("Camille Martin"\)\), .+, \(\) => "Ouvrir le profil", "ouvrir_le_profil"\)/);
+    expect(c.windows).toMatch(/UI\.BoutonAutour\(UI\.Avatar\(\(\) => "Ouvrir le profil", \(\) => V\.Initiales\("Camille Martin"\), .+, \(\) => "Ouvrir le profil", "ouvrir_le_profil"\)/);
     expect(c.windows).toContain('public static Button BoutonAutour(');
   });
 

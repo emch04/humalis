@@ -88,7 +88,7 @@ describe('Windows, page dessinée : un graphique suit le CSS', () => {
     const { page, lire } = projet(GRAPHIQUE);
     expect(page).toContain('"Graphique en courbe"');
     expect(page).toContain('"Erreurs"');
-    expect(lire('Humalis/GraphiqueDessine.cs')).toMatch(/AutomationProperties\.SetName\([^\n]*titre\(\) \+ "\. " \+ d/);
+    expect(lire('Humalis/GraphiqueDessine.cs')).toMatch(/\.Nom = [^\n]*titre\(\) \+ "\. " \+ d/);
   });
   it('« letter-spacing » : un texte du dessin se mesure et s’écrit avec les mêmes avances', () => {
     const { style, lire } = projet(GRAPHIQUE, '.humalis-graphique-etiquette{letter-spacing:2px}');
