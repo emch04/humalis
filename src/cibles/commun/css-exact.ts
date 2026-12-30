@@ -1557,6 +1557,7 @@ export class CssExact {
    * est choisi à l'écran par « varianteHumalis(…) ».
    */
   resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil, cadre: Cadre = 'page'): ResolutionPage {
+    this.courant = { ...this.courant, os };
     const variantes = this.variantes(os, dessin);
     // Deux largeurs où les mêmes règles peuvent viser cette page donnent les mêmes styles : la page n'y est résolue qu'une fois.
     const faites = new Map<string, ResolutionPage>();
@@ -1750,7 +1751,7 @@ export class CssExact {
     const calcul = this.dejaCalcule(b, cle, dessin) ?? this.calculerLesCas(b, cle, h, duParent, conds, dessin);
     // Aucune règle de cet élément ne regarde la largeur : la taille suivante le reprendra sans rien relire.
     const sombre = this.courant.sombre ? 1 : 0, tri = this.tris.get(b);
-    if (!calcul.taille && !calcul.ailleurs && b.tag !== 'progress' && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
+    if (!calcul.taille && !calcul.ailleurs && !this.aConteneursVariables() && b.tag !== 'progress' && tri && [0, 1, 2, 3].every((quoi) => tri.lot.partout[quoi * 2 + sombre])) {
       const inchanges = this.inchanges.get(b) ?? [];
       inchanges[sombre] = { h, duParent, changeantes: this.changeantes, calcul };
       this.inchanges.set(b, inchanges);
@@ -1784,7 +1785,8 @@ export class CssExact {
   }
   private cleDuCalcul(b: Boite, h: Herite, duParent: CasDUneBoite): string {
     const regles = [undefined, 'before', 'after', 'placeholder', ...(b.tag === 'progress' ? ['valeur', 'piste'] as const : [])] as const;
-    return [this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
+    const base = [this.numeroDe(this.changeantes), this.numeroDe(h), ...duParent.herites.map((x) => this.numeroDe(x)), ...duParent.conds.map((c) => this.numeroDe(c)), ...regles.map((p) => this.numeroDe(this.triees(b, DEDANS, p)))].join(',');
+    return this.aConteneursVariables() ? `${base},${this.cleConteneursActifs()}` : base;
   }
   private readonly calculs = new WeakMap<Boite, Map<string, CalculDUneBoite>>();
   /** Un style calculé depuis la dernière remise à zéro a lu la taille de l'écran. */
@@ -1793,29 +1795,35 @@ export class CssExact {
   /** Les boîtes d'une page et ses conditions de style : les mêmes pour toutes les tailles d'écran d'un appareil. Seul le dernier arbre est gardé. */
   private arbreDe(vue: NoeudVue[], cadre: Cadre, os: Appareil): ArbrePage {
     if (this.arbre?.vue === vue && this.arbre.cadre === cadre && this.arbre.os === os) return this.arbre;
-    // Une autre page : ce qui était gardé de la précédente ne sert plus, et remplirait la mémoire d'une grande application.
-    this.arbre = undefined;
-    this.appliquees = new WeakMap();
-    this.presences.clear();
-    // Rangées par condition du programme, qui vit jusqu'au bout : elles retiendraient toutes les boîtes de chaque page.
-    this.porteusesParCondition = new WeakMap();
-    this.boiteDesConditions = new WeakMap();
-    this.boucleDesConditions = new WeakMap();
-    this.porteeDesConditions = new WeakMap();
-    this.instanceDesConditions = new WeakMap();
-    this.porteeCourante = {};
-    this.titreVu = false;
-    const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
-    const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
-    html.enfants.push(body);
-    const racine: Boite = { tag: 'div', classes: new Set(), parent: body, enfants: [], branches: [] };
-    body.enfants.push(racine);
-    const page: Boite = cadre === 'barre' ? racine : { tag: cadre === 'page' ? 'main' : 'div', classes: new Set([cadre === 'page' ? 'humalis-page' : 'humalis-widget']), parent: racine, enfants: [], branches: [] };
-    if (page !== racine) racine.enfants.push(page);
-    this.construire(vue, page, undefined, []);
-    this.noterLesChemins(html, 0);
-    const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
-    return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
+    const osAvant = this.courant.os;
+    if (osAvant !== os) this.courant = { ...this.courant, os };
+    try {
+      // Une autre page : ce qui était gardé de la précédente ne sert plus, et remplirait la mémoire d'une grande application.
+      this.arbre = undefined;
+      this.appliquees = new WeakMap();
+      this.presences.clear();
+      // Rangées par condition du programme, qui vit jusqu'au bout : elles retiendraient toutes les boîtes de chaque page.
+      this.porteusesParCondition = new WeakMap();
+      this.boiteDesConditions = new WeakMap();
+      this.boucleDesConditions = new WeakMap();
+      this.porteeDesConditions = new WeakMap();
+      this.instanceDesConditions = new WeakMap();
+      this.porteeCourante = {};
+      this.titreVu = false;
+      const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
+      const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
+      html.enfants.push(body);
+      const racine: Boite = { tag: 'div', classes: new Set(), parent: body, enfants: [], branches: [] };
+      body.enfants.push(racine);
+      const page: Boite = cadre === 'barre' ? racine : { tag: cadre === 'page' ? 'main' : 'div', classes: new Set([cadre === 'page' ? 'humalis-page' : 'humalis-widget']), parent: racine, enfants: [], branches: [] };
+      if (page !== racine) racine.enfants.push(page);
+      this.construire(vue, page, undefined, []);
+      this.noterLesChemins(html, 0);
+      const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
+      return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
+    } finally {
+      if (this.courant.os !== osAvant) this.courant = { ...this.courant, os: osAvant };
+    }
   }
   private arbre?: ArbrePage;
 
@@ -2220,13 +2228,25 @@ export class CssExact {
     return { parBoite, duHas: conditions.filter((c) => c.classes.some((cl) => aHas.has(cl))) };
   }
 
-  /** « container: equipe / inline-size » : les noms d'un bloc qui se mesure ; rien pour les autres. */
+  private listerReglesDeConteneur(): Regle[] {
+    return (this.reglesDeConteneur ??= this.regles.filter((r) => r.declarations.some(([p]) => /^container(-type|-name)?$/.test(p))));
+  }
+  private aConteneursVariables(): boolean {
+    return (this.conteneursVariables ??= this.listerReglesDeConteneur().some((r) => regardeLaTaille(r.condition) || r.condition.sombre !== undefined));
+  }
+  private cleConteneursActifs(): string {
+    return this.aConteneursVariables() ? this.listerReglesDeConteneur().filter((r) => this.vaut(r.condition)).map((r) => this.numeroDe(r)).join(' ') : '';
+  }
+  /** « container: equipe / inline-size » : les noms d'un bloc qui se mesure dans la variante en cours ; rien pour les autres. */
   private nomsDeConteneur(b: Boite): string[] | undefined {
-    const lus = this.conteneurs.get(b);
+    const cle = this.cleConteneursActifs();
+    let table = this.conteneursParCle.get(cle);
+    if (!table) this.conteneursParCle.set(cle, (table = new WeakMap()));
+    const lus = table.get(b);
     if (lus !== undefined) return lus ?? undefined;
-    this.reglesDeConteneur ??= this.regles.filter((r) => r.declarations.some(([p]) => /^container(-type|-name)?$/.test(p)));
+    const regles = this.listerReglesDeConteneur();
     let type = '', noms: string[] = [];
-    if (this.reglesDeConteneur.length) for (const r of [...this.reglesDeConteneur].sort((x, y) => x.specificite - y.specificite || x.rang - y.rang)) {
+    if (regles.length) for (const r of [...regles].sort((x, y) => x.specificite - y.specificite || x.rang - y.rang)) {
       if (!this.vaut(r.condition) || !this.correspond(r.selecteur, b, DEDANS)) continue;
       const mots = (v: string) => v.split(/\s+/).filter((x) => x && x !== 'none');
       for (const [p, v] of r.declarations) {
@@ -2236,10 +2256,29 @@ export class CssExact {
       }
     }
     const siens = /\b(inline-size|size)\b/.test(type) ? noms : null;
-    this.conteneurs.set(b, siens);
+    table.set(b, siens);
     return siens ?? undefined;
   }
-  private conteneurs = new WeakMap<Boite, string[] | null>();
+  /** Tous les noms sous lesquels cet élément peut devenir un conteneur mesuré dans au moins une variante de cet appareil. */
+  private nomsDeConteneurPossibles(b: Boite): string[] | undefined {
+    if (!this.aConteneursVariables()) return this.nomsDeConteneur(b);
+    const mots = (v: string) => v.split(/\s+/).filter((x) => x && x !== 'none');
+    const noms = new Set<string>();
+    let mesurable = false;
+    for (const r of this.listerReglesDeConteneur()) {
+      const c = r.condition;
+      if (c.jamais || (c.os !== undefined && c.os !== this.courant.os) || (c.souris !== undefined && c.souris !== avecSouris(this.courant.os))) continue;
+      if (!this.correspond(r.selecteur, b, DEDANS)) continue;
+      for (const [p, v] of r.declarations) {
+        if (p === 'container') { const [n, t] = v.split('/').map((x) => x.trim()); mots(n ?? '').forEach((m) => noms.add(m)); if (/\b(inline-size|size)\b/.test(t ?? '')) mesurable = true; }
+        else if (p === 'container-type' && /\b(inline-size|size)\b/.test(v)) mesurable = true;
+        else if (p === 'container-name') mots(v).forEach((m) => noms.add(m));
+      }
+    }
+    return mesurable ? [...noms] : undefined;
+  }
+  private readonly conteneursParCle = new Map<string, WeakMap<Boite, string[] | null>>();
+  private conteneursVariables?: boolean;
   private reglesDeConteneur?: Regle[];
   /** Le bloc mesuré le plus proche autour de l'élément porte cette marque. */
   private dansLeConteneur(b: Boite, marque: string): boolean {
@@ -2252,7 +2291,7 @@ export class CssExact {
   private etatsDe(b: Boite, n: NoeudVue): ClassesSi[] {
     const { toutes } = this.classesVisees();
     const etats: ClassesSi[] = [];
-    const noms = this.nomsDeConteneur(b);
+    const noms = this.nomsDeConteneurPossibles(b);
     if (noms) for (const marque of toutes) {
       const [debut, nom, limite] = marque.split('|');
       if (`${debut}|` === CONTENEUR && (nom === '' || noms.includes(nom!))) etats.push({ boite: b, classes: [marque], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat: 'largeur', limite } as unknown as Test });
