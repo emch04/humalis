@@ -960,8 +960,12 @@ ${tablePages}
         });
       }
       else if (nom.startsWith('on')) element.addEventListener(nom.slice(2), () => executer(valeur));
-      // Une adresse venue d'une variable ne lance jamais de code : « javascript: » et ses cousins n'ont pas d'adresse.
-      else if (['src', 'href', 'poster', 'action', 'formaction'].includes(nom) && ['javascript:', 'vbscript:', 'data:text/html'].some((s) => String(valeur).split('').filter((c) => c > ' ').join('').toLowerCase().startsWith(s))) continue;
+      // Une adresse venue d'une variable ne lance jamais de code : « javascript: », « vbscript: » et « data: » (hors média sur src/poster) n'ont pas d'adresse.
+      else if (['src', 'href', 'poster', 'action', 'formaction'].includes(nom)) {
+        const serree = String(valeur).split('').filter((c) => c > ' ').join('').toLowerCase();
+        if (serree.startsWith('javascript:') || serree.startsWith('vbscript:') || (serree.startsWith('data:') && ((nom !== 'src' && nom !== 'poster') || !/^data:(?:image|audio|video)\\//.test(serree)))) continue;
+        element.setAttribute(nom, String(valeur));
+      }
       else element.setAttribute(nom, String(valeur));
     }
     for (const enfant of enfants) element.append(enfant instanceof Node ? enfant : String(enfant));
@@ -1265,7 +1269,7 @@ ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l
    * (javascript:…) est refusé ; le reste est une page du site, comme sur le web.
    */
   function adresseDe(nom) {
-    const texte = String(nom).trim();
+    const texte = String(nom ?? '').replace(/^[\\u0000- ]+|[\\u0000- ]+$|[\\t\\n\\r]/g, '');
     const schema = /^([a-z][a-z0-9+.-]*):/i.exec(texte)?.[1]?.toLowerCase();
     if (schema !== undefined) {
       if (['http', 'https', 'mailto', 'tel'].includes(schema)) return texte;

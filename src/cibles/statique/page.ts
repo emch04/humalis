@@ -1830,10 +1830,12 @@ ${prise}${code}}
     return attributs;
   }
 
+  protected racineImage: '/' | '' = '';
+
   /** La source d'une image dans le script : un chemin local lu dans une variable ou les données part de la racine du site. */
   protected sourceImageJs(contenu: Valeur): string {
     const fixe = texteLitteral(contenu);
-    return fixe !== undefined ? chaine(imageDuSite(fixe, '') ?? '') : `imageDuSite(${expressionJs(contenu, this.contexte)})`;
+    return fixe !== undefined ? chaine(imageDuSite(fixe, this.racineImage) ?? '') : `imageDuSite(${expressionJs(contenu, this.contexte)})`;
   }
 
   protected classes(noeud: Element): string {
@@ -2048,7 +2050,7 @@ ${prise}${code}}
       ...(noeud.minimum !== undefined ? { minimum: noeud.minimum } : {}),
       ...(noeud.maximum !== undefined ? { maximum: noeud.maximum } : {}),
       ...(noeud.maximumValeur ? { maximumValeur: { js: expressionJs(noeud.maximumValeur, this.contexte), initial: this.initial(noeud.maximumValeur, env) } } : {}),
-      ...(noeud.reglages.photo ? { photo: { js: expressionJs(noeud.reglages.photo, this.contexte), initial: this.texteInitial(noeud.reglages.photo, env) } } : {}),
+      ...(noeud.reglages.photo ? { photo: { js: this.sourceImageJs(noeud.reglages.photo), initial: imageDuSite(this.initial(noeud.reglages.photo, env), this.racineImage) ?? '' } } : {}),
       ...(noeud.contenu.type === 'variable' ? { variable: this.lu(noeud.contenu.nom) } : {}),
       ...(this.site.langues ? { langues: this.site.langues } : {}),
       ...(noeud.genre === 'audio' || noeud.genre === 'video' ? { audio: this.audioDe(noeud, env) } : {}),

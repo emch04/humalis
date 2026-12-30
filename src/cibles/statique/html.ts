@@ -16,11 +16,13 @@ export function echapperAttribut(texte: string): string {
 }
 
 /** `nom="valeur"` pour chaque attribut défini, dans l'ordre donné. */
-/** Une adresse qui lancerait du code (« javascript: », même écrite avec des espaces ou des majuscules) : elle n'est jamais écrite. */
+/** Une adresse qui lancerait du code (« javascript: », « data: » hors média sur src/poster, même avec des espaces ou des majuscules) : elle n'est jamais écrite. */
 export function adresseDangereuse(nom: string, valeur: string): boolean {
   if (!['src', 'href', 'poster', 'action', 'formaction'].includes(nom)) return false;
   const serree = [...valeur].filter((c) => c > ' ').join('').toLowerCase();
-  return ['javascript:', 'vbscript:', 'data:text/html'].some((schema) => serree.startsWith(schema));
+  if (serree.startsWith('javascript:') || serree.startsWith('vbscript:')) return true;
+  if (!serree.startsWith('data:')) return false;
+  return (nom !== 'src' && nom !== 'poster') || !/^data:(?:image|audio|video)\//.test(serree);
 }
 
 export function attributs(liste: [string, string | undefined][]): string {

@@ -1063,8 +1063,10 @@ async function payer(adresse, id, dansUnEssai = false) {
   try { reponse = await envoyerAvecJeton(BASE_AUTH + adresseSure(avecId(adresse, id)), { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ retour: location.pathname }) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   const corps = await reponse.json().catch(() => null);
-  if (!reponse.ok || !corps?.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai, reponse.status);
-  location.assign(corps.url);
+  if (!reponse.ok || typeof corps?.url !== 'string' || !corps.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai, reponse.status);
+  const urlPaiement = corps.url.trim();
+  if (!/^https:\/\/[^/\s]|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(urlPaiement)) return refuser("L'adresse de paiement reçue n'est pas sûre.", dansUnEssai, 502);
+  location.assign(urlPaiement);
   return true;
 }
 // « ia » : une IA nommée du serveur (« demander a ia "rapide" … ») ; sans nom, l'IA sans nom.

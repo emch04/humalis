@@ -334,26 +334,33 @@ export class GenerateurMoteur extends GenerateurPage {
     return `\`${chemin}${requete.length ? `?${requete.join('&')}` : ''}\``;
   }
 
-  /** Une adresse à trous (« https://wa.me/…?text={message} ») : après « ? » ou « # », les valeurs sont encodées. */
+  /** Une adresse à trous (« https://wa.me/…?text={message} ») : dès qu'un préfixe est écrit, chaque valeur insérée est encodée. */
   private adresseEncodee(valeur: Valeur): string {
     if (valeur.type !== 'texte' || valeur.versions || valeur.parties.every((p) => 'texte' in p)) return expressionJs(valeur, this.contexte);
-    let requete = false;
+    let prefixee = false;
     const morceaux = valeur.parties.map((p) => {
       if ('texte' in p) {
-        if (/[?#]/.test(p.texte)) requete = true;
+        if (p.texte.trim() !== '') prefixee = true;
         return p.texte.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${').replace(/\n/g, '%0A');
       }
       const lu = expressionJs({ type: 'texte', parties: [p] }, this.contexte);
-      return requete ? `\${encodeURIComponent(${lu})}` : `\${${lu}}`;
+      return prefixee ? `\${encodeURIComponent(${lu})}` : `\${${lu}}`;
     });
     return `\`${morceaux.join('')}\``;
   }
 
-  /** Une adresse qui commence par une variable : seuls les schémas sûrs passent, jamais « javascript: ». */
+  /** Une adresse qui commence par une variable (même après des espaces) : seuls les schémas sûrs ou un chemin local (« /… », jamais « //… ») passent. */
   private adresseDeLien(valeur: Valeur): string {
     const adresse = this.adresseEncodee(valeur);
-    const premiere = valeur.type === 'texte' ? valeur.parties[0] : undefined;
-    return premiere && 'variable' in premiere ? `((adresse) => (/^(https?:|mailto:|tel:|\\/)/i.test(adresse) ? adresse : '#'))(${adresse})` : adresse;
+    const commenceParVariable =
+      valeur.type !== 'texte' ||
+      (() => {
+        const premierNonVide = valeur.parties.find((p) => !('texte' in p) || p.texte.trim() !== '');
+        return premierNonVide !== undefined && 'variable' in premierNonVide;
+      })();
+    return commenceParVariable
+      ? `((adresse) => { const propre = String(adresse ?? '').replace(/^[\\u0000- ]+|[\\u0000- ]+$|[\\t\\n\\r]/g, ''); return /^(https?:\\/\\/|mailto:|tel:|\\/(?!\\/))/i.test(propre) ? propre : '#'; })(${adresse})`
+      : adresse;
   }
 
   private adresseInitiale(page: string, args: ArgumentsPage, env: Environnement): string {
@@ -395,8 +402,9 @@ export class GenerateurMoteur extends GenerateurPage {
     return `() => import(${chaine(chemin)})`;
   }
 
-  /** Les pages du moteur ont des adresses imbriquées (« /produit/12 ») : la page relais part de la racine. */
+  /** Les pages du moteur ont des adresses imbriquées (« /produit/12 ») : la page relais et les images partent de la racine. */
   protected override cheminRelais = `/${CHEMIN_RELAIS}`;
+  protected override racineImage: '/' | '' = '/';
 
   override fonctionGlobale(f: import('../../ri/types.js').FonctionRI): string {
     let code = '';

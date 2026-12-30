@@ -80,6 +80,11 @@ function creer(balise, attributs, ...enfants) {
     else if (nom === 'value') element.value = String(valeur);
     else if (nom === 'oninput') element.addEventListener('input', valeur);
     else if (nom.startsWith('on')) element.addEventListener(nom.slice(2), () => executer(valeur));
+    else if (['src', 'href', 'poster', 'action', 'formaction'].includes(nom)) {
+      const serree = String(valeur).split('').filter((c) => c > ' ').join('').toLowerCase();
+      if (serree.startsWith('javascript:') || serree.startsWith('vbscript:') || (serree.startsWith('data:') && ((nom !== 'src' && nom !== 'poster') || !/^data:(?:image|audio|video)\\//.test(serree)))) continue;
+      element.setAttribute(nom, String(valeur));
+    }
     else element.setAttribute(nom, String(valeur));
   }
   for (const enfant of enfants) element.append(enfant instanceof Node ? enfant : String(enfant));
@@ -852,9 +857,10 @@ function preparerVisibles(delai) {
 
 /** « rediriger vers » : une page du site, ou une adresse https, http, mailto ou tel. */
 export function naviguer(url, remplacer = false) {
-  const schema = /^([a-z][a-z0-9+.-]*):/i.exec(String(url).trim())?.[1]?.toLowerCase();
+  const propre = String(url ?? '').replace(/^[\\u0000- ]+|[\\u0000- ]+$|[\\t\\n\\r]/g, '');
+  const schema = /^([a-z][a-z0-9+.-]*):/i.exec(propre)?.[1]?.toLowerCase();
   if (schema !== undefined) {
-    if (['http', 'https', 'mailto', 'tel'].includes(schema)) location.assign(url);
+    if (['http', 'https', 'mailto', 'tel'].includes(schema)) location.assign(propre);
     ${options.adressesRecues ? `else afficherMessage('Adresse refusée : « ' + schema + ": » n'est pas permis (https, http, mailto et tel seulement).", 'erreur');` : "else console.error('Adresse refusée : ' + schema);"}
     return;
   }
