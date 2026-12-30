@@ -5,6 +5,7 @@
 import type { IconeDessinee } from '../../icones-svg.js';
 import { BORDS_DE_PAGE_SWIFT } from '../commun/bords-de-page.js';
 import { SENS_DU_DEFILEMENT_SWIFT } from '../commun/sens-du-defilement.js';
+import { EFFETS_DESSIN_SWIFT } from './effets-dessin.js';
 
 import { ANNEAU_SWIFT, FOCUS_SWIFT, ETAT_FOCUS, SUIVI_FOCUS } from './focus.js';
 import { HAUTEUR_SWIFT, SELECTION_SWIFT } from './saisie-css.js';
@@ -12,6 +13,7 @@ import { RADIOS_SWIFT } from './radios.js';
 import { PASSAGE_SWIFT } from './transitions.js';
 export const dessinSwift = (css?: import('../commun/css-exact.js').CssExact) => String.raw`// Produit par Humalis : le rendu au point près des pages « dessinee pour ».
 import SwiftUI
+import CoreImage
 #if os(macOS)
 import AppKit
 #else
@@ -57,18 +59,18 @@ struct MargeHumalis: Codable, Hashable {
 /** af : « repeat(auto-fill, minmax(af, 1fr)) » ; ft : « auto-fit », sans colonne vide ; mi : le minimum d'un « minmax(mi, …) ». */
 struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var mi: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
 struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat; var q: CGFloat? }
-struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
-struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var px: CGFloat?; var py: CGFloat?; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
+struct LineaireHumalis: Codable, Hashable { var a: Double; var rp: Bool?; var s: [ArretHumalis] }
+struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var px: CGFloat?; var py: CGFloat?; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var rp: Bool?; var s: [ArretHumalis] }
 /** La place et la taille d'une couche de dégradé qui ne remplit pas sa boîte. */
 struct TuileHumalis: Codable, Hashable {
-    var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis
+    var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis; var rp: String?
     @MainActor func cadre(_ t: CGSize, _ c: ContexteDessin) -> CGRect {
         let l = w?.en(t.width, c) ?? t.width, h = h?.en(t.height, c) ?? t.height
         return CGRect(x: x.en(t.width - l, c) ?? 0, y: y.en(t.height - h, c) ?? 0, width: l, height: h)
     }
 }
-struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
-struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
+struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis; var rp: String? }
+struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var co: ConiqueHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
 /** « animation » : chaque étape est un style entier ; « n » : combien de fois (0 : sans fin). */
 struct AnimationDuCssHumalis: Codable, Hashable {
@@ -121,7 +123,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, gm: [MesureHumalis?]?, rv: Bool?, wv: Bool?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
     var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
-    var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
+    var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?, bct: Bool?
     /** « width: max-content » (m) ou « fit-content » (f) : la largeur du contenu ; une place offerte ne l'étire pas. */
     var lk: String?
     /** Elle coupe (ou porte un verre) dans un « @media » seulement : sa vue garde la même forme dans tous les cas. */
@@ -135,11 +137,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var nu: Int?, dr: Bool?, ev: Int?, cn: Int?, cw: CGFloat?, pj: Int?, es: [CGFloat]?, cl: Bool?, tf: Bool?, cb: Bool?
     var oj: [CGFloat]?, cu: String?, se: Bool?, bt: String?, cr: [Double]?
     var xs: [String: String]?, ct: String?, nx: String?, xa: String?, xc: [CGFloat?]?
-    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
+    var ${css?.contours ? 'anneau: [Double]?, ' : ''}${css?.ornementsControles ? 'ornementsDuControle: [StyleHumalis]?, ' : ''}${css?.selection ? 'choisiFond: [Double]?, choisiTexte: [Double]?, ' : ''}${css?.redimensionnable ? 'vertical: Bool?, ' : ''}fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, ${css?.passages.size ? 'pas: [String: [Double]]?, ' : ''}tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, bf: [FiltreHumalis]?, ft: [FiltreHumalis]?, mb: String?, sys: Bool?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case nu, dr, ev, cn, cw, pj, es, cl, tf, cb, ${css?.contours ? 'anneau, ' : ''}${css?.ornementsControles ? 'ornementsDuControle, ' : ''}${css?.selection ? 'choisiFond, choisiTexte, ' : ''}${css?.redimensionnable ? 'vertical, ' : ''}oj, cu, se, bt, cr, d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, gm, rv, wv, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, bct, lk, cs, vs, la, ha, lm, hm, lM, hM, re, sys, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, xs, ct, nx, xa, xc, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, ${css?.passages.size ? 'pas, ' : ''}tn, dz, bl, bf, ft, mb, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -231,6 +233,7 @@ struct StyleHumalis: Codable, Hashable {
     var lr: Bool? { get { stockage.v.lr } set { ecrire { $0.lr = newValue } } }
     var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
     var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
+    var bct: Bool? { get { stockage.v.bct } set { ecrire { $0.bct = newValue } } }
     var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
     var ma: [MargeHumalis]? { get { stockage.v.ma } set { ecrire { $0.ma = newValue } } }
     var lk: String? { stockage.v.lk }
@@ -299,6 +302,9 @@ struct StyleHumalis: Codable, Hashable {
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
     var ka: AnimationDuCssHumalis? { stockage.v.ka }
     var bl: CGFloat? { get { stockage.v.bl } set { ecrire { $0.bl = newValue } } }
+    var bf: [FiltreHumalis]? { get { stockage.v.bf } set { ecrire { $0.bf = newValue } } }
+    var ft: [FiltreHumalis]? { get { stockage.v.ft } set { ecrire { $0.ft = newValue } } }
+    var mb: String? { get { stockage.v.mb } set { ecrire { $0.mb = newValue } } }
     /** « appearance: auto » : l'interrupteur du système à la place du bouton dessiné. */
     var sys: Bool? { get { stockage.v.sys } set { ecrire { $0.sys = newValue } } }
     /** « Liquid Glass » : 1 répond au doigt, 2 reste calme. */
@@ -2222,9 +2228,10 @@ private struct VerreHumalis: ViewModifier {
     }
 }
 
-private struct DecorHumalis: View {
+struct DecorHumalis: View {
     let s: StyleHumalis
     let x: ContexteDessin
+    var masqueCapture: MasqueCaptureFlouHumalis? = nil
     @Environment(\.displayScale) private var pixels
 
     private func forme(_ r: CGFloat = 0) -> UnevenRoundedRectangle {
@@ -2236,18 +2243,22 @@ private struct DecorHumalis: View {
 
     var body: some View {
         ZStack {
-            // Comme en CSS, la première ombre est au-dessus des autres : elle se peint en dernier.
-            ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i != true }.reversed(), id: \.offset) { _, o in
-                forme().fill(o.c.couleurHumalis).padding(-o.e * x.z).shadow(color: o.c.couleurHumalis, radius: o.f * x.z / 2, x: o.x * x.z, y: o.y * x.z)
-                    .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
-            }
-            // « backdrop-filter » : le verre du système, sous la couleur du fond.
-            if s.bl != nil {
+            // « backdrop-filter » : ce qui est derrière la boîte, flouté au vrai rayon et filtré sous la couleur du fond.
+            if s.bl != nil || s.bf != nil {
+                let verre = FlouArriereHumalis(rayon: (s.bl ?? 0) * x.z, filtres: s.bf ?? [], z: x.z, masque: masqueCapture).clipShape(forme())
                 // Avec « mask-image », le flou s'efface comme la couleur : sans cela, il s'arrêterait sur une ligne.
-                if let mk = s.mk { forme().fill(.ultraThinMaterial).mask { Canvas { ctx, t in peindre(&ctx, t, mk) } } }
-                else { forme().fill(.ultraThinMaterial) }
+                if let mk = s.mk { verre.mask { Canvas { ctx, t in peindre(&ctx, t, mk) } } }
+                else { verre }
             }
-            if let ic = s.ic, ic < IconesDessinees.masques.count {
+            ZStack {
+                // Comme en CSS, la première ombre est au-dessus des autres : elle se peint en dernier.
+                ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i != true }.reversed(), id: \.offset) { _, o in
+                    forme().fill(o.c.couleurHumalis).padding(-o.e * x.z).shadow(color: o.c.couleurHumalis, radius: o.f * x.z / 2, x: o.x * x.z, y: o.y * x.z)
+                        .mask(alignment: .center) { Rectangle().padding(-400).overlay { forme().blendMode(.destinationOut) }.compositingGroup() }
+                }
+            if s.bct == true {
+                // « background-clip: text » : le fond ne remplit que les lettres, pas la boîte.
+            } else if let ic = s.ic, ic < IconesDessinees.masques.count {
                 let icone = IconesDessinees.masques[ic], teinte = (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis
                 if s.fi == nil, let place = s.fip {
                     // « mask-size: 16px 16px » : l'icône à sa taille, à sa place dans la boîte.
@@ -2259,19 +2270,26 @@ private struct DecorHumalis: View {
                 } else { IconeTraceeHumalis(icone: icone, couleur: teinte) }
             } else if let fo = s.fo, !fo.isEmpty {
                 if fo.count == 1, s.mk == nil, let c = fo[0].c { forme().fill(c.couleurHumalis) }
+                else if let i = fo.firstIndex(where: { $0.t != nil }), let tu = fo[i].t, tu.x.mx == nil, tu.x.mn == nil, tu.y.mx == nil, tu.y.mn == nil {
+                    FondTuileAnimeHumalis(fo: fo, rang: i, pxX: tu.x.p ?? 0, partX: tu.x.c ?? 0, pxY: tu.y.p ?? 0, partY: tu.y.c ?? 0) { ctx, t, couches in dessiner(&ctx, t, couches) }.clipShape(forme())
+                }
                 else { Canvas { ctx, t in dessiner(&ctx, t, fo) }.clipShape(forme()) }
             }
             // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
-            if let fi = s.fi, fi < IconesDessinees.masques.count {
+            if s.bct != true, let fi = s.fi, fi < IconesDessinees.masques.count {
                 let icone = IconesDessinees.masques[fi]
                 if let place = s.fip {
-                    // « background-size » et « background-position » donnés : l'icône à sa taille, à sa place (« 0 50% / 22px 22px »).
-                    GeometryReader { g in
-                        let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
-                        // L'élément change de place dans une boîte qui coupe (un menu qui se replie) : le système gardait le morceau visible d'avant.
-                        IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY).id([s.to, s.ri, s.bo, s.le])
+                    if let rp = place.rp {
+                        MotifSvgAnimeHumalis(icone: icone, place: place, rp: rp, pxX: place.x.p ?? 0, partX: place.x.c ?? 0, pxY: place.y.p ?? 0, partY: place.y.c ?? 0, x: x, encre: (s.c ?? [0, 0, 0, 1]).couleurHumalis).clipShape(forme())
+                    } else {
+                        // « background-size » et « background-position » donnés : l'icône à sa taille, à sa place (« 0 50% / 22px 22px »).
+                        GeometryReader { g in
+                            let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
+                            // L'élément change de place dans une boîte qui coupe (un menu qui se replie) : le système gardait le morceau visible d'avant.
+                            IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY).id([s.to, s.ri, s.bo, s.le])
+                        }
+                        .clipShape(forme())
                     }
-                    .clipShape(forme())
                 } else {
                     IconeTraceeHumalis(icone: icone).clipShape(forme())
                 }
@@ -2281,6 +2299,8 @@ private struct DecorHumalis: View {
                 else { ombreDedans(o) }
             }
             bordures
+            }
+            .opacity(masqueCapture?.enCapture == true ? 0 : 1)
         }
     }
 
@@ -2342,13 +2362,14 @@ private struct DecorHumalis: View {
         let toute = Path(CGRect(origin: .zero, size: t))
         for f in fo {
             if let c = f.c { ctx.fill(toute, with: .color(c.couleurHumalis)) }
-            else if let im = f.im, let photo = ImagesDuCss.lire(im.n) { ctx.draw(Image(photo, scale: 1, label: Text(verbatim: "")), in: im.cadre(CGSize(width: photo.width, height: photo.height), dans: t, x)) }
+            else if let im = f.im, let photo = ImagesDuCss.lire(im.n) {
+                let img = Image(photo, scale: 1, label: Text(verbatim: ""))
+                let r = im.cadre(CGSize(width: photo.width, height: photo.height), dans: t, x)
+                if im.rp != nil { peindreTuileDegradeHumalis(&ctx, t, r, im.rp) { c, ts in c.draw(img, in: CGRect(origin: .zero, size: ts)) } }
+                else { ctx.draw(img, in: r) }
+            }
             else if let tuile = f.t {
-                let r = tuile.cadre(t, x)
-                var c = ctx
-                c.clip(to: Path(r))
-                c.translateBy(x: r.minX, y: r.minY)
-                peindre(&c, r.size, f)
+                peindreTuileDegradeHumalis(&ctx, t, tuile.cadre(t, x), tuile.rp) { c, ts in peindre(&c, ts, f) }
             } else { peindre(&ctx, t, f) }
         }
         // « mask-image » : ce qui est peint s'efface avec la transparence du dégradé.
@@ -2360,6 +2381,7 @@ private struct DecorHumalis: View {
     }
 
     private func peindre(_ ctx: inout GraphicsContext, _ t: CGSize, _ f: FondHumalis) {
+        if peindreDegradeEtenduHumalis(&ctx, t, f, x.z) { return }
         if let l = f.l {
             let a = l.a * .pi / 180
             let long = abs(t.width * sin(a)) + abs(t.height * cos(a))
@@ -2635,15 +2657,16 @@ struct BoiteHumalis<Contenu: View>: View {
         return UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular)
     }
 
+${css?.floute !== false ? '    @State private var masqueFlou = MasqueCaptureFlouHumalis()\n' : ''}
     var body: some View {
         if s.d != "none" { boite }
     }
 
     private var boite: some View {
-        corps
-            // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
+${css?.floute !== false ? '        let aFlouArriere = s.bl != nil || s.bf != nil\n' : ''}        return corps
+${css?.aDuTexteDecoupe !== false ? '            .modifier(BoiteDecoupeeHumalis(s: s))\n' : ''}${css?.floute !== false ? '            .opacity(aFlouArriere && masqueFlou.enCapture ? 0 : 1)\n' : ''}            // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
             .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, stable: s.cs, forme: forme, coins: (s.ar ?? [0, 0, 0, 0]).map { $0 * z }, bords: s.bordsEp.map { $0 * z }))
-            .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
+            .background { if !s.enVerre { DecorHumalis(s: s, x: x, masqueCapture: ${css?.floute !== false ? 'aFlouArriere ? masqueFlou : nil' : 'nil'}).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
             .background { if PlagesDessinees.imprimable { RepereDuPapierHumalis(s: s) } }
             .modifier(VerreHumalis(sorte: s.lg, stable: s.vs, forme: forme))${css?.contours ? ANNEAU_SWIFT : ''}
             .modifier(PolygoneCoupe(points: s.po, x: x))
@@ -2651,6 +2674,7 @@ struct BoiteHumalis<Contenu: View>: View {
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
             .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
+            .modifier(FiltresEtFusionHumalis(filtres: s.ft, fusion: s.mb, z: z))
             .allowsHitTesting(s.cach != true && s.pe != true)
             .modifier(SourisHumalis(curseur: s.cu, copiable: s.se))
     }
@@ -2999,7 +3023,7 @@ struct AuDefilementHumalis: ViewModifier {
         let z = z, a = (s.ar ?? [0, 0, 0, 0]).map { $0 * z }
         return ZStack {
             if let fl = t.fl, fl.contains(where: { $0 > 0 }) {
-                Rectangle().fill(.ultraThinMaterial).visualEffect { v, place in v.opacity(fl[0] == fl[1] ? 1 : fl[0] < fl[1] ? Self.part(t, place, z) : 1 - Self.part(t, place, z)) }
+                FlouArriereHumalis(rayon: max(fl[0], fl[1]) * z, filtres: s.bf ?? [], z: z).visualEffect { v, place in v.opacity(fl[0] == fl[1] ? 1 : fl[0] < fl[1] ? Self.part(t, place, z) : 1 - Self.part(t, place, z)) }
             }
             if let fo = t.fo {
                 Rectangle().fill(fo[0].couleurHumalis).visualEffect { v, place in v.opacity(1 - Self.part(t, place, z)) }
@@ -3272,28 +3296,39 @@ struct StyleTexteHumalis: ViewModifier {
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }
         let ecart = voulue.map { $0 - naturelle } ?? 0
-        let ecrit = content
-            .font(police)
-            .foregroundStyle((s.c ?? [0, 0, 0, 1]).couleurHumalis)
-            .tracking((s.tr ?? 0) * z)
-            .underline(s.td == "u")
-            .strikethrough(s.td == "b")
-            .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
-            .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
-            // Sans « truncationMode » : couper par « … » est déjà l'usage, et l'écrire tenait un « champ texte long » sur une ligne.
-            .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
-        return Group {
-            // Un interligne plus serré que la police (« line-height: 0.95 ») : lineSpacing ne descend pas sous zéro.
-            // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
-            if ecart < 0, let voulue {
-                if #available(iOS 26.0, macOS 26.0, *) {
-                    // Le système garde le haut de la ligne et retire tout en bas ; le navigateur retire autant des deux côtés.
-                    ecrit.lineHeight(.exact(points: voulue)).offset(y: ecart / 2)
+        func styler(_ encre: Color) -> some View {
+            let ecrit = content
+                .font(police)
+                .foregroundStyle(encre)
+                .tracking((s.tr ?? 0) * z)
+                .underline(s.td == "u")
+                .strikethrough(s.td == "b")
+                .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
+                .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
+                // Sans « truncationMode » : couper par « … » est déjà l'usage, et l'écrire tenait un « champ texte long » sur une ligne.
+                .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
+            return Group {
+                // Un interligne plus serré que la police (« line-height: 0.95 ») : lineSpacing ne descend pas sous zéro.
+                // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
+                if ecart < 0, let voulue {
+                    if #available(iOS 26.0, macOS 26.0, *) {
+                        // Le système garde le haut de la ligne et retire tout en bas ; le navigateur retire autant des deux côtés.
+                        ecrit.lineHeight(.exact(points: voulue)).offset(y: ecart / 2)
+                    } else {
+                        ecrit.padding(.vertical, ecart / 2)
+                    }
                 } else {
-                    ecrit.padding(.vertical, ecart / 2)
+                    ecrit.lineSpacing(ecart).padding(.vertical, ecart / 2)
                 }
+            }
+        }
+        let couleurTexte = (s.c ?? [0, 0, 0, 1]).couleurHumalis
+        let decoupe = s.bct == true && ((s.fo?.isEmpty == false) || s.fi != nil || s.ic != nil)
+        return Group {
+            if decoupe {
+                TexteDecoupeHumalis(s: s, x: ContexteDessin(z: echelle, vue: .zero), masque: styler(.white), dessus: styler(couleurTexte))
             } else {
-                ecrit.lineSpacing(ecart).padding(.vertical, ecart / 2)
+                styler(couleurTexte)
             }
         }
             .background {
@@ -4484,7 +4519,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
         #endif
     }
 }
-`;
+${EFFETS_DESSIN_SWIFT}`;
 export const DESSIN_SWIFT = dessinSwift();
 
 /** Du JSON dans une chaîne brute de Swift. « "# » la fermerait et « \#( » s'exécuterait : le dièse s'écrit \u0023, que JSON relit. */

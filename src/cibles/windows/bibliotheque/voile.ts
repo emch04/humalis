@@ -5,7 +5,8 @@ export const VOILE_CS = String.raw`
         var pile = new Grid();
         var flou = new Border { IsHitTestVisible = false };
         pile.Children.Add(flou);
-        pile.Children.Add(new BoiteDessinee(style, Array.Empty<object?>()) { IsHitTestVisible = false });
+        // Le flou est déjà peint dessous, en direct : la couleur du voile, elle seule, vient par-dessus.
+        pile.Children.Add(new BoiteDessinee(() => { var s = style().Copie(); s.Flou = null; s.FiltresArriere = Array.Empty<FiltreDessin>(); return s; }, Array.Empty<object?>()) { IsHitTestVisible = false });
         new Effet(() =>
         {
             var rayon = style().FlouVoile;

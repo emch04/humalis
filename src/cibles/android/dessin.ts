@@ -125,6 +125,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -696,23 +699,48 @@ private fun photosDe(s: StyleDessine): Map<String, Bitmap?> {
 @Composable
 private fun decor(ecrit: StyleDessine): Modifier {
     val derriere = LocalDerriere.current
-    if (ecrit.flou != null && derriere != null) return flouDerriere(ecrit, ecrit.flou, derriere).then(peinture(ecrit))
+    val aArriere = ecrit.flou != null || !ecrit.filtresArriere.isNullOrEmpty()
+    if (aArriere && derriere != null && (ecrit.flou == null || Build.VERSION.SDK_INT >= 31)) {
+        return flouDerriere(ecrit, ecrit.flou ?: 0.0, derriere).then(peinture(ecrit))
+    }
     return peinture(if (ecrit.flou != null) ecrit.sansFlou else ecrit)
 }
 
-/** Ce qui défile sous les éléments posés dans l'écran, gardé pour être flouté, et sa place dans la fenêtre. */
-private class DerriereDessin(val image: androidx.compose.ui.graphics.layer.GraphicsLayer) { var place by mutableStateOf(Offset.Zero) }
+/** Ce qui défile sous les éléments qui filtrent l'arrière-plan, gardé pour être flouté, et sa place dans la fenêtre. */
+private class DerriereDessin(val image: androidx.compose.ui.graphics.layer.GraphicsLayer) {
+    var place by mutableStateOf(Offset.Zero)
+    /** Les verres écrits dans la page : elle se peint sans eux, puis chacun est posé dessus, à sa place. */
+    val verres = mutableStateListOf<VerreDessin>()
+}
+private class VerreDessin(val calque: androidx.compose.ui.graphics.layer.GraphicsLayer) {
+    var place by mutableStateOf(Offset.Zero)
+    /** Ce que ses parents en laissent voir. */
+    var vu by mutableStateOf(Rect.Zero)
+}
 private val LocalDerriere = compositionLocalOf<DerriereDessin?> { null }
+/** Ce qui est « fixed » est déjà peint au-dessus de la page : un verre y reste à sa place. */
+private val LocalAuDessusDeLaPage = compositionLocalOf { false }
 
-/** Le flou de ce qui est derrière un élément, dans ses coins arrondis (Android 12 et plus). */
+/** Un verre de la page : il ne se peint pas dans l'image qu'il floute. */
+@Composable
+private fun Modifier.verreDeLaPage(derriere: DerriereDessin): Modifier {
+    val calque = rememberGraphicsLayer()
+    val verre = remember(calque) { VerreDessin(calque) }
+    DisposableEffect(derriere, verre) { derriere.verres += verre; onDispose { derriere.verres -= verre } }
+    return onGloballyPositioned { verre.place = it.positionInRoot(); verre.vu = it.boundsInRoot() }.drawWithContent { calque.record { this@drawWithContent.drawContent() } }
+}
+
+/** Le flou et les filtres de ce qui est derrière un élément, dans ses coins arrondis (Android 12 et plus pour le rayon de flou). */
 @Composable
 private fun flouDerriere(s: StyleDessine, rayon: Double, derriere: DerriereDessin): Modifier {
     val x = LocalContexteDessin.current
     val copie = rememberGraphicsLayer()
     var ici by remember { mutableStateOf(Offset.Zero) }
     val force = (rayon * x.z).toFloat()
+    val filtreCouleur = remember(s.filtresArriere) { s.filtresArriere?.let(FiltresEtFusionDessin::matriceCouleur) }
     return Modifier.onGloballyPositioned { ici = it.positionInRoot() }.drawBehind {
-        copie.renderEffect = BlurEffect(force, force, TileMode.Clamp)
+        copie.renderEffect = if (force > 0f && Build.VERSION.SDK_INT >= 31) BlurEffect(force, force, TileMode.Clamp) else null
+        copie.colorFilter = filtreCouleur
         copie.record { translate(derriere.place.x - ici.x, derriere.place.y - ici.y) { drawLayer(derriere.image) } }
         val forme = Path().apply { addRoundRect(PeintreDessin.forme(Rect(Offset.Zero, size), s.coins, x.z)) }
         // Avec « mask-image », le flou s'efface comme la couleur : sans cela, il s'arrêterait sur une ligne.
@@ -727,10 +755,46 @@ private fun flouDerriere(s: StyleDessine, rayon: Double, derriere: DerriereDessi
     }
 }
 
+/** « filter » et « mix-blend-mode » d'une boîte entière. */
+@Composable
+private fun filtresEtFusion(s: StyleDessine, z: Double): Modifier {
+    val etapes = s.filtres
+    val mode = remember(s.fusion) { FiltresEtFusionDessin.modeFusion(s.fusion) }
+    if (etapes.isNullOrEmpty() && mode == null) return Modifier
+    val calque = rememberGraphicsLayer()
+    val ombresData = remember(etapes) { etapes?.mapNotNull { it.ombre } ?: emptyList() }
+    val calquesOmbres = List(ombresData.size) { rememberGraphicsLayer() }
+    val matrice = remember(etapes) { etapes?.let(FiltresEtFusionDessin::matriceCouleur) }
+    val rayonFlou = remember(etapes, z) { ((etapes?.mapNotNull { it.flou }?.fold(0.0) { a, b -> kotlin.math.hypot(a, b) } ?: 0.0) * z).toFloat() }
+    val marge = remember(etapes, z) { ((etapes?.maxOfOrNull { max(it.flou ?: 0.0, (it.ombre?.f ?: 0.0) + abs(it.ombre?.x ?: 0.0) + abs(it.ombre?.y ?: 0.0)) } ?: 0.0) * z * 3.0 + 4.0).toFloat() }
+    return Modifier.drawWithContent {
+        calque.colorFilter = matrice
+        calque.renderEffect = if (rayonFlou > 0f && Build.VERSION.SDK_INT >= 31) BlurEffect(rayonFlou, rayonFlou, TileMode.Decal) else null
+        calque.record { this@drawWithContent.drawContent() }
+        fun peindreCouches() {
+            for (i in ombresData.indices) {
+                val ds = ombresData[i]
+                val co = calquesOmbres[i]
+                co.colorFilter = ColorFilter.tint(ds.c, BlendMode.SrcIn)
+                val fo = (ds.f * z / 2.0).toFloat()
+                co.renderEffect = if (fo > 0f && Build.VERSION.SDK_INT >= 31) BlurEffect(fo, fo, TileMode.Decal) else null
+                co.record { drawLayer(calque) }
+                translate((ds.x * z).toFloat(), (ds.y * z).toFloat()) { drawLayer(co) }
+            }
+            drawLayer(calque)
+        }
+        if (mode == null) peindreCouches()
+        else drawIntoCanvas { toile ->
+            toile.saveLayer(Rect(-marge, -marge, size.width + marge, size.height + marge), Paint().apply { blendMode = mode })
+            peindreCouches()
+            toile.restore()
+        }
+    }
+}
+
 @Composable
 private fun peinture(s: StyleDessine): Modifier {
-    val peint = s.fonds.isNotEmpty() || s.ombres.isNotEmpty() || s.masque != null || s.iconeFond != null || s.bords.any { it > 0 }
-    if (!peint) return Modifier
+    if (!s.seVoit) return Modifier
     val x = LocalContexteDessin.current
     val photos = photosDe(s)
     return Modifier.drawBehind { with(PeintreDessin) { peindre(s, Rect(Offset.Zero, size), x, photos) } }
@@ -741,7 +805,9 @@ private fun peinture(s: StyleDessine): Modifier {
 private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = false): Modifier {
     val x = LocalContexteDessin.current
     val visible = (if (s.cache) 0f else (s.opacite ?: 1.0).toFloat()) * opacite
-    var m: Modifier = Modifier
+    val derriere = LocalDerriere.current
+    var m: Modifier = if (derriere != null && !LocalAuDessusDeLaPage.current && !s.fx && (s.flou != null || !s.filtresArriere.isNullOrEmpty())) Modifier.verreDeLaPage(derriere) else Modifier
+    m = m.then(filtresEtFusion(s, x.z))
     if (visible < 1f || s.rotation != 0.0 || s.echelle != null) m = m.graphicsLayer {
         alpha = visible
         rotationZ = s.rotation.toFloat()
@@ -1119,14 +1185,25 @@ fun OrnementDessine(style: StyleDessine) {
 /** Un texte, dans la police, la couleur et la hauteur de ligne du CSS. */
 @Composable
 fun TexteDessine(style: StyleDessine, texte: String, modifier: Modifier = Modifier) {
+    val s = if (style.animation != null) enAnimation(style) else style
     val noeud = remember { NoeudTexte() }
-    val ecrit = remember(texte, style.casse) { AnnotatedString(style.selonLaCasse(texte)) }
-    noeud.allure = style
+    val ecrit = remember(texte, s.casse) { AnnotatedString(s.selonLaCasse(texte)) }
+    val x = LocalContexteDessin.current
+    val photos = if (s.decoupeTexte) photosDe(s) else emptyMap()
+    noeud.allure = s
     noeud.texte = ecrit
-    noeud.echelle = LocalContexteDessin.current.z * LocalDensity.current.fontScale
+    noeud.echelle = x.z * LocalDensity.current.fontScale
     noeud.mesureur = LocalEcritures.current ?: androidx.compose.ui.text.rememberTextMeasurer(0)
-    suivre(noeud, style, ecrit, noeud.echelle)
-    Layout({}, Modifier.then(LienDessin(noeud)).then(modifier).then(if (style.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind { noeud.pose?.let { t -> if (style.debout) withTransform({ translate(size.width, 0f); rotate(90f, Offset.Zero) }) { drawText(t) } else drawText(t) } }, noeud)
+    suivre(noeud, s, ecrit, noeud.echelle)
+    // Le dégradé d'un texte découpé couvre toute sa boîte, pas ses lettres seules.
+    var boite by remember { mutableStateOf<Rect?>(null) }
+    val suiviDeLaBoite = if (s.decoupeTexte) Modifier.onGloballyPositioned { val p = it.positionInParent(); boite = it.parentLayoutCoordinates?.size?.let { t -> Rect(-p.x, -p.y, t.width - p.x, t.height - p.y) } } else Modifier
+    Layout({}, Modifier.then(LienDessin(noeud)).then(suiviDeLaBoite).then(modifier).then(if (s.copiable) Modifier.copiableDessin(noeud) else Modifier).semantics { text = AnnotatedString(texte) }.drawBehind {
+        val pose = noeud.pose ?: return@drawBehind
+        if (s.decoupeTexte) with(DegradesEtendusDessin) { peindreTexteDecoupe(s, pose, x, photos, boite ?: Rect(Offset.Zero, size)) }
+        else if (s.debout) withTransform({ translate(size.width, 0f); rotate(90f, Offset.Zero) }) { drawText(pose) }
+        else drawText(pose)
+    }, noeud)
 }
 
 /** « user-select: text » : un appui long prend le mot, le doigt (ou la souris) agrandit la sélection, et le menu d'Android propose de la copier. */
@@ -1698,16 +1775,18 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
         val image = rememberGraphicsLayer()
-        val derriere = remember(image) { if (StylesDessines.floute && Build.VERSION.SDK_INT >= 31) DerriereDessin(image) else null }
+        val derriere = remember(image) { if (StylesDessines.floute && (Build.VERSION.SDK_INT >= 31 || !StylesDessines.aDuFlou)) DerriereDessin(image) else null }
         if (StylesDessines.suitLeDefilement) SuivreLeSens(defilement)
-        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
-            RacineDessinee(fond(), Modifier.fillMaxSize()) {}
-            CompositionLocalProvider(LocalPageDessinee provides posees) {
-                Box(Modifier.placeDessin(gauche, haut, if (papier != null) entier(x.vueL) else l, h).quitterLaSaisie(h).garderLImage(derriere)) {
-                    RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z)).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
+        CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null, LocalDerriere provides derriere) {
+            Box(Modifier.fillMaxSize().garderLImage(derriere)) {
+                CompositionLocalProvider(LocalDerriere provides null) { RacineDessinee(fond(), Modifier.fillMaxSize()) {} }
+                CompositionLocalProvider(LocalPageDessinee provides posees) {
+                    Box(Modifier.placeDessin(gauche, haut, if (papier != null) entier(x.vueL) else l, h).quitterLaSaisie(h)) {
+                        RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize().then(if (page().sansBarre) Modifier else Modifier.barreQuiDefile(defilement, x.z)).verticalScroll(defilement).then(if (StylesDessines.imprimable) Modifier.surLePapier(papier != null) else Modifier), defilement, if (papier != null) 0.0 else x.vueH, imprimee = StylesDessines.imprimable) { BoiteDessinee(page(), contenu = contenu) }
+                    }
                 }
             }
-            CompositionLocalProvider(LocalDerriere provides derriere) { Box(Modifier.placeDessin(gauche, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
+            CompositionLocalProvider(LocalAuDessusDeLaPage provides true) { Box(Modifier.placeDessin(gauche, haut, l, h)) { RacineDessinee(StyleDessine.racine, Modifier.fillMaxSize()) { for (f in posees.fixes) key(f) { f.contenu() } } } }
         }
         if (papier != null) ImpressionHumalis.cliche?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
     }
@@ -1752,6 +1831,13 @@ private fun Modifier.quitterLaSaisie(bas: Int): Modifier {
 private fun Modifier.garderLImage(derriere: DerriereDessin?): Modifier = if (derriere == null) this else onGloballyPositioned { derriere.place = it.positionInRoot() }.drawWithContent {
     derriere.image.record { this@drawWithContent.drawContent() }
     drawLayer(derriere.image)
+    for (v in derriere.verres) {
+        val ou = v.place - derriere.place
+        val vu = v.vu.translate(-derriere.place)
+        val entier = vu.width >= v.calque.size.width - 1 && vu.height >= v.calque.size.height - 1
+        if (entier) translate(ou.x, ou.y) { drawLayer(v.calque) }
+        else if (!vu.isEmpty) clipRect(vu.left, vu.top, vu.right, vu.bottom) { translate(ou.x, ou.y) { drawLayer(v.calque) } }
+    }
 }
 
 @Composable

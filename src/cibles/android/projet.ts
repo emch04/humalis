@@ -329,6 +329,7 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne('/** « @media print » a ses règles ; la page peut aller sur le papier. */');
     e.ligne(`const val impression = ${css.aDeLImpression}`);
     e.ligne(`const val imprimable = ${css.imprimable}`);
+    e.ligne(`const val aDuFlou = ${css.aDuFlou}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
     e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
     e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');
@@ -1376,6 +1377,9 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     if (app.dessin.css.nonRepris.size > 0) {
       fichiers.set('DESSIN-SUR-ANDROID.md', rapportDuDessin(app.dessin.css.nonRepris, 'Android'));
       avertir(application.fichiersStyle[0]?.ligne ?? 1, `Pages dessinées : ${app.dessin.css.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-ANDROID.md.`);
+    }
+    if (app.dessin.css.aDuFlou) {
+      avertir(application.fichiersStyle[0]?.ligne ?? 1, 'Pages dessinées sur Android : sous Android 12 (API 31), le système ne calcule pas un rayon de flou en direct ; « backdrop-filter » se replie sur un fond presque opaque lisible et « filter: blur() » reste net.');
     }
   }
   const disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] } = { sansEntete: [], sansPied: [] };

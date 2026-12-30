@@ -32,11 +32,11 @@ namespace Humalis;
 
 // ─── L'allure d'un style ───
 
-public sealed record ImageFondDessin(string N, string? S, MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y);
+public sealed record ImageFondDessin(string N, string? S, MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y, string? Repete = null);
 /// <summary>Un arrêt d'un dégradé : une part de sa longueur, et des pixels.</summary>
 public sealed record ArretDessin(Color C, double P, double Q);
 /// <summary>La taille et la place d'une couche de dégradé qui ne remplit pas sa boîte.</summary>
-public sealed record TuileDessin(MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y)
+public sealed record TuileDessin(MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y, string? Repete = null)
 {
     public Rect Cadre(Rect r, ContexteDessin x)
     {
@@ -44,8 +44,8 @@ public sealed record TuileDessin(MesureDessin? W, MesureDessin? H, MesureDessin 
         return new Rect(r.X + (X.En(r.Width - l, x) ?? 0), r.Y + (Y.En(r.Height - h, x) ?? 0), l, h);
     }
 }
-/// <summary>Une couche de fond : une couleur, un dégradé (linéaire, radial, en cercle) ou une image.</summary>
-public sealed record FondDessin(Color? C, double Angle, ArretDessin[]? Lineaire, double[]? Radial, ArretDessin[]? ArretsRadial, ImageFondDessin? Image, bool Cercle = false, TuileDessin? Tuile = null);
+/// <summary>Une couche de fond : une couleur, un dégradé (linéaire, radial, conique, répété) ou une image.</summary>
+public sealed record FondDessin(Color? C, double Angle, ArretDessin[]? Lineaire, double[]? Radial, ArretDessin[]? ArretsRadial, ImageFondDessin? Image, bool Cercle = false, TuileDessin? Tuile = null, bool Repete = false, double[]? Conique = null, ArretDessin[]? ArretsConique = null);
 public sealed record OmbreDessin(double X, double Y, double Flou, double Etendue, Color C, bool Dedans);
 
 public sealed partial class StyleDessine
@@ -62,7 +62,7 @@ public sealed partial class StyleDessine
     public double Rotation;
     /// <summary>« scale(…) », et son point fixe en pour cent.</summary>
     public double[]? Echelle, PointFixe;
-    public bool Cache, Traverse;
+    public bool Cache, Traverse, DecoupeTexte;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
     /// <summary>Une partie de graphique : « stroke », « fill », « stroke-width », et « vector-effect: non-scaling-stroke ».</summary>
@@ -75,6 +75,11 @@ public sealed partial class StyleDessine
     public Color? Valeur;
     /// <summary>« mask-image » fait d'un dégradé : il efface ce qui est peint.</summary>
     public FondDessin? Voile;
+    /// <summary>« backdrop-filter », « filter » et « mix-blend-mode ».</summary>
+    public double? Flou;
+    public FiltreDessin[] FiltresArriere = Array.Empty<FiltreDessin>();
+    public FiltreDessin[] Filtres = Array.Empty<FiltreDessin>();
+    public string? Fusion;
     /// <summary>« appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte ; « appearance: auto » (« sys ») : l'interrupteur du système.</summary>
     public bool SansAllure, AuContenu, Systeme, CouleursGardees;
     /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
@@ -107,16 +112,21 @@ public sealed partial class StyleDessine
     private static byte Octet(JsonElement v) => (byte)Math.Clamp(Math.Round(v.GetDouble() * 255), 0, 255);
     private static ArretDessin[] Arrets(JsonElement l) => l.EnumerateArray().Select(a => new ArretDessin(Couleur(a.GetProperty("c")), a.GetProperty("p").GetDouble(), MesureDessin.Nombre(a, "q") ?? 0)).ToArray();
     private static ImageFondDessin Image(JsonElement i) => new(i.GetProperty("n").GetString() ?? "", i.TryGetProperty("s", out var s) ? s.GetString() : null,
-        i.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, i.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(i.GetProperty("x"))!, MesureDessin.Lire(i.GetProperty("y"))!);
+        i.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, i.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(i.GetProperty("x"))!, MesureDessin.Lire(i.GetProperty("y"))!, i.TryGetProperty("rp", out var rp) ? rp.GetString() : null);
 
     private static FondDessin Fond(JsonElement f)
     {
         var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
         var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
+        var co = f.TryGetProperty("co", out var lco) ? lco : (JsonElement?)null;
+        bool Rep(JsonElement? e) => e is { } v && v.TryGetProperty("rp", out var rp) && rp.ValueKind == JsonValueKind.True;
         return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
             r is { } b ? new[] { "x", "y", "rx", "ry", "px", "py" }.Select(k => MesureDessin.Nombre(b, k) ?? 0).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
             r is { } e && e.TryGetProperty("ci", out var ci) && ci.ValueKind == JsonValueKind.True,
-            f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
+            f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!, t.TryGetProperty("rp", out var trp) ? trp.GetString() : null) : null,
+            Rep(l) || Rep(r),
+            co is { } g ? new[] { "a", "x", "y", "px", "py" }.Select(k => MesureDessin.Nombre(g, k) ?? 0).ToArray() : null,
+            co is { } kco ? Arrets(kco.GetProperty("s")) : null);
     }
 
     ${css?.passages.size ? 'internal string? Original;\n    internal Dictionary<string, double[]>? Passages;\n    ' : ''}${css?.contours ? 'internal double[]? Anneau;\n    ' : ''}${css?.ornementsControles ? 'internal StyleDessine[]? OrnementsDuControle;\n    ' : ''}${css?.voiles ? 'internal double FlouVoile;\n    ' : ''}${css?.selection ? 'internal Color? ChoisiFond, ChoisiTexte;\n    ' : ''}${css?.redimensionnable ? 'internal bool Vertical;\n    ' : ''}partial void LireAllure(JsonElement j)
@@ -127,6 +137,9 @@ public sealed partial class StyleDessine
         Color? C(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Array ? Couleur(v) : null;
         if (j.TryGetProperty("fo", out var fonds)) Fonds = fonds.EnumerateArray().Select(Fond).ToArray();
         if (j.TryGetProperty("mk", out var mk)) Voile = Fond(mk);
+        Flou = N("bl"); Fusion = T("mb");
+        if (j.TryGetProperty("bf", out var bf) && bf.ValueKind == JsonValueKind.Array) FiltresArriere = FiltresEtFusionDessin.Lire(bf);
+        if (j.TryGetProperty("ft", out var ft) && ft.ValueKind == JsonValueKind.Array) Filtres = FiltresEtFusionDessin.Lire(ft);
         if (j.TryGetProperty("om", out var ombres)) Ombres = ombres.EnumerateArray().Select(o =>
             new OmbreDessin(o.GetProperty("x").GetDouble(), o.GetProperty("y").GetDouble(), o.GetProperty("f").GetDouble(), o.GetProperty("e").GetDouble(), Couleur(o.GetProperty("c")), o.TryGetProperty("i", out var i) && i.ValueKind == JsonValueKind.True)).ToArray();
         if (j.TryGetProperty("ar", out var coins)) Coins = coins.EnumerateArray().Select(v => v.GetDouble()).ToArray();
@@ -141,7 +154,7 @@ public sealed partial class StyleDessine
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
-        Cache = B("cach"); Traverse = B("pe");
+        Cache = B("cach"); Traverse = B("pe"); DecoupeTexte = B("bct");
         ${css?.selection ? 'ChoisiFond = C("choisiFond"); ChoisiTexte = C("choisiTexte");\n        ' : ''}${css?.redimensionnable ? 'Vertical = B("vertical");\n        ' : ''}Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); Systeme = B("sys"); CouleursGardees = B("fc"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
@@ -577,6 +590,7 @@ public static class Dessin
                 element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
             }
             else element.ClearValue(UIElement.RenderTransformProperty);
+            FiltresEtFusionDessin.ReglerEffetMateriel(element, s, ContexteSuivi.Z);
             // « position: fixed » d'un seul côté d'un « @media » : l'élément quitte sa boîte pour la page, ou y revient à sa place.
             if (avant is not null && avant.Fx != s.Fx) (element.GetValue(HoteProperty) as BoiteDessinee)?.Composer();
             BoiteDessinee.Changer(element);
@@ -1570,6 +1584,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         if (s.DefileCote) t.La = t.Lm = t.LM = null; else t.Ha = t.Hm = t.HM = null;
         t.Fonds = Array.Empty<FondDessin>(); t.Ombres = Array.Empty<OmbreDessin>(); t.BordsC = new Color[4];
         t.Defile = t.DefileCote = t.Coupe = false; t.Masque = t.IconeFond = null; t.Contour = null;
+        t.Flou = null; t.FiltresArriere = Array.Empty<FiltreDessin>(); t.Filtres = Array.Empty<FiltreDessin>(); t.Fusion = null;
         return t;
     }
 
@@ -1838,6 +1853,8 @@ public sealed class BoiteDessinee : Panel, IElementDessin
             : style.Coupe || style.Defile || style.DefileCote || CoupeSonContenu && style.Coins.Any(r => r > 0) ? PeintreDessin.Forme(new Rect(taille), style.Coins, z) : null;
         if (InternalChildren.Cast<UIElement>().Any(e => PeinteParLeParent(Dessin.StyleDe(e)))) InvalidateVisual();
         if (!colle && InternalChildren.Cast<UIElement>().Any(e => Dessin.StyleDe(e)?.Sk is not null)) { colle = true; LayoutUpdated += (_, _) => Coller(); }
+        ActualiserMasquesEnfants(FiltresEtFusionDessin.ABesoinDePostTraitement(style));
+        SuivreDefilementPourArriere();
         return taille;
     }
 
@@ -1855,11 +1872,42 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return c.Y + Dessin.Base(InternalChildren[rang], c.L, c.H);
     }
 
+    private bool enfantsMasques, ecouteDefilement;
+    private ScrollChangedEventHandler? gestionnaireDefilement;
+    internal void ActualiserMasquesEnfants(bool masquer)
+    {
+        if (!masquer && !enfantsMasques) return;
+        enfantsMasques = masquer;
+        foreach (UIElement e in InternalChildren)
+        {
+            if (masquer) e.OpacityMask = FiltresEtFusionDessin.MasqueTransparent;
+            else if (ReferenceEquals(e.OpacityMask, FiltresEtFusionDessin.MasqueTransparent)) e.ClearValue(OpacityMaskProperty);
+        }
+    }
+
+    private void SuivreDefilementPourArriere()
+    {
+        var besoin = style.Flou is > 0 || style.FiltresArriere.Length > 0 || style.Fusion is not null;
+        if (!besoin || ecouteDefilement) return;
+        ecouteDefilement = true;
+        gestionnaireDefilement ??= (_, _) => InvalidateVisual();
+        Loaded += (_, _) => { if (Window.GetWindow(this) is { } w) w.AddHandler(ScrollViewer.ScrollChangedEvent, gestionnaireDefilement, true); };
+        Unloaded += (_, _) => { if (Window.GetWindow(this) is { } w) w.RemoveHandler(ScrollViewer.ScrollChangedEvent, gestionnaireDefilement); };
+        if (IsLoaded && Window.GetWindow(this) is { } fen) fen.AddHandler(ScrollViewer.ScrollChangedEvent, gestionnaireDefilement, true);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         var z = Dessin.Contexte.Z;
+        var ppp = VisualTreeHelper.GetDpi(this).DpiScaleX;
         if (Touchable) dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        PeintreDessin.Peindre(dc, style, new Rect(RenderSize), VisualTreeHelper.GetDpi(this).DpiScaleX, !PeinteParLeParent(style));${css?.contours ? ANNEAU_CS : ''}
+        if (!FiltresEtFusionDessin.EnRenduBrut && FiltresEtFusionDessin.ABesoinDePostTraitement(style))
+        {
+            FiltresEtFusionDessin.PeindrePostTraitement(dc, this, style, z, ppp);
+            return;
+        }
+        FiltresEtFusionDessin.PeindreFlouArriere(dc, this, style, new Rect(RenderSize), z, ppp);
+        PeintreDessin.Peindre(dc, style, new Rect(RenderSize), ppp, !PeinteParLeParent(style));${css?.contours ? ANNEAU_CS : ''}
         foreach (var (rang, c) in places?.Places ?? new())
             if (rang < InternalChildren.Count && Dessin.StyleDe(InternalChildren[rang]) is { } s && PeinteParLeParent(s)) PeintreDessin.Ombres(dc, s, new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)), z);
     }

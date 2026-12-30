@@ -12,6 +12,8 @@ import { angleCss, couleurEnFonction, COULEURS_NOMMEES, depuisHsl, depuisOklab, 
 import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
 import { defilementDe } from './fil.js';
 import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
+import { effacerDegradesCss, lireDegradeCss } from './degrades-css.js';
+import { lireFiltresCss, lireModeFusionCss, type FiltreJ } from './filtres-css.js';
 
 /**
  * zt et zb : les zones sûres du haut et du bas (« env(safe-area-inset-top) »), lues à l'écran ; mx et mn : le plus grand, le plus
@@ -22,10 +24,10 @@ type Marge = Mesure | 'auto';
 type CouleurJ = [number, number, number, number];
 /** p : une part de la longueur ; q : des pixels en plus (« transparent 15px »). */
 interface Arret { c: CouleurJ; p: number; q?: number }
-/** Une image de fond : son fichier, sa taille (cover, contain, ou largeur et hauteur) et sa place. */
-interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure; x: Mesure; y: Mesure }
+/** Une image de fond : son fichier, sa taille (cover, contain, ou largeur et hauteur), sa place et sa répétition. */
+interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure; x: Mesure; y: Mesure; rp?: 'r' | 'x' | 'y' }
 /** t : la place et la taille d'une couche de dégradé (« center / 100% 1px »), sans quoi elle remplit la boîte ; r.ci : un cercle, jamais une ellipse. */
-interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; /** x, y : le centre, en pour cent, et ses pixels en plus (« at 15px 15px »). */ r?: { x: number; y: number; px?: number; py?: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
+interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; rp?: true; s: Arret[] }; /** x, y : le centre, en pour cent, et ses pixels en plus (« at 15px 15px »). */ r?: { x: number; y: number; px?: number; py?: number; rx: number; ry: number; ci?: true; rp?: true; s: Arret[] }; co?: { a: number; x: number; y: number; px?: number; py?: number; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure; rp?: 'r' | 'x' | 'y' } }
 interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: boolean }
 /** mi : le minimum d'un « minmax(mi, …) » ; sans lui, une part (« 1fr ») garde la place de son contenu. */
 interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
@@ -52,7 +54,9 @@ export interface StyleJ {
   fg?: number; fs?: number; fb?: Mesure;
   /** « appearance: auto » : l'allure du système, pour un bouton « enfonce » (un interrupteur). */ sys?: true;
   /** « -apple-visual-effect: -apple-system-glass-material » : le verre d'Apple, qui répond au doigt (1) ou non (2). */ lg?: number;
-  /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels. */ bl?: number; tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
+  /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, en pixels, et ses autres filtres (« saturate », « brightness »…). */ bl?: number; bf?: FiltreJ[];
+  /** « filter » et « mix-blend-mode ». */ ft?: FiltreJ[]; mb?: string;
+  tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
   /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
   /** « animation » : ses étapes (la part du trajet et le style entier), sa durée, son attente, sa courbe, son nombre de fois (0 : sans fin), son sens, ce qui reste avant et après. */
   ka?: { d: number; r?: number; c?: [number, number, number, number]; n?: number; v?: string; f?: string; e: { p: number; s: StyleJ }[] };
@@ -114,6 +118,8 @@ export interface StyleJ {
   dz?: { de: number; a: number; op?: [number, number]; sc?: [number, number]; ty?: [Mesure, Mesure]; fo?: [CouleurJ, CouleurJ]; /** Le flou de ce qui est derrière (« backdrop-filter »). */ fl?: [number, number]; la?: number; ha?: number; ox: number; oy: number };
   /** « mask-image » fait d'un dégradé : il efface le fond. */
   mk?: Fond;
+  /** « background-clip: text » : le fond ne se peint que dans les lettres. */
+  bct?: true;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
   /** Sa taille et sa place, quand le CSS les donne (« 0 50% / 22px 22px ») ; sans elles, elle couvre la boîte. Le nom ne sert pas. */
@@ -384,7 +390,7 @@ const variablesConnues = new Map<string, number>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object; /** Une ligne sur deux : la deuxième, la quatrième… (`true`), ou la première, la troisième… */ paire?: boolean }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; tfc?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; eg?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; dr?: true; ev?: 1 | 2; fca?: boolean; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -884,19 +890,32 @@ function placeFond(v: string, ctx: Contexte): Pick<ImageFond, 'x' | 'y'> {
 
 /** La place et la taille écrites dans une couche de « background » (« 0 50% / 22px 22px »), sans l'image, la couleur ni la répétition. */
 function placeEtTaille(couche: string, ctx: Contexte): { place?: string; taille?: string } {
-  const sans = couche.replace(/url\(\s*(["']?).*?\1\s*\)/i, ' ').replace(/(?:-webkit-)?(?:linear|radial)-gradient\((?:[^()]|\([^()]*\))*\)/gi, ' ').replace(/\s*\/\s*/g, '/');
+  const sans = effacerDegradesCss(couche.replace(/url\(\s*(["']?).*?\1\s*\)/i, ' ')).replace(/\s*\/\s*/g, '/');
   const mots = parEspaces(sans).filter((m) => !/^(no-repeat|repeat(-[xy])?|space|round|scroll|fixed|local|border-box|padding-box|content-box)$/.test(m) && (m.includes('/') || !couleur(m, ctx.courante)));
   const [place, taille] = mots.join(' ').split('/');
   return { ...(place?.trim() ? { place: place.trim() } : {}), ...(taille?.trim() ? { taille: taille.trim() } : {}) };
 }
 
-/** « linear-gradient(…) center / 100% 1px no-repeat » : une couche de dégradé qui ne remplit pas sa boîte. */
+/** « repeat », « repeat-x », « repeat-y », « no-repeat », « repeat no-repeat » : la répétition d'une couche de fond. */
+function lireRepetitionFond(texte: string): 'r' | 'x' | 'y' | 'n' {
+  const mots = parEspaces(texte.toLowerCase()).filter((m) => /^(no-repeat|repeat(-[xy])?|space|round)$/.test(m));
+  if (mots.length === 0) return 'r';
+  if (mots.length === 1) return mots[0] === 'no-repeat' ? 'n' : mots[0] === 'repeat-x' ? 'x' : mots[0] === 'repeat-y' ? 'y' : 'r';
+  const rx = mots[0] !== 'no-repeat', ry = mots[1] !== 'no-repeat';
+  return rx && ry ? 'r' : rx ? 'x' : ry ? 'y' : 'n';
+}
+
+/** « linear-gradient(…) center / 100% 1px no-repeat » : une couche de dégradé qui ne remplit pas sa boîte ou se décale. */
 function tuile(couche: string, ctx: Contexte): Pick<Fond, 't'> {
-  if (!/no-repeat/.test(couche)) return {};
   const { place, taille } = placeEtTaille(couche, ctx);
   const { w, h } = taille ? tailleFond(taille, ctx) : {};
-  if (!w && !h) return {};
-  return { t: { ...(w ? { w } : {}), ...(h ? { h } : {}), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } };
+  const rep = lireRepetitionFond(effacerDegradesCss(couche));
+  if (rep === 'n') {
+    if (!w && !h) return {};
+    return { t: { ...(w ? { w } : {}), ...(h ? { h } : {}), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } };
+  }
+  if (!w && !h && !place) return {};
+  return { t: { ...(w ? { w } : {}), ...(h ? { h } : {}), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }), rp: rep } };
 }
 
 /** « scale(.8) », « scale(80%) ». */
@@ -965,52 +984,23 @@ function contourEnPoints(v: string, lg: (m: string) => Mesure | undefined): [Mes
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
+  const outils = { courante: ctx.courante, couleur, arrets: (p: string[]) => arrets(p, ctx), placeFond: (v: string) => placeFond(v, ctx), parVirgules, parEspaces };
   for (const couche of parVirgules(valeur)) {
-    const l = /^(?:-webkit-)?linear-gradient\((.*)\)/is.exec(couche);
-    const r = /^(?:-webkit-)?radial-gradient\((.*)\)/is.exec(couche);
+    const deg = lireDegradeCss(couche, outils);
     const url = /url\(\s*(["']?)(.*?)\1\s*\)/i.exec(couche);
     const nom = url && !/^data:/i.test(url[2]!) ? image(url[2]!) : undefined;
     if (url && nom) {
       // « transparent url(…) 0 50% / 22px 22px no-repeat » : la couleur et la répétition ne sont ni la place ni la taille.
       const { place, taille } = placeEtTaille(couche, ctx);
+      const tf = taille ? tailleFond(taille, ctx) : {};
+      const rep = lireRepetitionFond(effacerDegradesCss(couche));
       // « center/auto 100% » : la taille garde son second mot.
-      couches.push({ im: { n: nom, ...(taille ? tailleFond(taille, ctx) : {}), ...(place?.trim() ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } });
-    } else if (l) {
-      const parties = parVirgules(l[1]);
-      let angle = 180;
-      const a = /^(-?\d*\.?\d+)deg$/.exec(parties[0]);
-      if (a) { angle = parseFloat(a[1]); parties.shift(); }
-      else if (parties[0].startsWith('to ')) {
-        const sens = parties.shift()!.slice(3).trim();
-        angle = { top: 0, right: 90, bottom: 180, left: 270, 'top right': 45, 'right top': 45, 'bottom right': 135, 'right bottom': 135, 'bottom left': 225, 'left bottom': 225, 'top left': 315, 'left top': 315 }[sens] ?? 180;
-      }
-      couches.push({ l: { a: angle, s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
-    } else if (r) {
-      const parties = parVirgules(r[1]);
-      let x = 50, y = 50, rx = 70.7, ry = 70.7, enPlus: { px?: number; py?: number } = {};
-      const cercle = /^circle\b/.test(parties[0]!.trim());
-      if (!couleur(parEspaces(parties[0])[0], ctx.courante)) {
-        const forme = parties.shift()!;
-        const [taille, centre] = forme.split(/\s+at\s+/);
-        if (centre !== undefined) {
-          const lu = placeFond(centre, ctx);
-          x = lu.x.c ?? 0;
-          y = lu.y.c ?? 0;
-          enPlus = { ...(lu.x.p ? { px: lu.x.p } : {}), ...(lu.y.p ? { py: lu.y.p } : {}) };
-        }
-        const d = parEspaces(taille === undefined || /^at\b/.test(forme) ? '' : taille).filter((m) => m.endsWith('%'));
-        if (d.length >= 1) { rx = parseFloat(d[0]); ry = parseFloat(d[1] ?? d[0]); }
-        else {
-          // « farthest-corner » : la distance au coin le plus éloigné, en proportion des côtés.
-          const fx = Math.max(x, 100 - x), fy = Math.max(y, 100 - y);
-          rx = fx * Math.SQRT2;
-          ry = fy * Math.SQRT2;
-        }
-      }
-      couches.push({ r: { x, y, ...enPlus, rx, ry, ...(cercle ? { ci: true as const } : {}), s: arrets(parties, ctx) }, ...tuile(couche, ctx) });
+      couches.push({ im: { n: nom, ...tf, ...(place?.trim() ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }), ...(rep !== 'n' && tf.s !== 'cover' ? { rp: rep } : {}) } });
+    } else if (deg) {
+      couches.push({ ...deg, ...tuile(couche, ctx) });
     }
     // « #07080A url(…) cover » : la couleur de la dernière couche se peint sous son image. Une image transparente, lente ou illisible la laisse voir.
-    const c = parEspaces(couche.replace(/(?:url|[a-z-]*gradient)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')).map((m) => couleur(m, ctx.courante)).find(Boolean);
+    const c = parEspaces(effacerDegradesCss(couche).replace(/url\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')).map((m) => couleur(m, ctx.courante)).find(Boolean);
     if (c && c[3] > 0) couches.push({ c });
   }
   return couches.reverse();
@@ -1078,7 +1068,7 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|container.*|animation.*|-webkit-appearance|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|background-origin|-webkit-overflow-scrolling|list-style.*|mask-repeat|-webkit-mask-repeat|quotes|print-color-adjust|-webkit-print-color-adjust|box-decoration-break)$/;
 /** « grid-column: 2 / -1 », « grid-row: span 2 » : la place d'un élément dans sa grille. */
 function placerDansLaGrille(s: StyleJ, p: 'grid-column' | 'grid-row' | string, v: string): void {
   const [a, b] = v.split('/').map((x) => x.trim());
@@ -1106,7 +1096,7 @@ const CURSEURS = new Set(['pointer', 'text', 'not-allowed', 'no-drop', 'grab', '
 /** Une propriété où « Menu » ou « Canvas » nomme une couleur du système, et non une place de grille, une police ou un texte. */
 const PORTE_UNE_COULEUR = /color|^background|^border|^outline|shadow|^fill$|^stroke$|^text-decoration$|^column-rule/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
+const LUES = /^(counter-(reset|increment)|direction|unicode-bidi|writing-mode|column-(count|width)|columns|resize|outline(-width|-offset|-style|-color)?|(page-)?break-(before|after|inside)|display|vertical-align|table-layout|border-(collapse|spacing)|inset-(inline|block)(-(start|end))?|(min-|max-)?(inline|block)-size|rotate|anchor-name|position-anchor|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row|area)|appearance|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position|-repeat|-clip)?|-webkit-background-clip|-webkit-text-fill-color|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|overscroll-behavior(-y)?|scroll-snap-(type|align)|text-overflow|aspect-ratio|object-(fit|position)|cursor|caret-color|scrollbar-width|(-webkit-)?user-select|(-webkit-)?line-clamp|transform|transform-origin|scale|filter|mix-blend-mode|(-webkit-)?backdrop-filter|-apple-visual-effect|translate|transition(-duration|-delay|-property|-timing-function)?|(-webkit-)?mask(-image|-size|-position)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color|forced-color-adjust)$/;
 
 /** « anchor(top) », « anchor(--bouton left, 10px) » : un bord de l'élément nommé, et la part de cet élément où il se trouve. */
 const ANCRE = /anchor\(\s*(?:(--[\w-]+)\s+)?(top|right|bottom|left|center|start|end)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/i;
@@ -1319,7 +1309,7 @@ export class CssExact {
   get aDuSombre(): boolean {
     const theme = (c: Compose): boolean => c.theme !== undefined || c.non.some(theme) || (c.ou?.some(theme) ?? false);
     // La base du navigateur a les siennes (un champ sombre s'écrit en blanc) : seules, elles ne donnent pas de mode sombre à une page.
-    return this.regles.some((r) => r.specificite >= 0 && (r.condition.sombre !== undefined || r.selecteur.parties.some(theme)));
+    return this.regles.some((r) => r.specificite >= 0 && (r.condition.sombre !== undefined || r.selecteur.parties.some(theme) || r.declarations.some(([, v]) => /light-dark\(/i.test(v))));
   }
 
   /** Vrai si l'un de ces styles efface sa boîte (« display: contents »). */
@@ -1377,8 +1367,12 @@ export class CssExact {
 
   /** « html { container-type: scroll-state } » : la page dit à ses éléments dans quel sens elle vient de défiler. */
   pageConteneur = false;
-  /** Vrai si un style rencontré floute ce qui est derrière lui. */
-  get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":')); }
+  /** Vrai si un style rencontré filtre ou floute ce qui est derrière lui. */
+  get floute(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":') || json.includes('"bf":')); }
+  /** Vrai si un texte découpe le fond de sa boîte (« background-clip: text »). */
+  get aDuTexteDecoupe(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bct":true')); }
+  /** Vrai si un style rencontré emploie un rayon de flou en direct (« backdrop-filter: blur(…) » ou « filter: blur(…) »). */
+  get aDuFlou(): boolean { return [...this.styles.keys()].some((json) => json.includes('"bl":') || /"ft":\[[^\]]*"b":/.test(json)); }
   /** Vrai si une règle suit le sens du défilement de la page. */
   /** Une règle donne l'allure du système à un élément (« appearance: auto »). */
   get allureDuSysteme(): boolean { return this.regles.some((r) => r.declarations.some(([p, v]) => p === 'appearance' && v === 'auto')); }
@@ -3544,7 +3538,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'forced-color-adjust': ['fca'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], '-webkit-text-fill-color': ['tfc'], font: ['g', 'it', 'f', 'li', 'lp'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw', 'eg'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'], 'forced-color-adjust': ['fca'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -3581,6 +3575,7 @@ export class CssExact {
       if (v === 'inherit') { heriter(p); continue; }
       switch (p) {
         case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; else if (!/^(initial|unset|revert)$/.test(v) && this.declareesParLeProjet.has(`color: ${v}`)) this.noter(`color: ${v}`, 'cette couleur n\'est pas lue'); break; }
+        case '-webkit-text-fill-color': { if (/^(currentcolor|initial|unset|revert)$/i.test(v)) delete h.tfc; else { const c = couleur(v, h.c); if (c) h.tfc = c; } break; }
         case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
         case 'forced-color-adjust': if (v === 'none') h.fca = true; else delete h.fca; break;
         case 'font-weight': graisse(v); break;
@@ -3665,6 +3660,8 @@ export class CssExact {
     const tourne = (v: string) => { const a = angleCss(v.trim()); if (a !== undefined) s.ro2 = arrondir(a); return a !== undefined; };
     let tailles: string[] | undefined, places: string[] | undefined;
     let cellule = false, placeEnHauteur = '';
+    let repetitions: ('r' | 'x' | 'y' | 'n')[] | undefined;
+    let tailleExplicite = false, placeExplicite = false, repExplicite = false;
     let taillesMasque: string | undefined, placeMasque: string | undefined;
     // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
     let rangIcone: number | undefined;
@@ -3676,8 +3673,10 @@ export class CssExact {
     for (const [p, v] of decl) {
       propriete = p; valeur = v;
       switch (p) {
-        case 'background-size': tailles = parVirgules(v); break;
-        case 'background-position': places = parVirgules(v); break;
+        case 'background-size': tailles = parVirgules(v); tailleExplicite = true; break;
+        case 'background-position': places = parVirgules(v); placeExplicite = true; break;
+        case 'background-repeat': repetitions = parVirgules(v).map(lireRepetitionFond); repExplicite = true; break;
+        case 'background-clip': case '-webkit-background-clip': if (/\btext\b/i.test(v)) s.bct = true; else delete s.bct; break;
         case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) { trait = c; teinterLeTrait(); } break; }
         case 'stop-color': { const c = couleur(v, h.c); if (c) s.fl = c; break; }
         case 'fill': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.fl = c; break; }
@@ -3846,11 +3845,15 @@ export class CssExact {
         case 'flex-shrink': s.fs = Number(v); break;
         case 'flex-basis': if (v === 'auto') delete s.fb; else { const b = lg(v); if (b) s.fb = b; } break;
         case 'background': {
-          // Le raccourci donne aussi la taille et la place de chaque couche : une règle plus loin qui ne change que
+          // Le raccourci donne aussi la taille, la place et la répétition de chaque couche : une règle plus loin qui ne change que
           // l'image (« background-image ») les garde, comme dans un navigateur.
-          const lues = parVirgules(v).map((c) => placeEtTaille(c, ctx));
+          const morceaux = parVirgules(v);
+          const lues = morceaux.map((c) => placeEtTaille(c, ctx));
           tailles = lues.map((l) => l.taille ?? 'auto');
           places = lues.map((l) => l.place ?? '0% 0%');
+          repetitions = morceaux.map((c) => lireRepetitionFond(effacerDegradesCss(c)));
+          tailleExplicite = false; placeExplicite = false; repExplicite = false;
+          if (/\btext\b/i.test(effacerDegradesCss(v))) s.bct = true; else delete s.bct;
           const f = lireFond(v, ctx, photo); if (f) s.fo = f;
           const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; }
           break;
@@ -3955,11 +3958,27 @@ export class CssExact {
           }
           break;
         }
+        case 'filter': {
+          const { etapes, inconnues } = lireFiltresCss(v, ctx.taille, (c) => couleur(c, ctx.courante), ctx.courante, true);
+          for (const inc of inconnues) dire(`filter: ${inc}`, `« ${inc} » n'est pas repris dans « filter »`);
+          if (etapes.length) s.ft = etapes; else delete s.ft;
+          break;
+        }
+        case 'mix-blend-mode': {
+          const mode = lireModeFusionCss(v);
+          if (mode === null) delete s.mb;
+          else if (mode) s.mb = mode;
+          else dire(`mix-blend-mode: ${v}`, 'mode de fusion inconnu');
+          break;
+        }
         case 'backdrop-filter': case '-webkit-backdrop-filter': {
-          const rayon = parseFloat(/blur\(\s*([\d.]+)/i.exec(v)?.[1] ?? '0');
-          if (!rayon) delete s.bl;
-          else if (this.courant.os === 'windows' && !this.voiles) this.noter('backdrop-filter', 'Windows ne floute pas ce qui est derrière un élément : sa couleur reste seule');
-          else s.bl = rayon;
+          const { etapes, inconnues } = lireFiltresCss(v, ctx.taille, (c) => couleur(c, ctx.courante), ctx.courante, false);
+          for (const inc of inconnues) dire(`${p}: ${inc}`, `« ${inc} » n'est pas repris dans « ${p} »`);
+          const flous = etapes.filter((e) => e.b !== undefined).map((e) => e.b!);
+          const autres = etapes.filter((e) => e.b === undefined);
+          const rayon = flous.length === 0 ? 0 : flous.length === 1 ? flous[0]! : Math.round(Math.hypot(...flous) * 10000) / 10000;
+          if (rayon > 0) s.bl = rayon; else delete s.bl;
+          if (autres.length) s.bf = autres; else delete s.bf;
           break;
         }
         // « appearance: auto » : l'allure du système. Un bouton « enfonce » devient son interrupteur ; le reste garde son dessin.
@@ -3986,7 +4005,7 @@ export class CssExact {
             placeMasque = place || undefined; taillesMasque = taille || undefined;
           }
           // « mask-image: radial-gradient(…) » : le fond s'efface là où le dégradé est transparent.
-          else if (/^(?:-webkit-)?(?:radial|linear)-gradient\(/i.test(v.trim())) { const m = lireFond(v, ctx)?.find((f) => f.r || f.l); if (m) s.mk = m; }
+          else if (/^(?:-webkit-)?(?:repeating-)?(?:radial|linear|conic)-gradient\(/i.test(v.trim())) { const m = lireFond(v, ctx)?.find((f) => f.r || f.l || f.co); if (m) s.mk = m; }
           else if (v.trim() === 'none') { delete s.ic; delete s.mk; }
           break;
         }
@@ -3997,26 +4016,47 @@ export class CssExact {
       this.contours = true;
     }
     if (transitions) s.pas = transitions.resultat(COURBES);
-    // « background-size » et « background-position » : une valeur par couche, la première pour celle du dessus.
+    // « background-size », « background-position » et « background-repeat » : une valeur par couche, la première pour celle du dessus.
     const couches = [...(s.fo ?? [])].reverse().filter((f) => !f.c);
     couches.forEach((f, i) => {
-      if (!f.im) return;
-      const taille = tailles?.[i % tailles.length], place = places?.[i % places.length];
-      if (taille) { delete f.im.s; delete f.im.w; delete f.im.h; Object.assign(f.im, tailleFond(taille, ctx)); }
-      if (place) Object.assign(f.im, placeFond(place, ctx));
+      const taille = tailles?.[i % tailles.length], place = places?.[i % places.length], rep = repetitions?.[i % repetitions.length];
+      if (f.im) {
+        if (taille) { delete f.im.s; delete f.im.w; delete f.im.h; Object.assign(f.im, tailleFond(taille, ctx)); }
+        if (place) Object.assign(f.im, placeFond(place, ctx));
+        const rFinale = rep ?? f.im.rp ?? 'r';
+        if (rFinale === 'n' || f.im.s === 'cover') delete f.im.rp;
+        else f.im.rp = rFinale;
+      } else if ((f.l || f.r || f.co) && (tailleExplicite || placeExplicite || repExplicite)) {
+        const rFinale = rep ?? f.t?.rp ?? 'r';
+        const t = f.t ?? { x: { c: 0 }, y: { c: 0 } };
+        if (tailleExplicite && taille) {
+          delete t.w; delete t.h;
+          if (taille !== 'auto') {
+            const tf = tailleFond(taille, ctx);
+            if (tf.s === 'cover' || tf.s === 'contain') { t.w = { c: 100 }; t.h = { c: 100 }; }
+            else Object.assign(t, tf);
+          }
+        }
+        if (placeExplicite && place) Object.assign(t, placeFond(place, ctx));
+        if (rFinale === 'n') delete t.rp; else t.rp = rFinale;
+        const auRepos = !t.w && !t.h && (t.x.p ?? 0) === 0 && (t.x.c ?? 0) === 0 && (t.y.p ?? 0) === 0 && (t.y.c ?? 0) === 0;
+        if (auRepos && !placeExplicite) delete f.t;
+        else f.t = t;
+      }
     });
     // L'icône d'un masque : à sa taille, à sa place ; sans taille donnée, elle remplit la boîte.
     const placeDuMasque = s.ic !== undefined && s.fi === undefined && taillesMasque && !/^(auto|contain|cover|100%( 100%)?)$/.test(taillesMasque)
       ? { n: '', ...tailleFond(taillesMasque, ctx), ...placeFond(placeMasque ?? '0% 0%', ctx) } : undefined;
-    // L'image de fond SVG : sa taille et sa place, si le CSS en donne. Sans taille, elle tient entière dans la boîte (« contain »).
+    // L'image de fond SVG : sa taille, sa place et sa répétition, si le CSS en donne. Sans taille, elle tient entière dans la boîte (« contain »).
     delete s.fip;
     if (placeDuMasque) s.fip = placeDuMasque;
     if (s.fi !== undefined && rangIcone !== undefined) {
-      const taille = tailles?.[rangIcone % tailles.length], place = places?.[rangIcone % places.length];
-      const donnee = (taille !== undefined && taille !== 'auto') || (place !== undefined && place !== '0% 0%');
+      const taille = tailles?.[rangIcone % tailles.length], place = places?.[rangIcone % places.length], rep = repetitions?.[rangIcone % repetitions.length];
+      const donnee = (taille !== undefined && taille !== 'auto') || (place !== undefined && place !== '0% 0%') || (repExplicite && rep !== undefined && rep !== 'n');
       if (donnee) {
         const t = taille && taille !== 'auto' ? tailleFond(taille, ctx) : {};
-        s.fip = { n: '', ...(t.s || t.w || t.h ? t : { s: 'contain' as const }), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) };
+        const rFinale = rep ?? 'r';
+        s.fip = { n: '', ...(t.s || t.w || t.h ? t : { s: 'contain' as const }), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }), ...(rFinale !== 'n' && t.s !== 'cover' ? { rp: rFinale } : {}) };
       }
     }
     // Une cellule : sa place dans la hauteur de sa rangée ; sa largeur vient de sa colonne, une limite ne la rétrécit pas.
@@ -4065,7 +4105,7 @@ export class CssExact {
     if (s.xs && (!Object.keys(s.xs).length || !(s.fx || s.ab) || !s.xa)) delete s.xs;
     if (!s.xc && !s.xs) delete s.xa;
     // Le texte : tout est écrit sur chaque élément, l'héritage est déjà fait.
-    s.t = h.t; s.g = h.g; s.c = h.c;
+    s.t = h.t; s.g = h.g; s.c = h.tfc ?? h.c;
     if (h.f) s.f = h.f;
     if (h.li !== undefined) s.li = h.li;
     if (h.lp !== undefined) s.lp = h.lp;

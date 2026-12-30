@@ -1,4 +1,5 @@
 /** « dessinee pour » sur Windows : les fonds, les bords, les ombres, les dessins et les textes (Humalis/PeindreDessin.cs). */
+import { EFFETS_DESSIN_CS } from './effets-dessin.js';
 export const PEINDRE_DESSIN_CS = String.raw`// Produit par Humalis : ce que le CSS d'une page « dessinee pour » peint, avec WPF.
 using System;
 using System.Collections.Generic;
@@ -143,13 +144,9 @@ public static class PeintreDessin
         }
     }
 
-    public static void Peindre(DrawingContext dc, StyleDessine s, Rect r, double pixels, bool ombres)
+    internal static void PeindreFonds(DrawingContext dc, StyleDessine s, Rect r, ContexteDessin x, Geometry forme)
     {
-        if (r.Width <= 0 || r.Height <= 0) return;
-        var x = Dessin.Contexte;
         var z = x.Z;
-        if (ombres) Ombres(dc, s, r, z);
-        var forme = Forme(r, s.Coins, z);
         if (s.Masque is { } m && m < IconesDessinees.Masques.Length)
         {
             var teinteMasque = EnContraste(s) ? SystemColors.WindowTextColor : (s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre);
@@ -164,10 +161,23 @@ public static class PeintreDessin
         if (s.IconeFond is { } fi && fi < IconesDessinees.Masques.Length)
         {
             var icone = IconesDessinees.Masques[fi];
+            var cadre = s.PlaceIcone is { } place ? Cadre(place, new Size(icone.Largeur, icone.Hauteur), r, x) : r;
             dc.PushClip(forme);
-            icone.Peindre(dc, s.PlaceIcone is { } place ? Cadre(place, new Size(icone.Largeur, icone.Hauteur), r, x) : r, EnContraste(s) ? Pinceau(SystemColors.WindowTextColor) : s.Pinceau);
+            var trait = EnContraste(s) ? Pinceau(SystemColors.WindowTextColor) : s.Pinceau;
+            if (s.PlaceIcone?.Repete is { } rp) DegradesEtendusDessin.PeindreTuiles(dc, r, cadre, rp, tuile => icone.Peindre(dc, tuile, trait));
+            else icone.Peindre(dc, cadre, trait);
             dc.Pop();
         }
+    }
+
+    public static void Peindre(DrawingContext dc, StyleDessine s, Rect r, double pixels, bool ombres)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+        var x = Dessin.Contexte;
+        var z = x.Z;
+        if (ombres) Ombres(dc, s, r, z);
+        var forme = Forme(r, s.Coins, z);
+        if (!s.DecoupeTexte) PeindreFonds(dc, s, r, x, forme);
         OmbresDedans(dc, s, r, z);
         Bords(dc, s, r, z, pixels, forme);
     }
@@ -191,27 +201,30 @@ public static class PeintreDessin
         foreach (var f in s.Fonds)
         {
             if (f.C is { } c) { if (c.A > 0) dc.DrawGeometry(Pinceau(c), null, forme); }
-            else if (f.Lineaire is not null || f.Radial is not null)
+            else if (f.Lineaire is not null || f.Radial is not null || f.Conique is not null)
             {
                 var place = f.Tuile?.Cadre(r, x) ?? r;
-                if (place.Width <= 0 || place.Height <= 0 || Degrade(f, place, x.Z) is not { } pinceau) continue;
-                if (f.Tuile is null) { dc.DrawGeometry(pinceau, null, forme); continue; }
+                if (place.Width <= 0 || place.Height <= 0) continue;
+                if (f.Tuile is null) { if (Degrade(f, place, x.Z) is { } pinceau) dc.DrawGeometry(pinceau, null, forme); continue; }
                 dc.PushClip(forme);
-                dc.DrawRectangle(pinceau, null, place);
+                DegradesEtendusDessin.PeindreTuiles(dc, r, place, f.Tuile.Repete, c => { if (Degrade(f, c, x.Z) is { } p) dc.DrawRectangle(p, null, c); });
                 dc.Pop();
             }
             else if (f.Image is { } i && Photo(i.N) is { } photo)
             {
+                var cadreImg = Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x);
                 dc.PushClip(forme);
-                dc.DrawImage(photo, Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x));
+                if (i.Repete is { } rp) DegradesEtendusDessin.PeindreTuiles(dc, r, cadreImg, rp, tuile => dc.DrawImage(photo, tuile));
+                else dc.DrawImage(photo, cadreImg);
                 dc.Pop();
             }
         }
     }
 
     /// <summary>Un dégradé dans ce rectangle, comme CSS le décrit : son angle, ou son centre et ses rayons.</summary>
-    private static Brush? Degrade(FondDessin f, Rect r, double z)
+    internal static Brush? Degrade(FondDessin f, Rect r, double z)
     {
+        if (DegradesEtendusDessin.Pinceau(f, r, z) is { } etendu) return etendu;
         if (f.Lineaire is { } l)
         {
             var a = f.Angle * Math.PI / 180;
@@ -659,11 +672,11 @@ public sealed class TexteDessine : FrameworkElement
 
     private Brush EncreEffective => PeintreDessin.EnContraste(allure) ? PeintreDessin.PinceauTexteContraste(allure, this) : allure.Pinceau;
 
-    private FormattedText Mettre(string t)
+    private FormattedText Mettre(string t, Brush? pinceau = null)
     {
         // Une phrase écrite de droite à gauche garde ses signes et ses nombres à leur place.
         if (allure.DeDroite) t = '\u202B' + t + '\u202C';
-        var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), EncreEffective, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), pinceau ?? EncreEffective, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         if (allure.Trait == "u") f.SetTextDecorations(TextDecorations.Underline);
         else if (allure.Trait == "b") f.SetTextDecorations(TextDecorations.Strikethrough);
         return f;
@@ -782,27 +795,53 @@ public sealed class TexteDessine : FrameworkElement
         }
     }
 
+    private BoiteDessinee? suivie;
+    /// <summary>Le dégradé d'un texte découpé couvre toute sa boîte, pas ses lettres seules ; il la suit quand elle change de taille.</summary>
+    private Rect CadreDuFond()
+    {
+        if (VisualTreeHelper.GetParent(this) is not BoiteDessinee boite) return new Rect(0, 0, ActualWidth, ActualHeight);
+        if (!ReferenceEquals(suivie, boite)) { suivie = boite; boite.SizeChanged += (_, _) => InvalidateVisual(); }
+        if (boite.ActualWidth <= 0 || boite.ActualHeight <= 0) return new Rect(0, 0, ActualWidth, ActualHeight);
+        var ici = TranslatePoint(new Point(), boite);
+        return new Rect(-ici.X, -ici.Y, boite.ActualWidth, boite.ActualHeight);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         if (allure.Taille <= 0) return;
         var haut = HauteurDeLigne(allure, Z);
-        var y = 0.0;
-        var rang = 0;
         var large = allure.Debout ? ActualHeight : ActualWidth;
+        var lignes = Couper(large);
+        double Depart(string ligne) => allure.Ta switch { "c" => (large - Largeur(ligne)) / 2, "e" => large - Largeur(ligne), _ => 0 };
         // La première ligne est à droite, et se lit de haut en bas.
         if (allure.Debout) dc.PushTransform(new MatrixTransform(0, 1, -1, 0, ActualWidth, 0));
-        foreach (var ligne in Couper(large))
+        if (choix is { } c)
         {
-            var x = allure.Ta switch { "c" => (large - Largeur(ligne)) / 2, "e" => large - Largeur(ligne), _ => 0 };
-            if (choix is { } c && ligne.Length > 0)
+            var ySel = 0.0;
+            for (var r = 0; r < lignes.Count; r++, ySel += haut)
             {
-                var (de, a) = Portion(c, rang, ligne.Length);
-                if (a > de) dc.DrawRectangle(SystemColors.HighlightBrush, null, new Rect(x + Largeur(ligne[..de]), y, Largeur(ligne[..a]) - Largeur(ligne[..de]), haut));
+                var ligne = lignes[r];
+                if (ligne.Length == 0) continue;
+                var x = Depart(ligne);
+                var (de, a) = Portion(c, r, ligne.Length);
+                if (a > de) dc.DrawRectangle(SystemColors.HighlightBrush, null, new Rect(x + Largeur(ligne[..de]), ySel, Largeur(ligne[..a]) - Largeur(ligne[..de]), haut));
             }
-            rang++;
-            if (ligne.Length > 0) Ecrire(dc, ligne, x, y + LigneDeBase);
-            y += haut;
         }
+        void TracerTout(DrawingContext cible, Brush pinceau)
+        {
+            var y = 0.0;
+            foreach (var ligne in lignes)
+            {
+                if (ligne.Length > 0) Ecrire(cible, ligne, Depart(ligne), y + LigneDeBase, pinceau);
+                y += haut;
+            }
+        }
+        if (allure.DecoupeTexte && !PeintreDessin.EnContraste(allure) && (allure.Fonds.Length > 0 || allure.IconeFond is not null || allure.Masque is not null))
+        {
+            DegradesEtendusDessin.PeindreTexteDecoupe(dc, allure, CadreDuFond(), mdc => TracerTout(mdc, Brushes.White));
+            if (allure.Encre.A > 0) TracerTout(dc, allure.Pinceau);
+        }
+        else TracerTout(dc, EncreEffective);
         if (allure.Debout) dc.Pop();
     }
 
@@ -819,14 +858,15 @@ public sealed class TexteDessine : FrameworkElement
         }
     }
 
-    private void Ecrire(DrawingContext dc, string ligne, double x, double pied)
+    private void Ecrire(DrawingContext dc, string ligne, double x, double pied, Brush? pinceauForce = null)
     {
+        var pinceau = pinceauForce ?? EncreEffective;
         if (LettreALettre(ligne) is { } lettres)
         {
             var (police, rangs, avances) = lettres;
             var t = allure.Taille * Z;
             var ppp = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var pinceau = EncreEffective;
+
             dc.DrawGlyphRun(pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
             var fin = x + avances.Sum();
             if (allure.Trait == "u")
@@ -839,7 +879,7 @@ public sealed class TexteDessine : FrameworkElement
             else if (allure.Trait == "b") dc.DrawRectangle(pinceau, null, new Rect(x, pied - Math.Abs(police.StrikethroughPosition) * t, Math.Max(0, fin - x), Math.Max(police.StrikethroughThickness * t, 1 / ppp)));
             return;
         }
-        var f = Mettre(ligne);
+        var f = Mettre(ligne, pinceau);
         dc.DrawText(f, new Point(x, pied - f.Baseline));
     }
 
@@ -936,4 +976,4 @@ public sealed class TexteDessine : FrameworkElement
         protected override string GetClassNameCore() => "TextBlock";
     }
 }
-`;
+${EFFETS_DESSIN_CS}`;

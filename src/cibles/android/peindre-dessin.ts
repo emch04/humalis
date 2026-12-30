@@ -1,6 +1,7 @@
 /** « dessinee pour » sur Android : les styles, les fonds, les bords, les ombres et les dessins (PeindreDessin.kt), peints par Compose. */
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { chaineKotlin } from './noms.js';
+import { EFFETS_DESSIN_KT } from './effets-dessin.js';
 
 /** Lit un fichier SVG complet en un dessin vectoriel du projet grâce au lecteur commun (src/icones-svg.ts). */
 export function lireSvgComplet(nom: string, svg: string): IconeDessinee | undefined {
@@ -66,6 +67,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
@@ -88,6 +91,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +117,7 @@ import kotlin.math.sqrt
 
 // ─── L'allure d'un style ───
 
-class ImageFondDessin(val n: String, val s: String?, val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessin, val y: MesureDessin) {
+class ImageFondDessin(val n: String, val s: String?, val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessin, val y: MesureDessin, val repete: String? = null) {
     /** La place d'une image de fond, comme « background-size » et « background-position » la décrivent. */
     fun cadre(image: Size, r: Rect, x: ContexteDessin): Rect {
         if (image.width <= 0 || image.height <= 0) return Rect.Zero
@@ -136,7 +140,7 @@ class ImageFondDessin(val n: String, val s: String?, val w: MesureDessin?, val h
 /** Un arrêt d'un dégradé : une part de sa longueur, et des pixels. */
 class ArretDessin(val c: Color, val p: Double, val q: Double)
 /** La taille et la place d'une couche de dégradé qui ne remplit pas sa boîte. */
-class TuileDessin(val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessin, val y: MesureDessin) {
+class TuileDessin(val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessin, val y: MesureDessin, val repete: String? = null) {
     fun cadre(r: Rect, c: ContexteDessin): Rect {
         val l = max(0.0, w?.en(r.width.toDouble(), c) ?: r.width.toDouble())
         val ha = max(0.0, h?.en(r.height.toDouble(), c) ?: r.height.toDouble())
@@ -145,8 +149,8 @@ class TuileDessin(val w: MesureDessin?, val h: MesureDessin?, val x: MesureDessi
         return Rect(gauche.toFloat(), haut.toFloat(), (gauche + l).toFloat(), (haut + ha).toFloat())
     }
 }
-/** Une couche de fond : une couleur, un dégradé (linéaire, radial, en cercle) ou une image. */
-class FondDessin(val c: Color?, val angle: Double = 0.0, val lineaire: List<ArretDessin>? = null, val radial: DoubleArray? = null, val arretsRadial: List<ArretDessin>? = null, val image: ImageFondDessin? = null, val cercle: Boolean = false, val tuile: TuileDessin? = null)
+/** Une couche de fond : une couleur, un dégradé (linéaire, radial, conique, répété) ou une image. */
+class FondDessin(val c: Color?, val angle: Double = 0.0, val lineaire: List<ArretDessin>? = null, val radial: DoubleArray? = null, val arretsRadial: List<ArretDessin>? = null, val image: ImageFondDessin? = null, val cercle: Boolean = false, val tuile: TuileDessin? = null, val repete: Boolean = false, val conique: DoubleArray? = null, val arretsConique: List<ArretDessin>? = null)
 class OmbreDessin(val x: Double, val y: Double, val flou: Double, val etendue: Double, val c: Color, val dedans: Boolean)
 
 class TrajetDessin(val de: Double, val a: Double, val echelle: DoubleArray?, val opacite: DoubleArray?, val descente: List<MesureDessin>?, val fond: List<Color>?, val la: Double?, val ha: Double?, val ox: Double, val oy: Double) {
@@ -209,13 +213,16 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val opacite = j.nombre("op"); val plan = j.nombre("z"); val rotation = j.nombre("ro2") ?: 0.0
     /** « animation » : ses étapes, des styles entiers. */
     val animation: AnimationDessin? by lazy { j.optJSONObject("ka")?.let(::AnimationDessin) }
-    /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière. */
+    /** « backdrop-filter: blur(…) » : le rayon du flou de ce qui est derrière, et ses filtres de couleur. */
     val flou = j.nombre("bl")
+    internal val filtresArriere: List<FiltreDessin>? = j.optJSONArray("bf")?.let(FiltresEtFusionDessin::lire)
+    internal val filtres: List<FiltreDessin>? = j.optJSONArray("ft")?.let(FiltresEtFusionDessin::lire)
+    val fusion = j.mot("mb")
     /** « appearance: auto » : un bouton « enfonce » devient l'interrupteur du système. */
     val systeme = j.vrai("sys")
     /** Le même style quand rien ne peut être flouté : un fond presque opaque garde le texte lisible. */
     val sansFlou: StyleDessine by lazy {
-        val f = j.optJSONArray("fo") ?: return@lazy this
+        val f = j.optJSONArray("fo") ?: return@lazy avec("bl" to null)
         avec("bl" to null, "fo" to JSONArray(f.toString()).also { l -> for (c in l.objets()) c.optJSONArray("c")?.let { k -> if (k.optDouble(3, 1.0) > 0.3) k.put(3, max(0.95, k.optDouble(3, 1.0))) } })
     }
     /** « scale(…) », et son point fixe en pour cent. */
@@ -223,9 +230,9 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }
     /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
     val transition: TransitionDessin? = j.optJSONObject("tn")?.let { t -> TransitionDessin(t.optDouble("d"), t.optDouble("r", 0.0), t.optJSONArray("c")?.let { c -> FloatArray(4) { i -> c.optDouble(i).toFloat() } } ?: floatArrayOf(0.25f, 0.1f, 0.25f, 1f)) }
-    val cache = j.vrai("cach"); val traverse = j.vrai("pe")
+    val cache = j.vrai("cach"); val traverse = j.vrai("pe"); val decoupeTexte = j.vrai("bct")
     /** Il peint quelque chose : un fond, un trait, une ombre, une icône. */
-    val seVoit get() = fonds.isNotEmpty() || ombres.isNotEmpty() || masque != null || iconeFond != null || bords.any { it > 0 }
+    val seVoit get() = (!decoupeTexte && (fonds.isNotEmpty() || masque != null || iconeFond != null)) || ombres.isNotEmpty() || bords.any { it > 0 }
     val ajustement = j.mot("of"); val trait = j.mot("td")
     val curseurDeSaisie = couleurDessin(j.opt("cr"))
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
@@ -286,13 +293,17 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
         val absent = lire("{\"d\":\"none\"}")
 
         private fun arrets(l: JSONArray?): List<ArretDessin> = l?.objets()?.map { ArretDessin(couleurDessin(it.opt("c")) ?: Color.Transparent, it.nombre("p") ?: 0.0, it.nombre("q") ?: 0.0) } ?: emptyList()
-        private fun image(i: JSONObject) = ImageFondDessin(i.mot("n") ?: "", i.mot("s"), MesureDessin.lire(i.opt("w")), MesureDessin.lire(i.opt("h")), i.mesure("x"), i.mesure("y"))
+        private fun image(i: JSONObject) = ImageFondDessin(i.mot("n") ?: "", i.mot("s"), MesureDessin.lire(i.opt("w")), MesureDessin.lire(i.opt("h")), i.mesure("x"), i.mesure("y"), i.mot("rp"))
         private fun fond(f: JSONObject): FondDessin {
             val l = f.optJSONObject("l")
             val r = f.optJSONObject("r")
+            val co = f.optJSONObject("co")
             return FondDessin(
                 couleurDessin(f.opt("c")), l?.nombre("a") ?: 0.0, l?.let { arrets(it.optJSONArray("s")) }, r?.let { doubleArrayOf(it.optDouble("x"), it.optDouble("y"), it.optDouble("rx"), it.optDouble("ry"), it.optDouble("px", 0.0), it.optDouble("py", 0.0)) }, r?.let { arrets(it.optJSONArray("s")) },
-                f.optJSONObject("im")?.let(::image), r?.vrai("ci") == true, f.optJSONObject("t")?.let { TuileDessin(MesureDessin.lire(it.opt("w")), MesureDessin.lire(it.opt("h")), it.mesure("x"), it.mesure("y")) },
+                f.optJSONObject("im")?.let(::image), r?.vrai("ci") == true, f.optJSONObject("t")?.let { TuileDessin(MesureDessin.lire(it.opt("w")), MesureDessin.lire(it.opt("h")), it.mesure("x"), it.mesure("y"), it.mot("rp")) },
+                l?.vrai("rp") == true || r?.vrai("rp") == true,
+                co?.let { doubleArrayOf(it.optDouble("a"), it.optDouble("x"), it.optDouble("y"), it.optDouble("px", 0.0), it.optDouble("py", 0.0)) },
+                co?.let { arrets(it.optJSONArray("s")) },
             )
         }
     }
@@ -357,10 +368,7 @@ object PeintreDessin {
         }
     }
 
-    fun DrawScope.peindre(s: StyleDessine, r: Rect, x: ContexteDessin, photos: Map<String, android.graphics.Bitmap?>) {
-        if (r.width <= 0 || r.height <= 0) return
-        ombres(s, r, x.z)
-        val forme = chemin(forme(r, s.coins, x.z))
+    fun DrawScope.peindreFonds(s: StyleDessine, r: Rect, x: ContexteDessin, forme: Path, photos: Map<String, android.graphics.Bitmap?>) {
         val masque = s.masque?.let { IconesDessinees.masques.getOrNull(it) }
         if (masque != null) masque.peindre(this, s.placeIcone?.takeIf { s.iconeFond == null }?.cadre(Size(masque.largeur, masque.hauteur), r, x) ?: r, s.fonds.firstOrNull { it.c != null }?.c ?: s.encre)
         else {
@@ -374,8 +382,20 @@ object PeintreDessin {
         }
         // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
         s.iconeFond?.let { IconesDessinees.masques.getOrNull(it) }?.let { icone ->
-            clipPath(forme) { icone.peindre(this, s.placeIcone?.cadre(Size(icone.largeur, icone.hauteur), r, x) ?: r, s.encre) }
+            val cadre = s.placeIcone?.cadre(Size(icone.largeur, icone.hauteur), r, x) ?: r
+            clipPath(forme) {
+                val rp = s.placeIcone?.repete
+                if (rp == null) icone.peindre(this, cadre, s.encre)
+                else with(DegradesEtendusDessin) { peindreTuiles(r, cadre, rp) { tuile -> icone.peindre(this, tuile, s.encre) } }
+            }
         }
+    }
+
+    fun DrawScope.peindre(s: StyleDessine, r: Rect, x: ContexteDessin, photos: Map<String, android.graphics.Bitmap?>) {
+        if (r.width <= 0 || r.height <= 0) return
+        ombres(s, r, x.z)
+        val forme = chemin(forme(r, s.coins, x.z))
+        if (!s.decoupeTexte) peindreFonds(s, r, x, forme, photos)
         ombresDedans(s, r, x.z)
         bords(s, r, x.z, forme)
     }
@@ -383,23 +403,31 @@ object PeintreDessin {
     private fun DrawScope.fonds(s: StyleDessine, r: Rect, x: ContexteDessin, forme: Path, photos: Map<String, android.graphics.Bitmap?>) {
         for (f in s.fonds) {
             if (f.c != null) { if (f.c.alpha > 0) drawPath(forme, f.c); continue }
-            if (f.lineaire != null || f.radial != null) {
+            if (f.lineaire != null || f.radial != null || f.conique != null) {
                 val place = f.tuile?.cadre(r, x) ?: r
                 if (place.width <= 0 || place.height <= 0) continue
-                val pinceau = degrade(f, place, x.z) ?: continue
-                if (f.tuile == null) drawPath(forme, pinceau) else clipPath(forme) { drawRect(pinceau, place.topLeft, place.size) }
+                if (f.tuile == null) { degrade(f, place, x.z)?.let { drawPath(forme, it) }; continue }
+                clipPath(forme) {
+                    with(DegradesEtendusDessin) {
+                        peindreTuiles(r, place, f.tuile.repete) { c -> degrade(f, c, x.z)?.let { drawRect(it, c.topLeft, c.size) } }
+                    }
+                }
                 continue
             }
             val i = f.image ?: continue
             val photo = photos[i.n] ?: continue
             val c = i.cadre(Size(photo.width.toFloat(), photo.height.toFloat()), r, x)
-            clipPath(forme) { image(photo, c) }
+            clipPath(forme) {
+                if (i.repete == null) image(photo, c)
+                else with(DegradesEtendusDessin) { peindreTuiles(r, c, i.repete) { tuile -> image(photo, tuile) } }
+            }
         }
     }
     fun DrawScope.image(photo: android.graphics.Bitmap, c: Rect) = drawImage(photo.asImageBitmap(), dstOffset = IntOffset(c.left.roundToInt(), c.top.roundToInt()), dstSize = IntSize(c.width.roundToInt().coerceAtLeast(1), c.height.roundToInt().coerceAtLeast(1)))
 
     /** Un dégradé dans ce rectangle, comme CSS le décrit : son angle, ou son centre et ses rayons. */
     fun degrade(f: FondDessin, r: Rect, z: Double): Brush? {
+        DegradesEtendusDessin.pinceau(f, r, z)?.let { return it }
         if (f.lineaire != null) {
             val a = Math.toRadians(f.angle)
             val longueur = abs(r.width * sin(a)) + abs(r.height * cos(a))
@@ -491,7 +519,7 @@ internal class FormeDessin(private val s: StyleDessine, private val x: ContexteD
     override fun equals(other: Any?) = other is FormeDessin && other.s === s && other.x == x
     override fun hashCode() = 31 * System.identityHashCode(s) + x.hashCode()
 }
-`;
+${EFFETS_DESSIN_KT}`;
 
 export const ICONE_DESSIN_KT = String.raw`
 /** Un dessin vectoriel SVG (lu à la compilation ou à l'exécution) : ses tracés, dans leurs unités. */

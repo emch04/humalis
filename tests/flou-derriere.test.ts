@@ -22,10 +22,17 @@ describe('« backdrop-filter »', () => {
     expect(tout(genererProjetAndroid, BARRE)).toContain('const val floute = true');
     expect(tout(genererProjetAndroid, '.barre { color:red; }')).toContain('const val floute = false');
   });
-  it('Windows garde la couleur, et le dit', () => {
+  it('Windows lit aussi le rayon et la saturation', () => {
     const w = tout(genererProjetWindows, BARRE);
-    expect(w).not.toContain('"bl":');
-    expect(w).toMatch(/Windows ne floute pas/);
+    expect(w).toContain('"bl":20');
+    expect(w).toContain('"sa":1.8');
+    expect(w).not.toMatch(/Windows ne floute pas/);
+  });
+  it('Android : un verre écrit dans la page est posé dessus, jamais perdu dans l’image qu’il floute', () => {
+    const k = tout(genererProjetAndroid, BARRE);
+    expect(k).toMatch(/!LocalAuDessusDeLaPage\.current && !s\.fx && .*Modifier\.verreDeLaPage\(derriere\)/);
+    expect(k).toMatch(/drawLayer\(derriere\.image\)\s*for \(v in derriere\.verres\)/);
+    expect(k).not.toContain('enCapture');
   });
   it('« @supports » : une propriété que le dessin lit compte, son contraire non', () => {
     expect(tout(genererProjetApple, `@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) { ${BARRE} }`)).toContain('"bl":20');
@@ -36,7 +43,7 @@ describe('« backdrop-filter »', () => {
     it('iPhone et Mac : le verre passe par le même dégradé', () => {
       const a = tout(genererProjetApple, FONDU);
       expect(a).toContain('"mk":');
-      expect(a).toMatch(/if let mk = s\.mk \{ forme\(\)\.fill\(\.ultraThinMaterial\)\.mask \{ Canvas/);
+      expect(a).toMatch(/if let mk = s\.mk \{ verre\.mask \{ Canvas/);
     });
     it('Android : la copie floutée aussi', () => {
       expect(tout(genererProjetAndroid, FONDU)).toMatch(/clipPath\(forme\) \{ drawLayer\(copie\) \}\s*drawRect\(voile, blendMode = BlendMode\.DstIn\)/);
