@@ -311,10 +311,11 @@ const LIRE_FICHIERS_KT = String.raw`
  */
 fun adresseRecueSure(contexte: Context, adresse: Uri): Boolean {
     if (!adresse.scheme.equals("content", ignoreCase = true)) return false
-    val autorite = adresse.encodedAuthority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() } ?: return false
+    val brute = adresse.encodedAuthority?.takeIf { it.isNotEmpty() && !it.contains('%') } ?: return false
+    val autorite = adresse.authority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() && it == brute.substringAfterLast('@') } ?: return false
     @Suppress("DEPRECATION")
     val fournisseur = try { contexte.packageManager.resolveContentProvider(autorite, 0) } catch (e: Exception) { null }
-    return fournisseur?.packageName != contexte.packageName
+    return fournisseur != null && fournisseur?.packageName != contexte.packageName
 }
 
 /** Un fichier reçu d'une autre application : copié dans l'application, car la permission de le lire ne dure pas. */

@@ -770,6 +770,46 @@ enum DossierDePassage {
     }
 }
 
+/**
+ * Vérifie qu'une adresse de fichier venue de l'extérieur (presse-papiers, partage) désigne un vrai fichier régulier
+ * hors des dossiers internes de l'application (même derrière un lien symbolique).
+ */
+func fichierExterneSurHumalis(_ url: URL, interditsSupplementaires: [URL] = []) -> URL? {
+    guard url.isFileURL else { return nil }
+    let resolue = url.standardizedFileURL.resolvingSymlinksInPath()
+    guard let valeurs = try? resolue.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey]),
+          valeurs.isRegularFile == true, valeurs.isDirectory != true else { return nil }
+    let fm = FileManager.default
+    let id = Bundle.main.bundleIdentifier ?? "humalis"
+    let paquet = Bundle.main.bundleURL
+    let racinePaquet = (paquet.pathExtension == "app" || paquet.pathExtension == "appex") ? paquet : (Bundle.main.executableURL ?? paquet)
+    var interdits: [URL] = [racinePaquet, DossierDePassage.url] + interditsSupplementaires
+    if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+        interdits.append(support.appendingPathComponent(id, isDirectory: true))
+        interdits.append(support.appendingPathComponent("humalis", isDirectory: true))
+    }
+    if let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+        interdits.append(caches.appendingPathComponent(id, isDirectory: true))
+    }
+    if let biblio = fm.urls(for: .libraryDirectory, in: .userDomainMask).first {
+        #if os(iOS)
+        interdits.append(biblio)
+        #else
+        for sous in ["Containers/\(id)", "Group Containers", "Preferences", "Cookies", "HTTPStorages", "WebKit", "Keychains"] {
+            interdits.append(biblio.appendingPathComponent(sous, isDirectory: true))
+        }
+        #endif
+    }
+    let cible = resolue.path
+    for dossier in interdits {
+        let base = dossier.standardizedFileURL.resolvingSymlinksInPath().path
+        let prefixe = base.hasSuffix("/") ? base : base + "/"
+        if cible == base || cible.hasPrefix(prefixe) { return nil }
+    }
+    return resolue
+}
+// FIN_GARDE_FICHIER_EXTERNE
+
 /** Les textes venus d'une réponse que le serveur réserve (« Cache-Control: no-store ») : une clé, un code. En mémoire seulement, et pour cette session. */
 @MainActor enum ValeursReservees {
     private static var textes: [String] = []

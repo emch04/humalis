@@ -105,8 +105,10 @@ final class ZoneDeCollageHumalis: NSView {
         let fichiers = adresses(planche)
         if !fichiers.isEmpty {
             return fichiers.compactMap { source in
-                let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent)
-                guard (try? FileManager.default.copyItem(at: source, to: copie)) != nil,
+                guard let sure = fichierExterneSurHumalis(source) else { return nil }
+                let nomPropre = source.lastPathComponent.replacingOccurrences(of: "/", with: "_")
+                let copie = DossierDePassage.ouvert.appendingPathComponent(UUID().uuidString + "-" + (nomPropre.isEmpty ? "fichier" : nomPropre))
+                guard (try? FileManager.default.copyItem(at: sure, to: copie)) != nil,
                       let lu = try? copie.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), lu.isRegularFile == true else { return nil }
                 return CollageHumalis.fiche(copie, nom: source.lastPathComponent, taille: Double(lu.fileSize ?? 0), mime: UTType(filenameExtension: source.pathExtension)?.preferredMIMEType ?? "application/octet-stream")
             }

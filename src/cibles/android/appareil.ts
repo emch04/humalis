@@ -333,6 +333,7 @@ fun octetsBornes(flux: InputStream, octetsMax: Int = 67_108_864): ByteArray {
 export const FICHIERS_KT = String.raw`// Produit par Humalis : choisir un fichier, l'envoyer avec sa progression, télécharger un bon ou un CSV.
 package PAQUET
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -364,8 +365,22 @@ private val REFUS_DES_FAMILLES = mapOf("images" to "une image", "audio" to "un s
 
 private fun ecrireTaille(octets: Double) = formaterTaille(octets, if (octets >= 1048576) "Mo" else "Ko")
 
+/** Refuse toute adresse file:// ou content:// pointant vers un fournisseur interne de l'application (ou encodé en %XX / inconnu). */
+private fun adresseExterneSure(contexte: Context, adresse: Uri): Boolean {
+    if (!adresse.scheme.equals("content", ignoreCase = true)) return false
+    val brute = adresse.encodedAuthority?.takeIf { it.isNotEmpty() && !it.contains('%') } ?: return false
+    val autorite = adresse.authority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() && it == brute.substringAfterLast('@') } ?: return false
+    @Suppress("DEPRECATION")
+    val fournisseur = try { contexte.packageManager.resolveContentProvider(autorite, 0) } catch (_: Exception) { null }
+    return fournisseur != null && fournisseur.packageName != contexte.packageName
+}
+
 /** Un fichier choisi, copié dans l'application : ce que la page peut lire (nom, taille, type, apercu). */
 private fun recevoir(adresse: Uri, familles: List<Pair<String, List<String>>>, extensions: List<String>, maximum: Double?, apercu: Boolean, seul: Boolean, refus: MutableList<String>): Map<String, Any?>? {
+    if (!adresseExterneSure(Appli.contexte, adresse)) {
+        refus.add("Ce fichier n'a pas pu être lu.")
+        return null
+    }
     val resolveur = Appli.contexte.contentResolver
     var nom = "fichier"
     resolveur.query(adresse, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) nom = it.getString(0) ?: nom }

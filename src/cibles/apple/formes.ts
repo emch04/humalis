@@ -1590,15 +1590,39 @@ ${identifiantDuGroupe('    private let groupe', groupe, groupeMac)}
         }
     }
 
-    /** Le fichier partagé, recopié dans le groupe : l'application le lit ensuite. */
+    /** Le fichier partagé, recopié dans le groupe : l'application le lit ensuite. Jamais un fichier interne ni un chemin brut non copié. */
     private func copier(_ url: URL) -> String {
-        guard let dossier = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupe)?.appendingPathComponent("partages", isDirectory: true) else { return url.path }
-        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
-        let copie = dossier.appendingPathComponent(url.lastPathComponent)
-        try? FileManager.default.removeItem(at: copie)
+        guard url.isFileURL,
+              let conteneurGroupe = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupe) else { return "" }
         let acces = url.startAccessingSecurityScopedResource()
         defer { if acces { url.stopAccessingSecurityScopedResource() } }
-        return (try? FileManager.default.copyItem(at: url, to: copie)) != nil ? copie.path : url.path
+        let resolue = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard let valeurs = try? resolue.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey]),
+              valeurs.isRegularFile == true, valeurs.isDirectory != true else { return "" }
+        let fm = FileManager.default
+        let paquet = Bundle.main.bundleURL
+        let racinePaquet = (paquet.pathExtension == "app" || paquet.pathExtension == "appex") ? paquet : (Bundle.main.executableURL ?? paquet)
+        var interdits: [URL] = [racinePaquet, conteneurGroupe]
+        if let biblio = fm.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            #if os(iOS)
+            interdits.append(biblio)
+            #else
+            for sous in ["Application Support", "Caches", "Containers", "Group Containers", "Preferences", "Cookies", "HTTPStorages", "WebKit", "Keychains"] {
+                interdits.append(biblio.appendingPathComponent(sous, isDirectory: true))
+            }
+            #endif
+        }
+        let cible = resolue.path
+        for interdit in interdits {
+            let base = interdit.standardizedFileURL.resolvingSymlinksInPath().path
+            let prefixe = base.hasSuffix("/") ? base : base + "/"
+            if cible == base || cible.hasPrefix(prefixe) { return "" }
+        }
+        let dossier = conteneurGroupe.appendingPathComponent("partages", isDirectory: true)
+        try? fm.createDirectory(at: dossier, withIntermediateDirectories: true)
+        let nomPropre = url.lastPathComponent.replacingOccurrences(of: "/", with: "_")
+        let copie = dossier.appendingPathComponent(UUID().uuidString + "-" + (nomPropre.isEmpty ? "fichier" : nomPropre))
+        return (try? fm.copyItem(at: resolue, to: copie)) != nil ? copie.path : ""
     }
 }
 `;
