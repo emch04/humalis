@@ -440,7 +440,7 @@ export class EcrivainDessin {
     const choix = n.genre === 'fichier' ? this.h.exact.boutonFichier(n) : undefined;
     if (entree && choix) {
       const choixStyle = choix as typeof choix & { selon?: EntreeStyle['selon'] };
-      const nu = this.style(choixStyle), nom = `() => ${this.x.enTexte(n.contenu)}`;
+      const nu = choix.survol ? `() => survole.survol ? ${this.code(choix.survol)} : ${this.code(choix.code)}` : this.style(choixStyle), nom = `() => ${this.x.enTexte(n.contenu)}`;
       const mot = n.reglages.icone !== undefined ? `Dessin.Icone(${nu}, () => ${chaineCs(n.reglages.icone)})` : `Dessin.Texte(${nu}, ${nom})`;
       const dedans = this.avecOrnements({ masque: false, ...choixStyle }, [mot]);
       const parties = this.h.partiesFichier?.(n);
@@ -451,7 +451,7 @@ export class EcrivainDessin {
           ? [`Dessin.Si(() => Fichiers.TexteChoisi(${sig}).Length > 0, () => new object?[] { Dessin.Boite(${this.style(parties.liste)}, Dessin.Texte(${this.style(parties.liste)}, () => Fichiers.TexteChoisi(${sig}))) })`]
           : [`Fichiers.Nom(${sig})`];
       const avecErreur = parties?.erreur !== undefined;
-      const code = this.h.fichier(n, `ouvrir => Dessin.Bouton(${nu}, ${nom}, ouvrir, ${chaineCs(n.id)}, new object?[] { ${dedans.join(', ')} })`, avecErreur ? 'hErrFichier' : undefined);
+      const code = this.h.fichier(n, `ouvrir => ${choix.survol ? 'Dessin.AvecEtat(survole => ' : ''}Dessin.Bouton(${nu}, ${nom}, ouvrir, ${chaineCs(n.id)}, new object?[] { ${dedans.join(', ')} })${choix.survol ? ')' : ''}`, avecErreur ? 'hErrFichier' : undefined);
       if (code === undefined) return undefined;
       const morceauxErreur = parties?.erreur && !parties.erreur.masque
         ? [`Dessin.Si(() => V.T(hErrFichier.Lire()).Length > 0, () => new object?[] { Dessin.Alerte(${this.style(parties.erreur)}, () => V.T(hErrFichier.Lire())) })`]

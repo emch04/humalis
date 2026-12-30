@@ -1816,7 +1816,7 @@ export class GenerateurPage implements HoteActions {
         const familles = `listOf(${choix.familles.filter((f) => !f.extensions).map((f) => `${chaineKotlin(f.nom)} to listOf(${f.mime.map(chaineKotlin).join(', ')})`).join(', ')})`;
         // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
         const extensions = choix.familles.flatMap((f) => f.extensions ?? []);
-        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${extensions.length ? `, extensions = listOf(${extensions.map(chaineKotlin).join(', ')})` : ''}${this.boutonDeFichier ? `, bouton = ${this.boutonDeFichier}` : m ? `, modifier = Modifier${m}` : ''})`);
+        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${extensions.length ? `, extensions = listOf(${extensions.map(chaineKotlin).join(', ')})` : ''}${this.boutonDeFichier && noeud.reglages.icone ? ', iconeSeule = true' : ''}${this.boutonDeFichier ? `, bouton = ${this.boutonDeFichier}` : m ? `, modifier = Modifier${m}` : ''})`);
         return;
       }
       case 'qr':

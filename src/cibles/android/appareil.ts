@@ -404,7 +404,7 @@ internal fun copierFichierColle(adresse: Uri): Map<String, Any?>? = recevoir(adr
 
 /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le sélecteur de fichiers du système. */
 @Composable
-fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, extensions: List<String> = emptyList(), modifier: Modifier = Modifier, bouton: (@Composable (ouvrir: () -> Unit) -> Unit)? = null) {
+fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, iconeSeule: Boolean = false, extensions: List<String> = emptyList(), modifier: Modifier = Modifier, bouton: (@Composable (ouvrir: () -> Unit) -> Unit)? = null) {
     var erreur by remember { mutableStateOf("") }
     // Des extensions au choix (« .cbz ») n'ont pas toujours de type connu du système : tout se choisit, puis le nom est vérifié.
     val types = (if (extensions.isEmpty()) familles.flatMap { it.second } else emptyList()).ifEmpty { listOf("*/*") }.toTypedArray()
@@ -421,7 +421,8 @@ fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, 
     if (bouton != null) {
         // Page dessinée : le bouton se range dans la boîte que le CSS décrit.
         bouton(ouvrir)
-        for (nom in noms) Text(nom, style = MaterialTheme.typography.bodySmall)
+        // Un bouton à icône seule ne dit que son icône : la page montre elle-même le fichier choisi, comme sur le site.
+        if (!iconeSeule) for (nom in noms) Text(nom, style = MaterialTheme.typography.bodySmall)
         if (erreur.isNotEmpty()) Text(erreur, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         return
     }

@@ -1502,7 +1502,7 @@ export class CssExact {
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) {
       const vus = lues.map((l) => l.boutonFichier(noeud)!), cache = this.ref(CACHE);
       const [avant, apres] = (['avant', 'apres'] as const).map((cle) => (vus.some((v) => v[cle]) ? choisir(vus.map((v) => v[cle] ?? cache)) : undefined));
-      resolution.ajouterBoutonFichier(noeud, { code: choisir(vus.map((v) => v.code)), ...(avant ? { avant } : {}), ...(apres ? { apres } : {}) });
+      resolution.ajouterBoutonFichier(noeud, { code: choisir(vus.map((v) => v.code)), ...(avant ? { avant } : {}), ...(apres ? { apres } : {}), ...(vus.some((v) => v.survol) ? { survol: choisir(vus.map((v) => v.survol ?? v.code)) } : {}) });
     }
     return resolution;
   }
@@ -1522,6 +1522,13 @@ export class CssExact {
         return code === sans ? [] : [[v, code]];
       });
     } finally { freres[i] = b; }
+  }
+
+  /** Le style de cette boîte quand la souris est dessus, à sa place parmi ses voisines. */
+  private sousLaSouris(b: Boite, h: Herite, dessin: { largeur: number; hauteur: number }): string {
+    const freres = b.parent?.enfants, i = freres?.indexOf(b) ?? -1, avec: Boite = { ...b, classes: new Set([...b.classes, SURVOL]) };
+    if (freres && i >= 0) freres[i] = avec;
+    try { return this.ref(this.calculer(avec, DEDANS, h, dessin).style); } finally { if (freres && i >= 0) freres[i] = b; }
   }
 
   /** Les conditions qui touchent un élément, gardées d'une taille d'écran à l'autre. */
@@ -1712,7 +1719,8 @@ export class CssExact {
         if (enfant.boutonFichierDe) {
           // Une icône posée devant ou derrière son mot (« ::before »), comme pour tout autre bouton.
           const [avant, apres] = (['before', 'after'] as const).map((quoi) => { const p = this.pseudo(enfant, quoi, milieu.herite, dessin, DEDANS); return p && this.ref(p); });
-          resolution.ajouterBoutonFichier(enfant.boutonFichierDe, { code: this.ref(milieu.style), ...(avant ? { avant } : {}), ...(apres ? { apres } : {}) });
+          const code = this.ref(milieu.style), survol = this.classesVisees().toutes.has(SURVOL) ? this.sousLaSouris(enfant, h, dessin) : code;
+          resolution.ajouterBoutonFichier(enfant.boutonFichierDe, { code, ...(avant ? { avant } : {}), ...(apres ? { apres } : {}), ...(survol !== code ? { survol } : {}) });
         }
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style), invisible(milieu.style));
         if (enfant.oeilDe) resolution.ajouterOeil(enfant.oeilDe, this.ref(milieu.style));
@@ -3915,7 +3923,7 @@ export type Cadre = 'page' | 'barre' | 'widget';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
 /** Le bouton d'un choix de fichier : son style, et ce que « ::before » et « ::after » posent autour de son mot. */
-export interface BoutonDeFichier { code: string; avant?: string; apres?: string }
+export interface BoutonDeFichier { code: string; avant?: string; apres?: string; /** Son style sous la souris, quand le CSS en donne un autre. */ survol?: string }
 export interface EnveloppeChamp { code: string; texte: string; masque: boolean; avant?: string; apres?: string }
 /** Le <span> du libellé d'un champ obligatoire : le style de son texte, et s'il est caché à l'œil (« display: none », masquage accessible). */
 export interface LibelleChamp { texte: string; masque: boolean }

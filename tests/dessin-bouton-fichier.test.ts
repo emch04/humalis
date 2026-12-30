@@ -43,5 +43,17 @@ const code = page(produire(genererProjetApple).tout);
     expect(page(produire(genererProjetAndroid, feuille).tout)).not.toContain('OrnementDessine');
     expect(page(produire(genererProjetWindows, feuille).tout)).not.toContain('Dessin.Ornement');
   });
+  it('le bouton s’éclaire sous la souris, sur Mac et Windows', () => {
+    const feuille = `${CSS}.choisir .humalis-fichier-bouton:hover{background:#0f0}`;
+    expect(page(produire(genererProjetApple, feuille).tout)).toMatch(/etiquette: AnyView\(EtatVueHumalis \{ (survole\d+) in BoiteHumalis\(\(\1\.survol \? /);
+    expect(page(produire(genererProjetWindows, feuille).tout)).toMatch(/ouvrir => Dessin\.AvecEtat\(survole => Dessin\.Bouton\([\s\S]*?survole\.survol \? /);
+    expect(page(produire(genererProjetApple).tout)).not.toContain('EtatVueHumalis');
+  });
+  it('une icône seule : le nom du fichier ne s’ajoute pas à côté', () => {
+    const lire = (generer: unknown) => { const { application } = compiler(SOURCE.replace('avec style', 'avec icone "dossier" et style')); return [...(generer as (a: unknown, o: unknown) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./e.css', CSS]]) }).fichiers].filter(([n]) => /Page\w*\.(swift|kt|cs)$/.test(n)).map(([, t]) => String(t)).join('\n'); };
+    expect(lire(genererProjetApple)).toContain('iconeSeule: true');
+    expect(lire(genererProjetAndroid)).toContain('iconeSeule = true');
+    expect(lire(genererProjetWindows)).not.toContain('Fichiers.Nom(');
+  });
   it.skipIf(manqueCompose())('Android : le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid).tout)).toEqual([]); }, 300_000);
 });

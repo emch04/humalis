@@ -955,6 +955,7 @@ struct ChoixFichierHumalis: View {
     var apercu = true
     /// Dans une page dessinée : le bouton tel que le CSS du site le dessine.
     var etiquette: AnyView? = nil
+    var iconeSeule = false
     @State private var ouvert = false
     @State private var erreur = ""
     #if os(iOS)
@@ -1078,7 +1079,8 @@ struct ChoixFichierHumalis: View {
         #if os(iOS)
         if photos { return [] }
         #endif
-        return noms
+        // Un bouton à icône seule ne dit que son icône : la page montre elle-même le fichier choisi, comme sur le site.
+        return iconeSeule ? [] : noms
     }
 
     var body: some View {

@@ -1721,14 +1721,14 @@ export class GenerateurPage implements HotePage {
       const entree = this.exact!.de(noeud);
       const lu = this.exact!.boutonFichier(noeud);
       if (!entree || !lu) return false;
-      const bouton = lu.code;
+      const etat = lu.survol ? `survole${++this.animations}` : undefined, bouton = lu.survol ? `(${etat}.survol ? ${lu.survol} : ${lu.code})` : lu.code;
       if (entree.masque) return true;
       const libelle = this.valeurs.enTexte(noeud.contenu);
       const icone = typeof noeud.reglages.icone === 'string' ? noeud.reglages.icone : undefined;
       const contenu = icone
         ? `${this.app.iconesDessinees?.has(icone) ? `IconeDessineeHumalis(nom: ${chaineSwift(icone)})` : `Image(systemName: ${chaineSwift(nomIcone(icone))}).resizable().scaledToFit()`}.foregroundStyle(couleurHumalis(${bouton})).frame(width: 20, height: 20).accessibilityLabel(Text(verbatim: ${libelle}))`
         : `Text(verbatim: ${libelle}).modifier(StyleTexteHumalis(${bouton}))`;
-      const etiquette = `, etiquette: AnyView(BoiteHumalis(${bouton}) { ${[lu.avant && this.pseudoExact(lu.avant, true), contenu, lu.apres && this.pseudoExact(lu.apres, true)].filter(Boolean).join('; ')} }.modifier(CibleTactileHumalis()))`;
+      const etiquette = `, etiquette: AnyView(${etat ? `EtatVueHumalis { ${etat} in ` : ''}BoiteHumalis(${bouton}) { ${[lu.avant && this.pseudoExact(lu.avant, true), contenu, lu.apres && this.pseudoExact(lu.apres, true)].filter(Boolean).join('; ')} }.modifier(CibleTactileHumalis())${etat ? ' }' : ''})${icone ? ', iconeSeule: true' : ''}`;
       this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.ecrireFichier(e, noeud, '', etiquette), [`.identifiantHumalis(${chaineSwift(noeud.id)})`]));
       return true;
     }
