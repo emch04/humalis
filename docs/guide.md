@@ -999,6 +999,23 @@ largeur (`anchor-size(width)`) ; une bulle en `position: absolute` aussi, dans l
 boîte que le bouton. Sur Android et Windows, une liste ouverte suit `option` et
 `option:checked` ; Mac et iPhone gardent le menu du système, comme leurs navigateurs.
 
+Les effets sont dessinés sur les trois : dégradés coniques et répétés, motifs répétés
+(`background-size`, `background-repeat`), texte rempli par un dégradé
+(`background-clip: text`), `filter`, `mix-blend-mode`, et `backdrop-filter` à son vrai
+rayon. Les listes, le fil d'Ariane, les onglets, un `deroulant`, un accordéon et un
+carrousel ont les mêmes classes que sur le site : `.humalis-onglet[aria-selected="true"]`
+habille l'onglet ouvert, `.humalis-deroulant-titre[aria-expanded="true"]` un titre
+déplié, `list-style-type` les puces. Un carrousel qui avance seul, un sous-menu et un
+« menu d'options » gardent l'élément du système. Le trait d'un texte souligné
+(`text-decoration-color`, `-style`, `-thickness`, `text-underline-offset`),
+`text-indent` et `text-wrap: balance` sont suivis ; `text-align: justify` l'est sur
+Android et Windows, SwiftUI ne sachant pas justifier un texte.
+
+Les réglages d'accessibilité de la personne aussi : `prefers-contrast: more`,
+`prefers-reduced-motion: reduce` et, sur Windows, `forced-colors: active` choisissent
+leurs règles dès que le réglage change. Les titres gardent leur niveau, et le menu,
+l'en-tête et le pied sont annoncés comme tels par VoiceOver, TalkBack et le Narrateur.
+
 Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la
 même page sur le site (dans Chrome) et dans l'application (`--appareil "…"` pour
 un simulateur, `--mac`, `--sombre`, `--web`), puis compare la place de chaque

@@ -1011,6 +1011,23 @@ can a `position: absolute` bubble in the same box as the button. On Android and 
 an open list follows `option` and `option:checked`; Mac and iPhone keep the system menu,
 as their browsers do.
 
+Effects are drawn on all three: conic and repeating gradients, repeated patterns
+(`background-size`, `background-repeat`), text filled with a gradient
+(`background-clip: text`), `filter`, `mix-blend-mode`, and `backdrop-filter` with its
+real radius. Lists, the breadcrumb, tabs, a `deroulant`, an accordion and a carousel have
+the same classes as on the website: `.humalis-onglet[aria-selected="true"]` styles the
+open tab, `.humalis-deroulant-titre[aria-expanded="true"]` an unfolded title,
+`list-style-type` the bullets. A carousel that moves by itself, a submenu and a
+"menu d'options" keep the system element. The line of underlined text
+(`text-decoration-color`, `-style`, `-thickness`, `text-underline-offset`),
+`text-indent` and `text-wrap: balance` are followed; `text-align: justify` is on Android
+and Windows, as SwiftUI cannot justify text.
+
+So are the person's accessibility settings: `prefers-contrast: more`,
+`prefers-reduced-motion: reduce` and, on Windows, `forced-colors: active` pick their
+rules as soon as the setting changes. Headings keep their level, and the menu, the header
+and the footer are announced as such by VoiceOver, TalkBack and Narrator.
+
 To check it, `node scripts/essai-apple-dessin.mjs page.humalis` measures the same
 page on the website (in Chrome) and in the app (`--appareil "…"` for a simulator,
 `--mac`, `--sombre`, `--web`), then compares where each element sits, to the
