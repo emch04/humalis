@@ -1545,7 +1545,7 @@ export class GenerateurPage implements HotePage {
       return `if c${i} { ${alors} }; ${sinon}`;
     };
     const corps = parCas(0, 0);
-    return `{ () -> StyleHumalis in ${[...employees].sort((x, y) => x - y).map((i) => `let c${i}: Bool = ${conditionDEtat(si[i]!) ?? this.conditionDeStyle(si[i]!)}; `).join('')}${corps} }()`;
+    return `({ () -> StyleHumalis in ${[...employees].sort((x, y) => x - y).map((i) => `let c${i}: Bool = ${conditionDEtat(si[i]!) ?? this.conditionDeStyle(si[i]!)}; `).join('')}${corps} }())`;
   }
 
   /** Une condition de style : reçue de l'appel (« duParent1 »), ou calculée ici. */

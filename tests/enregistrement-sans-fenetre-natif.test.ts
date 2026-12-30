@@ -110,6 +110,9 @@ enum DossierDePassage { static var ouvert: URL { FileManager.default.temporaryDi
     static func demander() async -> Bool { if lent { try? await Task.sleep(for: .milliseconds(60)) }; return !refuse }
 }
 @MainActor final class FauxEnregistreur: NSObject {
+    var isMeteringEnabled = false
+    func updateMeters() {}
+    func averagePower(forChannel: Int) -> Float { -20 }
     let url: URL
     weak var delegate: EnregistrementHumalis?
     init(url: URL, settings: [String: Any]) throws { self.url = url }
@@ -163,6 +166,7 @@ print("§oublié : \\(r) \\(e.enCours)")
       ecrire('Media.kt', `package android.media
 import ${paquet}.Faux
 class MediaRecorder(c: Any? = null) {
+    val maxAmplitude = 16_384
     object AudioSource { const val MIC = 1 }
     object OutputFormat { const val MPEG_4 = 1 }
     object AudioEncoder { const val AAC = 1 }
