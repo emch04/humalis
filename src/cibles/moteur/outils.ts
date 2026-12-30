@@ -574,11 +574,15 @@ let cleEntree = 0;
 let profondeur = 0;
 let cheminOuvert = location.pathname.replace(/\\/+$/, '') || '/';
 
+function decoderSegment(texte) {
+  try { return decodeURIComponent(texte); } catch { return texte; }
+}
+
 function trouverRoute(cheminLu) {
   const chemin = sansBase(cheminLu);
   for (const route of ROUTES) {
     const m = route.m.exec(chemin === '' ? '/' : chemin);
-    if (m) return { route, parametres: Object.fromEntries(route.n.map((nom, i) => [nom, decodeURIComponent(m[i + 1])])) };
+    if (m) return { route, parametres: Object.fromEntries(route.n.map((nom, i) => [nom, decoderSegment(m[i + 1])])) };
   }
   return null;
 }
@@ -651,7 +655,7 @@ function marquerLiens() {
 
 function aLAncre() {
   if (!location.hash) return;
-  const id = decodeURIComponent(location.hash.slice(1));
+  const id = decoderSegment(location.hash.slice(1));
   const aller = () => document.getElementById(id)?.scrollIntoView();
   requestAnimationFrame(aller);
   setTimeout(aller, 250);

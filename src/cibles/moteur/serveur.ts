@@ -94,8 +94,13 @@ const PAS_DE_REPONSE = "Le serveur n'a pas répondu.";
 const REESSAYER = () => "Le serveur n'a pas répondu. Réessayez dans un instant.";
 export const REPOS = { statut: 'repos', message: '' };
 const raisonDe = (erreur) => erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
-const csrf = () => document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
-const ajouterCsrf = (entetes) => { const jeton = csrf(); if (jeton) entetes.set('x-csrf-token', decodeURIComponent(jeton)); return entetes; };
+const csrf = () => {
+  for (const [, brut] of document.cookie.matchAll(/(?:^|; )astratra_csrf=([^;]*)/g)) {
+    try { const v = decodeURIComponent(brut); if (v && /^[\x20-\x7e]+$/.test(v)) return v; } catch {}
+  }
+  return undefined;
+};
+const ajouterCsrf = (entetes) => { const jeton = csrf(); if (jeton) entetes.set('x-csrf-token', jeton); return entetes; };
 /** Un envoi vers ce serveur. Le premier d'une visite part sans jeton CSRF : le serveur le refuse en donnant ce jeton, et l'envoi repart une seule fois avec lui. */
 async function envoyerAvecJeton(url, options) {
   const premier = !csrf();
@@ -627,7 +632,7 @@ function tracee() { try { return localStorage.getItem(TRACE) === '1'; } catch { 
 class SessionFinie extends Error { constructor(message, expiree, dejaDite) { super(message); this.expiree = expiree; this.dejaDite = dejaDite; this.statut = 401; } }
 const client = createSessionClient({
   request: async (_chemin, lancer) => { const reponse = await lancer(); if (reponse.status === 401) throw Object.assign(new Error('401'), { status: 401 }); return reponse; },
-  refresh: async () => { const jeton = csrf(); const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin', ...(jeton ? { headers: { 'x-csrf-token': decodeURIComponent(jeton) } } : {}) }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
+  refresh: async () => { const jeton = csrf(); const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin', ...(jeton ? { headers: { 'x-csrf-token': jeton } } : {}) }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
 });
 let derniereFin = 0;
 function finDeSession() {
@@ -1545,7 +1550,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
     for (const [nom, valeur] of Object.entries(source.entetes)) xhr.setRequestHeader(nom, valeur);
     if (source.jeton?.place.genre === 'autorisation') xhr.setRequestHeader('Authorization', 'Bearer ' + source.jeton.valeur);
     if (source.jeton?.place.genre === 'entete') xhr.setRequestHeader(source.jeton.place.nom, source.jeton.valeur);
-    if (source.session) { const jeton = csrf(); if (jeton) xhr.setRequestHeader('x-csrf-token', decodeURIComponent(jeton)); }
+    if (source.session) { const jeton = csrf(); if (jeton) xhr.setRequestHeader('x-csrf-token', jeton); }
     let corps;
     if (options.corpsBrut) { xhr.setRequestHeader('Content-Type', fichier.brut.type || 'application/octet-stream'); corps = fichier.brut; }
     else {

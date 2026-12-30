@@ -372,10 +372,15 @@ const ecrireFile = (qui, file) => {
 function entetes(id) {
   const liste = new Headers({ 'Content-Type': 'application/json', 'X-Humalis-Envoi': id });
   const jeton = jetonCsrf();
-  if (jeton) liste.set('x-csrf-token', decodeURIComponent(jeton));
+  if (jeton) liste.set('x-csrf-token', jeton);
   return liste;
 }
-const jetonCsrf = () => document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
+const jetonCsrf = () => {
+  for (const [, brut] of document.cookie.matchAll(/(?:^|; )astratra_csrf=([^;]*)/g)) {
+    try { const v = decodeURIComponent(brut); if (v && /^[\x20-\x7e]+$/.test(v)) return v; } catch {}
+  }
+  return undefined;
+};
 
 const partir = (envoi) =>
   fetch(BASE + envoi.adresse, { method: envoi.methode, headers: entetes(envoi.id), credentials: BASE ? 'include' : 'same-origin', ...(envoi.corps === undefined ? {} : { body: JSON.stringify(envoi.corps) }) });

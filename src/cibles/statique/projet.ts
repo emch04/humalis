@@ -1555,8 +1555,10 @@ export const SERVEUR_JS = `
     return entetes;
   }
   function jetonCsrf() {
-    const jeton = document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
-    return jeton && decodeURIComponent(jeton);
+    for (const [, brut] of document.cookie.matchAll(/(?:^|; )astratra_csrf=([^;]*)/g)) {
+      try { const v = decodeURIComponent(brut); if (v && /^[\\x20-\\x7e]+$/.test(v)) return v; } catch {}
+    }
+    return undefined;
   }
 
   /**
