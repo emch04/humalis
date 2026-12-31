@@ -34,7 +34,7 @@ export function nomsDesStyles(chemins: string[], reserves: string[] = []): Map<s
 export const VERSIONS = {
   vite: '8.4.2',
   typescript: '7.1.2',
-  client: '1.2.0',
+  client: '1.2.1',
   // @astratra/flags : le tirage des expériences, dans les pages comme dans le serveur.
   flags: '1.1.1',
   playwright: '1.66.0',

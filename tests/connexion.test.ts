@@ -179,7 +179,7 @@ describe('connexion — le site du moteur', () => {
 
   it('le jeton de la réponse n’est jamais gardé : la session est le cookie HttpOnly du pack', () => {
     expect(serveur).not.toMatch(/\.token\b/);
-    // Le navigateur ne garde que « une session a été ouverte » (pour dire « expirée » plutôt que « connectez-vous ») « une sortie attend le serveur », et le compte (son identifiant) qui a activé les notifications ici.
-    for (const [, cle, valeur] of serveur.matchAll(/localStorage\.setItem\((\w+), ([^)]+)\)/g)) expect([['TRACE', "'1'"], ['SORTIE', "'1'"], ['NOTIFIE', "String(personne.v?.id ?? ''"]]).toContainEqual([cle, valeur]);
+    // Le navigateur ne garde que « une session a été ouverte » (pour dire « expirée » plutôt que « connectez-vous ») « une sortie attend le serveur », le compte (son identifiant) qui a activé les notifications ici, et celui à qui revient la mémoire des agents (« marque »).
+    for (const [, cle, valeur] of serveur.matchAll(/localStorage\.setItem\((\w+), ([^)]+)\)/g)) expect([['TRACE', "'1'"], ['SORTIE', "'1'"], ['NOTIFIE', "String(personne.v?.id ?? ''"], ['marque', 'actuel']]).toContainEqual([cle, valeur]);
   });
 });

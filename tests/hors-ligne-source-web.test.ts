@@ -30,6 +30,8 @@ async function ouvrir() {
     retirer: (id: string) => p.jouerLigne('quandCliqueRetirer', ligne(id), (partages.lignes!.v as any[]).findIndex((a) => a.id === id) + 1),
   };
 }
+/** Ce que le navigateur garde, sauf la marque du compte à qui revient la mémoire des agents (posée à chaque session). */
+const gardes = () => [...garde.keys()].filter((cle) => cle !== 'humalis:agents:compte');
 const envois = () => s.recus.filter((r) => r.methode !== 'GET').map((r) => `${r.compte} ${r.methode} ${r.adresse}${r.corps?.nom !== undefined ? ` ${r.corps.nom}` : ''}`);
 const DEPART = { nom: 'ada au départ', nonLues: 3, avis: ['a1', 'a2', 'a3'], suite: '' };
 
@@ -41,14 +43,14 @@ describe('le serveur répond', () => {
     expect(p.vue()).toMatchObject({ nom: 'Lin', suite: 'fait' });
     expect(s.faits).toEqual(['ada PATCH /profil Lin']);
     expect(s.recus.at(-1)!.cle).toMatch(/^[0-9a-f-]{36}$/);
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
   });
   it('un refus se dit, n’attend jamais, et la page relit la vérité', async () => {
     const p = await ouvrir();
     s.suite.refuser = [[422, { message: 'Ce nom est interdit.' }]];
     await p.changer('Mauvais');
     expect(p.vue().suite).toBe('refus : Ce nom est interdit.');
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
     await vi.waitFor(() => expect(p.vue().nom).toBe('ada au départ'));
     expect(s.faits).toEqual([]);
   });
@@ -72,7 +74,7 @@ describe('le serveur est coupé', () => {
     expect(envois()).toEqual(['ada PATCH /profil Lin', 'ada POST /avis/a1/lue', 'ada DELETE /avis/a2']);
     // Les envois d'abord, les lectures ensuite.
     expect(s.recus.map((r) => r.methode).join(' ')).toBe('PATCH POST DELETE GET GET GET');
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
   });
   it('une lecture déjà en route au moment du geste ne ramène pas l’ancienne valeur', async () => {
     const p = await ouvrir();
@@ -143,7 +145,7 @@ describe('le serveur est coupé', () => {
     const q = await ouvrir();
     expect(q.messages.map(([g, t]) => `${g} ${t}`)).toContain('erreur Un envoi gardé a été refusé : Tu n’as plus ce droit.');
     await vi.waitFor(() => expect(q.vue().nom).toBe('ada au départ'));
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
   });
   it('une erreur du serveur au retour : huit essais espacés, puis un refus', async () => {
     const p = await ouvrir();
@@ -151,7 +153,7 @@ describe('le serveur est coupé', () => {
     await p.changer('Lin');
     await s.rallumer();
     s.suite.refuser = Array.from({ length: 12 }, () => [500, {}]);
-    const plusTard = () => { const cle = [...garde.keys()][0]!; garde.set(cle, JSON.stringify(JSON.parse(garde.get(cle)!).map((e: object) => ({ ...e, pasAvant: 0 })))); };
+    const plusTard = () => { const cle = gardes()[0]!; garde.set(cle, JSON.stringify(JSON.parse(garde.get(cle)!).map((e: object) => ({ ...e, pasAvant: 0 })))); };
     for (let i = 1; i < 8; i++) {
       expect((await ouvrir()).vue().nom, 'l’écran garde la modification').toBe('Lin');
       expect(envois(), 'un seul essai par ouverture').toHaveLength(i);
@@ -191,7 +193,7 @@ describe('attaques', () => {
     await p.charger();
     await pause(50);
     expect(envois()).toEqual([]);
-    expect(garde.size).toBe(1);
+    expect(gardes().length).toBe(1);
   });
   it('session finie au retour : l’envoi attend la même personne', async () => {
     const p = await ouvrir();
@@ -201,10 +203,10 @@ describe('attaques', () => {
     s.perimes.add('ada');
     await ouvrir();
     expect(s.faits).toEqual([]);
-    expect(garde.size).toBe(1);
+    expect(gardes().length).toBe(1);
     s.perimes.clear();
     expect((await ouvrir()).vue().nom).toBe('Lin');
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
   });
   it('une file retouchée n’envoie rien qui ne soit écrit « hors ligne » dans le programme', async () => {
     await ouvrir();
@@ -217,7 +219,7 @@ describe('attaques', () => {
     const q = await ouvrir();
     await pause(50);
     expect(envois()).toEqual([]);
-    expect(garde.size).toBe(0);
+    expect(gardes().length).toBe(0);
     expect(q.vue()).toEqual(DEPART);
     garde.set('humalis-envois-source:ada', '{abîmé');
     expect((await ouvrir()).vue()).toEqual(DEPART);

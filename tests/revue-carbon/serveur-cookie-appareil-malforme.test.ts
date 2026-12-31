@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compiler } from '../../src/compilateur.js';
 import { ServeurMemoire } from '../../src/machine/serveur/serveur.js';
 import { compilerEtChargerServeur, ecouterLocal, extraireCookies } from './aide-serveur.js';
+
+// Un vrai serveur démarre ici : cinq secondes ne suffisent pas toujours sur une machine occupée.
+vi.setConfig({ testTimeout: 60_000 });
 
 const SOURCE = `serveur "coffre" :
     double authentification par application

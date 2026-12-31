@@ -185,7 +185,7 @@ describe.skipIf(SANS_NAVIGATEUR)('Z9 — Vérifié sain : IndexedDB (donnee loca
     await pause(400);
 
     expect(await page.locator('main').innerText()).not.toContain('Fiche locale confidentielle Alice');
-    const clesHorsLigne = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('humalis-hors-ligne:')));
+    const clesHorsLigne = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('humalis-hors-ligne:')));
     expect(clesHorsLigne).toEqual([]);
 
     // Vérifier aussi qu'en inspectant l'objet stocké en IndexedDB pour Alice, les valeurs sont chiffrées (pas en clair dans fiches).

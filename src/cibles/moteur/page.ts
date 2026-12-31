@@ -1234,7 +1234,10 @@ export class GenerateurMoteur extends GenerateurPage {
       if (horsLigne.length > 0) {
         e.bloc('const oublierHorsLigne = () => {', () => {
           for (const etat of horsLigne) e.ligne(`${nomJs(etat.nom)}.v = ${expressionJs(etat.initiale, this.contexte)};`);
-          e.ligne(`try { for (const c of [${horsLigne.map((etat) => cle(etat)).join(', ')}]) localStorage.removeItem(c); } catch {}`);
+          e.ligne(`const effacer = () => { try { for (const c of [${horsLigne.map((etat) => cle(etat)).join(', ')}]) localStorage.removeItem(c); } catch {} };`);
+          // La remise à zéro réveille « garderMemoire », qui réécrirait la clé juste après : on efface aussi derrière lui.
+          e.ligne('effacer();');
+          e.ligne('queueMicrotask(effacer);');
         }, '};');
         e.ligne("for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime', 'humalis:fin-de-session']) globalThis.addEventListener?.(fin, oublierHorsLigne);");
         e.ligne("nettoyer(() => { for (const fin of ['humalis:deconnexion', 'humalis:compte-supprime', 'humalis:fin-de-session']) globalThis.removeEventListener?.(fin, oublierHorsLigne); });");

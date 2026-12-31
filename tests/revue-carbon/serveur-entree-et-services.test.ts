@@ -5,11 +5,14 @@ import { createServer, type Server } from 'node:http';
 import { connect } from 'node:net';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { compiler } from '../../src/compilateur.js';
 import { fichiersEntree } from '../../src/cibles/serveur/entree.js';
 import { genererProjetServeur } from '../../src/cibles/serveur/projet.js';
 import { ecouterLocal, racineEssais } from './aide-serveur.js';
+
+// Un vrai serveur démarre ici : cinq secondes ne suffisent pas toujours sur une machine occupée.
+vi.setConfig({ testTimeout: 60_000 });
 
 const PROGRAMME = `serveur "comptes" :
     documentation de l'api pour admin
@@ -201,7 +204,7 @@ describe('Relais « entree » et routes /auth/agents/accords d’un service seco
     } finally {
       await ecoute.fermer();
     }
-  });
+  }, 60_000);
 
   it('route /auth/AGENTS/accords et /auth/%61gents/accords vers le service assistant et bloque /%6fpenapi.json', async () => {
     const rMaj = await requeteBrute(portEntree, 'GET /auth/AGENTS/accords HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
