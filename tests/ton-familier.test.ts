@@ -11,8 +11,8 @@ import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { programme } from './analyse/aide.js';
 
-/** « vous », « votre » et les verbes en « -ez » : le ton poli du français. */
-const POLI = /(?<![\p{L}\p{N}_])(?:[Vv]ous|[Vv]otre|[Vv]os|[Vv]ôtres?|(?!(?:chez|assez|nez|rez|diez)(?!\p{L}))\p{L}{2,}ez)(?![\p{L}\p{N}_])/u;
+/** « vous », « votre » et les verbes en « -ez » : le ton poli du français. `rotatez`, `scalez` et `translatez` sont des mots de CSS. */
+const POLI = /(?<![\p{L}\p{N}_])(?:[Vv]ous|[Vv]otre|[Vv]os|[Vv]ôtres?|(?!(?:chez|assez|nez|rez|diez|rotatez|scalez|translatez)(?!\p{L}))\p{L}{2,}ez)(?![\p{L}\p{N}_])/u;
 const POLIS = new RegExp(POLI.source, 'gu');
 const options = { nom: 'Essai', source: 'a.humalis', adresse: 'http://localhost' } as never;
 const LISTE = new URL('./ton-pour-le-developpeur.txt', import.meta.url);

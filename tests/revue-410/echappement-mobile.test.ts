@@ -63,7 +63,9 @@ describe('Revue 4.1.0 — Constat 5 : évasion de chaîne dans Swift, Kotlin, Gr
 
     const gradle = constructionApp('dev.exemple.app', 'Mon App"\n} evil(" $foo [éà]');
     expect(gradle).not.toContain('Mon App"\n');
-    expect(gradle).not.toContain('$foo');
+    // « $foo » nu serait lu comme une variable par Kotlin : il sort toujours précédé d'une barre.
+    expect(gradle).toContain('\\$foo');
+    expect(gradle).not.toMatch(/(?<!\\)\$foo/);
     expect(gradle).toContain('[éà]');
 
     const pbx = projetXcode({

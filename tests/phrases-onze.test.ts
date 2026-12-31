@@ -126,9 +126,11 @@ describe('un lien vers une adresse variable', () => {
   const source = page('variable site = "https://exemple.fr"', 'lien "Site" vers "{site}"');
   it('ne suit que les schémas sûrs', () => {
     expect(erreurs(source)).toEqual([]);
-    const lu = code(source);
-    expect(lu).toContain('https?:|mailto:|tel:');
-    expect(lu).toContain("'#'");
+    // La fonction posée sur le lien, exécutée telle qu'elle est produite.
+    const produite = code(source).match(/\(\(adresse\) => \{.*?propre : '#'; \}\)/)![0];
+    const suivre = new Function(`return ${produite}`)() as (adresse: unknown) => string;
+    for (const sure of ['https://exemple.fr/a?b=1', 'http://exemple.fr', 'mailto:a@exemple.fr', 'tel:+33100000000', '/produits']) expect(suivre(sure)).toBe(sure);
+    for (const piege of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'java\tscript:alert(1)', '\u0001javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', '//ailleurs.exemple', undefined]) expect(suivre(piege), String(piege)).toBe('#');
   });
   it('un lien vers une adresse écrite ne change pas', () => {
   });
