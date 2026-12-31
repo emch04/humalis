@@ -135,17 +135,23 @@ export class SessionExpiredError extends Error {
 }
 export function createSessionClient(options) {
   var renouvellement = null;
+  var maintenant = function () { return options.currentSubject ? options.currentSubject() : null; };
   function renouveler() {
     if (!renouvellement) renouvellement = Promise.resolve().then(function () { return options.refresh(); }).finally(function () { renouvellement = null; });
     return renouvellement;
   }
   return {
     call: async function (chemin, lancer) {
+      // Quelqu'un d'autre s'est connecté entre-temps : la demande n'est pas rejouée sous sa session.
+      var auteur = maintenant();
+      var parti = function () { return auteur != null && maintenant() !== auteur; };
       try {
         return await options.request(chemin, lancer);
       } catch (erreur) {
         if (!erreur || erreur.status !== 401) throw erreur;
+        if (parti()) throw new SessionExpiredError();
         try { await renouveler(); } catch (e) { throw new SessionExpiredError(); }
+        if (parti()) throw new SessionExpiredError();
         try { return await options.request(chemin, lancer); }
         catch (suite) { if (suite && suite.status === 401) throw new SessionExpiredError(); throw suite; }
       }

@@ -352,21 +352,25 @@ describe('serveur du moteur', () => {
  */
 describe('serveur du moteur — le renouvellement de session', () => {
   const doubleDuPack = 'data:text/javascript,' + encodeURIComponent(`export class SessionExpiredError extends Error {}
-export function createSessionClient({ request, refresh }) {
+export function createSessionClient({ request, refresh, currentSubject = () => null }) {
   let enCours = null;
   return {
     async call(chemin, lancer) {
+      const auteur = currentSubject(), parti = () => auteur !== null && currentSubject() !== auteur;
       try {
         return await request(chemin, lancer);
       } catch (erreur) {
         if (erreur.status !== 401) throw erreur;
+        if (parti()) throw new SessionExpiredError();
         enCours ??= Promise.resolve().then(refresh).finally(() => { enCours = null; });
         try {
           await enCours;
         } catch (refus) {
+          if (parti()) throw new SessionExpiredError();
           if (![400, 401, 403].includes(refus.status)) throw refus;
           throw new SessionExpiredError();
         }
+        if (parti()) throw new SessionExpiredError();
         return request(chemin, lancer);
       }
     },
@@ -413,6 +417,38 @@ export function createSessionClient({ request, refresh }) {
     expect(messages.map(([texte]) => texte)).toEqual(['Votre session a expiré. Connectez-vous de nouveau.']);
     expect(utilisateur.connecte).toBe(false);
     expect(stockage.size).toBe(0);
+  });
+
+  it('une demande d’Alice refusée quand Bob est connecté : ni renvoyée sous Bob, ni fin de la session de Bob', async () => {
+    const bus = new EventTarget();
+    vi.stubGlobal('addEventListener', bus.addEventListener.bind(bus));
+    vi.stubGlobal('dispatchEvent', bus.dispatchEvent.bind(bus));
+    const { serveur, utilisateur } = await chargerAvecLePack();
+    let qui: string | null = null, repondre!: () => void;
+    const lente = new Promise<void>((ok) => { repondre = ok; });
+    const recues: string[] = [];
+    vi.stubGlobal('fetch', async (adresse: string, init: RequestInit = {}) => {
+      recues.push(`${init.method ?? 'GET'} ${adresse} ${qui}`);
+      if (adresse === '/auth/login') { qui = JSON.parse(String(init.body)).email; return reponse({ data: {} }); }
+      if (adresse === '/auth/logout') { qui = null; return reponse({}); }
+      if (adresse === '/auth/me') return qui ? reponse({ data: { id: qui, email: qui } }) : reponse({}, 401);
+      if (adresse === '/auth/refresh') return qui ? new Response(null, { status: 204 }) : reponse({}, 401);
+      const auteur = qui;
+      if (auteur === 'alice') await lente;
+      return auteur === 'alice' ? reponse({}, 401) : reponse({ ok: auteur });
+    });
+    expect(await utilisateur.seConnecter('alice', 'x')).toBe(true);
+    const envoi = serveur.envoyer('/api/virements', { montant: 5 });
+    await new Promise((ok) => setTimeout(ok, 5));
+    await utilisateur.seDeconnecter();
+    expect(await utilisateur.seConnecter('bob', 'x')).toBe(true);
+    messages.length = 0;
+    recues.length = 0;
+    repondre();
+    await envoi;
+    expect(recues).toEqual([]);
+    expect(utilisateur.personne?.id).toBe('bob');
+    expect(messages).toEqual([]);
   });
 
   it('un visiteur qui ne s’est jamais connecté : « connectez-vous », pas « expirée »', async () => {

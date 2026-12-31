@@ -656,6 +656,8 @@ class SessionFinie extends Error { constructor(message, expiree, dejaDite) { sup
 const client = createSessionClient({
   request: async (_chemin, lancer) => { const reponse = await lancer(); if (reponse.status === 401) throw Object.assign(new Error('401'), { status: 401 }); return reponse; },
   refresh: async () => { const jeton = csrf(); const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin', ...(jeton ? { headers: { 'x-csrf-token': jeton } } : {}) }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
+  // Une demande dont l'auteur est parti n'est jamais renvoyée sous la session de la personne suivante.
+  currentSubject: () => finsDeSession,
 });
 let derniereFin = 0;
 function finDeSession() {
@@ -668,8 +670,12 @@ function finDeSession() {
   return new SessionFinie(expiree || dejaDite ? EXPIREE : DEMANDEE, expiree, dejaDite);
 }
 async function avecSession(lancer) {
+  const fins = finsDeSession;
   try { return await client.call('', lancer); }
-  catch (erreur) { if (erreur instanceof SessionExpiredError || erreur?.status === 401) throw finDeSession(); throw erreur; }
+  catch (erreur) {
+    // Refusée après le départ de son auteur : la session ouverte depuis n'y est pour rien.
+    if (fins !== finsDeSession && (erreur instanceof SessionExpiredError || erreur?.status === 401)) throw new SessionFinie(EXPIREE, false, true);
+    if (erreur instanceof SessionExpiredError || erreur?.status === 401) throw finDeSession(); throw erreur; }
 }
 `;
 
