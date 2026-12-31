@@ -215,7 +215,7 @@ page "aide" :
 
   it('une adresse externe s\'ouvre dans l\'application du système', () => {
     expect(page(f, 'PageAide')).toContain('ouvrirExterne("https://exemple.fr")');
-    expect(f.get(`${CODE}/Interface.kt`)).toContain('Regex("^(https?:|mailto:|tel:)", RegexOption.IGNORE_CASE)');
+    expect(f.get(`${CODE}/Interface.kt`)).toContain('val sure = adresseExterneSureHumalis(propre) ?: run {');
   });
 
   it('les onglets de l\'application sont une barre de navigation en bas', () => {
