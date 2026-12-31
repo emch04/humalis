@@ -7882,6 +7882,9 @@ est vérifié.
 Pour MySQL et MariaDB, `VERIFY_CA` vérifie le certificat sans vérifier le nom du serveur, et
 `DISABLED` se connecte en clair (une base sur la même machine). `PREFERRED`, qui se connecterait en
 clair sans le dire si la base ne chiffre pas, est refusé au démarrage, comme une valeur inconnue.
+Sans chiffrement, MySQL 8 ne se joint que sur la même machine. Ailleurs, le serveur s'arrête et dit quoi
+écrire ; `?allowPublicKeyRetrieval=true` accepte le risque sur un réseau privé sûr, entre deux conteneurs
+par exemple.
 
 Pour PostgreSQL, `&channel_binding=require` lie en plus la connexion au canal chiffré, et le
 serveur refuse toute base qui ne le fait pas (`prefer` le préfère seulement). Un réglage du

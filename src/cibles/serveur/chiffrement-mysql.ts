@@ -18,9 +18,11 @@ export function codeConnexionMysql(ts: boolean): string {
  * - ssl-ca=/chemin/ca.pem (ou sslrootcert=) : l'autorité d'un hébergeur qui signe ses propres certificats ;
  * - ssl={"…":…} : les réglages TLS de mysql2, tels quels ;
  * - DISABLED (disable) ou ssl=false : en clair, pour une base sur la même machine.
+ * En clair, mysql2 ne demande la clé du serveur (MySQL 8) que sur la même machine : sur un réseau, quelqu'un pourrait la remplacer
+ * et lire le mot de passe.
  * PREFERRED se connecterait en clair, sans le dire, si la base ne chiffre pas : il est refusé, comme une valeur inconnue.
  */
-export function connexionMysql(adresse${t(': string')})${t(': { uri: string; ssl?: string | Record<string, unknown> }')} {
+export function connexionMysql(adresse${t(': string')})${t(': { uri: string; ssl?: string | Record<string, unknown>; allowPublicKeyRetrieval?: boolean }')} {
   const url = new URL(adresse.replace(/^mariadb:/i, 'mysql:'));
   const NOMS = { mode: ['ssl-mode', 'sslmode', 'ssl_mode'], ssl: ['ssl'], autorite: ['ssl-ca', 'sslca', 'ssl_ca', 'sslrootcert'] };
   // Chaque réglage une seule fois, quelle que soit son écriture : deux valeurs (« ssl-mode=DISABLED&sslmode=REQUIRED ») sont refusées.
@@ -36,6 +38,7 @@ export function connexionMysql(adresse${t(': string')})${t(': { uri: string; ssl
   const tous = [...NOMS.mode, ...NOMS.ssl, ...NOMS.autorite];
   for (const cle of [...url.searchParams.keys()]) if (tous.includes(cle.toLowerCase())) url.searchParams.delete(cle);
   const uri = url.toString();
+  const enClair = /^(localhost|127(\\.\\d{1,3}){3}|\\[::1\\])$/i.test(url.hostname) ? { uri, allowPublicKeyRetrieval: true } : { uri };
   if (mode !== null && ssl !== null) throw new Error('DATABASE_URL donne à la fois ssl-mode et ssl : gardez-en un seul.');
   let genre${t(": 'clair' | 'verifie' | 'autorite' | null")} = null;
   let reglages${t(': string | Record<string, unknown> | undefined')};
@@ -64,7 +67,7 @@ export function connexionMysql(adresse${t(': string')})${t(': { uri: string; ssl
   }
   if (genre === 'clair') {
     if (autorite !== null) throw new Error('DATABASE_URL donne ssl-ca, mais désactive le chiffrement.');
-    return { uri };
+    return enClair;
   }
   let ca${t(': string | undefined')};
   if (autorite !== null) {
@@ -80,7 +83,14 @@ export function connexionMysql(adresse${t(': string')})${t(': { uri: string; ssl
     if (typeof reglages !== 'object') throw new Error('ssl-ca ne se combine pas avec le profil « ssl=' + reglages + ' ».');
     reglages = { ...reglages, ca };
   }
-  return reglages === undefined ? { uri } : { uri, ssl: reglages };
+  return reglages === undefined ? enClair : { uri, ssl: reglages };
+}
+
+/** Le refus de mysql2 quand la base est sur une autre machine, sans chiffrement : ce qu'il faut écrire dans l'adresse. */
+export function expliquerMysql(erreur${t(': unknown')}, adresse${t(': string')})${t(': unknown')} {
+  if ((erreur${t(' as { code?: string } | null')})?.code !== 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') return erreur;
+  const hote = new URL(adresse.replace(/^mariadb:/i, 'mysql:')).hostname;
+  return new Error('La base « ' + hote + ' » est sur une autre machine et DATABASE_URL s\\'y connecte sans chiffrement : le mot de passe pourrait être lu en chemin. Écrivez ?ssl-mode=REQUIRED à la fin de l\\'adresse (et &ssl-ca=/chemin/ca.pem si la base signe son propre certificat). Sur un réseau privé dont vous êtes sûr, ?allowPublicKeyRetrieval=true accepte ce risque.', { cause: erreur });
 }
 `;
 }

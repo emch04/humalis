@@ -12,8 +12,9 @@ import { compiler } from '../src/compilateur.js';
  * « sslmode=require » (un avertissement) et se connectait en clair : chaque forme d'adresse est essayée ici, sur le
  * code produit pour les scripts d'exploitation (le même que celui du serveur, sans les types).
  */
-type Connexion = { uri: string; ssl?: string | Record<string, unknown> };
+type Connexion = { uri: string; ssl?: string | Record<string, unknown>; allowPublicKeyRetrieval?: boolean };
 let connexionMysql: (adresse: string) => Connexion;
+let expliquerMysql: (erreur: unknown, adresse: string) => unknown;
 let dossier: string;
 const BASE = 'mysql://utilisateur:mot%40passe@base.exemple.fr:3306/boutique';
 
@@ -21,7 +22,7 @@ beforeAll(async () => {
   dossier = mkdtempSync(join(tmpdir(), 'humalis-chiffrement-mysql-'));
   const module = join(dossier, 'connexion.mjs');
   writeFileSync(module, "import { readFileSync } from 'node:fs';\n" + codeConnexionMysql(false));
-  ({ connexionMysql } = (await import(pathToFileURL(module).href)) as { connexionMysql: typeof connexionMysql });
+  ({ connexionMysql, expliquerMysql } = (await import(pathToFileURL(module).href)) as { connexionMysql: typeof connexionMysql; expliquerMysql: typeof expliquerMysql });
 });
 
 const verifie = { rejectUnauthorized: true, verifyIdentity: true };
@@ -44,6 +45,26 @@ describe('le chiffrement de MySQL et MariaDB, lu dans DATABASE_URL', () => {
 
   it('DISABLED et ssl=false se connectent en clair, sans réglage TLS', () => {
     for (const reglage of ['ssl-mode=DISABLED', 'sslmode=disable', 'ssl=false']) expect(connexionMysql(BASE + '?' + reglage), reglage).toEqual({ uri: BASE });
+  });
+
+  it('en clair, la clé du serveur ne se demande que sur la même machine : ailleurs, quelqu’un sur le réseau pourrait la remplacer', () => {
+    for (const hote of ['localhost', 'LOCALHOST', '127.0.0.1', '127.1.2.3', '[::1]']) {
+      for (const reglage of ['', '?ssl-mode=DISABLED']) expect(connexionMysql(`mysql://u:m@${hote}:3306/b${reglage}`).allowPublicKeyRetrieval, hote + reglage).toBe(true);
+    }
+    for (const hote of ['base.exemple.fr', 'mysql', '10.0.0.5', '192.168.1.4', 'localhost.exemple.fr', '127.0.0.1.exemple.fr', '[::2]']) {
+      expect(connexionMysql(`mysql://u:m@${hote}:3306/b`), hote).not.toHaveProperty('allowPublicKeyRetrieval');
+    }
+    // Chiffrée, la connexion n'en a pas besoin.
+    expect(connexionMysql('mysql://u:m@localhost:3306/b?ssl-mode=REQUIRED')).not.toHaveProperty('allowPublicKeyRetrieval');
+  });
+
+  it('le refus du pilote se dit en français, avec ce qu’il faut écrire, sans le mot de passe', () => {
+    const refus = Object.assign(new Error('Server requested authentication using caching_sha2_password…'), { code: 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED' });
+    const dit = expliquerMysql(refus, BASE) as Error;
+    expect(dit.message).toMatch(/base\.exemple\.fr.*sans chiffrement.*ssl-mode=REQUIRED.*allowPublicKeyRetrieval=true/s);
+    expect(dit.message).not.toMatch(/mot%40passe|mot@passe/);
+    const autre = new Error('autre');
+    expect(expliquerMysql(autre, BASE)).toBe(autre);
   });
 
   it('PREFERRED est refusé : il se connecterait en clair, sans le dire, si la base ne chiffre pas', () => {

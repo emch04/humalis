@@ -190,6 +190,8 @@ serveur/api-externe.ts | hrow new Refus(`API externe : réglez « ${cle.variable
 serveur/api-externe.ts | hrow new Refus(`API externe : réglez « ${environnement}
 serveur/chiffrement-mysql.ts | , si la base ne chiffre pas : écrivez ssl-mode=REQUIRED,
 serveur/chiffrement-mysql.ts | =' + mode + ' » est inconnu : écrivez REQUIRED, VERIFY_CA
+serveur/chiffrement-mysql.ts | at). Sur un réseau privé dont vous êtes sûr, ?allowPub
+serveur/chiffrement-mysql.ts | e pourrait être lu en chemin. Écrivez ?ssl-mode=REQUIRED
 serveur/chiffrement-mysql.ts | e à la fois ssl-mode et ssl : gardez-en un seul.');
 serveur/comptes.ts | : le serveur d'envoi SMTP de votre choix. Rien par déf
 serveur/comptes.ts | MTP a changé dans le coffre : redonnez-y aussi le mot de p

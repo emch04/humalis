@@ -251,7 +251,7 @@ export async function ouvrirMysql(adresse: string): Promise<BaseMysql> {
   pool.on('connection', (connexion) => {
     (connexion as unknown as { query(texte: string): void }).query("SET time_zone = '+00:00'");
   });
-  const version = String(((await pool.query('SELECT VERSION() AS v')) as unknown as [Ligne[]])[0][0]!.v);
+  const version = String(((await pool.query('SELECT VERSION() AS v').catch((erreur: unknown) => { throw expliquerMysql(erreur, adresse); })) as unknown as [Ligne[]])[0][0]!.v);
   const mariadb = /mariadb/i.test(version);
   const dans = new AsyncLocalStorage<PoolConnection>();
   const clesPrimaires = new Map<string, string[]>();

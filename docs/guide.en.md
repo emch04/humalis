@@ -7890,6 +7890,9 @@ For MySQL and MariaDB, `VERIFY_CA` checks the certificate without checking the s
 `DISABLED` connects in clear text (a database on the same machine). `PREFERRED`, which would connect
 in clear text without saying so if the database does not encrypt, is refused at startup, like an
 unknown value.
+Without encryption, MySQL 8 is only reached on the same machine. Elsewhere, the server stops and says what
+to write; `?allowPublicKeyRetrieval=true` accepts the risk on a private network you trust, between two
+containers for example.
 
 For PostgreSQL, `&channel_binding=require` also binds the connection to the encrypted channel, and
 the server refuses any database that does not (`prefer` only prefers it). An encryption setting
