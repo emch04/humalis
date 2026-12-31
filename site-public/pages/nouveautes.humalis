@@ -14,13 +14,13 @@ page "nouveautes" a l'adresse "/nouveautes" :
             colonne avec style "frise" et animation montee au defilement et en cascade :
                 bloc avec style "version version-recente" :
                     ligne avec style "version-tete" :
-                        texte "4.2.1" sans traduction avec style "version-numero"
+                        texte "4.2.2" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
                         texte "31 décembre 2026" en anglais "December 31, 2026" avec style "version-date"
-                    deroulant "Détails de la version 4.2.1" en anglais "Version 4.2.1 details" avec ouvert et style "version-detail" :
+                    deroulant "Détails de la version 4.2.2" en anglais "Version 4.2.2 details" avec ouvert et style "version-detail" :
                         soustitre "Avant tout : des projets à republier" en anglais "First: projects to publish again"
                         liste :
-                            texte "{accent "Ton application Mac propose la connexion avec Google"} ? Recompile-la avec la 4.2.1 et republie-la : elle pouvait se fermer au retour du navigateur." en anglais "{accent "Does your Mac app offer signing in with Google"}? Compile it again with 4.2.1 and publish it again: it could close when coming back from the browser."
+                            texte "{accent "Ton application Mac propose la connexion avec Google"} ? Recompile-la avec la 4.2.2 et republie-la : elle pouvait se fermer au retour du navigateur." en anglais "{accent "Does your Mac app offer signing in with Google"}? Compile it again with 4.2.2 and publish it again: it could close when coming back from the browser."
                             texte "{accent "Ton projet synchronise des données gardées sur l’appareil"} (`donnee locale … synchronisee avec`) ? Republie-le : sur un appareil partagé, une personne qui se connectait pouvait voir les fiches de la précédente." en anglais "{accent "Does your project synchronise data kept on the device"} (`donnee locale … synchronisee avec`)? Publish it again: on a shared device, a person signing in could see the records of the previous one."
                             texte "{accent "Ton serveur a des comptes"} ? Recompile-le et remets-le en ligne : changer de mot de passe ferme maintenant tout de suite les sessions ouvertes ailleurs, et une fiche réservée l’est aussi dans son PDF." en anglais "{accent "Does your server have accounts"}? Compile it again and put it online again: changing a password now closes the sessions open elsewhere at once, and a restricted record is restricted in its PDF too."
                             texte "{accent "Plusieurs organisations partagent ton serveur"} (`roles … dans chaque boutique`) ? Recompile-le aussi : la synchronisation pouvait donner des numéros de fiches d’une autre organisation, et la demande d’accord d’un agent pouvait être lue et acceptée depuis une autre." en anglais "{accent "Do several organisations share your server"} (`roles … dans chaque boutique`)? Compile it again too: synchronisation could give record numbers of another organisation, and an agent’s request for approval could be read and accepted from another one."
@@ -408,7 +408,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
         colonne avec style "nouveautes-aside" et animation montee au defilement et en cascade :
             bloc avec style "aside-carte aside-vive" :
                 texte "Version actuelle" en anglais "Current version" avec style "aside-etiquette"
-                texte "4.2.1" sans traduction avec style "aside-version"
+                texte "4.2.2" sans traduction avec style "aside-version"
                 texte "Pour mettre à jour Humalis sur ta machine :" en anglais "To update Humalis on your machine:"
                 ligne avec style "install-command" :
                     texte "npm install -g humalis" sans traduction avec style "install-code"
