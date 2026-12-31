@@ -16,7 +16,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                     ligne avec style "version-tete" :
                         texte "4.2.1" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
-                        texte "29 décembre 2026" en anglais "December 29, 2026" avec style "version-date"
+                        texte "31 décembre 2026" en anglais "December 31, 2026" avec style "version-date"
                     deroulant "Détails de la version 4.2.1" en anglais "Version 4.2.1 details" avec ouvert et style "version-detail" :
                         soustitre "Avant tout : des projets à republier" en anglais "First: projects to publish again"
                         liste :
