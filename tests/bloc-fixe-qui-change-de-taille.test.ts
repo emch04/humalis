@@ -54,7 +54,7 @@ MainActor.assumeIsolated {
 `;
 
 describe('un bloc « position: fixed » accroché à droite, dont le contenu change de largeur avec une « transition »', () => {
-  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('le bord droit ne bouge pas, le bord gauche glisse et rebondit', () => {
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('le bord droit ne bouge pas ; le bord gauche glisse, rebondit au repli et s’arrête au texte à l’ouverture', () => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((x) => x.gravite === 'erreur').map((x) => x.message)).toEqual([]);
     const { fichiers } = genererProjetApple(application as never, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./s.css', CSS]]) } as never);
@@ -74,12 +74,19 @@ describe('un bloc « position: fixed » accroché à droite, dont le contenu cha
       const [gauche, droite] = repos!;
       // Un rond de 64 points, lu près de son bord haut : la corde y fait une quarantaine de points.
       const replie = droite! - 40;
-      for (const l of [repli!, ouverture!]) for (const [, x] of l) expect(Math.abs(x - droite!)).toBeLessThanOrEqual(4);
+      // Le bord droit ne bouge pas. Seul le rebond le fait paraître plus loin : sous 64 points, l'arrondi se resserre et la corde lue
+      // s'allonge de 5 points au plus. Un navigateur donne les mêmes positions, au point près (330 à gauche, 363 à droite, puis 321 et 358).
+      for (const l of [repli!, ouverture!]) for (const [g, x] of l) {
+        expect(x - droite!, `${g} à ${x}`).toBeGreaterThanOrEqual(-1);
+        expect(x - droite!, `${g} à ${x}`).toBeLessThanOrEqual(g > replie + 3 ? 6 : 1);
+      }
       const entre = (l: [number, number][]) => l.filter(([x]) => x > gauche! + 8 && x < replie - 8).length;
       expect(entre(repli!)).toBeGreaterThanOrEqual(2);
       expect(entre(ouverture!)).toBeGreaterThanOrEqual(2);
-      // La courbe dépasse son arrivée, puis y revient.
-      expect(Math.min(...ouverture!.map(([x]) => x))).toBeLessThan(gauche! - 2);
+      // Au repli, la courbe dépasse son arrivée, puis y revient.
+      expect(Math.max(...repli!.map(([x]) => x))).toBeGreaterThan(repli!.at(-1)![0] + 5);
+      // À l'ouverture, « max-width » dépasse aussi la sienne, mais le texte borne la largeur : la pilule s'arrête net, comme dans un navigateur.
+      expect(Math.min(...ouverture!.map(([x]) => x))).toBeGreaterThanOrEqual(gauche! - 1);
       expect(Math.abs(ouverture!.at(-1)![0] - gauche!)).toBeLessThanOrEqual(1);
       expect(Math.abs(repli!.at(-1)![0] - replie)).toBeLessThanOrEqual(8);
     } finally { rmSync(d, { recursive: true, force: true }); }
