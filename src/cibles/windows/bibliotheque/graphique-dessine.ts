@@ -356,7 +356,8 @@ public static class GraphiquesDessines
             if (g.Vide) return new object?[] { Dessin.Boite(() => S("vide"), Dessin.Texte(() => S("vide"), () => mots().Aucune)) };
             var elements = new List<object?> { dessin };
             // Un dessin qui défile, à sa largeur : ses boutons Début et Fin, dessous.
-            if (V.B(dessin.Defilant.Lire())) elements.Add(Dessin.Ordinaire(() => StyleDessine.Ligne, dessin.Navigation()));
+            // « .humalis-graphique-navigation { display: none } » : ni boutons, ni place.
+            if (V.B(dessin.Defilant.Lire()) && S("navigation").D != "none") elements.Add(Dessin.Ordinaire(() => StyleDessine.Ligne, dessin.Navigation()));
             if (g.Legende.Count > 1 && ((Dictionary<string, StyleDessine>)lues.Lire()!).ContainsKey("legende"))
                 elements.Add(Dessin.Boite(() => S("legende-boite"), Dessin.Boite(() => S("legende-liste"), g.Legende.Select(object? (l) => Dessin.Boite(() => S("legende"), Dessin.Boite(() => pastille, Reperer(l, S)), Dessin.Texte(() => S("legende"), () => l.Nom))).ToArray())));
             if (S("donnees").D != "none")
@@ -479,6 +480,13 @@ public sealed class DessinDuGraphique : FrameworkElement, IDessinEtirable
         return (c, (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255 > 0.5 ? Colors.Black : Colors.White);
     }
 
+    /// <summary>Le fond et le texte de la bulle : ceux de « .humalis-graphique-bulle », l'encre et le fond de la page sans autre règle.</summary>
+    private (Color Fond, Color Texte) CouleursDeLaBulle(string cle)
+    {
+        var b = styles.GetValueOrDefault("bulle");
+        return b?.Fonds.FirstOrDefault(f => f.C is not null)?.C is { } fond ? (fond, b.Encre) : Encres(cle);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         if (Mesure() is not { } v) return;
@@ -505,7 +513,7 @@ public sealed class DessinDuGraphique : FrameworkElement, IDessinEtirable
             Forme(dc, f, v.Cle, k, lu is null || rang < 0 ? null : rang == lu, dessus);
         }
         dc.Pop();
-        if (point is not null) Bulle(dc, point, v, d, encre, dessus);
+        if (point is not null) { var (fond, texte) = CouleursDeLaBulle(v.Cle); Bulle(dc, point, v, d, fond, texte); }
         if (l.Defilant)
         {
             // Une fine barre dit ce qui se voit du dessin, comme celle d'une zone qui défile.

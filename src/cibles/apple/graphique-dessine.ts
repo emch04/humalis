@@ -239,6 +239,13 @@ struct GraphiqueDessineHumalis: View {
         return (c.couleurHumalis, clair ? .black : .white)
     }
 
+    /** Le fond et le texte de la bulle : ceux de « .humalis-graphique-bulle », l'encre et le fond de la page sans autre règle. */
+    func couleursDeLaBulle(_ cle: String) -> (fond: Color, encre: Color) {
+        let (encre, dessus) = encres(cle)
+        guard let b = styles["bulle"], let fond = b.fo?.compactMap(\.c).first, let texte = b.c else { return (encre, dessus) }
+        return (fond.couleurHumalis, texte.couleurHumalis)
+    }
+
     private var consigne: String {
         lecture(largeur)?.defilant == true
             ? "Flèches gauche et droite : lire les valeurs une à une. Le graphique défile ; il montre d’abord les dernières valeurs."
@@ -291,7 +298,8 @@ struct GraphiqueDessineHumalis: View {
                 @unknown default: break
                 }
             }
-            if let l = lue, l.defilant { navigation(l, lecteur) }
+            // « .humalis-graphique-navigation { display: none } » : ni boutons, ni place.
+            if let l = lue, l.defilant, styles["navigation"]?.d != "none" { navigation(l, lecteur) }
             if let g = lecture(640)?.graphe, g.legende.count > 1, styles["legende"]?.d != "none" {
                 LigneHumalis(espacement: 12, alignement: .center) {
                     ForEach(g.legende, id: \.nom) { l in
@@ -394,7 +402,8 @@ struct GraphiqueDessineHumalis: View {
         .overlay(alignment: .topLeading) {
             if let point {
                 let place = Self.placeDeLaBulle(x: CGFloat(point.x) * k - decalage, y: CGFloat(point.y) * k, bulle: tailleBulle, hauteur: taille.height, visible: visible, camembert: camembert, z: z)
-                BulleDuGraphiqueHumalis(point: point, fond: encre, encre: dessus, z: z)
+                let bulle = couleursDeLaBulle(cle)
+                BulleDuGraphiqueHumalis(point: point, fond: bulle.fond, encre: bulle.encre, z: z)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { tailleBulle = $0 }
                     .offset(x: place.x, y: place.y)
                     .allowsHitTesting(false)

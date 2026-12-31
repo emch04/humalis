@@ -2966,6 +2966,9 @@ export class CssExact {
               if (['courbe', 'repere', 'barre', 'part'].includes(role)) for (const c of couleurs) partie(tag, [`humalis-graphique-${role}`, `humalis-graphique-c-${c}`], svg, `${cle}:${role}:${c}`);
             }
           }
+          // La bulle de la valeur lue, et les boutons d'un dessin qui défile : dans la zone que le site pose autour de chaque dessin.
+          partie('div', ['humalis-graphique-bulle'], f, 'bulle');
+          partie('div', ['humalis-graphique-navigation'], f, 'navigation');
           if (n.series.length > 1) partie('li', [], partie('ul', [], partie('figcaption', ['humalis-graphique-legende'], f, 'legende-boite'), 'legende-liste'), 'legende');
           partie('p', ['humalis-graphique-vide'], f, 'vide');
           const details = partie('details', ['humalis-graphique-donnees'], f, 'donnees');
