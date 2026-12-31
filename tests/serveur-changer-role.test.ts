@@ -25,3 +25,18 @@ it('changer un rôle ferme les jetons déjà émis (essais produits du serveur)'
   installerSiBesoin(dossier);
   execFileSync('npx', ['vitest', 'run', 'tests/comptes.test.ts'], { cwd: dossier, encoding: 'utf8', stdio: 'pipe' });
 }, 600_000);
+
+// Dans la même seconde qu'un nouveau mot de passe, la connexion attend la suivante : elle n'est plus refusée (saas-kit 3.2.3).
+it('un mot de passe oublié, puis la connexion tout de suite (essais produits du serveur)', () => {
+  const source = 'serveur "api" :\n    roles gerant et client\n    donnee note :\n        texte : texte\n    route "notes" :\n        connecte peut lire note\n    emails\n    mot de passe oublie vers "accueil"\n\npage "accueil" :\n    titre "Accueil"\n';
+  const { application, diagnostics } = compiler(source);
+  if (diagnostics.some((d) => d.gravite === 'erreur')) throw new Error(JSON.stringify(diagnostics));
+  const dossier = dossierDEssai('humalis-mot-de-passe-oublie');
+  rmSync(join(dossier, 'src'), { recursive: true, force: true });
+  for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'api', source: 'api.humalis' })) {
+    mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+    writeFileSync(join(dossier, chemin), contenu);
+  }
+  installerSiBesoin(dossier);
+  execFileSync('npx', ['vitest', 'run', 'tests/comptes.test.ts'], { cwd: dossier, encoding: 'utf8', stdio: 'pipe' });
+}, 600_000);

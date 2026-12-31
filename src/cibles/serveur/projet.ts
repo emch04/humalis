@@ -152,7 +152,7 @@ export const VERSIONS_SERVEUR = {
   // @astratra/mcp : client et serveur MCP.
   mcp: '1.1.2',
   notify: '1.4.0',
-  saasKit: '3.2.2',
+  saasKit: '3.2.3',
   security: '1.22.0',
   storePostgres: '1.2.2',
   credentials: '1.2.2',
