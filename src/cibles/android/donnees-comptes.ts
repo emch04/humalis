@@ -145,6 +145,8 @@ class CoeurLocal(
     private val enVol = HashSet<String>()
     private var enCours: Deferred<Boolean>? = null
     private var encoreUneFois = false
+    // Change avec le compte : une base ouverte pour un compte quitté ne s'affiche jamais.
+    private var generation = 0
 
     /** Dans l'ordre : deux écritures n'arrivent jamais à la base l'une avant l'autre. */
     private fun <T> enOrdre(travail: () -> T): Deferred<T> = portee.async(filBase) { travail() }
@@ -248,13 +250,34 @@ class CoeurLocal(
         }
     }
 
+    /**
+     * Le compte change : ce que la page vient d'écrire reste au compte quitté, ses fiches quittent l'écran tout de suite,
+     * et plus rien n'est lu ni envoyé tant que la base suivante n'est pas ouverte.
+     */
+    fun suspendre() {
+        observer(lire())
+        pret = false
+        generation++
+        base = null
+        connus = HashMap()
+        objets = HashMap()
+        ordres = HashMap()
+        file = LinkedHashMap()
+        ecrire(emptyList())
+    }
+
     /** Ouvre la base d'un compte et publie ce qu'elle contient. */
     suspend fun ouvrir(nouvelle: BaseLocale) {
+        val moment = generation
         val premiere = !pret
         pret = false
         enOrdre { }.await()
+        // Le compte a encore changé pendant l'attente : cette base n'est plus celle qu'on montre.
+        if (moment != generation) return
+        val lu = enOrdre { nouvelle.lire() }.await()
+        if (moment != generation) return
         base = nouvelle
-        charger(enOrdre { nouvelle.lire() }.await())
+        charger(lu)
         // Ce que la page a ajouté avant que la base ne soit prête n'est pas perdu.
         val enAttente = if (premiere) liste(lire()).filter { it is Map<*, *> && it["id"] !is String } else emptyList()
         pret = true
@@ -320,6 +343,7 @@ class CoeurLocal(
                 ecritures.envoyees.add(seule.id)
                 val retiree = seule.creation && oublier(seule.id, ecritures)
                 enOrdre { cible.appliquer(ecritures) }.await()
+                if (base !== cible) return false
                 if (retiree) publier()
                 signaler("Cette fiche est trop lourde pour être envoyée au serveur.")
                 continue
@@ -343,6 +367,7 @@ class CoeurLocal(
                 }
             }
             enOrdre { cible.appliquer(ecritures) }.await()
+            if (base !== cible) return false
             if (change) publier()
             // Un serveur qui ne répond rien sur un lot : on ne boucle pas.
             if (resultats.isEmpty()) break
@@ -373,6 +398,7 @@ class CoeurLocal(
             curseur = nombre(champ(reponse.corps, "curseur")).toLong()
             ecritures.curseur = curseur
             enOrdre { cible.appliquer(ecritures) }.await()
+            if (base !== cible) return
             if (change) publier()
             if (!vrai(champ(reponse.corps, "encore"))) return
         }
@@ -389,9 +415,10 @@ class CoeurLocal(
             try {
                 do {
                     encoreUneFois = false
+                    // Un compte quitté dont la base suivante s'ouvre encore : son ouverture relancera l'échange.
+                    val cible = (if (pret) base else null) ?: break
                     observer(lire())
                     enOrdre { }.await()
-                    val cible = base ?: break
                     if (envoyer(cible)) recevoir(cible)
                 } while (encoreUneFois)
                 true
@@ -618,6 +645,8 @@ class DonneeLocale(val reglages: ReglagesLocale, depart: Any?) : MutableState<An
     private var baseOuverte: BaseLocale? = null
     private var ouverte = false
     private var compteOuvert: String? = null
+    private var compteConnu = false
+    private var compteVoulu: String? = null
     private var misEnGarde = false
 
     private val coeur = CoeurLocal(
@@ -687,11 +716,30 @@ class DonneeLocale(val reglages: ReglagesLocale, depart: Any?) : MutableState<An
         }
     }
 
+    /** Tout de suite, sans attendre l'ouverture de la base suivante : l'écran et le réseau quittent l'ancien compte. */
+    private fun demander(voulu: String?) {
+        if (compteConnu && voulu == compteVoulu) return
+        if (compteConnu) {
+            coeur.suspendre()
+            ouverte = false
+        }
+        compteConnu = true
+        compteVoulu = voulu
+    }
+
+    private fun compteDe(compte: String?): String? = if (reglages.route != null) compte else "appareil"
+
     /** Appelée quand on connaît le compte (null : personne) ; sans route, une seule base pour l'appareil. */
     suspend fun basculer(compte: String?) {
-        val voulu = if (reglages.route != null) compte else "appareil"
+        val voulu = compteDe(compte)
+        demander(voulu)
+        ouvrirCompte(voulu)
+    }
+
+    private suspend fun ouvrirCompte(voulu: String?) {
         verrou.withLock {
-            if (ouverte && voulu == compteOuvert) return
+            // Un autre compte est arrivé entre-temps : seul le dernier s'ouvre.
+            if (voulu != compteVoulu || (ouverte && voulu == compteOuvert)) return
             ouverte = true
             compteOuvert = voulu
             var base = ouvrirBase(reglages.nom + ":" + (voulu ?: "visiteur"))
@@ -715,7 +763,9 @@ class DonneeLocale(val reglages: ReglagesLocale, depart: Any?) : MutableState<An
     }
 
     fun changerCompte(compte: String?) {
-        portee.launch { basculer(compte) }
+        val voulu = compteDe(compte)
+        demander(voulu)
+        portee.launch { ouvrirCompte(voulu) }
     }
 
     /** « supprimer mon compte » : la page repasse à la base du visiteur, puis celle du compte quitte l'appareil. */

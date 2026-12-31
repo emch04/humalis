@@ -235,21 +235,38 @@ public sealed class CoeurLocal
         catch (Exception e) { o.Panne?.Invoke(e); }
     }
 
-    /// <summary>Le compte change : plus rien n'est lu ni envoyé tant que sa base n'est pas ouverte.</summary>
+    /// <summary>
+    /// Le compte change : ses fiches quittent l'écran tout de suite, et plus rien n'est lu ni envoyé
+    /// tant que la base suivante n'est pas ouverte. Ce que la page a écrit est déjà en route vers la base quittée.
+    /// </summary>
     public void Suspendre()
     {
         pret = false;
         generation++;
+        connus = new();
+        objets = new();
+        ordres = new();
+        file = new();
+        o.Ecrire(new Liste());
     }
 
     /// <summary>Ouvre la base d'un compte et publie ce qu'elle contient.</summary>
-    public Task Ouvrir(IBaseLocale nouvelle) => EnOrdre(async () =>
+    public Task Ouvrir(IBaseLocale nouvelle)
     {
-        // Ce qui a été ajouté avant l'ouverture n'a pas encore d'identifiant : on le garde.
-        var enAttente = pret ? new List<object?>() : V.L(o.Lire()).Where(f => f is Fiche fiche && fiche.GetValueOrDefault("id") is not string).ToList();
+        var moment = generation;
+        return EnOrdre(() => OuvrirIci(nouvelle, moment));
+    }
+
+    private async Task OuvrirIci(IBaseLocale nouvelle, int moment)
+    {
+        // Le compte a encore changé pendant l'attente : cette base n'est plus celle qu'on montre.
+        if (moment != generation) return;
+        var etaitPret = pret;
         pret = false;
         baseLocale = nouvelle;
-        await Charger();
+        if (!await Charger()) return;
+        // Ce qui a été ajouté avant l'ouverture n'a pas encore d'identifiant : on le garde.
+        var enAttente = etaitPret ? new List<object?>() : V.L(o.Lire()).Where(f => f is Fiche fiche && fiche.GetValueOrDefault("id") is not string).ToList();
         pret = true;
         if (enAttente.Count > 0)
         {
@@ -259,11 +276,14 @@ public sealed class CoeurLocal
             return;
         }
         Publier();
-    });
+    }
 
-    private async Task Charger()
+    /// <summary>Faux si le compte a changé pendant la lecture : rien n'est retenu.</summary>
+    private async Task<bool> Charger()
     {
+        var moment = generation;
         var lu = await baseLocale!.Lire();
+        if (moment != generation) return false;
         connus = new();
         objets = new();
         ordres = new();
@@ -278,6 +298,7 @@ public sealed class CoeurLocal
             ordres[fiche.Id] = fiche.Ordre;
             prochain = Math.Max(prochain, fiche.Ordre + 1);
         }
+        return true;
     }
 
     /// <summary>Un autre lancement de l'application a écrit : la base fait foi.</summary>
@@ -287,8 +308,7 @@ public sealed class CoeurLocal
         return EnOrdre(async () =>
         {
             if (!pret) return;
-            await Charger();
-            Publier();
+            if (await Charger()) Publier();
         });
     }
 
@@ -333,6 +353,7 @@ public sealed class CoeurLocal
                 var retiree = seule.Creation && Oublier(seule.Id, retrait);
                 var base413 = baseLocale!;
                 await EnOrdre(() => base413.Appliquer(retrait));
+                if (moment != generation) return false;
                 if (retiree) Publier();
                 o.Dire?.Invoke("Cette fiche est trop lourde pour être envoyée au serveur.");
                 continue;
@@ -362,6 +383,7 @@ public sealed class CoeurLocal
             }
             var cible = baseLocale!;
             await EnOrdre(() => cible.Appliquer(ecritures));
+            if (moment != generation) return false;
             if (change) Publier();
             // Un serveur qui ne répond rien sur un lot : on ne boucle pas.
             if (resultats.Count == 0) break;
@@ -397,6 +419,7 @@ public sealed class CoeurLocal
             ecritures.Curseur = curseur;
             var cible = baseLocale!;
             await EnOrdre(() => cible.Appliquer(ecritures));
+            if (moment != generation) return;
             if (change) Publier();
             if (!V.B(V.Champ(reponse.Corps, "encore"))) return;
         }
@@ -832,9 +855,9 @@ public sealed class DonneeLocale : ITransportLocal
     {
         var voulu = reglages.Route is not null ? compte : "appareil";
         if (compteConnu && voulu == compteOuvert) return;
+        if (compteConnu) coeur.Suspendre();
         compteConnu = true;
         compteOuvert = voulu;
-        coeur.Suspendre();
         comptes = Suite(comptes, voulu);
 
         async Task Suite(Task avant, string? c)

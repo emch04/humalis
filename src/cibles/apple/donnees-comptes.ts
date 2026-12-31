@@ -390,7 +390,7 @@ private func effacerBaseHumalis(nom: String) {
 
     private var base: (any BaseHumalis)?
     private var pret = false
-    /** Change à chaque base ouverte : une réponse du réseau pour un autre compte n'est pas appliquée. */
+    /** Change à chaque compte quitté et à chaque base ouverte : une réponse du réseau pour un autre compte n'est pas appliquée. */
     private var generation = 0
     private var connus: [String: Data] = [:]
     private var objets: [String: ValeurHumalis] = [:]
@@ -565,15 +565,33 @@ private func effacerBaseHumalis(nom: String) {
         }
     }
 
+    /**
+     * Le compte change : ce que la page vient d'écrire reste au compte quitté, ses fiches quittent l'écran tout de suite,
+     * et plus rien n'est lu ni envoyé tant que la base suivante n'est pas ouverte.
+     */
+    func suspendre() {
+        rattraper()
+        pret = false
+        generation += 1
+        connus = [:]
+        objets = [:]
+        ordres = [:]
+        file = [:]
+        ecrireListe([])
+    }
+
     /** Ouvre la base d'un compte et publie ce qu'elle contient. */
     func ouvrir(_ nouvelle: any BaseHumalis) async throws {
         rattraper()
+        let depart = generation
         try await enOrdre { [self] in
+            // Le compte a encore changé pendant l'attente : cette base n'est plus celle qu'on montre.
+            guard depart == generation else { return }
             let etaitPret = pret
             pret = false
             generation += 1
             base = nouvelle
-            try await charger()
+            guard try await charger() else { return }
             // Ce qui a été écrit avant l'ouverture de la toute première base n'est pas perdu.
             let enAttente = etaitPret ? [] : lire().filter { estFiche($0) && identifiant($0) == nil }
             pret = true
@@ -586,9 +604,12 @@ private func effacerBaseHumalis(nom: String) {
         }.value
     }
 
-    private func charger() async throws {
-        guard let base else { return }
+    /** Faux si le compte a changé pendant la lecture : rien n'est retenu. */
+    private func charger() async throws -> Bool {
+        guard let base else { return false }
+        let depart = generation
         let lu = try await base.lire()
+        guard depart == generation else { return false }
         connus = [:]
         objets = [:]
         ordres = [:]
@@ -604,6 +625,7 @@ private func effacerBaseHumalis(nom: String) {
             ordres[fiche.id] = fiche.ordre
             prochain = max(prochain, fiche.ordre + 1)
         }
+        return true
     }
 
     /** Vrai si l'envoi est fini et que recevoir a un sens. */
@@ -644,6 +666,7 @@ private func effacerBaseHumalis(nom: String) {
                 let cible = base
                 let aEcrire = ecritures
                 try await enOrdre { try await cible?.appliquer(aEcrire) }.value
+                guard depart == generation else { return false }
                 if retiree { publier() }
                 signaler?("Cette fiche est trop lourde pour être envoyée au serveur.")
                 continue
@@ -723,9 +746,12 @@ private func effacerBaseHumalis(nom: String) {
             defer { enCours = nil }
             repeat {
                 encoreUneFois = false
+                // Un compte quitté dont la base suivante s'ouvre encore : son ouverture relancera l'échange.
+                guard pret else { break }
                 let depart = generation
                 rattraper()
                 await suite?.value
+                guard depart == generation else { continue }
                 if try await envoyer(route, depart) { try await recevoir(route, depart) }
             } while encoreUneFois
             return true
@@ -841,6 +867,7 @@ private func effacerBaseHumalis(nom: String) {
     func changerCompte(_ compte: String?) {
         let voulu = Compte.ouvert(reglages.route != nil ? compte : "appareil")
         guard voulu != compteOuvert else { return }
+        if compteOuvert != .inconnu { coeur.suspendre() }
         compteOuvert = voulu
         guard case .ouvert(let nom) = voulu else { return }
         let avant = ouverture

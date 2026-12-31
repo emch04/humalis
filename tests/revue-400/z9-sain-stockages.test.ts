@@ -181,7 +181,11 @@ describe.skipIf(SANS_NAVIGATEUR)('Z9 — Vérifié sain : IndexedDB (donnee loca
 
     // Déconnexion : le visiteur suivant ne voit aucune donnée d'Alice et localStorage humalis-hors-ligne:* est effacé.
     await page.getByRole('button', { name: 'Sortir' }).click();
-    await page.waitForFunction(() => !document.body.innerText.includes('Session active'));
+    // L'écran se vide avec la session, sans attendre la base suivante.
+    expect(await page.evaluate(() => new Promise<string>((ok) => {
+      const voir = () => (document.body.innerText.includes('Session active') ? requestAnimationFrame(voir) : ok(document.querySelector('main')!.innerText));
+      voir();
+    }))).not.toContain('Fiche locale confidentielle Alice');
     await pause(400);
 
     expect(await page.locator('main').innerText()).not.toContain('Fiche locale confidentielle Alice');

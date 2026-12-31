@@ -68,6 +68,8 @@ export function creerCoeur(o) {
   let suite = Promise.resolve();
   let enCours = null;
   let encoreUneFois = false;
+  // Change avec le compte : ce qui a été demandé pour un compte n'arrive jamais chez un autre.
+  let generation = 0;
 
   const enOrdre = (travail) => {
     const resultat = suite.then(travail, travail);
@@ -169,13 +171,33 @@ export function creerCoeur(o) {
     }
   }
 
+  /**
+   * Le compte change : ce que la page vient d'écrire reste au compte quitté, ses fiches quittent l'écran tout de suite,
+   * et plus rien n'est lu ni envoyé tant que la base suivante n'est pas ouverte.
+   */
+  function suspendre() {
+    if (pret) observer(o.lire());
+    pret = false;
+    generation++;
+    connus = new Map();
+    objets = new Map();
+    ordres = new Map();
+    file = new Map();
+    o.ecrire([]);
+  }
+
   /** Ouvre la base d'un compte et publie ce qu'elle contient. */
   async function ouvrir(nouvelleBase) {
+    const moment = generation;
     await enOrdre(async () => {
-      const enAttente = pret ? [] : (o.lire() ?? []).filter((f) => f && typeof f === 'object' && typeof f.id !== 'string');
+      // Le compte a encore changé pendant l'attente : cette base n'est plus celle qu'on montre.
+      if (moment !== generation) return;
+      const etaitPret = pret;
       pret = false;
       base = nouvelleBase;
-      await charger();
+      if (!(await charger())) return;
+      // Ce qui a été ajouté avant l'ouverture n'a pas encore d'identifiant : on le garde.
+      const enAttente = etaitPret ? [] : (o.lire() ?? []).filter((f) => f && typeof f === 'object' && typeof f.id !== 'string');
       if (enAttente.length) {
         const liste = [...ordres.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => objets.get(id));
         pret = true;
@@ -187,8 +209,11 @@ export function creerCoeur(o) {
     });
   }
 
+  /** Faux si le compte a changé pendant la lecture : rien n'est retenu. */
   async function charger() {
+    const moment = generation;
     const lu = await base.lire();
+    if (moment !== generation) return false;
     connus = new Map();
     objets = new Map();
     ordres = new Map();
@@ -202,6 +227,7 @@ export function creerCoeur(o) {
       ordres.set(fiche.id, fiche.ordre);
       prochain = Math.max(prochain, fiche.ordre + 1);
     }
+    return true;
   }
 
   /** Un autre onglet a écrit : la base fait foi. */
@@ -209,14 +235,13 @@ export function creerCoeur(o) {
     if (!base) return;
     await enOrdre(async () => {
       if (!pret) return;
-      await charger();
-      publier();
+      if (await charger()) publier();
     });
   }
 
-  async function envoyer() {
+  async function envoyer(moment) {
     let taille = LOT;
-    while (file.size > 0) {
+    while (file.size > 0 && moment === generation) {
       const lot = [...file.values()].slice(0, taille);
       for (const entree of lot) enVol.add(entree.id);
       let reponse;
@@ -228,6 +253,7 @@ export function creerCoeur(o) {
       } finally {
         for (const entree of lot) enVol.delete(entree.id);
       }
+      if (moment !== generation) return false;
       if (reponse.statut === 401 || reponse.statut === 403) return false;
       if (reponse.statut === 413) {
         // Trop lourd : on coupe le lot en deux. Une fiche seule trop lourde ne bloque pas les suivantes.
@@ -239,7 +265,9 @@ export function creerCoeur(o) {
         file.delete(lot[0].id);
         ecritures.envoyees.push(lot[0].id);
         const retiree = lot[0].creation && oublier(lot[0].id, ecritures);
-        await enOrdre(() => base.appliquer(ecritures));
+        const cible = base;
+        await enOrdre(() => cible.appliquer(ecritures));
+        if (moment !== generation) return false;
         if (retiree) publier();
         o.signaler?.('Cette fiche est trop lourde pour être envoyée au serveur.');
         continue;
@@ -261,17 +289,20 @@ export function creerCoeur(o) {
           if (resultat.etat === 'refuse') o.signaler?.(resultat.raison ?? 'Le serveur a refusé une modification.');
         }
       }
-      await enOrdre(() => base.appliquer(ecritures));
+      const cible = base;
+      await enOrdre(() => cible.appliquer(ecritures));
+      if (moment !== generation) return false;
       if (change) publier();
       // Un serveur qui ne répond rien sur un lot : on ne boucle pas.
       if (reponse.corps.resultats.length === 0) break;
     }
-    return true;
+    return moment === generation;
   }
 
-  async function recevoir() {
-    for (;;) {
+  async function recevoir(moment) {
+    while (moment === generation) {
       const reponse = await o.transport.lire(o.route + '/synchro?depuis=' + encodeURIComponent(curseur));
+      if (moment !== generation) return;
       if (reponse.statut === 401 || reponse.statut === 403) return;
       if (!reponse.ok) throw new Error('lecture refusée (' + reponse.statut + ')');
       const ecritures = vide();
@@ -289,7 +320,9 @@ export function creerCoeur(o) {
       }
       curseur = reponse.corps.curseur;
       ecritures.curseur = curseur;
-      await enOrdre(() => base.appliquer(ecritures));
+      const cible = base;
+      await enOrdre(() => cible.appliquer(ecritures));
+      if (moment !== generation) return;
       if (change) publier();
       if (!encore) return;
     }
@@ -302,17 +335,20 @@ export function creerCoeur(o) {
       encoreUneFois = true;
       return enCours;
     }
+    const moment = generation;
     enCours = (async () => {
       try {
         do {
           encoreUneFois = false;
           observer(o.lire());
           await suite;
-          if (await envoyer()) await recevoir();
-        } while (encoreUneFois);
+          if (await envoyer(moment)) await recevoir(moment);
+        } while (encoreUneFois && moment === generation);
         return true;
       } finally {
         enCours = null;
+        // Le compte a changé pendant l'échange : la nouvelle base attend son tour.
+        if (moment !== generation) o.planifier?.();
       }
     })();
     return enCours;
@@ -320,6 +356,7 @@ export function creerCoeur(o) {
 
   return {
     observer,
+    suspendre,
     ouvrir,
     recharger,
     synchroniser,
@@ -525,6 +562,7 @@ export function creerDonneeLocale(reglages, lien) {
     if (!reglages.route || typeof compte !== 'string' || compte === '') return;
     if (compteOuvert === compte) {
       clearTimeout(minuteur);
+      coeur.suspendre();
       baseOuverte?.fermer();
       baseOuverte = null;
       canal?.close();
@@ -533,6 +571,8 @@ export function creerDonneeLocale(reglages, lien) {
     }
     try { globalThis.indexedDB?.deleteDatabase(nomDe(compte)); } catch (erreur) { console.error(erreur); }
   });
+
+  let ouverture = Promise.resolve();
 
   async function ouvrirCompte(compte) {
     const nomBase = nomDe(compte);
@@ -546,12 +586,19 @@ export function creerDonneeLocale(reglages, lien) {
       misEnGarde = true;
       base = baseEnMemoire();
     }
-    baseOuverte?.fermer();
+    // Un autre compte est arrivé pendant l'ouverture : seul le dernier s'affiche.
+    if (compte !== compteOuvert) return base.fermer();
+    const ancienne = baseOuverte;
     baseOuverte = base;
     canal?.close();
     canal = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(nomBase);
     if (canal) canal.onmessage = (evenement) => { if (evenement.data !== moi) void coeur.recharger(); };
-    await coeur.ouvrir(base);
+    try {
+      await coeur.ouvrir(base);
+    } finally {
+      // Après l'ouverture : les dernières écritures du compte quitté sont passées, sa base peut se fermer.
+      ancienne?.fermer();
+    }
     planifier(0);
   }
 
@@ -561,8 +608,11 @@ export function creerDonneeLocale(reglages, lien) {
     changerCompte(compte) {
       const voulu = reglages.route ? compte ?? null : 'appareil';
       if (voulu === compteOuvert) return;
+      if (compteOuvert !== undefined) coeur.suspendre();
       compteOuvert = voulu;
-      void ouvrirCompte(voulu);
+      const suivre = () => (voulu === compteOuvert ? ouvrirCompte(voulu) : undefined);
+      ouverture = ouverture.then(suivre, suivre);
+      ouverture.catch((erreur) => console.error(erreur));
     },
     demarrer() {
       if (veille !== null || !reglages.route) return;
